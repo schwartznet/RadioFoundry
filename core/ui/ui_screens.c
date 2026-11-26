@@ -1257,6 +1257,26 @@ static const char *enc_badge_text(const radio_view_t *v)
 	return bp_name();	// radio-wide privacy
 }
 
+const char *ui_channel_enc_badge(const channel_t *ch)
+{
+#if CONFIG_DMR
+	if (ch->mode != RADIO_MODE_DMR)
+		return NULL;
+#if CONFIG_DMR_AES
+	if (ch->kind == CODEPLUG_KIND_DMR_AES)
+		return ch->aes_ref != 0 ? codeplug_channel_cipher_name(ch) : NULL;	// no key bound: it can't transmit
+#endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	if (ch->kind == CODEPLUG_KIND_DMR_KW_SCR || ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY)
+		return priv_scheme_badge(ch->priv_alg);
+#endif
+	return ui_svc_setting_get(UI_SET_PRIVACY_TYPE) != 0 ? bp_name() : NULL;	// radio-wide privacy (radio_sm's rule)
+#else
+	(void)ch;
+	return NULL;
+#endif
+}
+
 static bool home_badge_drawn;	// this frame's name line has the type badge (the chips line then leaves the type out)
 static bool home_lock_drawn;	// this frame's name line has the padlock
 
@@ -3070,9 +3090,34 @@ static void dual_pane(const radio_view_t *v, const ui_state_t *s, int i, int y, 
 		rx_end -= sm->w / 2 + 1;
 	}
 
+	int base = y1 + nf->ascent;
+	// Row 1, right of the name: an encrypted channel's badge as on Home (AES256, BP8, BP16). The name gives way to it
+	// (cut short), down to a few letters; below that the padlock says it
+	if (p->enc != NULL) {
+		const char *eb = p->enc;
+		int bw = gfx_text_width(sm, eb) + 4, lh = sm->ascent + 3;
+		int need = 5 * f->w;	// the name's least: a few letters and the cut mark
+		if (p->vfo) {		// a frequency is never cut
+			dual_name(s, i, buf, sizeof buf);
+			need = gfx_text_width(f, buf);
+		} else {
+			sb_init(&b, fit, sizeof fit);
+			sb_u32(&b, p->number, 1);
+			need += gfx_text_width(dual_num_font(f), fit) + dual_num_font(f)->w / 2;
+		}
+		if (x0 + need + sm->w / 2 + bw <= rx_end) {
+			rx_end -= bw;
+			draw_enc_badge(sm, rx_end, base, eb, ui_col.priv);
+			rx_end -= sm->w / 2;
+		} else if (!p->vfo || x0 + need + sm->w / 2 + padlock_width(lh) <= rx_end) {
+			rx_end -= padlock_width(lh);
+			draw_padlock(rx_end, base - lh, lh, ui_col.priv);
+			rx_end -= sm->w / 2;
+		}
+	}
+
 	// Row 1, left: the channel number (medium, the channel number's color) and name in the names' font; the VFO: its
 	// frequency
-	int base = y1 + nf->ascent;
 	int x = x0;
 	if (!p->vfo) {
 		char num[8];

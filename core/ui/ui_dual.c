@@ -232,6 +232,10 @@ static void pane_fill(uint8_t i)
 	p->mode = shown_mode(&tmp_ch);
 	p->am = p->mode == RADIO_MODE_FM && radio_am_channel(&tmp_ch);	// as the receiver hears it (Home's mode word)
 	p->rx_hz = tmp_ch.rx_hz;
+	// Home's badge for the pane's channel (AES256, AES128, ARC4, BP8, BP16, KW-SCR, HYT BP), or none when clear. A P25 or
+	// NXDN channel keeps DMR in its record: the mode shown decides
+	if (p->mode == RADIO_MODE_DMR)
+		p->enc = ui_channel_enc_badge(&tmp_ch);
 	if (p->mode == RADIO_MODE_P25 || p->mode == RADIO_MODE_NXDN)
 		return;	// no tone or slot: the engine's own squelch (the channel's settings say which)
 	sbuf_t b;

@@ -1093,6 +1093,19 @@ static const flow_t flows[] = {
 #include "uiFlowTest_fork_flows.h"	// the fork's
 #endif
 #include "uiFlowTest_keypin_flows.h"	// the fork's
+#if CONFIG_DUAL_WATCH
+	// The same badge on a dual watch pane, beside the channel's name: Home's rule for each channel
+	{ "S encryption type in dual watch: none on clear channels", "quick 7", "",
+	  "dual=1 hides=AES256 hides=BP8 hides=BP16", 0, false },
+#if CONFIG_DMR_AES
+	{ "S encryption type in dual watch: AES256", "aeskeys chkind:3,dmr_aes dlpos:2 dlpos:3", "quick 7",
+	  "dual=1 sel=A shows=AES256", 2, false },
+#endif
+#if CONFIG_DMR && CONFIG_DMR_PRIVACY
+	{ "S encryption type in dual watch: BP8", "ok 7 4 ok down ok 1 2 3 ok long:back quick 6 back dlmode:dmr", "quick 7",
+	  "dual=1 privacy=1 shows=BP8 hides=AES256", 2, false },
+#endif
+#endif
 	{ "S number typed", "", "ok 7 3 down down ok 3 ok", "sq=5 set12=3", 8, false },
 	{ "S voice prompts not built", "ok 7 1 down down down down down down down down down", "ok", "toast=Voice_prompts", 1, false },
 	{ "S mode tile in the VFO", "ok 4 up ok", "quick 4", "toast=VFO:_DMR mode=dmr temporary=0 vfo=1", 2, false },

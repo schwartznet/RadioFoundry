@@ -59,6 +59,7 @@ typedef struct {
 	uint16_t number;	// codeplug channel number (0: the VFO)
 	uint8_t mode;		// radio_mode_t
 	bool am;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
+	const char *enc;	// Home's encryption badge for the channel (ui_channel_enc_badge), NULL when clear
 	uint32_t rx_hz;
 	char name[CODEPLUG_NAME_LEN + 1];
 	char zone[CODEPLUG_NAME_LEN + 1];	// the zone's name, "VFO" for the VFO
@@ -328,6 +329,9 @@ bool ui_home_no_key(const radio_view_t *v);
 
 // The last Home frame drew the encryption type badge after the channel's name (else the padlock, or nothing)
 bool ui_home_badge_drawn(void);
+// The encryption badge a stored DMR channel would show on Home (AES256, AES128, ARC4, BP8, BP16, KW-SCR, HYT BP), from
+// its record and the radio-wide privacy setting; NULL when it transmits clear. Dual watch's panes use it
+const char *ui_channel_enc_badge(const channel_t *ch);
 // The last Home frame drew the padlock after the channel's name
 bool ui_home_lock_drawn(void);
 
