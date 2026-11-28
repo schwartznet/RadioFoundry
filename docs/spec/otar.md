@@ -1323,4 +1323,13 @@ rather than NETCHAN, NO_CHANNEL counted apart) fails a check. `uiFlowTest` flows
 the net where it is`, `O a member can't move the net`, `O a member goes where the net moved` and `O a member with no
 channel there stays` cover the picker (only the AES channels on the net's keys), the question, the count on the Net
 screen, the banner and the channel change, at every display size. DM-32UV: +2.5 KB flash, +328 B RAM, every task's
-stack fits. Not yet tried on air.
+stack fits.
+
+**On air, 2026-11-28 night**, net A9DC on four DM-32UVs: net control 1 4678512 and members 4675810 and 4674131 with a
+copy of AES TEST on timeslot 2 (AES TEST 2, channel 85, the same key), member 4674719 without it. Move the net to AES
+TEST 2: the two members took it and went there within 8 and 16 s, 4674719 answered no channel and stayed, the net
+control counted "Move: 2 moved, no channel there 1" and went last. A member's Request keys on AES TEST 2 was answered
+("Keys up to date"). Moved back to AES TEST: every radio there. Three faults found and fixed on the way: the banner
+gone after 8 s unseen (now held until Back), the net's own channel offered in the list (now left out), and a HELLO's
+answer after a move sent as MOVE (the member moved again, its banner back; now NETCHAN). The hourly rekey (keyset 36)
+ran on this build before the second run. Not tried through a repeater (23.5).
