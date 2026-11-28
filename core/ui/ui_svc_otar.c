@@ -2357,9 +2357,11 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 	return false;
 }
 
-// A NETCHAN (7.8) to member `to` under the pair's MAC key: the net's channel as this radio holds it. Its message number
+// A NETCHAN (7.8) to member `to` under the pair's MAC key: the net's channel as this radio holds it; a MOVE (7.13) when
+// move, from a move's run only (an answer to a HELLO after a move sent MOVE again, and the member went there again
+// and said so: found on the bench). Its message number
 static uint32_t chan_out(const radio_view_t *v, const otar_net_t *n, uint32_t to, const uint8_t kmac[OTAR_KEY_LEN],
-			 uint32_t now)
+			 bool move, uint32_t now)
 {
 	otar_msg_t *m = &eng.ros_m;
 	memset(m, 0, sizeof *m);
@@ -2368,7 +2370,7 @@ static uint32_t chan_out(const radio_view_t *v, const otar_net_t *n, uint32_t to
 	m->msgnum = next_msgnum(now);
 	chan_get(&m->chan);
 	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, eng.ros.move ? otar_move_build(eng.out, &a, kmac, m) : otar_netchan_build(eng.out, &a, kmac, m));
+	out_set(to, false, move ? otar_move_build(eng.out, &a, kmac, m) : otar_netchan_build(eng.out, &a, kmac, m));
 	return m->msgnum;
 }
 
@@ -2451,7 +2453,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 				eng.ros.ent_i++;
 				return true;
 			}
-			eng.ros.sent_num = chan_out(v, n, d->id, eng.kmac, now);
+			eng.ros.sent_num = chan_out(v, n, d->id, eng.kmac, eng.ros.move, now);
 			eng.ros.dst = d->id;
 			eng.ros.waiting = true;
 			eng.ros.ack_by = now + ACK_WAIT_MS;
@@ -2581,7 +2583,7 @@ static __attribute__((noinline)) void ch_send(const radio_view_t *v, const otar_
 		return;
 	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
 	if (pair_keys(v->dmr.own_id, to, n->net_id, ukek, kmac))
-		(void)chan_out(v, n, to, kmac, now);
+		(void)chan_out(v, n, to, kmac, false, now);
 	crypto_wipe(ukek, sizeof ukek);
 	crypto_wipe(kmac, sizeof kmac);
 }

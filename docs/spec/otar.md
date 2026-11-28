@@ -578,6 +578,9 @@ Back (found on the bench: a banner gone after 8 s went unseen, and a channel cha
 there, or one in no zone, it stays where it is, and the banner says why: "No AES channel here on its keys: add one",
 "Its channel is in no zone: add it to one". Its Net screen then says "The net is on RPT" (7.8) until it gets there.
 
+An answer to a HELLO after a move is NETCHAN, as ever, not MOVE: only the move's own run sends MOVE (found on the
+bench: the HELLO's answer was a MOVE again, and the member went there again and showed its banner again).
+
 A move doesn't change keys: the net's keyset is the same on the new channel. It moves only radios whose codeplug
 already has the channel on the net's keys; sending a channel's whole record over the air, to create it, is left for
 later (zone sharing does it by hand).

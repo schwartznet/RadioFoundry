@@ -2421,6 +2421,16 @@ static void test_move_nc(void)
 	CHECK(!rv.on && rv.done && rv.move && rv.sent == 1 && rv.no_chan == 0 && rv.failed == 0);
 	CHECK(ev_n == 1 && ev_last.kind == UI_EV_NET_MOVED && ev_last.ok && ev_last.index == rpt);
 
+	// After the move, a member's HELLO is answered with the net's channel as NETCHAN, not MOVE: a MOVE again sent the
+	// member there again, with its banner (found on the bench)
+	run(200000);
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(2000);
+	CHECK(out_n == 2 && out_open(1, &r) && r.type == OTAR_NETCHAN && r.chan.rx_hz == RPT_RX);
+
 	// NO_CHANNEL: counted apart; no answer: tried 3 times, then counted; this radio goes all the same
 	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_OK);
 	run(1000);
