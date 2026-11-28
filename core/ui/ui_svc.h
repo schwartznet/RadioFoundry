@@ -232,6 +232,8 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id);
 // Net control 2-4: the highest-ranked net control above this one taken as lost: revoked and the net told, each member
 // asked to accept it. *lost its rank. NOT_NC, NO_LOST, BUSY
 uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost);
+// ... the rank of the net control it would revoke, for the question before it (0: none, or this radio isn't NC 2-4)
+uint8_t ui_svc_net_take_over_who(void);
 // A net control: ZEROIZE to member id (it wipes its keys when its Remote wipe is on), tried up to 3 times until it
 // answers; whole: WIPE instead, the whole radio (keys and codeplug, otar.md 7.10). BUSY: one is still being tried
 uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole);
@@ -244,8 +246,9 @@ uint8_t ui_svc_net_wipe_state(uint32_t id);
 // A net control: member id said this radio's message numbers are behind the last it took, further than this radio
 // skips (otar.md 7.6): it is heard again only once it joins again (a new key pair)
 bool ui_svc_net_out_of_sync(uint32_t id);
-// A take over waiting (ui_net_view_t.pend): accepted (the lost net control revoked here) or refused
-void ui_svc_net_accept(bool yes);
+// A take over waiting (ui_net_view_t.pend): accepted (the lost net control revoked here) or refused. UI_NET_OK,
+// NO_LOST (none waits), BUSY (accepted while a roster write is under way: nothing done, it still waits)
+uint8_t ui_svc_net_accept(bool yes);
 void ui_svc_net_set_remote_wipe(bool on);
 void ui_svc_net_set_share_location(bool on);
 void ui_svc_net_set_remote_silence(bool on);

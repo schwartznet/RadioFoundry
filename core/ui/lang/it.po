@@ -5408,6 +5408,31 @@ msgid "None"
 msgstr "Nessuno"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_OFF"
+msgid "Off"
+msgstr "No"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_HOUR"
+msgid " hour"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "NET_HOURS"
+msgid " hours"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "NET_DAY"
+msgid " day"
+msgstr " giorno"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_DAYS"
+msgid " days"
+msgstr " giorni"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_START"
 msgid "Start a net"
 msgstr "Crea una rete"
@@ -5528,31 +5553,6 @@ msgid "On"
 msgstr "Sì"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_OFF"
-msgid "Off"
-msgstr "No"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_HOUR"
-msgid " hour"
-msgstr ""
-
-#: core/ui/ui_menus.c
-msgctxt "NET_HOURS"
-msgid " hours"
-msgstr ""
-
-#: core/ui/ui_menus.c
-msgctxt "NET_DAY"
-msgid " day"
-msgstr " giorno"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_DAYS"
-msgid " days"
-msgstr " giorni"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
 msgid " of "
 msgstr " su "
@@ -5596,6 +5596,11 @@ msgstr " prende il controllo? "
 msgctxt "NET_ASK_REVOKED"
 msgid " is revoked for good"
 msgstr " è revocato per sempre"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_ASK_RANK_END"
+msgid "? Up/Down changes it"
+msgstr "? Su/Giù lo cambia"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_TO"
@@ -5696,6 +5701,11 @@ msgstr "Questa radio: "
 msgctxt "NET_NO_KEY"
 msgid "No key pair yet"
 msgstr "Ancora nessuna coppia di chiavi"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_SCHED_HELD"
+msgid "Rekey due: change over first"
+msgstr "Cambio in attesa: prima cambia la rete"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_NEXT"
@@ -5976,11 +5986,6 @@ msgstr "ora"
 msgctxt "NM_ASK_RANK"
 msgid "Rank: "
 msgstr "Grado: "
-
-#: core/ui/ui_menus.c
-msgctxt "NM_ASK_RANK_END"
-msgid "? Up/Down changes it"
-msgstr "? Su/Giù lo cambia"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"

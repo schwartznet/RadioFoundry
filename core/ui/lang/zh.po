@@ -5410,6 +5410,31 @@ msgid "None"
 msgstr "无"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_OFF"
+msgid "Off"
+msgstr "关"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_HOUR"
+msgid " hour"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "NET_HOURS"
+msgid " hours"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "NET_DAY"
+msgid " day"
+msgstr " 天"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_DAYS"
+msgid " days"
+msgstr " 天"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_START"
 msgid "Start a net"
 msgstr "新建网络"
@@ -5530,31 +5555,6 @@ msgid "On"
 msgstr "开"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_OFF"
-msgid "Off"
-msgstr "关"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_HOUR"
-msgid " hour"
-msgstr ""
-
-#: core/ui/ui_menus.c
-msgctxt "NET_HOURS"
-msgid " hours"
-msgstr ""
-
-#: core/ui/ui_menus.c
-msgctxt "NET_DAY"
-msgid " day"
-msgstr " 天"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_DAYS"
-msgid " days"
-msgstr " 天"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
 msgid " of "
 msgstr " / "
@@ -5598,6 +5598,11 @@ msgstr " 接任？ "
 msgctxt "NET_ASK_REVOKED"
 msgid " is revoked for good"
 msgstr " 撤销后无法恢复"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_ASK_RANK_END"
+msgid "? Up/Down changes it"
+msgstr "？上/下键更改"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_TO"
@@ -5698,6 +5703,11 @@ msgstr "本机: "
 msgctxt "NET_NO_KEY"
 msgid "No key pair yet"
 msgstr "尚无密钥对"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_SCHED_HELD"
+msgid "Rekey due: change over first"
+msgstr "更换已到期: 请先全网更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_NEXT"
@@ -5978,11 +5988,6 @@ msgstr "现在"
 msgctxt "NM_ASK_RANK"
 msgid "Rank: "
 msgstr "级别: "
-
-#: core/ui/ui_menus.c
-msgctxt "NM_ASK_RANK_END"
-msgid "? Up/Down changes it"
-msgstr "？上/下键更改"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"

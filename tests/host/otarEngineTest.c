@@ -3637,8 +3637,14 @@ static void test_sends_in_run(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
 	run(500);
 	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_WIPED);
+	// The run goes on without the wiped radio (it holds no key pair: until 2026-11-28 it stayed in the run, tried
+	// again every minute until the changeover)
+	uint32_t rid;
+	uint8_t rstate, rtries;
 	ui_svc_net_rekey_view(&rv);
-	CHECK(rv.on && rv.members == 2);	// the run goes on
+	CHECK(rv.on && rv.members == 1);
+	CHECK(ui_svc_net_rekey_member(0, &rid, &rstate, &rtries) && rid == b &&
+	      !ui_svc_net_rekey_member(1, &rid, &rstate, &rtries));
 	CHECK(ui_svc_net_silence(v_now(), PEER_ID, true) == UI_NET_OK);
 	run(1000);
 	CHECK(count_type(OTAR_SILENCE) == 1 && last_of(OTAR_SILENCE, &r));
@@ -3676,6 +3682,36 @@ static void test_sends_in_run(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &h, buf));
 	run(5000);
 	CHECK(count_type(OTAR_REKEY) == 0);
+}
+
+// Take over (otar.md 10): the net control it would revoke, asked before the question and the same one it revokes; and
+// a take over that isn't waiting is not accepted
+static void test_take_over_who(void)
+{
+	uint8_t lost = 0;
+	otar_member_t e;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	CHECK(ui_svc_net_take_over_who() == 0);	// net control 1 has nobody above it
+	CHECK(ui_svc_net_take_over(v_now(), &lost) == UI_NET_NOT_NC && lost == 0);
+	CHECK(ui_svc_net_accept(true) == UI_NET_NO_LOST && ui_svc_net_accept(false) == UI_NET_NO_LOST);
+
+	setup(3);
+	roster_add(ENGINE_ID, 3, eng_pub);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(PEER_ID + 1u, 2, peer_pub);
+	roster_add(PEER_ID + 2u, 4, peer_pub);
+	run(3000);
+	CHECK(ui_svc_net_take_over_who() == 1);	// the best-ranked above it, not the nearest, never one below
+	CHECK(ui_svc_net_take_over(v_now(), &lost) == UI_NET_OK && lost == 1);
+	run(3000);
+	CHECK(otar_roster_find(PEER_ID, &e) && (e.flags & OTAR_M_REVOKED));
+	CHECK(ui_svc_net_take_over_who() == 2);	// a revoked one is passed over
+	roster_revoke(PEER_ID + 1u);
+	CHECK(ui_svc_net_take_over_who() == 0);
 }
 
 // Leave erases the key pair's older copies too (the settings ring scrubbed), and so does being revoked
@@ -4098,6 +4134,7 @@ int main(void)
 	test_join_roster();
 	test_restart_nc();
 	test_sends_in_run();
+	test_take_over_who();
 	test_leave_scrub();
 	test_wipe_kept();
 	test_clock_back();
