@@ -10320,13 +10320,17 @@ static void net_go_enter(void)
 {
 	channel_t *ch = &net_go_ch;
 	const radio_view_t *v = ui_view();
+	ui_net_view_t n;
+	net_view_now(&n);	// the net's channel now: not offered, the net is there already
 	net_go_n = 0;
 	uint16_t count = codeplug_channel_count();
 	for (uint16_t num = 1; num <= count && net_go_n < NET_GO_MAX && v->otar.on; num++) {
 		if (!codeplug_channel_used(num) || !codeplug_channel(num, ch))
 			continue;
+		uint8_t cc_ts = (uint8_t)((ch->color_code & 0x0Fu) | (ch->timeslot == 2u ? OTAR_CHAN_TS2 : 0u));
+		bool net_here = ch->rx_hz == n.chan.rx_hz && ch->tx_hz == n.chan.tx_hz && cc_ts == n.chan.cc_ts;
 		if (ch->mode == RADIO_MODE_DMR && ch->kind == CODEPLUG_KIND_DMR_AES && ch->system == v->otar.system &&
-		    ch->aes_ref != 0)
+		    ch->aes_ref != 0 && !net_here)
 			net_go_nums[net_go_n++] = num;
 	}
 }

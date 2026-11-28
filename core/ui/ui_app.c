@@ -785,6 +785,7 @@ static void handle_event(const ui_event_t *ev)
 		banner(UI_BANNER_INFO, false, 0, title, went ? "" : !ev->ok ?
 			TR(NET_MOVED_NO_CHAN, "No AES channel here on its keys: add one") :
 			TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one"));
+		ui_st.banner.hold = true;	// a channel changed from afar, or why it wasn't: not to miss (found on the bench)
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}

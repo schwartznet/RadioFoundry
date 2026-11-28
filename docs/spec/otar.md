@@ -546,7 +546,7 @@ net control's NETCHAN going out on the repeater, where the members still on simp
 radios have the console send them to the new channel. Move the net does that.
 
 **The net control.** Net control 1 only (the authority, 10, as for Net channel): Net > **Move the net** lists this
-radio's DMR AES channels on the system whose keys it manages, the only channels a net can move to (a clear channel
+radio's DMR AES channels on the system whose keys it manages, but the net's channel now, the only channels a net can move to (a clear channel
 would have its members talk in the clear; one under other keys would leave them deaf to each other). OK on one asks
 "Move the net to RPT AES? Every member goes, then this radio", and OK again:
 
@@ -568,7 +568,8 @@ looks for a channel to go to: a DMR AES channel on the managed system with the s
 frequencies, color code and timeslot, the one on view first, then in channel number order (its name doesn't matter,
 as for NETCHAN). The ACK says MOVING (14) when there is one, NO_CHANNEL (15) when there isn't (none, or keys not
 managed). Once the ACK has gone (under radio silence at once: nothing goes out), the UI goes to that channel (the zone
-in use when it holds it, else the first zone that does) and shows "Net moved to RPT" on a banner. With no channel
+in use when it holds it, else the first zone that does) and shows "Net moved to RPT" on a banner that stays until
+Back (found on the bench: a banner gone after 8 s went unseen, and a channel changed from afar is not to be missed). With no channel
 there, or one in no zone, it stays where it is, and the banner says why: "No AES channel here on its keys: add one",
 "Its channel is in no zone: add it to one". Its Net screen then says "The net is on RPT" (7.8) until it gets there.
 

@@ -1262,6 +1262,8 @@ static const flow_t flows[] = {
 	  "toast=none screen=net shows=Move_the_net_to_Metro", 5, false },
 	{ "O move the net goes", MV_NC, "up up up ok ok ok",
 	  "toast=Moving_the_net shows=Move:_telling,_0_moved shows=Metro_DMR", 6, false },
+	{ "O the net's channel isn't offered", MV_NC " up up up ok ok ok", "ok",
+	  "screen=net-go hides=Metro_DMR shows=North_link", 1, false },
 	{ "O back keeps the net where it is", MV_NC " up up up ok ok", "back",
 	  "toast=none hides=Move_the_net_to shows=NET_CH", 1, false },
 	{ "O move the net needs managed keys", NET_STARTED, "up up up ok",
@@ -1271,6 +1273,10 @@ static const flow_t flows[] = {
 	  "shows=Net_moved_to_Net_there shows=Metro_DMR", 0, false },
 	{ "O a member with no channel there stays", NET_JOINED, "netmoved:0",
 	  "shows=Net_moved_to_Net_there shows=No_AES_channel_here", 0, false },
+	// The banner stays until Back (a channel changed from afar is not to miss: found on the bench, 8 s went unseen)
+	{ "O the net moved banner stays", NET_JOINED " netmoved:0", "wait:30000",
+	  "shows=Net_moved_to_Net_there shows=No_AES_channel_here", 0, false },
+	{ "O back hides the net moved banner", NET_JOINED " netmoved:0", "back", "hides=Net_moved_to", 1, false },
 	{ "O net channel needs DMR", "dlmode:p25 " NET_STARTED, "up up ok", "toast=Needs_a_DMR_channel", 3, false },
 	// A member asks its net control for keys (HELLO, otar.md 9); the sim's net control answers at once
 	{ "O a member requests keys", NET_JOINED, "2", "screen=net shows=Keys_up_to_date", 1, false },

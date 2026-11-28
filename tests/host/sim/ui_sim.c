@@ -3313,6 +3313,7 @@ uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num)
 	memset(&net_sim.chan, 0, sizeof net_sim.chan);
 	net_sim.chan.rx_hz = c.rx_hz;
 	net_sim.chan.tx_hz = c.tx_hz;
+	net_sim.chan.cc_ts = (uint8_t)((c.color_code & 0x0Fu) | (c.timeslot == 2u ? OTAR_CHAN_TS2 : 0u));
 	size_t n = strlen(c.name);
 	memcpy(net_sim.chan.name, c.name, n < OTAR_CHAN_NAME ? n : OTAR_CHAN_NAME);
 	memset(&ros_sim, 0, sizeof ros_sim);
