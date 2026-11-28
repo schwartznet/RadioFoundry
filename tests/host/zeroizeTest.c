@@ -314,7 +314,24 @@ static void test_wipe_keys_only(void)
 #if CONFIG_OTAR
 	settings_begin()->otar.ks_active = 6;	// a net's keysets: they name keys the wipe erases (otar.md 21)
 	settings_end(1);
+	// ... and what else describes the net: its channel, its net controls' IDs and message numbers, a withdrawn keyset,
+	// an open rekey run
+	settings_t *sn = settings_begin();
+	sn->otar_chan.rx_hz = 446006250u;
+	sn->otar_seen = 77;
+	sn->otar_seen_nc[1] = 78;
+	sn->otar_seen_id[0] = 4674131u;
+	sn->otar_cut[1] = 9;
+	sn->otar_cut_kid = 90;
+	sn->otar_run[0] = 1;
+	sn->otar_run[1] = 91;
+	sn->otar_msgnum = 4000;
+	settings_end(1);
 #endif
+	// The net's roster (otar.md 13): a net control of the net wiped away, who could command this radio in the next one
+	uint8_t member[37] = { 0x47, 0x52, 0x53, 1, 0 };
+	memset(&member[5], 0x5C, 32);
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 2u, member, sizeof(member)));
 	CHECK(settings_flush());
 	memcpy(before, sim_flash_data, FLASH_SIZE);
 	uint8_t f = zeroize_run(true);
@@ -335,6 +352,7 @@ static void test_wipe_keys_only(void)
 	CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 3100999);	// the area's other keys kept
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, v, sizeof(v)) == -1);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_SYS_KEY, v, sizeof(v)) == -1);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 2u, v, sizeof(v)) == -1);	// the roster gone
 	// The settings kept, but the keys; the wipe code and its options too
 	settings_init();
 	settings_t st;
@@ -343,6 +361,9 @@ static void test_wipe_keys_only(void)
 	CHECK(st.brightness == 51);
 #if CONFIG_OTAR
 	CHECK(st.otar.ks_active == 0);
+	CHECK(st.otar_chan.rx_hz == 0 && st.otar_seen == 0 && st.otar_seen_nc[1] == 0 && st.otar_seen_id[0] == 0);
+	CHECK(st.otar_cut[1] == 0 && st.otar_cut_kid == 0 && st.otar_run[0] == 0 && st.otar_run[1] == 0);
+	CHECK(st.otar_msgnum == 4000);	// this radio's own message number only ever goes up
 #endif
 	CHECK(zeroize_code_check("2468") && zeroize_keys_only());
 	CHECK(radio_zeroizes == 2 && hook_calls == 1);

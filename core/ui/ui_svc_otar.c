@@ -399,6 +399,7 @@ typedef struct {
 } rollcall_t;
 
 static void cut_resume(const radio_view_t *v, uint32_t now);
+static void rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now);
 static void run_again(rekey_t *rk, uint32_t now);
 
 static struct {
@@ -584,6 +585,48 @@ static bool pool_wanted(void)
 	return (eng.rk != NULL && !eng.rk->keyed) || net.starting || (eng.sr.state == UI_SR_SENDING && eng.sr.send);
 }
 
+// Whether radio id may be sent anything of a run: on the roster and not revoked. Read from the roster each time: a
+// revoke can come at any moment, from this radio's user or as another net control's ROSTER (otar.md 7.5)
+static __attribute__((noinline)) bool member_ok(uint32_t id)
+{
+	otar_member_t m;
+	return otar_roster_find(id, &m) && !(m.flags & OTAR_M_REVOKED);
+}
+
+// Member i taken out of the run (revoked meanwhile): it is sent nothing more, a REKEY or a WITHDRAW, and the run's
+// count and its end are the other members'
+static void rk_drop(rekey_t *rk, uint8_t i)
+{
+	if (rk->cur == i)
+		rk->cur = 0xFF;		// its ACK isn't waited for
+	else if (rk->cur != 0xFF && rk->cur > i)
+		rk->cur--;
+	rk->n--;
+	memmove(&rk->m[i], &rk->m[i + 1u], (size_t)(rk->n - i) * sizeof rk->m[0]);
+	memset(&rk->m[rk->n], 0, sizeof rk->m[0]);
+}
+
+// ... by its DMR ID, when a run is open and it is in it
+static void rk_drop_id(uint32_t id)
+{
+	rekey_t *rk = eng.rk;
+	for (uint8_t i = 0; rk != NULL && i < rk->n; i++)
+		if (rk->m[i].id == id) {
+			rk_drop(rk, i);
+			return;
+		}
+}
+
+// A net control's open rekey run, kept across a restart (settings otar_run, otar.md 9): set once this radio holds the
+// key it made as its next keyset, cleared when the run ends (the changeover, or Cancel the change) and with the net
+static void run_mark(bool on, uint8_t kid, uint32_t now)
+{
+	settings_t *st = settings_begin();
+	st->otar_run[0] = on ? 1u : 0u;
+	st->otar_run[1] = on ? kid : 0u;
+	settings_end(now);	// saved only when it changed, with the radio task's keysets
+}
+
 #define ROS_TRIES	3u	// a roster entry no ACK came for is sent this many times, then counted as failed
 #define ZZ_TRIES	3u	// ... and a ZEROIZE, then shown as no answer
 #define SIL_TRIES	3u	// ... and a SILENCE
@@ -616,6 +659,7 @@ static void otar_seen_clear(settings_t *st)
 {
 	memset(st->otar_cut, 0, sizeof st->otar_cut);	// a withdrawn keyset belongs to the net left (7.9)
 	st->otar_cut_kid = 0;
+	memset(st->otar_run, 0, sizeof st->otar_run);	// ... and so does an open rekey run (9)
 	st->otar_seen = 0;
 	memset(st->otar_seen_nc, 0, sizeof st->otar_seen_nc);
 	memset(st->otar_seen_id, 0, sizeof st->otar_seen_id);
@@ -1113,6 +1157,8 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 		net.put_done = false;
 		net.want_put = true;
 		eng.ros_due = true;
+		if (e->flags & OTAR_M_REVOKED)
+			rk_drop_id(e->id);	// out of this radio's own rekey run at once, before the entry is even stored
 		return;
 	}
 	eng.ack.msgnum = next_msgnum(now);
@@ -1891,6 +1937,12 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 			otar_note_ack(OTAR_AN_UNWANTED, 0);
 		return;
 	}
+	// A revoked radio's HELLO is dropped (7.12), unanswered: no REKEY of a run, no catch-up, no "up to date". And it
+	// is out of an open run, where a revoke that came after the run started (another net control's ROSTER) left it
+	if (!ack && !member_ok(src)) {
+		rk_drop_id(src);
+		return;
+	}
 	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
 	if (!pair_keys(v->dmr.own_id, src, n->net_id, ukek, kmac)) {
 		if (ack)
@@ -2046,6 +2098,7 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 	if (!rk->armed) {
 		if (shown) {
 			rk->armed = true;
+			run_mark(true, rk->kid, now);	// a restart from here on takes the run up again (rk_resume)
 		} else {
 			if ((int32_t)(now - rk->armed_by) >= 0)
 				rk_free();	// the radio didn't take it: no run
@@ -2101,6 +2154,7 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 		if (rk->changeover != 0 && !eng.co_hand && v->otar.on && v->otar.kid == rk->kid)
 			(void)co_start(v, rk->kid, rk->keyset, n->net_id, n->rank, false);
 		eng.co_hand = false;
+		run_mark(false, 0, now);
 		rk_free();
 		return true;
 	}
@@ -2113,12 +2167,18 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 		}
 		return false;
 	}
-	if (eng.out_len != 0 || eng.sending)
+	// Not between a revoke's ROSTER or a silent revoke's REKEY and its ACK: those go during a run (ros_step, 7.12)
+	if (eng.out_len != 0 || eng.sending || eng.ros.waiting || eng.sr.waiting)
 		return false;
 	for (uint8_t i = 0; i < rk->n; i++) {
 		rk_member_t *mm = &rk->m[i];
 		if (mm->state == UI_RK_OK || mm->state == UI_RK_SYNC || (int32_t)(now - mm->due) < 0)
 			continue;
+		// Revoked since the run started (7.5): never sent the key, nor a WITHDRAW; out of the run
+		if (!member_ok(mm->id)) {
+			rk_drop(rk, i);
+			return true;
+		}
 		uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
 		if (!pair_keys(v->dmr.own_id, mm->id, n->net_id, ukek, kmac)) {
 			mm->state = UI_RK_FAIL;
@@ -2199,7 +2259,9 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 // The net control's roster run: the next wanted pair, its ROSTER out, then its ACK (on_member) or a try again
 static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
-	if (!eng.ros.on || eng.rk != NULL || net.want_put || net.job_running)
+	// Not during a rekey run, but for one entry's run (a revoke made during the run, ui_svc_net_revoke: the net is
+	// told now, not at a changeover hours away), between the run's REKEYs
+	if (!eng.ros.on || (eng.rk != NULL && (!eng.ros.one || eng.rk->cur != 0xFF)) || net.want_put || net.job_running)
 		return false;	// this radio's own roster write goes first (a rank or a revoke)
 	if (eng.ros.waiting) {
 		if ((int32_t)(now - eng.ros.ack_by) < 0)
@@ -2825,9 +2887,17 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		wd_answer(v, &n, now);
 	// A net control after a restart: a cancel run whose withdrawn keyset is still above the active one is taken up
 	// again (its run was in RAM), so a member still holding it is told before it could change over to it
-	if (eng.cut_resume && n.rank != 0 && v->otar.on && eng.rk == NULL) {
+	// ... and first a rekey run whose key this radio made and still holds as its next keyset (rk_resume): the members
+	// it hadn't reached get the key, and the CHANGEOVER goes at the changeover
+	// (once this radio's message numbers are ready: the CHANGEOVER takes one; and, with a next keyset that changes
+	// over by the clock, once this radio has a clock: until then it can't tell whether that time has passed, and
+	// members that changed over meanwhile would answer every REKEY of the run "old", minute after minute)
+	if (eng.cut_resume && n.rank != 0 && v->otar.on && eng.rk == NULL && mn_ok &&
+	    (v->otar.clock_ok || !v->otar.has_next || v->otar.changeover == 0)) {
 		eng.cut_resume = false;
-		cut_resume(v, now);
+		rk_resume(v, &n, now);
+		if (eng.rk == NULL)
+			cut_resume(v, now);
 	}
 	if (eng.manage_due && n.rank == 0)
 		manage_joined(v);
@@ -2916,7 +2986,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			sr_end(UI_SR_NO_ANSWER);
 		changed = true;
 	}
-	if (eng.sr.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && !eng.ros.waiting && eng.rk == NULL) {
+	// During a rekey run too (the member is out of the run already, ui_svc_net_silent_revoke), between its REKEYs
+	if (eng.sr.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && !eng.ros.waiting &&
+	    (eng.rk == NULL || eng.rk->cur == 0xFF)) {
 		sr_send(v, &n, now);
 		changed = true;
 	}
@@ -2973,7 +3045,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 }
 
 // Every member a run sends to: the roster but this radio and the revoked
-static void rk_fill(rekey_t *rk, uint32_t own)
+// Each due from now: the clock wraps, and a due of 0 reads as far in the future once the radio has been on 24.8 days
+static void rk_fill(rekey_t *rk, uint32_t own, uint32_t now)
 {
 	uint16_t total = 0, first = 0;
 	otar_member_t page[2];
@@ -2981,7 +3054,7 @@ static void rk_fill(rekey_t *rk, uint32_t own)
 		uint16_t got = otar_roster_window(first, page, 2, &total);
 		for (uint16_t i = 0; i < got; i++)
 			if (page[i].id != own && !(page[i].flags & OTAR_M_REVOKED) && rk->n < OTAR_ROSTER_MAX - 1u)
-				rk->m[rk->n++] = (rk_member_t){ .id = page[i].id, .state = UI_RK_WAIT };
+				rk->m[rk->n++] = (rk_member_t){ .id = page[i].id, .state = UI_RK_WAIT, .due = now };
 		first = (uint16_t)(first + got);
 		if (got == 0)
 			break;
@@ -3010,8 +3083,51 @@ static void cut_resume(const radio_view_t *v, uint32_t now)
 	rk->cur = 0xFF;
 	rk->cancel_by = now + CANCEL_RESUME_MS;
 	rk->drop_at = now - 2000u;	// this radio's own copy dropped too, if it still holds it
-	rk_fill(rk, v->dmr.own_id);
+	rk_fill(rk, v->dmr.own_id, now);
 	eng.rk = rk;
+}
+
+// A net control after a restart (otar.md 9): the rekey run it had open (settings otar_run: the next keyset is one
+// this radio made) taken up again. The run was in RAM, so who had the key already isn't known: every member on the
+// roster, not revoked, is sent the REKEY again, one at a time as in any run; one that holds the keyset answers HELD at
+// once and counts. The key is the stored one, its number and changeover the radio task's (settings_t.otar). When the
+// changeover came while this radio was off (its clock changed it over at the start), only the CHANGEOVER is left to
+// send, as at a run's end: the members without a clock wait for it, and one never reached asks with HELLO
+static __attribute__((noinline)) void rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+{
+	settings_t *st = settings_begin();
+	bool on = st->otar_run[0] != 0;
+	uint8_t kid = st->otar_run[1];
+	settings_end(0);
+	if (!on)
+		return;
+	if (v->otar.has_next && v->otar.next_kid == kid) {
+		rekey_t *rk = pvPortMalloc(sizeof *rk);
+		if (rk == NULL)
+			return;
+		memset(rk, 0, sizeof *rk);
+		if (codeplug_traffic_key(v->otar.system, DMR_AES_ALG_AES256, kid, rk->tek, OTAR_KEY_LEN) == (int)OTAR_KEY_LEN) {
+			(void)kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, rk->tek, OTAR_KEY_LEN, rk->kcv);
+			rk->keyed = true;
+			rk->armed = true;
+			rk->kid = kid;
+			rk->system = v->otar.system;
+			rk->keyset = v->otar.next_keyset != 0 ? v->otar.next_keyset : (uint32_t)v->otar.keyset + 1u;
+			rk->changeover = v->otar.changeover;
+			rk->cur = 0xFF;
+			rk_fill(rk, v->dmr.own_id, now);
+			eng.rk = rk;
+			eng.co_hand = false;
+			if (rk->changeover != 0)
+				(void)ui_svc_net_send_time(v);	// as at a rekey by the clocks: the members without a clock (7.4)
+			return;
+		}
+		crypto_wipe(rk, sizeof *rk);	// the key is gone from the codeplug: nothing to send
+		vPortFree(rk);
+	} else if (!v->otar.has_next && v->otar.has_kid && v->otar.kid == kid) {
+		(void)co_start(v, kid, v->otar.keyset, n->net_id, n->rank, false);
+	}
+	run_mark(false, 0, now);
 }
 
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
@@ -3056,7 +3172,7 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	}
 	rk->mins = v->otar.clock_ok ? mins : 0u;	// by the clocks, else by hand; counted from when the key is made
 	rk->cur = 0xFF;
-	rk_fill(rk, v->dmr.own_id);
+	rk_fill(rk, v->dmr.own_id, hal_millis());
 	rk_free();	// a cancel run, if any (see above)
 	eng.rk = rk;
 	eng.co_hand = false;
@@ -3184,6 +3300,7 @@ uint8_t ui_svc_net_cancel_change(const radio_view_t *v)
 	}
 	rk->drop_at = now;
 	crypto_wipe(rk->tek, sizeof rk->tek);	// sent no more
+	run_mark(false, 0, now);	// after a restart the cancel run is taken up (cut_resume), not the rekey
 	cut_put(rk->keyset, rk->kid, now);
 	radio_req_otar(RADIO_OTAR_DROP_NEXT, rk->kid);
 	run_again(rk, now);
@@ -3305,10 +3422,15 @@ static uint8_t own_rank(void)
 	return r;
 }
 
+// A roster change waits for these. A revoke waits for no more: not for a rekey run, which may stay open for a day
+static bool roster_busy(void)
+{
+	return eng.ros.on || net.want_put || net.job_running || eng.sr.state == UI_SR_SENDING || eng.sr.revoke_due;
+}
+
 static bool net_busy(void)
 {
-	return eng.rk != NULL || eng.ros.on || net.want_put || net.job_running || eng.sr.state == UI_SR_SENDING ||
-	       eng.sr.revoke_due;
+	return eng.rk != NULL || roster_busy();
 }
 
 static void ros_start(uint32_t only, bool one, bool to_it)
@@ -3353,7 +3475,10 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	uint8_t own = own_rank();
 	if (own == 0)
 		return UI_NET_NOT_NC;
-	if (net_busy())
+	// During a rekey run too (it stays open until its changeover, up to a day): the radio is out of the run at once,
+	// so it is sent no REKEY (nor a cancel's WITHDRAW) from here on, and its entry goes to the net between the run's
+	// REKEYs (ros_step). A key it took before the revoke it keeps: Cancel the change or the next rekey answers that
+	if (roster_busy())
 		return UI_NET_BUSY;
 	otar_member_t m;
 	if (id == v->dmr.own_id || !otar_roster_find(id, &m) || (m.flags & OTAR_M_REVOKED))
@@ -3361,6 +3486,7 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	if (m.rank != 0 && m.rank <= own)
 		return UI_NET_HIGHER;
 	m.flags |= OTAR_M_REVOKED;
+	rk_drop_id(id);
 	put_and_tell(&m, true);		// the radio is told too: Removed from the net (7.5)
 	return UI_NET_OK;
 }
@@ -3447,8 +3573,8 @@ uint8_t ui_svc_net_silent_revoke(const radio_view_t *v, uint32_t id)
 		return UI_NET_NOT_NC;
 	if (!v->otar.on)
 		return UI_NET_NOT_MANAGED;
-	if (net_busy())
-		return UI_NET_BUSY;
+	if (roster_busy())
+		return UI_NET_BUSY;	// not for a rekey run: as Revoke (ui_svc_net_revoke)
 	otar_member_t m;
 	if (id == v->dmr.own_id || !otar_roster_find(id, &m) || (m.flags & OTAR_M_REVOKED))
 		return UI_NET_NO_MEMBER;
@@ -3462,8 +3588,11 @@ uint8_t ui_svc_net_silent_revoke(const radio_view_t *v, uint32_t id)
 	uint32_t cut = cut_get(&ckid);
 	if (cut > ks)
 		ks = cut;
+	if (eng.rk != NULL && eng.rk->keyset > ks)
+		ks = eng.rk->keyset;	// ... and the number of a run whose key isn't this radio's next yet
 	if (ks >= 0xFFFFu)
 		return UI_NET_BUSY;
+	rk_drop_id(id);		// out of an open rekey run from now: its only REKEY is the throwaway's
 	memset(&eng.sr, 0, sizeof eng.sr);
 	eng.sr.id = id;
 	eng.sr.keyset = ks + 1u;
@@ -3498,6 +3627,7 @@ void ui_svc_net_accept(bool yes)
 		net.put_done = false;
 		net.want_put = true;
 		net.page_ok = false;
+		rk_drop_id(eng.pend.e.id);	// the lost net control, revoked: out of this radio's own rekey run
 	}
 	eng.pend.on = false;
 }

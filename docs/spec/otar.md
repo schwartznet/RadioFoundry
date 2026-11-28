@@ -125,7 +125,8 @@ changes all its UKEKs (the professional "change UKEK"); NC sends the new public 
    later gets the net's active key from the NC as a REKEY to change over to at once (9). A member that already holds
    it (its codeplug was loaded with it) needs nothing more. A member that didn't manage keys starts managing the AES
    channel it joined on, with that channel's key as its active one (as Net keys > Manage keys), so its HELLO goes out;
-   joined on another channel, it stays unmanaged until Manage keys.
+   joined on another channel, it stays unmanaged until Manage keys. Joining empties the member's roster first (31):
+   the net control it joined at is then its only entry, and no net control of a net it was in before is left listed.
 3. NC sends the new roster entry to every other member (ROSTER). NC 1 gives ranks 2-4 on the roster.
 
 The roster can also be built in the web editor and written with the codeplug (public keys only). A radio's private
@@ -250,6 +251,12 @@ refused as old, so the lost radio could stop the very rekey meant to shut it out
 
 ROSTER adds a member, changes a rank or a public key, or revokes. Revoking an NC of higher rank than the sender asks
 the member's user first (10). A radio told it is revoked shows "Removed from the net".
+
+A revoked radio is never sent a REKEY, whenever the revoke comes (31). A net control looks the radio up on its roster
+before every REKEY and every WITHDRAW of a run, and drops a revoked radio's HELLO unanswered. Revoke and Silent revoke
+are taken during a rekey run: the radio leaves the run at once (Net status counts the others, "1 of 1 have it"), and
+its revoked entry goes to the net between the run's REKEYs. A key the radio took before it was revoked stays with it:
+Cancel the change (7.9) while the run is open, or a rekey after the changeover, is the answer to that.
 
 ZEROIZE is taken only when the member's Net > **Remote wipe** is On. It is On by default, and set On again whenever
 the radio joins or starts a net, so a radio updated from an older build gets it at its next join; the radio's user can
@@ -443,6 +450,10 @@ once every member is done, or after 10 minutes. A member that was off meanwhile 
 carries its next keyset (9), and a net control that withdrew that number (and isn't above it yet) answers with WITHDRAW
 before anything else. That works after the net control's restart too, the number being in its settings.
 
+A revoked radio gets no WITHDRAW, not from the cancel run and not at its HELLO: the net sends a revoked radio nothing
+but its own "Removed from the net" entry (7.5), and it leaves the cancel run, which counts and ends on the other
+members. Nothing is lost by that: a cancelled key is never used, whether or not that radio drops it.
+
 **The next rekey.** The withdrawn number is never used again for another key: a member that missed the WITHDRAW still
 holds it with the old key and would refuse a different one under it. Rekey now numbers its keyset above it (the step
 limit of 7.1 still applies) and tells its own radio that number (`RADIO_OTAR_NEXT_KS`). A member holding the withdrawn
@@ -521,6 +532,9 @@ again answered "keyset 17 differs", and its texts didn't reach the net. Nothing 
 (Revoke, Rekey now and the roster wait). Silent only in that the radio isn't told: its user will notice that the net
 went quiet.
 
+A silent revoke is taken during a rekey run too (31): the radio leaves the run, the throwaway is numbered above the
+run's keyset, and the run's REKEYs to the other members wait while the throwaway's ACK is awaited.
+
 ## 8. Keys in use
 
 On an OTAR system a channel names a CKR, not a key ID. The radio transmits with the active keyset's TEK for that CKR
@@ -546,6 +560,10 @@ the changeover time (in 5 min, 1 h, 6 h, 24 h, at a time, or on command), then s
 retries unanswered members every 60 s until the changeover, in the background while NC stays on the net's
 channel. A HELLO from a member that hasn't the run's key gets its REKEY at once. At the changeover time NC sends
 CHANGEOVER.
+A restart of NC during a run doesn't end it (31): NC remembers that its next keyset is one it made (settings
+`otar_run`) and, back on, sends the REKEY to every member again, one at a time as before. A member that has the key
+answers "held" at once; one not reached before the restart gets it now. The CHANGEOVER goes at the changeover, also
+when that came while NC was off. With a changeover by the clock, NC waits for its clock before it takes the run up.
 Outside a rekey run, a HELLO whose active keyset number is below NC's gets NC's active key as a REKEY with flag bit 1: a member that
 just joined, or that was off through a changeover, catches up and changes over to it at once. Its old key stays as the
 overlap ([key-fill.md](key-fill.md)) as after any changeover.
@@ -626,7 +644,8 @@ over names the key and how many members hold it, and warns that the others can't
 |---|---|---|
 | Radio private key | Its own flash record, never the codeplug or a file; erased by the emergency wipe | 32 B |
 | Net ID, rank, own public key | Settings record | about 40 B |
-| Roster | Codeplug records (public) | 40 B per member, up to 64 |
+| Roster | Codeplug records (public). Emptied by Leave, Start a net and Join a net, and by every wipe, the keys-only one and a net control's ZEROIZE too ([zeroize.md](zeroize.md) 4.1): it names who may command the radio | 40 B per member, up to 64 |
+| A net control's open rekey run | Settings record (`otar_run`): a flag and the key ID of the next keyset it made | 2 B |
 | Keysets | Traffic key records of the OTAR system, plus a record with keyset numbers, changeover time and state | 32 B per TEK + 16 B |
 | Message numbers | Settings record: own, and the last taken from each NC | 20 B |
 | The net's channel (7.8) | Settings record | 28 B |
@@ -1167,3 +1186,32 @@ rekey run's REKEY sent while the check waits, and Leave forgetting the answers. 
 net control, row 10 during a rekey, none on a member, "No members" without any), the Roll call screen asking and each
 answer, the count, Back leaving the check running and a finished check started again. `uiSim --layout` checks the
 screen at every display size.
+
+## 31. Fourth review: a revoke during a rekey, the roster at a join, a restart during a rekey (as built, 2026-11-28)
+
+Three findings of an independent review of the engine, each confirmed in the code and fixed.
+
+| Found | Fix |
+|---|---|
+| A revoked radio could still be sent the next key. The run's member list was made once, at Rekey now, and a run stays open until its changeover (up to a day). The net control with the run open answered its own Revoke "A rekey is running"; a revoke by another net control was stored, and the run kept sending. The revoked radio's HELLO got the run's REKEY at once, and outside a run was answered "up to date" | The roster is read before every REKEY and WITHDRAW of a run and for every HELLO (`member_ok`): a radio revoked or gone from the roster leaves the run (`rk_drop`) and its HELLO is dropped unanswered. Revoke and Silent revoke no longer wait for a rekey run: the radio leaves the run in the same call, before the roster write, and a revoke's one entry goes to the net between the run's REKEYs (the run sends nothing between a ROSTER or a throwaway REKEY and its ACK). A ROSTER from another net control that revokes takes the radio out of this radio's run as it is accepted. Rank changes, Take over, Send the roster and the net's channel still wait for the run |
+| What Net status shows | The revoked radio's row goes and the count is of the others ("Key 38: 1 of 1 have it"); Members shows it "revoked". A cancel run ends once the others dropped the key |
+| A revoked radio and WITHDRAW | Not sent (7.9): the net tells a revoked radio nothing more, as at its HELLO (`wd_send`), and a cancelled key is never used |
+| What a revoke can't do | Take back a key the radio already took from the open run. Net status showed it "OK" before the revoke: Cancel the change, then Rekey now, or a rekey after the changeover (7.5). The Revoke prompt doesn't say so yet |
+| Joining a net kept the last net's roster: join only added the net control joined at. A radio that had been in net A (then wiped with keys only, or passed on) and joined net B still listed A's net controls, and whoever held one of their keys could wipe, silence, rekey or locate it in B | Join empties the roster, then stores the new net control (`otar_roster_join`, one storage job). The net goes into the settings only after both: a power cut on the way leaves the radio in no new net with an emptied or part-emptied roster, which nobody can use, never the new net with an old net control listed. An entry that can't be removed fails the join ("write failed") and the new net control isn't stored |
+| The keys-only wipe, Clear all keys and a net control's ZEROIZE left the roster and the net's other traces | They remove the roster records (0x1E00-0x1E3F) with the keys, in the same journaled rewrite, and clear the net's channel, the net controls' IDs and message numbers, a withdrawn keyset and an open run from the settings ([zeroize.md](zeroize.md) 4.1). This radio's own message number is kept: it only goes up |
+| A net control restarted during a rekey run (a battery swap) kept the next key and changed over on time, but sent the key to nobody else and no CHANGEOVER: only a cancel run was taken up again. Members not yet reached were left to notice by themselves (30.1) | The run is remembered: `settings_t.otar_run` (two octets that were reserved, [settings-store.md](settings-store.md)) holds a flag and the key ID from the moment the radio holds the key it made as its next keyset, until the run ends (the changeover, Cancel the change, or leaving the net). At the start a net control that finds the mark and still holds that key as its next keyset builds the run again (`rk_resume`): the key from the key store, the number and changeover from its keysets, every member on the roster not revoked. Who had the key isn't known any more, so each is sent the REKEY again, one at a time with the usual wait for its ACK: a member holding it answers "held" (7.2) and counts. When the changeover came while it was off, it sends the CHANGEOVER and has no run. With a changeover by the clock and no clock yet (before a GPS fix), it waits for the clock: it can't tell whether the changeover has passed, and members that changed over would answer every REKEY "old", minute after minute. TIME goes out first when the changeover is by the clocks, as at a rekey (7.4) |
+| A run started after 24.8 days without a restart sent nothing: each member's "due" was 0, which the wrapping millisecond clock reads as far ahead | Each member is due from the moment the run is made (`rk_fill`), in a rekey, a cancel run taken up and a rekey taken up |
+
+A resumed run costs one REKEY and one ACK per member, once, paced as any run; a member that doesn't answer is tried
+every minute as before.
+
+Tests: `otarEngineTest` (825 checks, with a run and both kinds of run taken up at 28 days of uptime) gains a second member and a restart (the engine's RAM state gone, the settings,
+key store and roster kept): Revoke taken during a run, the radio out of the run and its entry sent while the run is
+open; no retry and no HELLO answer to a radio another net control revoked; no "up to date" to a revoked radio outside
+a run; no WITHDRAW to one in a cancel run, which ends on the others; an ACK still counted for the right member after
+an earlier one left the run; Silent revoke during a run; the roster at a join (the old net's entries gone, a failed
+clear storing nothing); a restart during a run (the same key, number and changeover to every member, one at a time,
+"held" counted, the CHANGEOVER at the changeover, nothing after the next restart), a restart through the changeover,
+a restart without a clock (nothing until it has one), a cancelled change taken up as a cancel run, a member revoked before the restart left out. `zeroizeTest` adds the
+roster record and the net's settings to the keys-only wipe. Each new check fails with its fix taken out. The call in
+key fill that picks `otar_roster_join` for a join isn't covered by a host test (`keyFillTest` builds without OTAR).

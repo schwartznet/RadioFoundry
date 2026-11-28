@@ -122,8 +122,11 @@ bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
 	kv_n++;
 	return true;
 }
+static bool kv_remove_fail;	// a remove that fails (a flash write refused)
 bool codeplug_kv_remove(uint16_t key)
 {
+	if (kv_remove_fail)
+		return false;
 	kv_ser++;
 	for (int i = 0; i < kv_n; i++)
 		if (kv[i].key == key) {
@@ -249,6 +252,7 @@ void radio_req_otar(uint8_t op, uint32_t value)
 	}
 }
 static radio_view_t view;
+static bool no_clock;		// the radio has no clock yet (after a restart, before a GPS fix)
 static const radio_view_t *v_now(void)
 {
 	memset(&view.otar, 0, sizeof view.otar);
@@ -260,9 +264,9 @@ static const radio_view_t *v_now(void)
 	view.otar.has_next = otar_kid(&keys, OTAR_NEXT, 1, &view.otar.next_kid);
 	view.otar.next_keyset = keys.ks_next;
 	view.otar.changeover = keys.changeover;
-	view.otar.clock_ok = true;
-	view.otar.now_min = 30u * 1440u + now_ms / 60000u;
-	view.otar.clock_src = UTC_SRC_GPS;
+	view.otar.clock_ok = !no_clock;
+	view.otar.now_min = no_clock ? 0u : 30u * 1440u + now_ms / 60000u;
+	view.otar.clock_src = no_clock ? 0u : UTC_SRC_GPS;
 	return &view;
 }
 
@@ -3121,6 +3125,383 @@ static void test_rollcall(void)
 	CHECK(!cv.on && !cv.done && cv.members == 0);
 }
 
+// ===================== after the review of 2026-11-28 (otar.md 31): a second member, and a restart
+// Net control 1 with two members, the test's radio (first in a run) and member b, on keyset 4
+static void nc_two(uint32_t *b, uint8_t b_km[32])
+{
+	uint8_t b_pub[32];
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, b, b_pub, b_km);
+	roster_add(*b, 0, b_pub);
+	otar_start(&keys, 0, 77);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	drop_mode = 0;
+	run(3000);
+	out_n = 0;
+}
+
+// The messages of one type sent to radio id (by the header: a REKEY to member b can't be opened without its UKEK),
+// and the last one's message number
+static int raw_to(uint32_t id, uint8_t type)
+{
+	int k = 0;
+	for (int i = 0; i < out_n; i++)
+		k += !outbox[i].group && outbox[i].dst == id && outbox[i].m[2] == type;
+	return k;
+}
+
+static uint32_t raw_num(uint32_t id, uint8_t type)
+{
+	for (int i = out_n - 1; i >= 0; i--)
+		if (!outbox[i].group && outbox[i].dst == id && outbox[i].m[2] == type)
+			return (uint32_t)outbox[i].m[5] << 24 | (uint32_t)outbox[i].m[6] << 16 | (uint32_t)outbox[i].m[7] << 8 |
+			       outbox[i].m[8];
+	return 0;
+}
+
+// The last REKEY (or WITHDRAW) to the test's radio, opened
+static bool last_of(uint8_t type, otar_msg_t *r)
+{
+	for (int i = out_n - 1; i >= 0; i--)
+		if (out_open(i, r) && r->type == type)
+			return true;
+	return false;
+}
+
+static void roster_revoke(uint32_t id)
+{
+	otar_member_t m;
+	CHECK(otar_roster_find(id, &m));
+	m.flags |= OTAR_M_REVOKED;
+	CHECK(otar_roster_put(&m));
+}
+
+// A run by hand on keyset 5: the test's radio has the key, member b was sent it once and didn't answer. The key's
+// check value into kcv
+static void run_half_done(uint32_t b, uint16_t mins, otar_msg_t *r, uint8_t kcv[3], uint8_t *buf)
+{
+	CHECK(ui_svc_net_rekey(v_now(), mins) == UI_NET_OK);
+	run(5000);
+	CHECK(last_of(OTAR_REKEY, r) && r->keyset == 5);
+	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, r->tek, 32, kcv));
+	CHECK(raw_to(b, OTAR_REKEY) == 0);	// one member at a time
+	ack_rekey(5, r, OTAR_ACK_STORED, buf);
+	run(3000);
+	CHECK(raw_to(b, OTAR_REKEY) == 1);
+}
+
+// A revoked radio never gets a REKEY (7.5): revoked while a run is open, by this radio or by another net control
+static void test_revoke_in_run(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], b_km[32], kcv[3];
+	uint32_t b, id;
+	uint8_t state, tries;
+	otar_msg_t r, m;
+	otar_member_t e;
+	ui_rekey_view_t rv;
+
+	// Revoke during an open run: taken (it was "A rekey is running" until the changeover), the radio out of the run at
+	// once, its entry to the net and to the radio itself while the run is still open
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	CHECK(ui_svc_net_revoke(v_now(), b) == UI_NET_OK);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1 && rv.done == 1);
+	CHECK(ui_svc_net_rekey_member(0, &id, &state, &tries) && id == PEER_ID && !ui_svc_net_rekey_member(1, &id, &state, &tries));
+	out_n = 0;
+	for (int i = 0; i < 4; i++)
+		run(60000);	// past the wait for its ACK and the retry a minute later
+	CHECK(raw_to(b, OTAR_REKEY) == 0);
+	CHECK(otar_roster_find(b, &e) && (e.flags & OTAR_M_REVOKED));
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) >= 1 && raw_to(b, OTAR_ROSTER) >= 1);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1 && rv.done == 1);
+	// Its HELLO: dropped, no REKEY and no "up to date"
+	out_n = 0;
+	deliver(b, ENGINE_ID, false, buf, hello_from(b, b_km, 4, 900, buf));
+	run(3000);
+	CHECK(sent_to(b) == 0);
+
+	// Revoked by another net control during the run (its ROSTER stored here): no retry goes to it
+	nc_two(&b, b_km);
+	run_half_done(b, 0, &r, kcv, buf);
+	roster_revoke(b);
+	out_n = 0;
+	for (int i = 0; i < 3; i++)
+		run(60000);
+	CHECK(raw_to(b, OTAR_REKEY) == 0);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1 && rv.done == 1);
+
+	// ... nor at its HELLO, which got the run's REKEY at once
+	nc_two(&b, b_km);
+	run_half_done(b, 0, &r, kcv, buf);
+	roster_revoke(b);
+	out_n = 0;
+	deliver(b, ENGINE_ID, false, buf, hello_from(b, b_km, 4, 901, buf));
+	run(3000);
+	CHECK(sent_to(b) == 0);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.members == 1);
+
+	// Outside a run too: a revoked radio's HELLO isn't answered "up to date"
+	nc_two(&b, b_km);
+	roster_revoke(b);
+	deliver(b, ENGINE_ID, false, buf, hello_from(b, b_km, 4, 902, buf));
+	run(3000);
+	CHECK(sent_to(b) == 0);
+
+	// A cancel run: no WITHDRAW to a radio revoked meanwhile (it is told nothing more), and the run ends on the others
+	nc_two(&b, b_km);
+	run_half_done(b, 0, &r, kcv, buf);
+	inv_answer(b, b_km, raw_num(b, OTAR_REKEY), OTAR_ACK_STORED, 5, kcv);
+	run(500);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.members == 2 && rv.done == 2);
+	roster_revoke(b);
+	CHECK(ui_svc_net_cancel_change(v_now()) == UI_NET_OK);
+	out_n = 0;
+	run(30000);	// the WITHDRAW to the test's radio, its ACK waited for; then member b's turn
+	CHECK(last_of(OTAR_WITHDRAW, &r) && raw_to(b, OTAR_WITHDRAW) == 0);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.cancel && rv.members == 1);
+	out_n = 0;
+	run(60000);	// the retry
+	CHECK(last_of(OTAR_WITHDRAW, &r) && raw_to(b, OTAR_WITHDRAW) == 0);
+	memset(&m, 0, sizeof m);
+	m.keyset = 5;
+	m.ckr = 1;
+	m.result = OTAR_ACK_DROPPED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(!rv.on);
+
+	// The member before the one whose ACK is awaited revoked: the ACK still counts for the right member
+	nc_two(&b, b_km);
+	run_half_done(b, 0, &r, kcv, buf);
+	CHECK(ui_svc_net_revoke(v_now(), PEER_ID) == UI_NET_OK);
+	inv_answer(b, b_km, raw_num(b, OTAR_REKEY), OTAR_ACK_STORED, 5, kcv);
+	run(500);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.members == 1 && rv.done == 1);
+	CHECK(ui_svc_net_rekey_member(0, &id, &state, &tries) && id == b && state == UI_RK_OK);
+
+	// Silent revoke during a run: taken too, the radio out of the run, its throwaway key numbered above the run's
+	nc_two(&b, b_km);
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK);
+	run(3000);
+	CHECK(last_of(OTAR_REKEY, &r) && r.keyset == 5);
+	CHECK(ui_svc_net_silent_revoke(v_now(), PEER_ID) == UI_NET_OK);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1);
+	out_n = 0;
+	run(2000);
+	CHECK(last_of(OTAR_REKEY, &r) && (r.flags & (OTAR_RK_NOW | OTAR_RK_DROP)) == (OTAR_RK_NOW | OTAR_RK_DROP) &&
+	      r.keyset == 6);
+	CHECK(raw_to(PEER_ID, OTAR_REKEY) == 1);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.keyset = r.keyset;
+	m.ckr = 1;
+	m.echo = r.msgnum;
+	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, r.tek, 32, m.kcv));
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(30000);
+	CHECK(ui_svc_net_silent_revoke_state(PEER_ID) == UI_SR_DONE);
+	CHECK(otar_roster_find(PEER_ID, &e) && (e.flags & OTAR_M_REVOKED));
+	// The run goes on to the other member, which is told of the revoke meanwhile; the radio itself is told nothing
+	CHECK(raw_to(b, OTAR_REKEY) >= 1 && raw_to(b, OTAR_ROSTER) >= 1);
+	CHECK(raw_to(PEER_ID, OTAR_REKEY) == 1 && raw_to(PEER_ID, OTAR_ROSTER) == 0);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1);
+}
+
+// Joining a net (otar.md 6): the roster is that net's alone, not the last net's with one more
+static void test_join_roster(void)
+{
+	uint8_t old_pub[32], old_km[32], new_pub[32], new_km[32];
+	uint32_t old_nc, new_nc;
+	uint16_t total = 0;
+	otar_member_t m, got;
+	setup(0);
+	other_member(7, &old_nc, old_pub, old_km);
+	other_member(8, &new_nc, new_pub, new_km);
+	roster_add(old_nc, 1, old_pub);		// the net it was in: its net controls, and itself
+	roster_add(OTHER_NC, 2, old_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	memset(&m, 0, sizeof m);
+	m.id = PEER_ID;
+	m.rank = 1;
+	memcpy(m.pub, peer_pub, 32);
+	CHECK(otar_roster_join(&m));
+	CHECK(otar_roster_window(0, NULL, 0, &total) == 0 && total == 1);
+	CHECK(otar_roster_find(PEER_ID, &got) && got.rank == 1 && memcmp(got.pub, peer_pub, 32) == 0);
+	CHECK(!otar_roster_find(old_nc, &got) && !otar_roster_find(OTHER_NC, &got));
+	// An old entry that can't be removed: the join fails and the new net control isn't stored next to it
+	m.id = new_nc;
+	memcpy(m.pub, new_pub, 32);
+	kv_remove_fail = true;
+	CHECK(!otar_roster_join(&m));
+	kv_remove_fail = false;
+	CHECK(!otar_roster_find(new_nc, &got));
+}
+
+static int changeovers(void)
+{
+	int co = 0;
+	for (int i = 0; i < out_n; i++)
+		co += outbox[i].group && outbox[i].m[2] == OTAR_CHANGEOVER;
+	return co;
+}
+
+// A restart: what the engine held in RAM gone (its run, what it waited for); the settings, the key store and the
+// roster kept. The engine starts again as it does at power-on, when it finds itself in a net
+static void restart(void)
+{
+	uint8_t flags = live.otar_net.flags;
+	live.otar_net.flags = 0;
+	run(200);
+	live.otar_net.flags = flags;
+	saved = live;
+}
+
+// A net control restarted during a rekey run takes the run up again (otar.md 9)
+static void test_restart_nc(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], b_km[32], kcv[3], key[32];
+	uint32_t b;
+	otar_msg_t r, r2;
+	ui_rekey_view_t rv;
+
+	nc_two(&b, b_km);
+	view.dmr.target_id = 9;
+	view.dmr.target_private = false;
+	run_half_done(b, 60, &r, kcv, buf);
+	uint8_t kid = r.kid;
+	uint32_t at = r.changeover;
+	memcpy(key, r.tek, 32);
+	CHECK(at != 0 && live.otar_run[0] == 1 && live.otar_run[1] == kid);
+	restart();
+	ui_svc_net_rekey_view(&rv);
+	CHECK(!rv.on);
+	out_n = 0;
+	run(5000);
+	// The same key, number and changeover, to every member again, one at a time
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && !rv.cancel && rv.kid == kid && rv.members == 2 && rv.done == 0 && rv.changeover == at);
+	CHECK(last_of(OTAR_REKEY, &r2) && r2.keyset == 5 && r2.kid == kid && r2.changeover == at &&
+	      (r2.flags & OTAR_RK_CLOCK) && memcmp(r2.tek, key, 32) == 0 && r2.msgnum > r.msgnum);
+	CHECK(raw_to(PEER_ID, OTAR_REKEY) == 1 && raw_to(b, OTAR_REKEY) == 0);
+	// The member that had it answers "held" and counts; the one never reached gets it now
+	ack_rekey(5, &r2, OTAR_ACK_HELD, buf);
+	run(3000);
+	CHECK(raw_to(PEER_ID, OTAR_REKEY) == 1 && raw_to(b, OTAR_REKEY) == 1);
+	inv_answer(b, b_km, raw_num(b, OTAR_REKEY), OTAR_ACK_STORED, 5, kcv);
+	run(500);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.done == 2);
+	// The changeover by the clock: CHANGEOVER to the talkgroup, the run over, nothing left for the next restart
+	(void)otar_change_over(&keys);
+	out_n = 0;
+	run(10000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(changeovers() >= 1 && !rv.on && live.otar_run[0] == 0);
+	restart();
+	out_n = 0;
+	run(10000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(!rv.on && out_n == 0);
+
+	// Off through the changeover (its clock changed it over at the start): the CHANGEOVER all the same, no run
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	live.otar_net.flags = 0;
+	run(200);
+	(void)otar_change_over(&keys);
+	live.otar_net.flags = OTAR_NET_IN;
+	saved = live;
+	out_n = 0;
+	run(10000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(changeovers() >= 1 && !rv.on && live.otar_run[0] == 0);
+	CHECK(raw_to(PEER_ID, OTAR_REKEY) == 0 && raw_to(b, OTAR_REKEY) == 0);
+
+	// Back on without a clock yet, the changeover by the clock: nothing until it has one (it can't tell whether the
+	// changeover has passed, and members that changed over would answer every REKEY "old")
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	restart();
+	no_clock = true;
+	out_n = 0;
+	run(30000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(!rv.on && out_n == 0 && live.otar_run[0] == 1);
+	no_clock = false;
+	run(5000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 2 && raw_to(PEER_ID, OTAR_REKEY) == 1);
+
+	// A cancelled change isn't taken up as a rekey: the cancel run is (7.9)
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	CHECK(ui_svc_net_cancel_change(v_now()) == UI_NET_OK);
+	CHECK(live.otar_run[0] == 0);
+	restart();
+	out_n = 0;
+	run(5000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.cancel && raw_to(PEER_ID, OTAR_REKEY) == 0 && raw_to(PEER_ID, OTAR_WITHDRAW) == 1);
+
+	// A member revoked before the restart isn't in the run taken up
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	roster_revoke(b);
+	restart();
+	out_n = 0;
+	run(5000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1 && raw_to(b, OTAR_REKEY) == 0);
+
+	// Leaving the net forgets the run
+	ui_svc_net_leave();
+	run(1000);
+	CHECK(live.otar_run[0] == 0);
+	view.dmr.target_id = 0;
+}
+
+// On for more than 24.8 days (the millisecond clock past 2^31): a run still sends, and so does one taken up after a
+// restart at that uptime. Run last: the clock jumps
+static void test_long_uptime(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], b_km[32], kcv[3];
+	uint32_t b;
+	otar_msg_t r;
+	ui_rekey_view_t rv;
+	now_ms = 0x90000000u;
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	restart();
+	out_n = 0;
+	run(5000);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && raw_to(PEER_ID, OTAR_REKEY) == 1);
+	// ... with TIME to the members, as at a rekey by the clocks (7.4)
+	CHECK(raw_to(PEER_ID, OTAR_TIME) + raw_to(b, OTAR_TIME) >= 1);
+	// A cancel run taken up at that uptime sends too
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	CHECK(ui_svc_net_cancel_change(v_now()) == UI_NET_OK);
+	restart();
+	out_n = 0;
+	run(5000);
+	CHECK(raw_to(PEER_ID, OTAR_WITHDRAW) == 1);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -3160,6 +3541,10 @@ int main(void)
 #endif
 	test_auto_request();
 	test_rollcall();
+	test_revoke_in_run();
+	test_join_roster();
+	test_restart_nc();
+	test_long_uptime();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

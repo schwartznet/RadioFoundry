@@ -115,6 +115,14 @@ bool otar_roster_clear(void)
 	return ok;
 }
 
+bool otar_roster_join(const otar_member_t *nc)
+{
+	// The clear first, and nothing stored unless it was whole. The net itself goes into the settings only after this
+	// returns true, so a power cut on the way leaves the radio in no new net with an emptied (or part emptied) roster,
+	// which gives nobody a say; never the new net with a net control of the old one still listed
+	return otar_roster_clear() && otar_roster_put(nc);
+}
+
 int otar_join_build(uint16_t net_id, uint8_t rank, uint8_t *out, int cap)
 {
 	if (cap < (int)OTAR_JOIN_LEN || net_id == 0 || rank == 0 || rank > OTAR_RANK_MAX)

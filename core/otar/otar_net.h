@@ -40,6 +40,10 @@ bool otar_roster_find(uint32_t id, otar_member_t *m);
 bool otar_roster_put(const otar_member_t *m);
 // Every member removed (leaving a net). Housekeeping task
 bool otar_roster_clear(void);
+// Joining a net (otar.md 6): the roster becomes that net's alone: every entry of an earlier net removed, then the net
+// control joined at stored. An earlier net's net controls left listed could command this radio in the new net. False
+// when an entry couldn't be removed (nc is then not stored) or the write fails. Housekeeping task
+bool otar_roster_join(const otar_member_t *nc);
 
 // The join payload (class 3), and back: false for a payload that isn't one
 int otar_join_build(uint16_t net_id, uint8_t rank, uint8_t *out, int cap);

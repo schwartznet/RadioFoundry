@@ -104,6 +104,7 @@ someone who unlocks it first is not counted.
 
 Settings > Privacy > **Clear all keys** erases every key on the radio and keeps the channels, zones and contacts: the
 privacy slots, the traffic keys (AES and the other modes' keys), their copies in RAM and a running key fill session.
+An OTAR net goes with them: the radio's key pair, its keysets and the net's roster (4.1).
 It runs the same steps as a wipe with Wipe what at Keys only (4.1, 4.2, 4.5), whatever Wipe what is set to, and the
 radio restarts. It needs no wipe code and always asks first, whatever Wipe confirm says: **OK** clears, any other key
 goes back. A failure shows as for the wipe (4.5), and **OK** tries the keys again.
@@ -124,6 +125,8 @@ Erased with sector erases, read back blank.
 |---|---|---|---|
 | Traffic keys (0x1900-0x1CFF) and system secrets (0x0300-0x03FF) | The codeplug settings area, EEPROM image 0xE000 ([codeplug-settings.md](codeplug-settings.md), [channel-modes.md](channel-modes.md) 5.4, 7.4) | The two families removed, the rest kept: one journaled rewrite of the area's sector. An area that can't be read as ours (damaged, a later version, the sector buffer taken by a CPS session) or rewritten may hold keys all the same: its sector is erased | The area's sector and its reserved continuation (0xF000) erased |
 | Privacy key slots | The settings ring ([settings-store.md](settings-store.md) 3.1) | The slots zeroed in the live copy, then the scrub below | The settings back to their defaults, then the scrub |
+| An OTAR net's roster (0x1E00-0x1E3F; [otar.md](otar.md) 13, 31) | The codeplug settings area, as the traffic keys | Removed in the same rewrite. It holds public keys, no secret, but it names who may command the radio: left behind, a net control of the net wiped away would still be listed in the next net the radio joins | Erased with the area |
+| The OTAR net in the settings: the radio's key pair and net, its keysets, the randomness pool's seed, the net's channel, its net controls' DMR IDs and message numbers, a withdrawn keyset, an open rekey run | The settings ring | Zeroed in the live copy, then the scrub. The radio's own message number is kept (it only goes up) | The settings back to their defaults, then the scrub |
 
 **The scrub** (`settings_scrub`, `storage_scrub`). Every old settings record holds the keys of its day, so zeroing the
 live copy and saving isn't enough. Under the storage lock: every sector of the settings ring and both journal sectors

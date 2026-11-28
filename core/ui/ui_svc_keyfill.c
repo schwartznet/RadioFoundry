@@ -185,7 +185,9 @@ static void store_job(void *ctx)
 #endif
 #if CONFIG_OTAR
 	if (c->net_job) {
-		c->job_result = otar_roster_put(&c->member) ? KF_STORED : KF_RES_WRITE_FAILED;
+		// Joining: the roster of an earlier net goes first (otar_roster_join); a net control adding a member adds
+		bool ok = c->key == UI_KF_JOIN ? otar_roster_join(&c->member) : otar_roster_put(&c->member);
+		c->job_result = ok ? KF_STORED : KF_RES_WRITE_FAILED;
 		c->job = JOB_DONE;
 		return;
 	}

@@ -7,6 +7,7 @@
 #include "hal_time.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "otar/otar_net.h"
 #include "radio/radio.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
@@ -171,8 +172,12 @@ uint8_t zeroize_run(bool keys_only)
 		static const uint16_t secrets[] = {
 			CODEPLUG_KEY_SYS_KEY, CODEPLUG_KEY_SYS_KEY + 0xFFu,		// system secrets
 			CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_ZONE_TAG - 1u,		// traffic keys
+			// An OTAR net's roster (otar.md 13): public keys, no secret, but it names who may command this radio.
+			// Left behind, a net control of the net wiped away would be listed again in the next net joined
+			CODEPLUG_KEY_OTAR_ROSTER, CODEPLUG_KEY_OTAR_ROSTER + OTAR_ROSTER_MAX - 1u,
 		};
-		bool ok = keys_only ? codeplug_kv_remove_ranges(secrets, 2) : codeplug_wipe_keys();
+		bool ok = keys_only ? codeplug_kv_remove_ranges(secrets, sizeof(secrets) / sizeof(secrets[0]) / 2u) :
+				      codeplug_wipe_keys();
 		failed |= ok ? 0 : ZEROIZE_FAIL_KEYS;
 	}
 	failed |= radio_cleared() ? 0 : ZEROIZE_FAIL_RADIO;
@@ -185,6 +190,16 @@ uint8_t zeroize_run(bool keys_only)
 		memset(&st->otar_net, 0, sizeof(st->otar_net));	// the radio's X25519 key pair and its net (otar.md 5)
 		memset(st->entropy_seed, 0, sizeof(st->entropy_seed));	// the randomness pool's seed (key-fill.md 6.1)
 		memset(&st->otar, 0, sizeof(st->otar));	// its keysets: the keys they name are gone (otar.md 21)
+		// What else describes the net wiped away, as Leave the net clears it: its channel, its net controls' DMR IDs
+		// and message numbers, a withdrawn keyset and an open rekey run. This radio's own message number stays: it
+		// only ever goes up
+		memset(&st->otar_chan, 0, sizeof(st->otar_chan));
+		st->otar_seen = 0;
+		memset(st->otar_seen_nc, 0, sizeof(st->otar_seen_nc));
+		memset(st->otar_seen_id, 0, sizeof(st->otar_seen_id));
+		memset(st->otar_cut, 0, sizeof(st->otar_cut));
+		st->otar_cut_kid = 0;
+		memset(st->otar_run, 0, sizeof(st->otar_run));
 #endif
 	} else {
 		settings_defaults(st);		// as a factory reset: the wipe code goes too

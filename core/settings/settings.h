@@ -301,7 +301,10 @@ typedef struct {
 	// OTAR remote silence (otar.md 7.11), appended: SETTINGS_OSIL_* bits. An older record reads 0: a net control may
 	// turn radio silence on, as the user's rule for remote controls wants
 	uint8_t otar_sil;
-	uint8_t otar_sil_reserved[3];	// 0
+	// A net control's open rekey run (otar.md 9; was otar_sil_reserved[0..1]: an older record reads none): [0] 1 while
+	// the next keyset is one this radio made and is still sending, [1] its key ID. A restart takes the run up again
+	uint8_t otar_run[2];
+	uint8_t otar_sil_reserved[1];	// 0
 	// The key PIN (docs/spec/key-pin.md 5), appended: an older record reads no PIN. kp_flags: bit 0 a PIN is set
 	// (SETTINGS_KP_SET), bits 4-7 the consecutive wrong tries (saturating at 15; kept so a restart doesn't reset the
 	// back-off). The PIN itself is never stored: kp_hash is the first 16 octets of
