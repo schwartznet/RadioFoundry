@@ -137,6 +137,9 @@ static uint8_t wipe_wrong;		// wrong codes typed while locked, since the keys we
 // Unlocked or not is keypin.c's (keypin_open, RAM only), so the host paths on other tasks read it too (key-pin.md 3, 10)
 bool ui_kp_unlocked(void) { return keypin_open(); }
 void ui_kp_unlock(void) { keypin_unlock(); }
+static bool kp_set(void) { return ui_svc_keypin_is_set(); }
+#else
+static bool kp_set(void) { return false; }
 #endif
 
 // Lock or unlock the keys; PTT goes with them when Settings > Key lock > PTT when locked is off
@@ -1291,10 +1294,11 @@ bool ui_home_key(const input_event_t *ev)
 			ui_st.hear_all = false;
 			ui_toast(dmon_text(false));
 #endif
-		} else if (view->temporary || ui_st.privacy || (CONFIG_DMR && target_manual())) {
+		} else if (view->temporary || (ui_st.privacy && !kp_set()) || (CONFIG_DMR && target_manual())) {
 			radio_req_clear_temporary();
 			ui_svc_talk_to(0, false, UI_TALK_DEFAULT);
-			if (ui_st.privacy && ui_svc_privacy(false))
+			// With a key PIN set privacy isn't one of the changes undone: off is behind the PIN (key-pin.md 6)
+			if (ui_st.privacy && !kp_set() && ui_svc_privacy(false))
 				ui_st.privacy = false;
 			ui_toast(TR(HOME_TOAST_CHANGES_UNDONE, "Changes undone"));
 #if CONFIG_DUAL_WATCH
@@ -1595,6 +1599,14 @@ static void quick_activate(int tile)
 		quick_monitor(kind);
 		break;
 	case QT_PRIVACY:
+#if CONFIG_KEY_PIN
+		// Off is the weaker way: with a key PIN set it is Settings > Privacy's, behind the PIN (key-pin.md 6). On
+		// stays one key away
+		if (ui_st.privacy && ui_svc_keypin_is_set()) {
+			ui_kp_open_privacy();
+			break;
+		}
+#endif
 		if (ui_svc_privacy(!ui_st.privacy)) {
 			ui_st.privacy = !ui_st.privacy;
 			ui_toast(ui_st.privacy ? TR(QUICK_TOAST_PRIVACY_ON_FOR_NOW, "Privacy on for now") :

@@ -107,6 +107,20 @@ key fill session, the group key and Generate, Net keys, Net, Members, Net status
 the Wipe Code screen, Clear all keys and the Key PIN screen when it sets or changes the PIN. A push from one guarded
 screen to another isn't asked again: inside them every key but Back already went through the PIN (the last row above).
 
+**Weakening a channel.** Outside the key screens, what would make a channel talk in the clear or under another key
+asks for the PIN too (injected key presses meet the same gates):
+
+| Where | While a PIN is set and locked |
+|---|---|
+| The channel editor on a channel of a kind (a tag: AES, and every other kind, since the generic layer doesn't know which encrypt), stored or a copy of one | The rows are shown and the list scrolls; Go to channel and Zones work. OK on any other row, and every save (hold OK, Save, Save as new, the "settings will be removed" answer), opens the PIN screen (`ced_kp_ask`); the right PIN comes back to the editor with its changes |
+| The channel editor on a plain channel | Edited and saved as ever. The AES key and Encrypted only rows ask first; a channel the Mode row made one of a kind asks at the save |
+| The quick menu's Privacy | On at once. Off goes to Settings > Privacy through the PIN screen, whatever the unlock (Home is always locked) |
+| Back on Home ("Changes undone") | Doesn't turn privacy off |
+
+Not reachable, so not gated: the radio has no delete for a channel; a temporary mode change, the VFO copy and the debug
+link's RADIO ops for them are refused by the radio core on a channel of a kind; saving temporary changes keeps the
+tag; Generate and the group key make an AES channel from the key screens.
+
 Not gated:
 
 - **The emergency wipe.** Its code and `#` on Home or while locked ([zeroize.md](zeroize.md) 3) open its own screen,
@@ -152,11 +166,10 @@ consecutive wrong PINs). Never the PIN or its hash.
 - **The radio's own update mode.** The vendor loader a radio enters with keys held at power-on runs before this
   firmware and outside it: whoever starts it can write another firmware, and where that loader reads flash, read it.
   The PIN guards the firmware's own way into a loader (the debug link's STUB, the ROM loader, 10.3), not this one.
-- **A channel made plain on the radio.** The channel editor is not a key screen: someone holding the radio can pick
-  another key for a channel or none, turn Encrypted only off, rename or delete the channel, with the keypad or with
-  key presses sent over the debug link (KEY, limited only as the PIN's tries are). The cable's own writes can't (10.2).
-- **A look-alike channel.** A locked cable can't change a channel that has a tag, but it can add a plain channel
-  with the same name and frequency and put it in a zone. Home shows the mode and the lock of the channel selected.
+- **A look-alike channel.** Neither a locked cable nor the keypad can change a channel that has a tag (6, 10.2), but
+  either can add a plain channel with the same name and frequency and put it in a zone, or take the tagged one out.
+- **A zone share update.** A zone received again from the radio that shared it replaces that share's own channels
+  ([zone-share.md](zone-share.md)), tagged ones included, without the PIN. Home shows the mode and the lock of the channel selected.
 
 ## 10. The cable
 

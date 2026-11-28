@@ -1498,6 +1498,42 @@ static const flow_t flows[] = {
 	  false },
 	{ "K the changed PIN opens Privacy", KP_IN " " KP_ROW " ok ok 5 6 7 8 9 ok 5 6 7 8 9 ok long:back ok 7 4",
 	  "5 6 7 8 9 ok", "screen=group kpopen=1", 6, false },
+#if CONFIG_CHANNEL_EDIT && CONFIG_DMR_AES
+	// The channel editor (key-pin.md 6): a channel of a kind talks in the clear once its tag is changed or goes, so
+	// with a PIN set nothing of it is changed or saved before the PIN; nor is a key picked on a plain channel. The
+	// right PIN comes back to the channel. A plain channel is edited and saved as ever
+#define KP_AES	"keypin:1234 aeskeys chkind:3,aes ok 5 ok"
+#define KP_ROW7	" down down down down down down down"
+	{ "K an AES channel's row asks for the PIN", KP_AES, "ok", "screen=key-pin kpopen=0 writes=0", 1, false },
+	{ "K the right PIN goes back to the AES channel", KP_AES " ok", "1 2 3 4 ok", "screen=channel kpopen=1", 5, false },
+	{ "K an AES channel's Mode row asks for the PIN", KP_AES " down down", "ok", "screen=key-pin", 1, false },
+	{ "K saving an AES channel asks for the PIN", KP_AES, "long:ok", "screen=key-pin writes=0", 1, false },
+	{ "K an AES channel: Back leaves without the PIN", KP_AES, "back", "screen=channels kpopen=0", 1, false },
+	{ "K a plain channel's AES key row asks for the PIN", "keypin:1234 aeskeys ok 5 ok" KP_ROW7, "ok",
+	  "screen=key-pin writes=0", 1, false },
+	{ "K with the PIN typed the AES key row steps", "keypin:1234 aeskeys ok 5 ok" KP_ROW7 " ok 1 2 3 4 ok", "ok",
+	  "screen=channel focus=AES_key shows=3/0", 1, false },
+	{ "K a plain channel is edited without the PIN", "keypin:1234 aeskeys ok 5 ok down down", "ok long:ok",
+	  "screen=channel writes=1 toast=Saved_channel_3 kpopen=0", 2, true },
+	{ "K no PIN set: an AES channel is edited at once", "aeskeys chkind:3,aes ok 5 ok down down", "ok",
+	  "screen=channel focus=Mode", 1, false },
+#if CONFIG_P25
+	{ "K a P25 channel's row asks for the PIN", "keypin:1234 chkind:3,p25 ok 5 ok down down", "ok", "screen=key-pin", 1,
+	  false },
+#endif
+#undef KP_AES
+#undef KP_ROW7
+#endif
+#if CONFIG_DMR && CONFIG_DMR_PRIVACY
+	// The quick menu's Privacy (key-pin.md 6): on is one key away; off, the weaker way, is Settings > Privacy's behind
+	// the PIN, and Back on Home doesn't undo it
+	{ "K no PIN set: Back on Home undoes privacy", "quick 6 back", "back", "privacy=0 toast=Changes_undone", 1, false },
+	{ "K quick Privacy turns on without the PIN", "keypin:1234", "quick 6 back", "privacy=1 screen=home", 3, false },
+	{ "K quick Privacy off goes to the PIN", "keypin:1234 quick 6 back", "quick 6", "privacy=1 screen=key-pin", 2, false },
+	{ "K quick Privacy off: the PIN opens Privacy", "keypin:1234 quick 6 back quick 6", "1 2 3 4 ok",
+	  "privacy=1 screen=group focus=Key_type kpopen=1", 5, false },
+	{ "K Back on Home doesn't undo privacy", "keypin:1234 quick 6 back", "back", "privacy=1 screen=home", 1, false },
+#endif
 #if CONFIG_ZEROIZE
 	{ "K the emergency wipe never waits for the PIN", "keypin:1234 wipecode:2468", "2 4 6 8 ctx ok", "screen=wipe wipes=1",
 	  6, false },

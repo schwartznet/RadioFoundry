@@ -163,6 +163,8 @@ void ui_wipe_open(bool confirm);
 bool ui_kp_guarded(uint8_t scr, uint16_t arg);
 // The PIN screen, then scr with arg once the PIN is right (scr SCR_COUNT: back to the screen under it)
 void ui_kp_ask(uint8_t scr, uint16_t arg);
+// Settings > Privacy, through the PIN screen while locked: where a quick way to weaken privacy sends the user instead
+void ui_kp_open_privacy(void);
 // The same target kept for the PIN screen ui_push opens itself; returns that screen's arg
 uint16_t ui_kp_target(uint8_t scr, uint16_t arg);
 // The row the screen ui_kp_ask continues to opens on (a setting opened through Find)

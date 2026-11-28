@@ -3579,9 +3579,30 @@ static bool ced_write(uint16_t num, bool as_new)
 	return ui_svc_write_channel(num, &ced_ch, ced_src);
 }
 
+// The key PIN in the channel editor (key-pin.md 6). A channel of a kind (a tag: its system, its key, encrypted only)
+// talks in the clear once its tag is changed or goes, and the tag counts only for the record it was written for, so
+// with a PIN set and the radio locked nothing of such a channel is changed or saved before the PIN is typed: the
+// stored channel's kind, the copy's, and the rows that make a plain channel one (crypto). A plain channel is edited
+// as ever. True: the PIN screen opened and the key does nothing else; the right PIN comes back to this screen
+static bool ced_kp_ask(bool crypto)
+{
+#if CONFIG_KEY_PIN
+	if (ui_svc_keypin_is_set() && !ui_kp_unlocked() &&
+	    (crypto || ced_orig.kind != CODEPLUG_KIND_NONE || ced_ch.kind != CODEPLUG_KIND_NONE)) {
+		ui_kp_ask(SCR_COUNT, 0);
+		return true;
+	}
+#else
+	(void)crypto;
+#endif
+	return false;
+}
+
 static void ced_save(bool as_new)
 {
 	static char msg[32];
+	if (ced_kp_ask(false))	// every write of the editor comes through here
+		return;
 	const char *why = ced_problem();
 	if (why != NULL) {
 		ui_toast(why);
@@ -3913,6 +3934,10 @@ static void chinfo_select(uint16_t i, bool hold)
 	}
 	channel_t *c = &ced_ch;
 	uint8_t r = ced_rows[i];
+	// Going to the channel and its zones change nothing of it; every other row of a channel of a kind, and the rows
+	// that pick a key on any channel, want the key PIN first
+	if (r != CE_GO && r != CE_ZONES && ced_kp_ask(r == CE_AES || r == CE_ENC_ONLY))
+		return;
 	switch (r) {
 	case CE_NAME: ui_text_open(c->name, CODEPLUG_NAME_LEN); break;
 	case CE_MODE: {
@@ -8251,6 +8276,16 @@ uint16_t ui_kp_target(uint8_t scr, uint16_t arg)
 void ui_kp_ask(uint8_t scr, uint16_t arg)
 {
 	ui_push(SCR_KEY_PIN, ui_kp_target(scr, arg));
+}
+
+void ui_kp_open_privacy(void)
+{
+	for (uint8_t g = 0; g < GROUPS; g++) {
+		if (groups[g].items == s_privacy) {
+			ui_push(SCR_GROUP, g);	// a key screen: ui_push asks for the PIN first
+			return;
+		}
+	}
 }
 
 void ui_kp_focus(uint16_t focus)
