@@ -475,7 +475,7 @@ HELD, but keeps its old changeover. The protocol version stays 4.
 
 ### 7.10 Wiping the whole radio (WIPE)
 
-Net > Members > a member > **Wipe the radio** (asks first: "Wipe the whole radio? Keys and channels"). WIPE is ZEROIZE's
+Net > Members > a member > **Wipe the radio** (asks first, and takes OK held, [ui.md](ui.md) 2.6: "Wipe the whole radio? Keys and channels"). WIPE is ZEROIZE's
 message under a type of its own, and takes ZEROIZE's path in every other way (7.5): only with the member's Remote wipe
 on, only from a net control that ranks above it, WIPED answered first and the wipe after it (or a minute on), REFUSED
 otherwise, 3 tries 20 s apart, the member screen showing "Radio wipe: sending, wiped, refused, no answer". The
@@ -507,7 +507,7 @@ refused, no answer". A radio from before drops type 14 unread.
 
 ### 7.12 Silent revoke
 
-Net > Members > a member > **Silent revoke** (asks first: "Silent revoke? It isn't told. Can't be undone") takes a
+Net > Members > a member > **Silent revoke** (asks first, and takes OK held, [ui.md](ui.md) 2.6: "Silent revoke? It isn't told. Can't be undone") takes a
 radio out of the net without telling it:
 
 1. The net control makes a throwaway key from the randomness pool and never stores it (with the pool short, as after a
@@ -651,8 +651,11 @@ the authority's REKEYs go to someone else.
 
 **Take over:** NC 2 (or 3, 4), Tools > Net keys > Take over, names the lost NC. It sends TAKEOVER, sends each member a
 ROSTER revoking that NC, then rekeys without it. A member asked to revoke an NC of higher rank than the sender shows
-"NC 2 says NC 1 is lost. Accept?" and acts only on OK, so a captured low-rank NC can't quietly take over a net. Confirm
-on voice.
+"NC 2 says NC 1 is lost. Accept?" and acts only on the user's yes, so a captured low-rank NC can't quietly take over a
+net. Confirm on voice. As built ([ui.md](ui.md) 2.6), both ends ask and take OK held, not a press: Take over on the
+net control ("Take over? NC 1 is revoked for good") and Accept the take over on each radio ("NC 2 takes over? NC 1 is
+revoked for good"). An accept while this radio is writing its roster does nothing and says "Busy saving: try again";
+the take over still waits.
 
 ## 11. Security
 
@@ -1283,7 +1286,7 @@ The review's items 5 to 9, 11 and 12. Each was checked against the code first; a
 | Leave zeroed the key pair in the live settings only: the settings ring's older records still held it until they were overwritten | After Leave the ring is scrubbed as the emergency wipe scrubs it (`settings_scrub`, [zeroize.md](zeroize.md) 4.1): a storage job, a second or so, eight sector erases on a DM-32, once per Leave; tried three times when it fails. A power cut during that second loses the settings (they return to their defaults), as during a wipe: see the open points below |
 | A radio told it is revoked kept its key pair until its user chose Leave | The key pair goes when the revoke is stored, after the answer was built under the pair keys, and the ring is scrubbed the same way. The radio still shows "Removed from the net" until it leaves; joining again makes a new key pair, as it always did. A net control's ZEROIZE (keys only) needed nothing: that wipe scrubs the ring already |
 | A clock set back froze the schedule. With the clock ahead when the schedule was set (a time set by hand, a wrong board clock) and set right later (GPS), the next rekey stayed that far in the future | The next rekey is never more than one interval away: further than that, it is set to one interval from now (`sched_tick`) |
-| A next keyset that never changed over (a rekey by hand nobody changed over, another net control's, one whose changeover is far away) held the schedule back with nothing shown | `ui_net_view_t.sched_held`: the schedule is due and waits for a next keyset or a run. The Net screen doesn't show it yet (a string is needed) |
+| A next keyset that never changed over (a rekey by hand nobody changed over, another net control's, one whose changeover is far away) held the schedule back with nothing shown | `ui_net_view_t.sched_held`: the schedule is due and waits for a next keyset or a run. The Net screen says "Rekey due: change over first" in place of "Next rekey:" and its date |
 | A rekey by the clocks made while the clock was ahead kept its changeover that far away after the clock was set right, on every member | The net control that has the run open times the changeover again, the time the run asked for from now, when it finds it more than 10 minutes further away than that (`rk_step`); every member is sent the REKEY again as at Move the change (7.9), and one holding the key takes the new time with its "held". A run taken up after a restart counts from what was left then. A member that was off keeps the old time until its HELLO, which gets the REKEY (in the run) or the active key (after the changeover) |
 | After 49.7 days without a restart a clock set once (by hand, by TIME, by the board's clock at the start) jumped back 49.7 days: the millisecond clock wrapped | The radio task moves the clock's base up to now once it is 24 days old (`utc_clock_keep`) |
 | A member without a clock that missed the three CHANGEOVER copies held the next key (so it heard the net) and went on transmitting under the old one, which the others drop after the overlap. It never asked: asking by itself (30.1) is for a key it doesn't hold | The radio task counts the calls heard under the managed system's next keyset's key (`radio_otar_view_t.next_heard`, once per call). Nobody transmits under a key before the net changed over to it, so on such a call from a radio on the roster (not revoked) the member says HELLO, within the 3 minute limit of 30.1; its net control's answer, the active key flagged now, changes it over. Not when its own clock changes it over within 2 minutes (a member whose clock runs a little ahead is heard under the next key by all the others) |
@@ -1299,7 +1302,8 @@ Open points:
 
 - The scrub after Leave erases the whole settings ring and then saves the settings again. A power cut in that second leaves no settings record: the radio starts with its defaults (the key PIN and the wipe code gone too). The emergency wipe has the same window. A scrub that writes the new record into a fresh sector first and erases the others after would close it (`settings.c`).
 - A member behind the active key that was reached by the run's REKEY before its HELLO holds the run's key as its next and gets no catch-up: it hears nothing until the changeover. Taking the active key between its own active and next keysets would need a new rule on the member (7.1).
-- A wiped radio stays in an open run and is tried every minute until the changeover; Net status counts it as not having the key.
+- (Done 2026-11-28.) A wiped radio stayed in an open run and was tried every minute until the changeover. Its "wiped"
+  answer now takes it out of the run (`rk_drop_id`), as a revoke does; it stays on the roster until it joins again.
 - The clock that was ahead is seen only by the net control with the run open. A member whose own clock is wrong is covered by the HELLO on the net's voice under its next key.
 - The radio task's hook that counts calls under the next key isn't told which radio sent the call: the engine reads the caller from the radio view at its next tick.
 

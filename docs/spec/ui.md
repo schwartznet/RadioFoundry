@@ -456,7 +456,7 @@ a second OK no longer does. A long press of OK from the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Move the change, Cancel the change, Net channel | Leave the net, Change over the net, Take over, Accept the take over | Members, Add a member, Rekey now, Key change, Net status, Send the roster, Check all members, Rekey every, Send the time, Request keys, Refuse the take over, and the radio's own switches Remote wipe, Share location, Remote silence |
+| Net | Move the change, Cancel the change, Net channel, Rekey every | Leave the net, Change over the net, Take over, Accept the take over | Members, Add a member, Rekey now, Key change, Net status, Send the roster, Check all members, Send the time, Request keys, Refuse the take over, and the radio's own switches Remote wipe, Share location, Remote silence |
 | A member | Rank | Revoke, Wipe its keys, Wipe the radio, Silent revoke | Ask its keys, Get location, Radio silence |
 | Net keys | Change over now, Drop the next key, Stop managing keys | | Manage keys, Next key, Change over, Set the clock |
 
@@ -473,6 +473,13 @@ shows, and its change can be moved or cancelled; Radio silence is turned off by 
   rows they moved every row down, and an OK or a 1 meant for Members accepted it. No row moves now.
 - Rank shows the rank OK will send, the one after the radio's own ("Rank: NC 2? Up/Down changes it"): Up, Down or the
   knob steps it through member, NC 2, NC 3, NC 4. Nothing goes to the net before OK.
+- Rekey every is picked the same way ("Rekey every: 6 hours? Up/Down changes it"): the choice after the one set, then
+  Off, 1, 6, 12 hours, 1, 7, 30 days in turn. Nothing is set before OK; without a clock OK says "No clock: set it, or
+  wait for GPS" and the schedule stays as it was (Off needs no clock).
+- Accept the take over while the radio is writing its roster does nothing: "Busy saving: try again", and the take over
+  still waits.
+- A scheduled rekey that is due and held back by a next key not changed over yet shows "Rekey due: change over first"
+  in the body, in place of "Next rekey:" and its date ([otar.md](otar.md) 32).
 - Revoke says the order: "Revoke it for good? If it's lost, wipe it first". A revoked radio is sent no wipe. After a
   revoke during a rekey the toast is "Revoked: cancel the change, then rekey": the radio may hold the key being sent
   and is sent no message to drop it, so that key must not come into use.

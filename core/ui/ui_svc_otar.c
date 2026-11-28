@@ -2081,6 +2081,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	if (m.type == OTAR_ACK && eng.zz.waiting && src == eng.zz.id && m.echo == eng.zz.sent_num) {
 		eng.zz.waiting = false;
 		eng.zz.state = m.result == OTAR_ACK_WIPED ? UI_ZZ_WIPED : UI_ZZ_REFUSED;
+		// Wiped: it holds no key pair, so it is out of an open rekey run (it was tried every minute until the
+		// changeover). It stays on the roster: a join brings it back
+		if (m.result == OTAR_ACK_WIPED)
+			rk_drop_id(src);
 		return;
 	}
 	// A SILENCE's: on, off, or refused (its Remote silence off, or this radio not above it)
@@ -3799,6 +3803,29 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	return UI_NET_OK;
 }
 
+// The net control a take over by this radio (rank own) revokes: the best-ranked one above it that isn't revoked
+static bool take_over_who(uint8_t own, otar_member_t *best)
+{
+	otar_member_t m;
+	uint16_t total = 0;
+	bool found = false;
+	for (uint16_t i = 0; own >= 2u && i < OTAR_ROSTER_MAX; i++) {
+		if (otar_roster_window(i, &m, 1, &total) != 1)
+			break;
+		if (m.rank != 0 && m.rank < own && !(m.flags & OTAR_M_REVOKED) && (!found || m.rank < best->rank)) {
+			*best = m;
+			found = true;
+		}
+	}
+	return found;
+}
+
+uint8_t ui_svc_net_take_over_who(void)
+{
+	otar_member_t best;
+	return take_over_who(own_rank(), &best) ? best.rank : 0;
+}
+
 uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost)
 {
 	(void)v;
@@ -3808,18 +3835,8 @@ uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost)
 		return UI_NET_NOT_NC;
 	if (net_busy())
 		return UI_NET_BUSY;
-	otar_member_t m, best;
-	uint16_t total = 0;
-	bool found = false;
-	for (uint16_t i = 0; i < OTAR_ROSTER_MAX; i++) {
-		if (otar_roster_window(i, &m, 1, &total) != 1)
-			break;
-		if (m.rank != 0 && m.rank < own && !(m.flags & OTAR_M_REVOKED) && (!found || m.rank < best.rank)) {
-			best = m;
-			found = true;
-		}
-	}
-	if (!found)
+	otar_member_t best;
+	if (!take_over_who(own, &best))
 		return UI_NET_NO_LOST;
 	*lost = best.rank;
 	best.flags |= OTAR_M_REVOKED;
@@ -3924,13 +3941,13 @@ uint8_t ui_svc_net_wipe_state(uint32_t id)
 	return id != 0 && id == eng.zz.id ? eng.zz.state : (uint8_t)UI_ZZ_NONE;
 }
 
-void ui_svc_net_accept(bool yes)
+uint8_t ui_svc_net_accept(bool yes)
 {
 	if (!eng.pend.on)
-		return;
+		return UI_NET_NO_LOST;
 	if (yes) {
 		if (net.want_put || net.job_running)
-			return;		// a roster write is under way: asked again
+			return UI_NET_BUSY;	// a roster write is under way: it still waits, to be accepted again
 		net.member = eng.pend.e;
 		net.put_done = false;
 		net.want_put = true;
@@ -3938,6 +3955,7 @@ void ui_svc_net_accept(bool yes)
 		rk_drop_id(eng.pend.e.id);	// the lost net control, revoked: out of this radio's own rekey run
 	}
 	eng.pend.on = false;
+	return UI_NET_OK;
 }
 
 void ui_svc_net_set_remote_wipe(bool on)

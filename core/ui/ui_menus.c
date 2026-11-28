@@ -9807,17 +9807,21 @@ static uint8_t net_typed_n;	// its digits; 0 and not typing: no entry
 static bool net_typing;
 // A row that waits for OK (P7): Change over the net (every member that lacks the key loses the net's voice; found on
 // air, a stray key press changed a net over before its members had the key) and Leave the net (the key pair wiped: rejoining needs a key fill),
-// Take over and Accept the take over (a net control revoked for good), Move and Cancel the change, Net channel.
+// Take over and Accept the take over (a net control revoked for good), Move and Cancel the change, Net channel, and
+// Rekey every (each press of the row used to set the next choice: a stray digit changed the schedule).
 // NET_ROWS: none
 static uint8_t net_ask = NET_ROWS;
 // Move the net (otar.md 7.13): the channel picked, until OK or Back on the Net screen's question
 static uint16_t net_go_num;
 static char net_go_name[CODEPLUG_NAME_LEN + 1];
-static uint8_t net_ask_nc;	// Take over asked: the net control it revokes
+// Take over asked: the net control it revokes. Rekey every asked: the choice OK sets (net_sched_days' index), which
+// Up and Down step
+static uint8_t net_ask_n;
 // What can be put right takes a press of OK, the rest a held one (otar_ask_key). A move is put right by moving back
 static bool net_ask_hard(void)
 {
-	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_GO;
+	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_SCHED &&
+	       net_ask != NET_GO;
 }
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
@@ -9894,6 +9898,21 @@ static void net_chan_name(sbuf_t *b, const otar_chan_t *c)
 		sb_freq(b, c->rx_hz);
 }
 
+// A rekey schedule (net_sched_days): "Off", "6 hours", "30 days"
+static void net_sched_text(sbuf_t *b, uint8_t days)
+{
+	if (days == 0) {
+		sb_str(b, TR(NET_OFF, "Off"));
+	} else if (days & OTAR_SCHED_HOURS) {
+		unsigned h = days & ~OTAR_SCHED_HOURS;
+		sb_u32(b, h, 1);
+		sb_str(b, h == 1u ? TR(NET_HOUR, " hour") : TR(NET_HOURS, " hours"));
+	} else {
+		sb_u32(b, days, 1);
+		sb_str(b, days == 1u ? TR(NET_DAY, " day") : TR(NET_DAYS, " days"));
+	}
+}
+
 static void net_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[] = { TRN(NET_START, "Start a net"), TRN(NET_JOIN, "Join a net"),
@@ -9937,16 +9956,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 		net_view_now(&n);
 		sbuf_t b;
 		sb_init(&b, it->value, sizeof it->value);
-		if (n.sched_days == 0) {
-			sb_str(&b, TR(NET_OFF, "Off"));
-		} else if (n.sched_days & OTAR_SCHED_HOURS) {
-			unsigned h = n.sched_days & ~OTAR_SCHED_HOURS;
-			sb_u32(&b, h, 1);
-			sb_str(&b, h == 1u ? TR(NET_HOUR, " hour") : TR(NET_HOURS, " hours"));
-		} else {
-			sb_u32(&b, n.sched_days, 1);
-			sb_str(&b, n.sched_days == 1u ? TR(NET_DAY, " day") : TR(NET_DAYS, " days"));
-		}
+		net_sched_text(&b, n.sched_days);
 	}
 	item_num(it, (uint16_t)(i + 1u));
 }
@@ -10006,8 +10016,15 @@ static const char *net_body(void)
 			sb_str(&b, TR(NET_ASK_ACCEPT, " takes over? "));
 		}
 		sb_str(&b, TR(NET_PEND_NC, "NC "));
-		sb_u32(&b, net_ask == NET_TAKE_OVER ? net_ask_nc : n.pend_lost, 1);
+		sb_u32(&b, net_ask == NET_TAKE_OVER ? net_ask_n : n.pend_lost, 1);
 		sb_str(&b, TR(NET_ASK_REVOKED, " is revoked for good"));
+		return id_body;
+	}
+	if (net_ask == NET_SCHED) {	// "Rekey every: 6 hours? Up/Down changes it"
+		sb_str(&b, TR(NET_SCHED, "Rekey every"));
+		sb_str(&b, ": ");
+		net_sched_text(&b, net_sched_days[net_ask_n]);
+		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
 		return id_body;
 	}
 	if (net_ask == NET_MOVE || net_ask == NET_CANCEL) {
@@ -10094,7 +10111,11 @@ static const char *net_body(void)
 	} else {
 		sb_str(&b, TR(NET_NO_KEY, "No key pair yet"));
 	}
-	if (n.in_net && n.rank != 0 && n.sched_days != 0 && n.sched_at != 0) {
+	if (n.in_net && n.rank != 0 && n.sched_held) {
+		// Due, and held back by a next key not changed over yet (otar.md 32): the schedule stood still, nothing said
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NET_SCHED_HELD, "Rekey due: change over first"));
+	} else if (n.in_net && n.rank != 0 && n.sched_days != 0 && n.sched_at != 0) {
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NET_SCHED_NEXT, "Next rekey: "));
 		nk_time(&b, n.sched_at, true);
@@ -10158,8 +10179,16 @@ static void net_confirmed(uint8_t row)
 		else
 			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
 	} else if (row == NET_ACCEPT) {
-		ui_svc_net_accept(true);
-		ui_toast(TR(NET_ACCEPTED, "Take over accepted"));
+		// Busy: a roster write is under way, nothing was done and the take over still waits
+		uint8_t r = ui_svc_net_accept(true);
+		if (r == UI_NET_OK)
+			ui_toast(TR(NET_ACCEPTED, "Take over accepted"));
+		else if (r == UI_NET_BUSY)
+			ui_toast(TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+	} else if (row == NET_SCHED) {
+		// By the clocks: without one nothing is changed (Off needs none)
+		if (ui_svc_net_set_schedule(v, net_sched_days[net_ask_n]) == UI_NET_NO_CLOCK)
+			ui_toast(TR(NK_WHY_CLOCK, "No clock: set it, or wait for GPS"));
 	} else if (row == NET_MOVE || row == NET_CANCEL) {
 		uint8_t r = row == NET_MOVE ? ui_svc_net_move(v, nk_mins[net_rk_when]) : ui_svc_net_cancel_change(v);
 		if (r == UI_NET_OK)
@@ -10232,18 +10261,9 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_STATUS: ui_push(SCR_NET_STATUS, 0); break;
 	case NET_TAKE_OVER: {
-		// The net control it would revoke, as ui_svc_net_take_over picks it: the best-ranked one above this radio
-		// that isn't revoked. None: said at once, not after a question
-		ui_net_view_t n;
-		net_view_now(&n);
-		uint32_t id;
-		uint8_t rank, fp[3];
-		net_ask_nc = 0;
-		for (uint16_t j = 0; ui_svc_net_member(j, &id, &rank, fp); j++)
-			if (rank != 0 && rank < n.rank && (net_ask_nc == 0 || rank < net_ask_nc) &&
-			    !(ui_svc_net_member_flags(j) & UI_NET_M_REVOKED))
-				net_ask_nc = rank;
-		if (net_ask_nc == 0)
+		// The net control it would revoke. None: said at once, not after a question
+		net_ask_n = ui_svc_net_take_over_who();
+		if (net_ask_n == 0)
 			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
 		else
 			net_ask = NET_TAKE_OVER;
@@ -10269,20 +10289,18 @@ static void net_select(uint16_t i, bool hold)
 	}
 	case NET_ACCEPT: net_ask = NET_ACCEPT; break;
 	case NET_REFUSE:
-		ui_svc_net_accept(false);
+		(void)ui_svc_net_accept(false);
 		ui_toast(TR(NET_REFUSED, "Take over refused"));
 		break;
 	case NET_SCHED: {
 		ui_net_view_t n;
 		net_view_now(&n);
+		// The choice after the one set, to change before OK: nothing is set until then
 		unsigned j = 0;
 		while (j < sizeof net_sched_days && net_sched_days[j] != n.sched_days)
 			j++;
-		uint8_t days = net_sched_days[(j + 1u) % sizeof net_sched_days];
-		if (ui_svc_net_set_schedule(v, days) == UI_NET_NO_CLOCK) {
-			(void)ui_svc_net_set_schedule(v, 0);
-			ui_toast(TR(NK_WHY_CLOCK, "No clock: set it, or wait for GPS"));
-		}
+		net_ask_n = (uint8_t)((j + 1u) % sizeof net_sched_days);
+		net_ask = NET_SCHED;
 		break;
 	}
 	case NET_TIME:
@@ -10362,6 +10380,14 @@ static bool net_key(const input_event_t *ev)
 	}
 	if (net_ask != NET_ROWS) {
 		// Only OK says yes (held, for what can't be undone): a digit (SF_NUMBERED picks rows) or any other key never does
+		if (net_ask == NET_SCHED &&
+		    (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
+			if (ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP) {
+				net_ask_n = (uint8_t)((net_ask_n + 1u) % sizeof net_sched_days);
+				ui_dirty();
+			}
+			return true;
+		}
 		int yes = otar_ask_key(ev, net_ask_hard());
 		if (yes >= 0) {
 			uint8_t row = net_ask;

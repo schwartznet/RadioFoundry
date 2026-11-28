@@ -2835,6 +2835,8 @@ static struct {
 	otar_chan_t chan;	// the net's channel (otar.md 7.8): "NET CH" from a start or a join, until Net channel
 	bool away;		// netaway: the radio is tuned away from it
 	bool pend;		// netpend: net control 2 says net control 1 is lost, waiting for this radio's answer
+	bool busy;		// netbusy: a roster write is under way (a take over can't be accepted yet)
+	bool held;		// netheld: the scheduled rekey is due and waits for a change over
 } net_sim;
 
 // The net's channel a start or a join leaves: "NET CH" on 464.5 MHz
@@ -2876,6 +2878,7 @@ void ui_svc_net_view(ui_net_view_t *v)
 	v->share_location = net_sim.share;
 	v->sched_days = net_sim.sched;
 	v->sched_at = net_sim.sched_at;
+	v->sched_held = net_sim.held;
 	v->hello = net_sim.hello;
 	v->pend = net_sim.in && net_sim.pend;
 	v->pend_from = 2;
@@ -2961,17 +2964,27 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	net_sim.flags[i] = UI_NET_M_REVOKED;
 	return UI_NET_OK;
 }
+static int sim_take_over_who(void)
+{
+	int best = -1;
+	for (uint8_t i = 0; net_sim.rank >= 2 && i < net_sim.n; i++)
+		if (net_sim.ranks[i] != 0 && net_sim.ranks[i] < net_sim.rank && !net_sim.flags[i] &&
+		    (best < 0 || net_sim.ranks[i] < net_sim.ranks[best]))
+			best = i;
+	return best;
+}
+uint8_t ui_svc_net_take_over_who(void)
+{
+	int best = sim_take_over_who();
+	return best < 0 ? 0 : net_sim.ranks[best];
+}
 uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost)
 {
 	(void)v;
 	*lost = 0;
 	if (net_sim.rank < 2)
 		return UI_NET_NOT_NC;
-	int best = -1;
-	for (uint8_t i = 0; i < net_sim.n; i++)
-		if (net_sim.ranks[i] != 0 && net_sim.ranks[i] < net_sim.rank && !net_sim.flags[i] &&
-		    (best < 0 || net_sim.ranks[i] < net_sim.ranks[best]))
-			best = i;
+	int best = sim_take_over_who();
 	if (best < 0)
 		return UI_NET_NO_LOST;
 	*lost = net_sim.ranks[best];
@@ -3024,14 +3037,17 @@ uint8_t ui_svc_net_wipe_state(uint32_t id)
 	return id != 0 && id == net_sim.wipe_id ? UI_ZZ_WIPED : UI_ZZ_NONE;
 }
 // A take over answered: accepted, net control 1 is revoked on this radio's roster
-void ui_svc_net_accept(bool yes)
+uint8_t ui_svc_net_accept(bool yes)
 {
 	if (!net_sim.pend)
-		return;
+		return UI_NET_NO_LOST;
+	if (yes && net_sim.busy)
+		return UI_NET_BUSY;
 	net_sim.pend = false;
 	for (uint8_t i = 0; yes && i < net_sim.n; i++)
 		if (net_sim.ranks[i] == 1)
 			net_sim.flags[i] = UI_NET_M_REVOKED;
+	return UI_NET_OK;
 }
 void ui_svc_net_set_remote_wipe(bool on) { net_sim.wipe = on; }
 void ui_svc_net_set_share_location(bool on) { net_sim.share = on; }
@@ -4883,6 +4899,17 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "netpend") == 0) {	// net control 2 says net control 1 is lost: a take over to accept or refuse
 		net_sim.pend = true;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netbusy") == 0 || strcmp(t, "netidle") == 0) {	// a roster write under way / done
+		net_sim.busy = t[3] == 'b';
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netheld") == 0) {	// the scheduled rekey due, held back by a next key not changed over
+		net_sim.held = true;
 		changed();
 		advance(200);
 		return true;
