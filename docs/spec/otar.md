@@ -171,6 +171,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 13 | WITHDRAW | NC to a member | Individual, confirmed | keyset number (4), KID (1): the next keyset to drop (7.9) | the pair's K_mac |
 | 14 | SILENCE | NC to a member | Individual, confirmed | on (1): 1 radio silence on, 0 off (7.11) | the pair's K_mac |
 | 15 | WIPE | NC to a member | Individual, confirmed | the member's DMR ID (3): wipe the whole radio (7.10) | the pair's K_mac |
+| 16 | MOVE | NC to a member | Individual, confirmed | NETCHAN's body: where the net goes, the member going too (7.13) | the pair's K_mac |
 
 A receiver drops and counts, and doesn't show, a message of another length, version or net, from a sender not on the
 roster or revoked, with a message number not above the last one taken from that sender, or whose MAC doesn't check
@@ -216,6 +217,8 @@ authority, taken whatever its number by a radio that joined in the last 10 minut
 | 11 | dropped: the next keyset named isn't held (7.9) | WITHDRAW |
 | 12 | silent: radio silence on once this ACK has gone (7.11) | SILENCE |
 | 13 | speaking: radio silence off (7.11) | SILENCE |
+| 14 | moving: the net's channel stored, the radio going there once this ACK has gone (7.13) | MOVE |
+| 15 | no channel: the net's channel stored, but the radio has no AES channel there on the net's keys and stays (7.13) | MOVE |
 
 Results 8-10 have CKR 0 and came without a new protocol version: a version 4 radio from before ignores an ACK it isn't
 waiting for, and counts one it waits for with CKR 0 and an unknown result as a roster entry not taken. Mixed nets keep
@@ -379,7 +382,7 @@ A net has no channel of its own: its messages go on whatever channel each radio 
 hears none of them and keeps asking for keys where nobody listens (found on the bench, 2026-11-26: a member on a
 repeater channel said HELLO for minutes while net control 1 listened on the simplex channel, and nothing told its user
 why; moved over, it had its keys in seconds). The net therefore has a channel that each radio knows, and the Net screen
-says when the radio is away from it. The radios don't go there by themselves (not built; later).
+says when the radio is away from it. Net channel alone moves no radio; Move the net (7.13) does.
 
 **What it is.** Receive and transmit frequencies, color code and timeslot, and the channel's name for the screen
 (`otar_chan_t`, in the settings record: [settings-store.md](settings-store.md) 3). It is described by those, not by a
@@ -534,6 +537,44 @@ went quiet.
 
 A silent revoke is taken during a rekey run too (31): the radio leaves the run, the throwaway is numbered above the
 run's keyset, and the run's REKEYs to the other members wait while the throwaway's ACK is awaited.
+
+### 7.13 Moving the net (MOVE)
+
+Net channel (7.8) tells the members where the net is, on whatever channel the net control is on, and moves no radio:
+moving a net from simplex to a repeater meant telling everyone by voice, each user changing channel by hand, and the
+net control's NETCHAN going out on the repeater, where the members still on simplex couldn't hear it. Professional
+radios have the console send them to the new channel. Move the net does that.
+
+**The net control.** Net control 1 only (the authority, 10, as for Net channel): Net > **Move the net** lists this
+radio's DMR AES channels on the system whose keys it manages, the only channels a net can move to (a clear channel
+would have its members talk in the clear; one under other keys would leave them deaf to each other). OK on one asks
+"Move the net to RPT AES? Every member goes, then this radio", and OK again:
+
+1. the channel becomes the net's (7.8);
+2. MOVE (type 16, NETCHAN's 43 octets, the channel never "none") goes to every member not revoked, one at a time on the
+   channel this radio is on now, each waiting for its ACK and tried up to 3 times, as Net channel's NETCHAN;
+3. once every member is done, answered or not, this radio goes to the channel itself, last, so no member is left behind
+   on the old one with nobody there.
+
+The Net screen counts "Move: telling, 2 moved, no channel there 1, no answer 1", then "Move: ...". A member that
+didn't answer (off, out of range) is on the old channel with its net control gone: its user is told by voice, as
+before, and at its next HELLO on the new channel it gets NETCHAN as usual (7.8). A member of an older build drops
+type 16 (`otar_peek`) and counts as no answer: a type of its own, not a flag in NETCHAN's color code octet, which an
+older radio would have stored and then never matched (always "away").
+
+**The member.** MOVE is taken from the authority only, under the pair keys with a fresh message number (7.6); a backup
+net control's is refused (REFUSED), changing nothing. Taken, the channel is stored as the net's (7.8), and the radio
+looks for a channel to go to: a DMR AES channel on the managed system with the same receive and transmit
+frequencies, color code and timeslot, the one on view first, then in channel number order (its name doesn't matter,
+as for NETCHAN). The ACK says MOVING (14) when there is one, NO_CHANNEL (15) when there isn't (none, or keys not
+managed). Once the ACK has gone (under radio silence at once: nothing goes out), the UI goes to that channel (the zone
+in use when it holds it, else the first zone that does) and shows "Net moved to RPT" on a banner. With no channel
+there, or one in no zone, it stays where it is, and the banner says why: "No AES channel here on its keys: add one",
+"Its channel is in no zone: add it to one". Its Net screen then says "The net is on RPT" (7.8) until it gets there.
+
+A move doesn't change keys: the net's keyset is the same on the new channel. It moves only radios whose codeplug
+already has the channel on the net's keys; sending a channel's whole record over the air, to create it, is left for
+later (zone sharing does it by hand).
 
 ## 8. Keys in use
 
@@ -1215,3 +1256,23 @@ clear storing nothing); a restart during a run (the same key, number and changeo
 a restart without a clock (nothing until it has one), a cancelled change taken up as a cancel run, a member revoked before the restart left out. `zeroizeTest` adds the
 roster record and the net's settings to the keys-only wipe. Each new check fails with its fix taken out. The call in
 key fill that picks `otar_roster_join` for a join isn't covered by a host test (`keyFillTest` builds without OTAR).
+
+## 32. Moving the net (as built, 2026-11-28)
+
+Built as 7.13. `otarEngineTest` (`test_move_member`, `test_move_nc`) covers:
+- the member: MOVE taken from net control 1, the channel stored, the ACK MOVING and only then the UI told (the AES
+  channel on the managed system there, the one on view first);
+- NO_CHANNEL for a clear channel there, one under other keys, the AES one on another timeslot or color code, and
+  for a radio managing no keys, the net's channel stored all the same;
+- a backup net control's MOVE refused, one going nowhere dropped;
+- the net control: only an AES channel on its managed system taken (clear, other keys and no channel refused), MOVE
+  sent rather than NETCHAN, MOVING and NO_CHANNEL counted apart, no answer after 3 tries, and the net control going
+  there only once every member is done, answered or not; Net channel alone still sends NETCHAN and moves nobody;
+  not managing keys and a backup net control refused.
+
+Each guard taken out (the system, the AES kind, the timeslot, the net control going last, the AES-only check, MOVE
+rather than NETCHAN, NO_CHANNEL counted apart) fails a check. `uiFlowTest` flows `O move the net ...`, `O back keeps
+the net where it is`, `O a member can't move the net`, `O a member goes where the net moved` and `O a member with no
+channel there stays` cover the picker (only the AES channels on the net's keys), the question, the count on the Net
+screen, the banner and the channel change, at every display size. DM-32UV: +2.5 KB flash, +328 B RAM, every task's
+stack fits. Not yet tried on air.

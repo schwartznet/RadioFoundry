@@ -3296,6 +3296,32 @@ uint8_t ui_svc_net_set_channel(const radio_view_t *v)
 	return UI_NET_OK;
 }
 
+// Move the net (otar.md 7.13): net control 1 sends the net to an AES channel on the keys it manages, the run on at once
+uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num)
+{
+	static channel_t c;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	if (!v->otar.on)
+		return UI_NET_NOT_MANAGED;
+	if (!codeplug_channel(num, &c) || c.kind != CODEPLUG_KIND_DMR_AES || c.system != v->otar.system || c.aes_ref == 0)
+		return UI_NET_NOT_AES;
+	if (rk_sim.on || ros_sim.on)
+		return UI_NET_BUSY;
+	memset(&net_sim.chan, 0, sizeof net_sim.chan);
+	net_sim.chan.rx_hz = c.rx_hz;
+	net_sim.chan.tx_hz = c.tx_hz;
+	size_t n = strlen(c.name);
+	memcpy(net_sim.chan.name, c.name, n < OTAR_CHAN_NAME ? n : OTAR_CHAN_NAME);
+	memset(&ros_sim, 0, sizeof ros_sim);
+	ros_sim.on = true;
+	ros_sim.chan_only = true;
+	ros_sim.move = true;
+	return UI_NET_OK;
+}
+
 static bool rk_sim_token(const char *arg)
 {
 	if (!rk_sim.on)
@@ -4812,6 +4838,17 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "netmoved") == 0 && arg != NULL) {	// netmoved:n: the net control moved the net to channel n (0: none
+		ui_event_t ev;						// here on its keys), the name "Net there" (otar.md 7.13)
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_MOVED;
+		ev.index = (uint16_t)atoi(arg);
+		ev.ok = ev.index != 0;
+		snprintf(ev.name, sizeof ev.name, "Net there");
+		ui_notify(&ev);
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netaway") == 0) {	// the radio tuned away from the net's channel (otar.md 7.8)
 		net_sim.away = true;
 		changed();
@@ -4947,6 +4984,7 @@ static bool run_token(char *t, char *err, size_t len)
 	if (strcmp(t, "aeschan") == 0) {	// the channel on Home is a DMR AES one with its key (Home's padlock)
 		view.ch.mode = RADIO_MODE_DMR;
 		view.ch.kind = CODEPLUG_KIND_DMR_AES;
+		view.ch.system = 2;	// chkind:n,aes's: Move the net lists those
 		view.ch.aes_ref = 2;
 		view.dmr.privacy = true;	// the radio loaded its key (radio_aes_configure)
 		changed();

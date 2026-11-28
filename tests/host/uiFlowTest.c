@@ -1218,6 +1218,8 @@ static const flow_t flows[] = {
 #define NET_OPEN	"ok 6 up ok 6"
 #define NET_STARTED	NET_OPEN " 1 net:full"
 #define NET_JOINED	NET_OPEN " 2 kf:full kf:peer ok kf:peer back"
+// Net control 1 managing the keys of the sim's AES channels (5 and 7 made AES: chkind), for Move the net
+#define MV_NC		"chkind:5,aes chkind:7,aes aeschan ok 6 up ok 5 ok back 6 1 net:full"
 	{ "O net: not in one", "", NET_OPEN,
 	  "screen=net shows=Not_in_a_net shows=No_key_pair_yet shows=Start_a_net shows=Join_a_net", 5, false },
 	{ "O start a net asks for random presses", NET_OPEN, "1", "screen=net shows=Press_keys_at_random:_12", 1, false },
@@ -1252,6 +1254,23 @@ static const flow_t flows[] = {
 	  "toast=Telling_every_member shows=Channel:_sending,_0_sent", 4, false },
 	{ "O back keeps the net channel", "aeschan " NET_STARTED " up up ok", "back",
 	  "toast=none hides=Make_COUNTY_DMR_the shows=NET_CH", 1, false },
+	// Move the net (otar.md 7.13): net control 1 picks an AES channel on the net's keys (the sim's chkind:n,aes ones),
+	// OK asks first; a member's radio goes there and says so, or says it has none
+	{ "O move the net lists the AES channels", MV_NC, "up up up ok",
+	  "screen=net-go shows=Metro_DMR shows=North_link hides=COUNTY_DMR", 4, false },
+	{ "O move the net asks first", MV_NC, "up up up ok ok",
+	  "toast=none screen=net shows=Move_the_net_to_Metro", 5, false },
+	{ "O move the net goes", MV_NC, "up up up ok ok ok",
+	  "toast=Moving_the_net shows=Move:_telling,_0_moved shows=Metro_DMR", 6, false },
+	{ "O back keeps the net where it is", MV_NC " up up up ok ok", "back",
+	  "toast=none hides=Move_the_net_to shows=NET_CH", 1, false },
+	{ "O move the net needs managed keys", NET_STARTED, "up up up ok",
+	  "toast=Manage_this_channel's_keys_first screen=net", 4, false },
+	{ "O a member can't move the net", NET_JOINED, "", "screen=net hides=Move_the_net", 0, false },
+	{ "O a member goes where the net moved", "chkind:5,aes " NET_JOINED, "netmoved:5",
+	  "shows=Net_moved_to_Net_there shows=Metro_DMR", 0, false },
+	{ "O a member with no channel there stays", NET_JOINED, "netmoved:0",
+	  "shows=Net_moved_to_Net_there shows=No_AES_channel_here", 0, false },
 	{ "O net channel needs DMR", "dlmode:p25 " NET_STARTED, "up up ok", "toast=Needs_a_DMR_channel", 3, false },
 	// A member asks its net control for keys (HELLO, otar.md 9); the sim's net control answers at once
 	{ "O a member requests keys", NET_JOINED, "2", "screen=net shows=Keys_up_to_date", 1, false },

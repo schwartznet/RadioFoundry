@@ -775,6 +775,20 @@ static void handle_event(const ui_event_t *ev)
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 #endif
+#if CONFIG_OTAR
+	case UI_EV_NET_MOVED: {
+		// The net control moved the net (otar.md 7.13): to the AES channel on the net's keys there, and said; a radio
+		// with none there, or none in a zone, stays and says why. Its Net screen then says where the net is
+		bool went = ev->ok && ui_tune_channel(ev->index);
+		sb_str(&b, TR(NET_MOVED_TO, "Net moved to "));
+		sb_str(&b, ev->name);
+		banner(UI_BANNER_INFO, false, 0, title, went ? "" : !ev->ok ?
+			TR(NET_MOVED_NO_CHAN, "No AES channel here on its keys: add one") :
+			TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one"));
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+#endif
 	case UI_EV_SAVE_FAILED: {
 		ui_toast(ev->why != TR_NONE ? tr(ev->why) : TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
 		ui_menus_save_failed();

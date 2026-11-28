@@ -181,7 +181,8 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE };	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks
+       UI_NET_TOO_LATE, UI_NET_NOT_AES };	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
+					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
 // Net control: change the net over now: CHANGEOVER to the talkgroup, then this radio. UI_NET_*
 uint8_t ui_svc_net_change_over(const radio_view_t *v);
@@ -212,9 +213,15 @@ uint8_t ui_svc_net_roster_send(uint32_t only);
 // The net control 1 (the authority): the channel on view becomes the net's (otar.md 7.8), sent to every member. UI_NET_OK,
 // NOT_NC, NOT_FIRST (a backup net control), NOT_DMR, BUSY (a rekey or the roster is being sent)
 uint8_t ui_svc_net_set_channel(const radio_view_t *v);
+// Net control 1: move the net to channel num (otar.md 7.13): each member is told on this channel and goes there, then
+// this radio. UI_NET_OK, NOT_NC, NOT_FIRST, NOT_MANAGED (this radio manages no keys), NOT_AES (num isn't an AES channel
+// on the net's keys), BUSY
+uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num);
 typedef struct {
 	bool on, done;		// running; finished (until the next run)
 	bool chan_only;		// ... sending the net's channel alone (Net channel), not the roster
+	bool move;		// ... as a move (Move the net): no_chan members took it but have no channel there
+	uint16_t no_chan;
 	uint16_t sent, failed;	// entries a member took; entries that got no answer after the tries
 	uint16_t asked;		// entries a member is asking its user about (a take over)
 } ui_roster_view_t;
@@ -828,6 +835,8 @@ typedef enum {
 				// says why
 	UI_EV_CODEPLUG_FOREIGN,	// a codeplug write is held: ask what to do with another firmware's codeplug
 	UI_EV_APRS_MESSAGE,	// an APRS message addressed to us: name = sender callsign, text = message text
+	UI_EV_NET_MOVED,	// the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to
+				// channel index (an AES channel on the net's keys), else this radio has none and stays
 } ui_event_kind_t;
 
 typedef struct {

@@ -217,6 +217,21 @@ msgctxt "APRS_BANNER_MSG_FROM"
 msgid "APRS message from "
 msgstr "Message APRS de "
 
+#: core/ui/ui_app.c
+msgctxt "NET_MOVED_TO"
+msgid "Net moved to "
+msgstr "Réseau déplacé vers "
+
+#: core/ui/ui_app.c
+msgctxt "NET_MOVED_NO_CHAN"
+msgid "No AES channel here on its keys: add one"
+msgstr "Aucun canal AES ici avec ses clés : ajoutez-en un"
+
+#: core/ui/ui_app.c
+msgctxt "NET_MOVED_NO_ZONE"
+msgid "Its channel is in no zone: add it to one"
+msgstr "Son canal n'est dans aucune zone : ajoutez-le à une"
+
 #: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
@@ -5143,14 +5158,14 @@ msgid " left"
 msgstr " restantes"
 
 #: core/ui/ui_menus.c
-msgctxt "GK_BODY_NEW_KEY"
-msgid "New AES-256 key"
-msgstr "Nouvelle clé AES-256"
-
-#: core/ui/ui_menus.c
 msgctxt "GK_BODY_NEW_CHANNEL"
 msgid "New key + AES channel"
 msgstr "Clé + canal AES nouveaux"
+
+#: core/ui/ui_menus.c
+msgctxt "GK_BODY_NEW_KEY"
+msgid "New AES-256 key"
+msgstr "Nouvelle clé AES-256"
 
 #: core/ui/ui_menus.c
 msgctxt "GK_BODY_FROM"
@@ -5498,6 +5513,11 @@ msgid "Remote silence"
 msgstr "Silence à distance"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO"
+msgid "Move the net"
+msgstr "Déplacer le réseau"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_ON"
 msgid "On"
 msgstr "Oui"
@@ -5510,12 +5530,12 @@ msgstr "Non"
 #: core/ui/ui_menus.c
 msgctxt "NET_HOUR"
 msgid " hour"
-msgstr ""
+msgstr " heure"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HOURS"
 msgid " hours"
-msgstr ""
+msgstr " heures"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_DAY"
@@ -5581,6 +5601,16 @@ msgstr "? Chaque membre est prévenu"
 msgctxt "NET_ASK_CANCEL"
 msgid ": cancel it? Every member drops it"
 msgstr ": l'annuler ? Chaque membre la retire"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_GO"
+msgid "Move the net to "
+msgstr "Déplacer le réseau vers "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_GO_END"
+msgid "? Every member goes, then this radio"
+msgstr "? Chaque membre y va, puis cette radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CHAN"
@@ -5673,6 +5703,16 @@ msgid "Next rekey: "
 msgstr "Prochain changement : "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO_ON"
+msgid "Move: telling, "
+msgstr "Déplacement : envoi, "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_DONE"
+msgid "Move: "
+msgstr "Déplacement : "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_ON"
 msgid "Channel: sending, "
 msgstr "Canal : envoi, "
@@ -5693,6 +5733,11 @@ msgid "Roster: "
 msgstr "Liste : "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO_MOVED"
+msgid " moved"
+msgstr " déplacés"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_SENT"
 msgid " sent"
 msgstr " envoyées"
@@ -5706,6 +5751,11 @@ msgstr ", sans réponse "
 msgctxt "NET_ROSTER_ASKED"
 msgid ", asked "
 msgstr ", demandé "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_NO_CHAN"
+msgid ", no channel there "
+msgstr ", sans canal là-bas "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGING"
@@ -5753,6 +5803,31 @@ msgid "No rekey running"
 msgstr "Aucun changement de clé en cours"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO_SENDING"
+msgid "Moving the net"
+msgstr "Déplacement du réseau"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_GO_AES"
+msgid "Needs an AES channel on the net's keys"
+msgstr "Il faut un canal AES avec les clés du réseau"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_MANAGE"
+msgid "Manage this channel's keys first (Net keys)"
+msgstr "Gérez d'abord les clés du canal (Clés du réseau)"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_GO_FIRST"
+msgid "Only net control 1 moves the net"
+msgstr "Seul le contrôle de réseau 1 déplace le réseau"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_CHAN_BUSY"
+msgid "Busy: a rekey or the roster is going out"
+msgstr "Occupé : un changement de clé ou la liste part"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_DMR"
 msgid "Needs a DMR channel"
 msgstr "Il faut un canal DMR"
@@ -5761,16 +5836,6 @@ msgstr "Il faut un canal DMR"
 msgctxt "NET_WHY_CHAN_FIRST"
 msgid "Only net control 1 sets it"
 msgstr "Seul le contrôle de réseau 1 le fixe"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_CHAN_BUSY"
-msgid "Busy: a rekey or the roster is going out"
-msgstr "Occupé : un changement de clé ou la liste part"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_MANAGE"
-msgid "Manage this channel's keys first (Net keys)"
-msgstr "Gérez d'abord les clés du canal (Clés du réseau)"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
@@ -5841,6 +5906,16 @@ msgstr "Demande toujours en cours"
 msgctxt "NM_WHY_MEMBER"
 msgid "Not for this radio"
 msgstr "Pas pour cette radio"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_TITLE"
+msgid "Move the net to"
+msgstr "Déplacer le réseau vers"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_EMPTY"
+msgid "No AES channel on the net's keys"
+msgstr "Aucun canal AES avec les clés du réseau"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TITLE"

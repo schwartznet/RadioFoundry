@@ -2728,8 +2728,7 @@ static void chlist_item(uint16_t i, ui_item_t *it)
 		it->flags |= UI_ITEM_TEMP;	// the channel we are on
 }
 
-// Go to channel num: in the zone in use if it holds it, else the first zone that does. false: no zone holds it
-static bool chlist_tune(uint16_t num)
+bool ui_tune_channel(uint16_t num)
 {
 	static zone_t z;
 	const radio_view_t *v = ui_view();
@@ -2753,7 +2752,16 @@ static bool chlist_tune(uint16_t num)
 			return true;
 		}
 	}
-	ui_toast(TR(CHAN_TOAST_NOT_IN_ANY_ZONE, "Not in any zone: add it to one to use it"));
+	return false;
+}
+
+// Go to channel num: in the zone in use if it holds it, else the first zone that does. false: no zone holds it
+static bool chlist_tune(uint16_t num)
+{
+	if (ui_tune_channel(num))
+		return true;
+	if (!ch_locked(num))
+		ui_toast(TR(CHAN_TOAST_NOT_IN_ANY_ZONE, "Not in any zone: add it to one to use it"));
 	return false;
 }
 
@@ -8258,6 +8266,7 @@ bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 	case SCR_NET_MEMBER:
 	case SCR_NET_LOCATION:
 	case SCR_NET_ROLLCALL:
+	case SCR_NET_GO:
 	case SCR_KEY_FILL_MENU:
 		return true;
 	default:
@@ -9731,7 +9740,7 @@ static void nk_enter(void)
 // The fingerprint is the radio's public key's, which another radio's Members list shows for it
 enum { NET_START, NET_JOIN, NET_MEMBERS, NET_ADD, NET_REKEY, NET_RK_WHEN, NET_STATUS, NET_CHANGE_OVER, NET_ROSTER,
        NET_TAKE_OVER, NET_WIPE_OK, NET_ACCEPT, NET_REFUSE, NET_LEAVE, NET_SCHED, NET_TIME, NET_REQUEST, NET_SHARE_LOC,
-       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_ROWS };
+       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_ROWS };
 static const uint8_t net_sched_days[] = { 0, OTAR_SCHED_HOURS | 1u, OTAR_SCHED_HOURS | 6u, OTAR_SCHED_HOURS | 12u, 1, 7,
 					   30 };	// Rekey every (otar.md 9)
 static uint8_t net_rk_when = 1;	// Key change: index into nk_mins, 5 min each time Net opens
@@ -9742,6 +9751,9 @@ static bool net_typing;
 // air, a stray key press changed a net over before its members had the key) and Leave the net (the key pair wiped: rejoining needs a key fill).
 // NET_ROWS: none
 static uint8_t net_ask = NET_ROWS;
+// Move the net (otar.md 7.13): the channel picked, until OK or Back on the Net screen's question
+static uint16_t net_go_num;
+static char net_go_name[CODEPLUG_NAME_LEN + 1];
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
 // The rows (otar.md 9, 10, 20): not in a net, Start and Join. In one: a take over to accept first, Members, the net
@@ -9784,7 +9796,9 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 	out[k++] = NET_WIPE_OK;
 	out[k++] = NET_SHARE_LOC;	// a net control may ask where this radio is (LOCATE, otar.md 7.7)
 	out[k++] = NET_SIL_OK;		// ... and turn its radio silence on and off (SILENCE, 7.11)
-	out[k++] = NET_CHAN;		// the net's channel (otar.md 7.8): net control 1 sets it
+	if (n.rank != 0)
+		out[k++] = NET_GO;	// net control 1 moves the net (otar.md 7.13) ...
+	out[k++] = NET_CHAN;		// ... and sets its channel (7.8)
 	out[k++] = NET_LEAVE;
 	return k;
 }
@@ -9827,7 +9841,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_REQUEST, "Request keys"), TRN(NET_SHARE_LOC, "Share location"),
 					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Move the change"),
 					 TRN(NET_CANCEL, "Cancel the change"), TRN(NET_CHECK, "Check all members"),
-					 TRN(NET_REMOTE_SILENCE, "Remote silence") };
+					 TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_GO, "Move the net") };
 	uint8_t row = net_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	if (row == NET_RK_WHEN) {
@@ -9930,6 +9944,12 @@ static const char *net_body(void)
 		}
 		return id_body;
 	}
+	if (net_ask == NET_GO) {
+		sb_str(&b, TR(NET_ASK_GO, "Move the net to "));
+		sb_str(&b, net_go_name);
+		sb_str(&b, TR(NET_ASK_GO_END, "? Every member goes, then this radio"));
+		return id_body;
+	}
 	if (net_ask == NET_CHAN) {
 		otar_chan_t here;
 		memset(&here, 0, sizeof here);
@@ -10003,12 +10023,14 @@ static const char *net_body(void)
 	ui_svc_net_roster_view(&r);
 	if (n.in_net && n.rank != 0 && (r.on || r.done)) {
 		sb_chr(&b, '\n');
-		if (r.chan_only)
+		if (r.move)
+			sb_str(&b, r.on ? TR(NET_GO_ON, "Move: telling, ") : TR(NET_GO_DONE, "Move: "));
+		else if (r.chan_only)
 			sb_str(&b, r.on ? TR(NET_CHAN_ON, "Channel: sending, ") : TR(NET_CHAN_DONE, "Channel: "));
 		else
 			sb_str(&b, r.on ? TR(NET_ROSTER_ON, "Roster: sending, ") : TR(NET_ROSTER_DONE, "Roster: "));
 		sb_u32(&b, r.sent, 1);
-		sb_str(&b, TR(NET_ROSTER_SENT, " sent"));
+		sb_str(&b, r.move ? TR(NET_GO_MOVED, " moved") : TR(NET_ROSTER_SENT, " sent"));
 		if (r.failed != 0) {
 			sb_str(&b, TR(NET_ROSTER_FAILED, ", no answer "));
 			sb_u32(&b, r.failed, 1);
@@ -10016,6 +10038,10 @@ static const char *net_body(void)
 		if (r.asked != 0) {
 			sb_str(&b, TR(NET_ROSTER_ASKED, ", asked "));
 			sb_u32(&b, r.asked, 1);
+		}
+		if (r.no_chan != 0) {
+			sb_str(&b, TR(NET_GO_NO_CHAN, ", no channel there "));
+			sb_u32(&b, r.no_chan, 1);
 		}
 	}
 	return id_body;
@@ -10056,6 +10082,15 @@ static void net_confirmed(uint8_t row)
 			ui_toast(TR(NET_WHY_TOO_LATE, "Too close to the change over"));
 		else
 			ui_toast(TR(NET_NO_REKEY, "No rekey running"));
+	} else if (row == NET_GO) {
+		switch (ui_svc_net_move_net(v, net_go_num)) {
+		case UI_NET_OK: ui_toast(TR(NET_GO_SENDING, "Moving the net")); break;
+		case UI_NET_NOT_AES: ui_toast(TR(NET_WHY_GO_AES, "Needs an AES channel on the net's keys")); break;
+		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Manage this channel's keys first (Net keys)")); break;
+		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_GO_FIRST, "Only net control 1 moves the net")); break;
+		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a rekey or the roster is going out")); break;
+		default: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
+		}
 	} else if (row == NET_CHAN) {
 		switch (ui_svc_net_set_channel(v)) {
 		case UI_NET_OK: ui_toast(TR(NET_CHAN_SENDING, "Telling every member")); break;
@@ -10199,6 +10234,12 @@ static void net_select(uint16_t i, bool hold)
 			net_ask = NET_CHAN;
 		break;
 	}
+	case NET_GO:
+		if (!v->otar.on)
+			ui_toast(TR(NET_WHY_MANAGE, "Manage this channel's keys first (Net keys)"));
+		else
+			ui_push(SCR_NET_GO, 0);
+		break;
 	case NET_REQUEST:
 		switch (ui_svc_net_request_keys(v)) {
 		case UI_NET_OK: ui_toast(TR(NET_HELLO_ASKING, "Asking for keys")); break;
@@ -10267,6 +10308,58 @@ static void net_enter(void)
 	net_ask = NET_ROWS;
 	net_rk_when = 1;	// 5 min
 }
+
+// Move the net (otar.md 7.13): the DMR AES channels on the keys this radio manages, the only ones a net may move to.
+// OK takes one back to the Net screen's question
+#define NET_GO_MAX	32u
+static uint16_t net_go_nums[NET_GO_MAX];
+static uint16_t net_go_n;
+static channel_t net_go_ch;	// large: not on the UI task's stack; one for the screen's three functions
+
+static void net_go_enter(void)
+{
+	channel_t *ch = &net_go_ch;
+	const radio_view_t *v = ui_view();
+	net_go_n = 0;
+	uint16_t count = codeplug_channel_count();
+	for (uint16_t num = 1; num <= count && net_go_n < NET_GO_MAX && v->otar.on; num++) {
+		if (!codeplug_channel_used(num) || !codeplug_channel(num, ch))
+			continue;
+		if (ch->mode == RADIO_MODE_DMR && ch->kind == CODEPLUG_KIND_DMR_AES && ch->system == v->otar.system &&
+		    ch->aes_ref != 0)
+			net_go_nums[net_go_n++] = num;
+	}
+}
+
+static uint16_t net_go_count(void) { return net_go_n; }
+
+static void net_go_item(uint16_t i, ui_item_t *it)
+{
+	if (i >= net_go_n || !codeplug_channel(net_go_nums[i], &net_go_ch))
+		return;
+	ch_label(net_go_nums[i], net_go_ch.name, it->label, sizeof it->label);
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	sb_freq(&b, net_go_ch.rx_hz);
+}
+
+static void net_go_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i >= net_go_n || !codeplug_channel(net_go_nums[i], &net_go_ch))
+		return;
+	net_go_num = net_go_nums[i];
+	str_copy(net_go_name, sizeof net_go_name, net_go_ch.name);
+	net_ask = NET_GO;
+	ui_pop();
+}
+
+static const ui_scr_def_t net_go_screen = {
+	.name = "net-go", .flags = SF_LIST, .prefix = TRN(NET_GO_TITLE, "Move the net to"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
+	.empty = TRN(NET_GO_EMPTY, "No AES channel on the net's keys"),
+	.count = net_go_count, .item = net_go_item, .select = net_go_select, .enter = net_go_enter,
+};
 
 static const ui_scr_def_t net_screen = {
 	.name = "net", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NET_TITLE, "Net"),
@@ -11132,7 +11225,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
-	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen,
+	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
 #endif
 #if CONFIG_ZEROIZE
 	[SCR_WIPE_CODE] = &wipe_code_screen, [SCR_WIPE] = &wipe_screen,

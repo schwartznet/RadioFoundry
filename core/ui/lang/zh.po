@@ -219,6 +219,21 @@ msgctxt "APRS_BANNER_MSG_FROM"
 msgid "APRS message from "
 msgstr "APRS 信息来自 "
 
+#: core/ui/ui_app.c
+msgctxt "NET_MOVED_TO"
+msgid "Net moved to "
+msgstr "网络已迁移到 "
+
+#: core/ui/ui_app.c
+msgctxt "NET_MOVED_NO_CHAN"
+msgid "No AES channel here on its keys: add one"
+msgstr "本机无用其密钥的 AES 信道：请添加"
+
+#: core/ui/ui_app.c
+msgctxt "NET_MOVED_NO_ZONE"
+msgid "Its channel is in no zone: add it to one"
+msgstr "其信道不在任何区域中：请加入区域"
+
 #: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
@@ -4682,7 +4697,7 @@ msgstr "输入密钥密码，然后 OK"
 #: core/ui/ui_menus.c
 msgctxt "KP_BODY_NEW"
 msgid "4 to 8 digits, then OK. Asked before the key screens open"
-msgstr "4 到 8 位数字，然后 OK。打开密钥界面前输入"
+msgstr "4 到 8 位数字，然后 OK。打开密钥页前输入"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_BODY_AGAIN"
@@ -4692,7 +4707,7 @@ msgstr "再输入一次密码，然后 OK"
 #: core/ui/ui_menus.c
 msgctxt "KP_BODY_MANAGE"
 msgid "Asked before the key screens open"
-msgstr "打开密钥界面前输入"
+msgstr "打开密钥页前输入"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_HINT_TYPE"
@@ -5145,14 +5160,14 @@ msgid " left"
 msgstr " 后关闭"
 
 #: core/ui/ui_menus.c
-msgctxt "GK_BODY_NEW_KEY"
-msgid "New AES-256 key"
-msgstr "新的 AES-256 密钥"
-
-#: core/ui/ui_menus.c
 msgctxt "GK_BODY_NEW_CHANNEL"
 msgid "New key + AES channel"
 msgstr "新密钥 + AES 信道"
+
+#: core/ui/ui_menus.c
+msgctxt "GK_BODY_NEW_KEY"
+msgid "New AES-256 key"
+msgstr "新的 AES-256 密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "GK_BODY_FROM"
@@ -5500,6 +5515,11 @@ msgid "Remote silence"
 msgstr "由主台静默"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO"
+msgid "Move the net"
+msgstr "迁移网络"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_ON"
 msgid "On"
 msgstr "开"
@@ -5512,12 +5532,12 @@ msgstr "关"
 #: core/ui/ui_menus.c
 msgctxt "NET_HOUR"
 msgid " hour"
-msgstr ""
+msgstr " 小时"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HOURS"
 msgid " hours"
-msgstr ""
+msgstr " 小时"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_DAY"
@@ -5583,6 +5603,16 @@ msgstr "？所有网络电台都会更新"
 msgctxt "NET_ASK_CANCEL"
 msgid ": cancel it? Every member drops it"
 msgstr "：取消？所有网络电台都会删除"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_GO"
+msgid "Move the net to "
+msgstr "网络迁移到 "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_GO_END"
+msgid "? Every member goes, then this radio"
+msgstr "？全部台先迁移，然后本电台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CHAN"
@@ -5675,6 +5705,16 @@ msgid "Next rekey: "
 msgstr "下次更换: "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO_ON"
+msgid "Move: telling, "
+msgstr "迁移：发送中， "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_DONE"
+msgid "Move: "
+msgstr "迁移： "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_ON"
 msgid "Channel: sending, "
 msgstr "信道: 发送中, "
@@ -5695,6 +5735,11 @@ msgid "Roster: "
 msgstr "名单: "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO_MOVED"
+msgid " moved"
+msgstr " 个已迁移"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_SENT"
 msgid " sent"
 msgstr " 已发送"
@@ -5708,6 +5753,11 @@ msgstr ", 无回应 "
 msgctxt "NET_ROSTER_ASKED"
 msgid ", asked "
 msgstr ", 已询问 "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_NO_CHAN"
+msgid ", no channel there "
+msgstr "，无信道 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGING"
@@ -5755,6 +5805,31 @@ msgid "No rekey running"
 msgstr "未在更换密钥"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_GO_SENDING"
+msgid "Moving the net"
+msgstr "正在迁移网络"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_GO_AES"
+msgid "Needs an AES channel on the net's keys"
+msgstr "只能用网络密钥的 AES 信道"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_MANAGE"
+msgid "Manage this channel's keys first (Net keys)"
+msgstr "请先启用本信道的网络密钥"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_GO_FIRST"
+msgid "Only net control 1 moves the net"
+msgstr "只有主台 1 能迁移网络"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_CHAN_BUSY"
+msgid "Busy: a rekey or the roster is going out"
+msgstr "忙: 正在换密钥或发名单"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_DMR"
 msgid "Needs a DMR channel"
 msgstr "仅限 DMR 信道"
@@ -5763,16 +5838,6 @@ msgstr "仅限 DMR 信道"
 msgctxt "NET_WHY_CHAN_FIRST"
 msgid "Only net control 1 sets it"
 msgstr "只有主台 1 能设"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_CHAN_BUSY"
-msgid "Busy: a rekey or the roster is going out"
-msgstr "忙: 正在换密钥或发名单"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_MANAGE"
-msgid "Manage this channel's keys first (Net keys)"
-msgstr "请先启用本信道的网络密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
@@ -5843,6 +5908,16 @@ msgstr "仍在查询"
 msgctxt "NM_WHY_MEMBER"
 msgid "Not for this radio"
 msgstr "本机不可用"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_TITLE"
+msgid "Move the net to"
+msgstr "网络迁移到"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_GO_EMPTY"
+msgid "No AES channel on the net's keys"
+msgstr "无使用网络密钥的 AES 信道"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TITLE"

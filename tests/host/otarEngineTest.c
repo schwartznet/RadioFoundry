@@ -252,6 +252,45 @@ void radio_req_otar(uint8_t op, uint32_t value)
 	}
 }
 static radio_view_t view;
+
+// The codeplug's channels, for Move the net (otar.md 7.13): set by each test
+#define CHANS_MAX 8
+static channel_t chans[CHANS_MAX + 1];
+static uint16_t chans_n;
+uint16_t codeplug_channel_count(void) { return chans_n; }
+bool codeplug_channel_used(uint16_t n) { return n >= 1 && n <= chans_n && chans[n].rx_hz != 0; }
+bool codeplug_channel(uint16_t n, channel_t *out)
+{
+	if (!codeplug_channel_used(n))
+		return false;
+	*out = chans[n];
+	return true;
+}
+// A DMR channel, number chans_n + 1; aes: an AES channel on system sys with key reference 1
+static uint16_t chan_add(const char *name, uint32_t rx, uint32_t tx, uint8_t cc, uint8_t ts, bool aes, uint8_t sys)
+{
+	channel_t *c = &chans[++chans_n];
+	memset(c, 0, sizeof *c);
+	snprintf(c->name, sizeof c->name, "%s", name);
+	c->mode = RADIO_MODE_DMR;
+	c->rx_hz = rx;
+	c->tx_hz = tx;
+	c->color_code = cc;
+	c->timeslot = ts;
+	c->kind = aes ? CODEPLUG_KIND_DMR_AES : CODEPLUG_KIND_NONE;
+	c->system = aes ? sys : 0xFFu;
+	c->aes_ref = aes ? 1u : 0u;
+	return chans_n;
+}
+// The UI's events: the last one and how many
+static ui_event_t ev_last;
+static int ev_n;
+bool ui_notify(const ui_event_t *ev)
+{
+	ev_last = *ev;
+	ev_n++;
+	return true;
+}
 static bool no_clock;		// the radio has no clock yet (after a restart, before a GPS fix)
 static const radio_view_t *v_now(void)
 {
@@ -405,6 +444,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_LOCATE: return otar_locate_build(out, &a, kmac, m);
 	case OTAR_POSITION: return otar_position_build(out, &a, kmac, m);
 	case OTAR_NETCHAN: return otar_netchan_build(out, &a, kmac, m);
+	case OTAR_MOVE: return otar_move_build(out, &a, kmac, m);
 	case OTAR_WITHDRAW: return otar_withdraw_build(out, &a, kmac, m);
 	case OTAR_WIPE: return otar_wipe_build(out, &a, kmac, m);
 	case OTAR_SILENCE: return otar_silence_build(out, &a, kmac, m);
@@ -2149,6 +2189,205 @@ static void test_netchan_nc(void)
 	CHECK(ui_svc_net_set_channel(v_now()) == UI_NET_NOT_FIRST);
 }
 
+// ===================== Move the net (otar.md 7.13)
+#define RPT_RX	451650000u
+#define RPT_TX	456650000u
+static void move_msg(otar_msg_t *m, uint32_t rx, uint32_t tx, uint8_t cc_ts, const char *name)
+{
+	chan_msg(m, rx, cc_ts, name);
+	m->chan.tx_hz = tx;
+}
+
+// The engine a member: net control 1's MOVE is stored and ACKed MOVING, and once the ACK is out the UI is told to go to
+// the AES channel on the net's keys there. Never a clear channel or one under other keys: NO_CHANNEL, and it stays. A
+// backup net control's is refused; one going nowhere is dropped
+static void test_move_member(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	uint32_t nc2;
+	uint8_t nc2_pub[32], nc2_km[32];
+	other_member(0, &nc2, nc2_pub, nc2_km);
+	roster_add(nc2, 2, nc2_pub);
+	otar_start(&keys, 0, 77);
+	chans_n = 0;
+	uint16_t here = chan_add("SIMPLEX", 446000000u, 446000000u, 1, 1, true, 0);
+	chan_add("RPT CLEAR", RPT_RX, RPT_TX, 1, 2, false, 0);
+	chan_add("RPT OTHER KEYS", RPT_RX, RPT_TX, 1, 2, true, 5);
+	uint16_t rpt = chan_add("RPT AES", RPT_RX, RPT_TX, 1, 2, true, 0);
+	dmr_channel("SIMPLEX", 446000000u, 1, 1);
+	view.channel_number = here;
+	run(1000);
+	out_n = 0;
+	ev_n = 0;
+
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
+	int len = build(OTAR_MOVE, &m, buf);
+	CHECK(len == (int)OTAR_MOVE_LEN);
+	deliver(PEER_ID, ENGINE_ID, false, buf, len);
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING);
+	CHECK(live.otar_chan.rx_hz == RPT_RX && live.otar_chan.tx_hz == RPT_TX && live.otar_chan.cc_ts == (1u | OTAR_CHAN_TS2));
+	CHECK(ev_n == 1 && ev_last.kind == UI_EV_NET_MOVED && ev_last.ok && ev_last.index == rpt &&
+	      memcmp(ev_last.name, "RPT", 4) == 0);
+
+	// Already there: the channel on view, first
+	view.channel_number = rpt;
+	dmr_channel("RPT AES", RPT_RX, 1, 2);
+	view.ch.tx_hz = RPT_TX;
+	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING && ev_n == 2 && ev_last.index == rpt);
+
+	// The AES channel there on another timeslot, or another color code: not the net's channel, NO_CHANNEL
+	view.channel_number = here;
+	dmr_channel("SIMPLEX", 446000000u, 1, 1);
+	chans[rpt].timeslot = 1;
+	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && !ev_last.ok);
+	chans[rpt].timeslot = 2;
+	chans[rpt].color_code = 2;
+	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && !ev_last.ok);
+	chans[rpt].color_code = 1;
+	int ev_before = ev_n;
+
+	// Timeslot 1 there: only clear or other keys' channels (none of them on timeslot 1 either): NO_CHANNEL, stays
+	chans[rpt].timeslot = 1;
+	chans[2].timeslot = 1;
+	chans[3].timeslot = 1;
+	chans[rpt].kind = CODEPLUG_KIND_NONE;	// the AES one made clear
+	move_msg(&m, RPT_RX, RPT_TX, 1u, "RPT TS1");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL);
+	CHECK(live.otar_chan.cc_ts == 1u);	// it knows where the net is all the same
+	CHECK(ev_n == ev_before + 1 && !ev_last.ok && ev_last.index == 0 && memcmp(ev_last.name, "RPT TS1", 8) == 0);
+
+	// A backup net control's MOVE: refused, nothing stored, the UI not told
+	otar_msg_t b;
+	move_msg(&b, 446000000u, 446000000u, 1u, "ELSEWHERE");
+	b.rank = 2;
+	b.net_id = NET_ID;
+	b.msgnum = 900;
+	otar_addr_t a2 = { nc2, ENGINE_ID };
+	len = otar_move_build(buf, &a2, nc2_km, &b);
+	deliver(nc2, ENGINE_ID, false, buf, len);
+	run(1000);
+	CHECK(ack_of(nc2, nc2_km, 900) == OTAR_ACK_REFUSED);
+	CHECK(live.otar_chan.rx_hz == RPT_RX && ev_n == ev_before + 1);
+
+	// A MOVE to no channel: dropped unanswered
+	move_msg(&m, 0, 0, 0, "");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == -1 && live.otar_chan.rx_hz == RPT_RX && ev_n == ev_before + 1);
+
+	// Not managing keys: no channel is on the net's keys
+	otar_stop(&keys);
+	chans[rpt].kind = CODEPLUG_KIND_DMR_AES;
+	chans[rpt].timeslot = 2;
+	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && ev_n == ev_before + 2 && !ev_last.ok);
+	chans_n = 0;
+}
+
+// The engine net control 1: Move the net takes only an AES channel on the net's keys, sends MOVE to every member here,
+// counts MOVING and NO_CHANNEL, and goes there itself once every member is done
+static void test_move_nc(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	otar_start(&keys, 0, 77);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	chans_n = 0;
+	uint16_t here = chan_add("SIMPLEX", 446000000u, 446000000u, 1, 1, true, 0);
+	uint16_t clear = chan_add("RPT CLEAR", RPT_RX, RPT_TX, 1, 2, false, 0);
+	uint16_t other = chan_add("RPT OTHER KEYS", RPT_RX, RPT_TX, 1, 2, true, 5);
+	uint16_t rpt = chan_add("RPT AES", RPT_RX, RPT_TX, 1, 2, true, 0);
+	dmr_channel("SIMPLEX", 446000000u, 1, 1);
+	view.channel_number = here;
+	run(3000);
+	out_n = 0;
+	ev_n = 0;
+
+	CHECK(ui_svc_net_move_net(v_now(), clear) == UI_NET_NOT_AES);
+	CHECK(ui_svc_net_move_net(v_now(), other) == UI_NET_NOT_AES);
+	CHECK(ui_svc_net_move_net(v_now(), 99) == UI_NET_NOT_AES);
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_OK);
+	CHECK(live.otar_chan.rx_hz == RPT_RX && live.otar_chan.tx_hz == RPT_TX &&
+	      live.otar_chan.cc_ts == (1u | OTAR_CHAN_TS2) && memcmp(live.otar_chan.name, "RPT AES", 8) == 0);
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_BUSY);	// one run at a time
+	run(1000);
+	otar_msg_t r;
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_MOVE && r.chan.rx_hz == RPT_RX && r.chan.tx_hz == RPT_TX);
+	ui_roster_view_t rv;
+	ui_svc_net_roster_view(&rv);
+	CHECK(rv.on && rv.chan_only && rv.move && rv.sent == 0);
+	CHECK(ev_n == 0);	// this radio stays until every member is done
+
+	// The member's MOVING: counted, the run done, then this radio goes there
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_MOVING;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.on && rv.done && rv.move && rv.sent == 1 && rv.no_chan == 0 && rv.failed == 0);
+	CHECK(ev_n == 1 && ev_last.kind == UI_EV_NET_MOVED && ev_last.ok && ev_last.index == rpt);
+
+	// NO_CHANNEL: counted apart; no answer: tried 3 times, then counted; this radio goes all the same
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_MOVE);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_NO_CHANNEL;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.on && rv.no_chan == 1 && rv.sent == 0 && ev_n == 2);
+	out_n = 0;
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_OK);
+	run(70000);
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.on && rv.failed == 1 && out_n == 3 && ev_n == 3 && ev_last.ok);
+
+	// The plain Net channel run still sends NETCHAN, not MOVE
+	out_n = 0;
+	CHECK(ui_svc_net_set_channel(v_now()) == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_NETCHAN);
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.move);
+	run(70000);
+	CHECK(ev_n == 3);	// nobody moves
+
+	// Not managing keys, or a backup net control: refused
+	otar_stop(&keys);
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_NOT_MANAGED);
+	setup(2);
+	roster_add(OTHER_NC, 1, peer_pub);
+	roster_add(ENGINE_ID, 2, eng_pub);
+	run(1000);
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_NOT_FIRST);
+	chans_n = 0;
+}
+
 // ===================== the planned change (otar.md 7.9): the engine a member, the test its net control
 static void withdraw_msg(otar_msg_t *m, uint32_t keyset, uint8_t kid)
 {
@@ -3524,6 +3763,8 @@ int main(void)
 	test_oos_nc();
 	test_locate_member();
 	test_locate_nc();
+	test_move_member();
+	test_move_nc();
 	test_netchan_member();
 	test_netchan_nc();
 	test_planned_member();

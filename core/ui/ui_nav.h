@@ -57,6 +57,7 @@ typedef enum {
 	SCR_NET_MEMBER,			// a roster member's actions (CONFIG_OTAR, net control): rank, revoke, wipe its keys
 	SCR_NET_LOCATION,		// ... and where it is: Get location's answer (arg: the member, as SCR_NET_MEMBER's)
 	SCR_NET_ROLLCALL,		// Roll call (CONFIG_OTAR, net control): Check all members, member by member
+	SCR_NET_GO,			// Move the net (CONFIG_OTAR, net control 1): the AES channels on the net's keys
 	SCR_WIPE_CODE, SCR_WIPE,	// the emergency wipe (CONFIG_ZEROIZE): its code; the confirmation and the wipe
 	SCR_KEY_FILL_MENU,		// Tools > Key fill: receive, send (CONFIG_KEY_FILL)
 	SCR_MSG_NEW, SCR_MSG_TO,	// Messages > New message: whom to (CONFIG_DMR_SMS); a contact or a typed ID
@@ -237,6 +238,9 @@ void ui_gk_open(int32_t key);
 #if CONFIG_ZONE_EDIT
 // A list shows again, or the codeplug changed under it (ui_menus.c): the zone editor's focus follows its change
 void ui_menus_resume(void);
+// Go to channel num: in the zone in use if it holds it, else the first zone that does; Home then. False, with nothing
+// said: no zone holds it, or it is locked out (a trunked channel whose system isn't set up says so)
+bool ui_tune_channel(uint16_t num);
 // The codeplug changed and no zone change of ours is queued: the editor's screens read their zone again
 void ui_menus_codeplug(void);
 #endif

@@ -215,15 +215,26 @@ int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 	return seal(out, (int)(OTAR_POSITION_LEN - OTAR_MAC), a, k_mac);
 }
 
-int otar_netchan_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+static int chan_build(uint8_t type, uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN],
+		      const otar_msg_t *m)
 {
-	header(out, OTAR_NETCHAN, m);
+	header(out, type, m);
 	uint8_t *p = &out[OTAR_HDR];
 	put32(p, m->chan.rx_hz);
 	put32(&p[4], m->chan.tx_hz);
 	p[8] = m->chan.cc_ts;
 	memcpy(&p[9], m->chan.name, OTAR_CHAN_NAME);
 	return seal(out, (int)(OTAR_NETCHAN_LEN - OTAR_MAC), a, k_mac);
+}
+
+int otar_netchan_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	return chan_build(OTAR_NETCHAN, out, a, k_mac, m);
+}
+
+int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	return chan_build(OTAR_MOVE, out, a, k_mac, m);
 }
 
 static int len_of(uint8_t type)
@@ -240,6 +251,7 @@ static int len_of(uint8_t type)
 	case OTAR_LOCATE: return (int)OTAR_LOCATE_LEN;
 	case OTAR_POSITION: return (int)OTAR_POSITION_LEN;
 	case OTAR_NETCHAN: return (int)OTAR_NETCHAN_LEN;
+	case OTAR_MOVE: return (int)OTAR_MOVE_LEN;
 	case OTAR_WITHDRAW: return (int)OTAR_WITHDRAW_LEN;
 	case OTAR_SILENCE: return (int)OTAR_SILENCE_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
@@ -341,6 +353,7 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		return m->result != OTAR_POS_OK ||
 		       (m->lat >= -900000000 && m->lat <= 900000000 && m->lon >= -1800000000 && m->lon <= 1800000000);
 	case OTAR_NETCHAN:
+	case OTAR_MOVE:
 		m->chan.rx_hz = get32(p);
 		m->chan.tx_hz = get32(&p[4]);
 		m->chan.cc_ts = p[8];
@@ -349,6 +362,8 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		// characters, then zeros
 		if ((m->chan.cc_ts & (uint8_t)~(0x0Fu | OTAR_CHAN_TS2)) != 0 || (m->chan.rx_hz == 0 && (m->chan.tx_hz | m->chan.cc_ts) != 0))
 			return false;
+		if (m->type == OTAR_MOVE && m->chan.rx_hz == 0)
+			return false;	// a move goes somewhere
 		for (unsigned i = 0, end = 0; i < OTAR_CHAN_NAME; i++) {
 			uint8_t c = (uint8_t)m->chan.name[i];
 			if (c == 0)

@@ -476,6 +476,9 @@ static struct {
 		bool on, done, waiting;
 		bool one, to_it;	// only's entry alone, to every member (and to only itself when to_it)
 		bool chan_only;		// the net's channel alone, to every member (7.8)
+		bool move;		// ... as MOVE (7.13): the net goes there; this radio follows at the run's end
+		uint16_t move_num;	// the channel this radio goes to then
+		uint16_t no_chan;	// members that took the move but have no channel there
 		uint32_t only;		// 0: every entry to every member; else this member's entry to all, and all to it
 		uint16_t dst_i, ent_i;	// the roster positions of the member sent to, and of the entry sent
 		uint32_t dst;		// the member whose ACK is awaited
@@ -568,6 +571,12 @@ static struct {
 	} lans[4];
 	bool inv_next;		// a member: the next keyset's ACK of an INVENTORY still to send
 	bool manage_due;	// a member just joined: manage the channel's keys if it doesn't yet (ui_svc_net_joined)
+	// A member told to move (MOVE, 7.13): once its ACK is out, the UI goes to channel num (0: none here) and says so
+	struct {
+		bool due;
+		uint16_t num;
+		char name[OTAR_CHAN_NAME + 1];
+	} mv;
 	bool co_hand;		// Change over the net by hand: the run's end sends no CHANGEOVER of its own
 	uint32_t sched_ms;	// the schedule last looked at
 	uint16_t silence_dropped;	// replies not sent under radio silence (silenced)
@@ -1166,6 +1175,29 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, &eng.ack));
 }
 
+// Where a MOVE (7.13) takes this radio: a DMR AES channel on the managed system with the net channel's frequencies, color
+// code and timeslot, the one on view first. Never a clear channel or one under other keys: the radio would talk in the
+// clear, or not be heard. 0: none
+static uint16_t move_find(const radio_view_t *v, const otar_chan_t *c)
+{
+	static channel_t ch;	// large: not on the UI task's stack
+	if (!v->otar.on)
+		return 0;
+	uint8_t ts = (c->cc_ts & OTAR_CHAN_TS2) ? 2u : 1u, cc = (uint8_t)(c->cc_ts & 0x0Fu);
+	uint16_t count = codeplug_channel_count();
+	for (uint32_t k = 0; k <= count; k++) {
+		uint16_t num = (uint16_t)(k == 0 ? (v->vfo ? 0u : v->channel_number) : k);
+		if (num == 0 || (k != 0 && num == v->channel_number && !v->vfo) || !codeplug_channel_used(num) ||
+		    !codeplug_channel(num, &ch))
+			continue;
+		if (ch.mode == RADIO_MODE_DMR && ch.kind == CODEPLUG_KIND_DMR_AES && ch.system == v->otar.system &&
+		    ch.aes_ref != 0 && ch.rx_hz == c->rx_hz && ch.tx_hz == c->tx_hz && ch.color_code == cc &&
+		    ch.timeslot == ts)
+			return num;
+	}
+	return 0;
+}
+
 // A NETCHAN (7.8) from a net control: the net's channel, stored and ACKed. Taken only from the authority (the
 // best-ranked net control not revoked, 10), as ranks are: a backup net control can't move where the net is shown
 static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
@@ -1185,13 +1217,22 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
 		return;
 	bool auth = src == authority();
-	if (auth)
+	uint8_t result = auth ? OTAR_ACK_STORED : OTAR_ACK_REFUSED;
+	if (auth) {
 		chan_put(&m->chan, now);
+		if (m->type == OTAR_MOVE) {	// 7.13: go there once the ACK is out
+			eng.mv.num = move_find(v, &m->chan);
+			memcpy(eng.mv.name, m->chan.name, OTAR_CHAN_NAME);
+			eng.mv.name[OTAR_CHAN_NAME] = 0;
+			eng.mv.due = true;
+			result = eng.mv.num != 0 ? OTAR_ACK_MOVING : OTAR_ACK_NO_CHANNEL;
+		}
+	}
 	uint32_t echo = m->msgnum;
 	memset(m, 0, sizeof *m);
 	m->net_id = n->net_id;
 	m->rank = n->rank;
-	m->result = auth ? OTAR_ACK_STORED : OTAR_ACK_REFUSED;
+	m->result = result;
 	m->echo = echo;
 	m->msgnum = next_msgnum(now);
 	otar_addr_t back = { v->dmr.own_id, src };
@@ -1994,8 +2035,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	if (m.type == OTAR_ACK && m.ckr == 0) {		// a roster entry's
 		if (eng.ros.on && eng.ros.waiting && src == eng.ros.dst && m.echo == eng.ros.sent_num) {
 			eng.ros.waiting = false;
-			if (m.result == OTAR_ACK_STORED || m.result == OTAR_ACK_HELD)
+			if (m.result == OTAR_ACK_STORED || m.result == OTAR_ACK_HELD || m.result == OTAR_ACK_MOVING)
 				eng.ros.sent++;
+			else if (m.result == OTAR_ACK_NO_CHANNEL)
+				eng.ros.no_chan++;	// it knows where the net is, but stays (7.13)
 			else if (m.result == OTAR_ACK_ASKED)
 				eng.ros.asked++;
 			else
@@ -2228,7 +2271,7 @@ static uint32_t chan_out(const radio_view_t *v, const otar_net_t *n, uint32_t to
 	m->msgnum = next_msgnum(now);
 	chan_get(&m->chan);
 	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_netchan_build(eng.out, &a, kmac, m));
+	out_set(to, false, eng.ros.move ? otar_move_build(eng.out, &a, kmac, m) : otar_netchan_build(eng.out, &a, kmac, m));
 	return m->msgnum;
 }
 
@@ -2282,6 +2325,14 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		if (otar_roster_window(eng.ros.dst_i, d, 1, &total) != 1) {
 			eng.ros.on = false;	// every member done
 			eng.ros.done = true;
+			if (eng.ros.move) {	// 7.13: every member told, this radio follows last
+				otar_chan_t c;
+				chan_get(&c);
+				eng.mv.num = eng.ros.move_num;
+				memcpy(eng.mv.name, c.name, OTAR_CHAN_NAME);
+				eng.mv.name[OTAR_CHAN_NAME] = 0;
+				eng.mv.due = true;
+			}
 			return true;
 		}
 		if (eng.ros.chan_only && eng.ros.ent_i < total)
@@ -2792,7 +2843,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				eng.rk->cur = 0xFF;
 				changed = true;
 			}
-			if (st == OTAR_SEND_FAILED && (ty == OTAR_ROSTER || ty == OTAR_NETCHAN) && eng.ros.waiting)
+			if (st == OTAR_SEND_FAILED && (ty == OTAR_ROSTER || ty == OTAR_NETCHAN || ty == OTAR_MOVE) && eng.ros.waiting)
 				eng.ros.ack_by = now;	// not delivered: a try gone
 			if (st == OTAR_SEND_FAILED && ty == OTAR_ZEROIZE && eng.zz.waiting)
 				eng.zz.ack_by = now;
@@ -2863,7 +2914,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_locate(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_POSITION && !group && n.rank != 0)
 				on_position(v, msg, len, src, &n, now);
-			else if (h.type == OTAR_NETCHAN && !group && src != v->dmr.own_id)
+			else if ((h.type == OTAR_NETCHAN || h.type == OTAR_MOVE) && !group && src != v->dmr.own_id)
 				on_netchan(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_WITHDRAW && !group && src != v->dmr.own_id && eng.rk == NULL)
 				on_withdraw(v, msg, len, src, &n, now);
@@ -2901,6 +2952,17 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	if (eng.manage_due && n.rank == 0)
 		manage_joined(v);
+	// A MOVE taken (7.13): once its ACK has gone (or can't, under radio silence), the UI goes there and says so
+	if (eng.mv.due && ((eng.out_len == 0 && !eng.sending) || radio_silent())) {
+		eng.mv.due = false;
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_MOVED;
+		ev.ok = eng.mv.num != 0;
+		ev.index = eng.mv.num;
+		memcpy(ev.name, eng.mv.name, sizeof ev.name);
+		(void)ui_notify(&ev);
+	}
 	// A member back on asks its net control for keys with HELLO (9), again until it is answered; not once it is
 	// removed from the net
 	// Radio silence (radio-silence.md 3): the automatic HELLO waits until it ends; the user's Request keys goes. Voice
@@ -3392,11 +3454,48 @@ uint8_t ui_svc_net_set_channel(const radio_view_t *v)
 	return UI_NET_OK;
 }
 
+// Net control 1: move the net to channel num (otar.md 7.13). It becomes the net's channel, each member is sent MOVE on the
+// channel this radio is on now, and this radio goes there once every member is done
+uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num)
+{
+	static channel_t ch;	// large: not on the UI task's stack
+	otar_net_t n;
+	net_read(&n);
+	bool nc = (n.flags & OTAR_NET_IN) && n.rank != 0;
+	crypto_wipe(&n, sizeof n);
+	if (!nc)
+		return UI_NET_NOT_NC;
+	if (authority() != v->dmr.own_id)
+		return UI_NET_NOT_FIRST;	// members take the net's channel from the authority only (7.8)
+	if (!v->otar.on)
+		return UI_NET_NOT_MANAGED;
+	if (!codeplug_channel(num, &ch) || ch.mode != RADIO_MODE_DMR || ch.kind != CODEPLUG_KIND_DMR_AES ||
+	    ch.system != v->otar.system || ch.aes_ref == 0)
+		return UI_NET_NOT_AES;	// only to a channel on the net's keys: never the clear
+	if (eng.rk != NULL || eng.ros.on)
+		return UI_NET_BUSY;
+	otar_chan_t c;
+	memset(&c, 0, sizeof c);
+	c.rx_hz = ch.rx_hz;
+	c.tx_hz = ch.tx_hz;
+	c.cc_ts = (uint8_t)((ch.color_code & 0x0Fu) | (ch.timeslot == 2u ? OTAR_CHAN_TS2 : 0u));
+	size_t nl = strlen(ch.name);
+	memcpy(c.name, ch.name, nl < OTAR_CHAN_NAME ? nl : OTAR_CHAN_NAME);
+	chan_put(&c, hal_millis());
+	ros_start(0, false, false);
+	eng.ros.chan_only = true;
+	eng.ros.move = true;
+	eng.ros.move_num = num;
+	return UI_NET_OK;
+}
+
 void ui_svc_net_roster_view(ui_roster_view_t *r)
 {
 	memset(r, 0, sizeof *r);
 	r->on = eng.ros.on;
 	r->chan_only = eng.ros.chan_only;
+	r->move = eng.ros.move;
+	r->no_chan = eng.ros.no_chan;
 	r->done = eng.ros.done;
 	r->sent = eng.ros.sent;
 	r->failed = eng.ros.failed;

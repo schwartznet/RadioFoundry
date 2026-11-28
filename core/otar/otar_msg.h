@@ -30,10 +30,11 @@
 
 enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_INVENTORY = 5, OTAR_ROSTER = 6,
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
-       OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15 };	// 9: TAKEOVER, reserved (otar.md 22)
+       OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16 };	// 9: TAKEOVER, reserved (otar.md 22)
 // WIPE (otar.md 7.10): ZEROIZE's body, the whole radio wiped (keys and codeplug). A type of its own so a radio of an
 // older build, which drops a type it doesn't know, never takes it for a wipe of its keys only. SILENCE (7.11): on (1)
-// or off (0)
+// or off (0). MOVE (7.13): NETCHAN's body, the net moved there: the member stores it and goes there itself. A type of
+// its own so a radio of an older build drops it (no answer) rather than storing a channel it won't go to
 
 // POSITION results (7.7)
 enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2 };
@@ -53,9 +54,11 @@ enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2 };
 // keyset carries (7.6); sent at most once per few minutes per sender. All three with CKR 0
 enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_FAILED = 3, OTAR_ACK_WRAP = 4,
        OTAR_ACK_NOT_MANAGED = 5, OTAR_ACK_REFUSED = 6, OTAR_ACK_ASKED = 7, OTAR_ACK_WIPED = 8, OTAR_ACK_CURRENT = 9,
-       OTAR_ACK_MSGNUM = 10, OTAR_ACK_DROPPED = 11, OTAR_ACK_SILENT = 12, OTAR_ACK_SPEAKING = 13 };
+       OTAR_ACK_MSGNUM = 10, OTAR_ACK_DROPPED = 11, OTAR_ACK_SILENT = 12, OTAR_ACK_SPEAKING = 13,
+       OTAR_ACK_MOVING = 14, OTAR_ACK_NO_CHANNEL = 15 };
 // DROPPED: a WITHDRAW's, the keyset not held (any more, 7.9). SILENT, SPEAKING: a SILENCE's, radio silence on or off
-// (7.11); a SILENCE refused is REFUSED
+// (7.11); a SILENCE refused is REFUSED. MOVING, NO_CHANNEL: a MOVE's (7.13), the net's channel stored and the radio going
+// there; stored, but the radio has no AES channel there on the net's keys and stays
 
 #define OTAR_REKEY_LEN		(OTAR_HDR + 4u + 1u + 1u + 4u + 1u + 40u + OTAR_MAC)	// 69
 #define OTAR_ACK_LEN		(OTAR_HDR + 4u + 1u + 1u + 3u + 4u + OTAR_MAC)		// 31
@@ -72,6 +75,7 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_WITHDRAW_LEN	(OTAR_HDR + 4u + 1u + OTAR_MAC)				// 23
 #define OTAR_SILENCE_LEN	(OTAR_HDR + 1u + OTAR_MAC)				// 19
 #define OTAR_WIPE_LEN		OTAR_ZEROIZE_LEN
+#define OTAR_MOVE_LEN		OTAR_NETCHAN_LEN
 
 typedef struct {
 	uint8_t type;
@@ -137,6 +141,8 @@ int otar_locate_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // NETCHAN (otar.md 7.8): a net control tells a member the net's channel, under the pair's keys, its body encrypted
 int otar_netchan_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+// MOVE (7.13): NETCHAN's body under type 16; m->chan is where the net goes (never none)
+int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // WITHDRAW (otar.md 7.9): a net control tells one member to drop the next keyset it sent (keyset, kid) before the
 // changeover, under the pair's keys, its body encrypted
 int otar_withdraw_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
