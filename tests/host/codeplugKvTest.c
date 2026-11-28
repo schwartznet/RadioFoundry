@@ -725,6 +725,136 @@ static void test_keypin(void)
 	keypin_lock();
 	keypin_note(false);
 }
+
+// A whole area sector in file from len bytes of entries, as a tool writes it
+static void area_file(uint8_t *file, const uint8_t *data, uint16_t len)
+{
+	memset(file, 0xFF, STORAGE_SECTOR);
+	put32(&file[0], CODEPLUG_KV_MAGIC);
+	file[4] = CODEPLUG_KV_VERSION;
+	file[5] = CODEPLUG_KV_HDR;
+	put16(&file[6], len);
+	put32(&file[8], storage_crc32(0, data, len));
+	memset(&file[12], 0, 4);
+	memcpy(&file[16], data, len);
+}
+
+// The guarded records (key-pin.md 10.2): who gets the keys (the OTAR roster) and which channels use them (the tags).
+// No secret, so a locked cable reads them; it can't change, add or remove one, and a channel that has a tag keeps its
+// record and its in-use bit, since a record rewritten under a tag leaves a plain channel that talks in the clear
+static void test_guarded(void)
+{
+	static uint8_t view[STORAGE_SECTOR], file[STORAGE_SECTOR], sec[STORAGE_SECTOR];
+	uint8_t member[37], evil[37], got[64], data[300];
+	static const uint8_t tag[8] = { 5, 0, 0x34, 0x12, 1, 0x25, 7, 1 };	// AES, system 0, TX, key ID 7, encrypted only
+	static const uint8_t clear[8] = { 5, 0, 0x34, 0x12, 1, 0, 0, 0 };	// the same channel with no key picked
+	static const uint8_t ztag[2] = { 9, 9 };
+	uint8_t ars[4] = { 1, 0, 0, 0 };
+	memset(member, 0x11, sizeof(member));
+	memset(evil, 0xEE, sizeof(evil));
+	CHECK(codeplug_kv_guarded(CODEPLUG_KEY_OTAR_ROSTER) && codeplug_kv_guarded(CODEPLUG_KEY_OTAR_ROSTER + 63u) &&
+	      !codeplug_kv_guarded(CODEPLUG_KEY_OTAR_ROSTER + 64u) && codeplug_kv_guarded(CODEPLUG_KEY_CH_TAG) &&
+	      codeplug_kv_guarded(CODEPLUG_KEY_CH_TAG + 1023u) && !codeplug_kv_guarded(CODEPLUG_KEY_T3_POLL) &&
+	      codeplug_kv_guarded(CODEPLUG_KEY_ZONE_TAG) && codeplug_kv_guarded(CODEPLUG_KEY_ZONE_TAG + 255u));
+	CHECK(!codeplug_kv_guarded(CODEPLUG_KEY_SYSTEM) && !codeplug_kv_guarded(CODEPLUG_KEY_SYS_CHAN) &&
+	      !codeplug_kv_guarded(CODEPLUG_KEY_SYS_KEY) && !codeplug_kv_guarded(CODEPLUG_KEY_MODE_SET) &&
+	      !codeplug_kv_guarded(CODEPLUG_KEY_TARGET) && !codeplug_kv_guarded(CODEPLUG_KEY_TLIST) &&
+	      !codeplug_kv_guarded(CODEPLUG_KEY_TRAFFIC) && !codeplug_kv_guarded(CODEPLUG_KEY_ARS_SERVER));
+	CHECK(codeplug_kv_locked(CODEPLUG_KEY_TRAFFIC) && codeplug_kv_locked(CODEPLUG_KEY_OTAR_ROSTER) &&
+	      !codeplug_kv_locked(CODEPLUG_KEY_SYSTEM));
+
+	// The attacker's file: its own radio over a member and as a new one, the channel's key reference gone, a tag on
+	// another channel, the zone tag deleted; and a plain setting changed
+	uint16_t len = entry(data, CODEPLUG_KEY_OTAR_ROSTER + 2u, evil, sizeof(evil));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_ARS_SERVER, ars, 4));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_OTAR_ROSTER + 5u, evil, sizeof(evil)));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_CH_TAG + 2u, clear, sizeof(clear)));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_CH_TAG + 9u, tag, sizeof(tag)));
+
+	for (int locked = 1; locked >= 0; locked--) {
+		fresh();
+		keypin_note(false);
+		CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 3100999));
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 2u, member, sizeof(member)));
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 2u, tag, sizeof(tag)));		// channel 3
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 193u, tag, sizeof(tag)));	// channel 194
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_ZONE_TAG + 1u, ztag, sizeof(ztag)));
+		keypin_note(true);
+		if (locked) {
+			keypin_lock();
+		} else {
+			keypin_unlock();
+		}
+		// Read: nothing of them hidden, locked or not (public keys, no secret)
+		memcpy(view, &sim_flash_data[AREA], STORAGE_SECTOR);
+		codeplug_kv_redact(AREA, view, STORAGE_SECTOR);
+		CHECK(memcmp(view, &sim_flash_data[AREA], STORAGE_SECTOR) == 0);
+
+		area_file(file, data, len);
+		CHECK(codeplug_kv_commit(AREA, file));
+		uint32_t id;
+		CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 1);	// every other key as the file has it
+		int n = codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 2u, got, sizeof(got));
+		CHECK(n == (int)sizeof(member) && memcmp(got, locked ? member : evil, sizeof(member)) == 0);
+		CHECK((codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 5u, got, sizeof(got)) == -1) == (locked != 0));
+		n = codeplug_kv_get(CODEPLUG_KEY_CH_TAG + 2u, got, sizeof(got));
+		CHECK(n == (int)sizeof(tag) && memcmp(got, locked ? tag : clear, sizeof(tag)) == 0);
+		CHECK((codeplug_kv_get(CODEPLUG_KEY_CH_TAG + 9u, got, sizeof(got)) == -1) == (locked != 0));
+		CHECK((codeplug_kv_get(CODEPLUG_KEY_ZONE_TAG + 1u, got, sizeof(got)) == (int)sizeof(ztag)) == (locked != 0));
+		CHECK((codeplug_kv_get(CODEPLUG_KEY_CH_TAG + 193u, got, sizeof(got)) == (int)sizeof(tag)) == (locked != 0));
+		if (!locked) {
+			CHECK(codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 2u, tag, sizeof(tag)));	// for the records below
+			CHECK(codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 193u, tag, sizeof(tag)));
+		}
+
+		// The channels' own sectors. Channel 3 has a tag, channel 4 none: a write that rewrites both records and
+		// drops both from the in-use bitmap changes channel 4 only
+		uint32_t rec3, rec4, used3, used4, s0;
+		uint8_t bit3, bit4;
+		codeplug_channel_where(3, &rec3, &used3, &bit3);
+		codeplug_channel_where(4, &rec4, &used4, &bit4);
+		s0 = rec3 & ~(STORAGE_SECTOR - 1u);
+		CHECK(used3 == used4 && bit3 == 0x04 && bit4 == 0x08 && rec4 == rec3 + CODEPLUG_OPENFW_CHANNEL_SIZE &&
+		      used3 >= s0 && rec4 + CODEPLUG_OPENFW_CHANNEL_SIZE <= s0 + STORAGE_SECTOR);
+		memset(&sim_flash_data[rec3], 0xA3, CODEPLUG_OPENFW_CHANNEL_SIZE);
+		memset(&sim_flash_data[rec4], 0xA4, CODEPLUG_OPENFW_CHANNEL_SIZE);
+		sim_flash_data[used3] = 0x0C;
+		memcpy(sec, &sim_flash_data[s0], STORAGE_SECTOR);
+		memset(&sec[rec3 - s0], 0xB3, CODEPLUG_OPENFW_CHANNEL_SIZE);
+		memset(&sec[rec4 - s0], 0xB4, CODEPLUG_OPENFW_CHANNEL_SIZE);
+		sec[used3 - s0] = 0x00;
+		CHECK(codeplug_kv_commit(s0, sec));
+		for (unsigned i = 0; i < CODEPLUG_OPENFW_CHANNEL_SIZE; i++) {
+			if (sim_flash_data[rec3 + i] != (locked ? 0xA3 : 0xB3) || sim_flash_data[rec4 + i] != 0xB4) {
+				CHECK(!"channel 3 kept while locked, channel 4 written");
+				break;
+			}
+		}
+		CHECK(sim_flash_data[used3] == (locked ? 0x04 : 0x00));
+
+		// Channel 194's record lies across two sectors of the flash image: each write keeps its part
+		uint32_t rec, used, s1;
+		uint8_t bit;
+		codeplug_channel_where(194, &rec, &used, &bit);
+		s1 = rec & ~(STORAGE_SECTOR - 1u);
+		CHECK(rec >= FL && rec + CODEPLUG_OPENFW_CHANNEL_SIZE > s1 + STORAGE_SECTOR);
+		for (unsigned i = 0; i < CODEPLUG_OPENFW_CHANNEL_SIZE; i++) {
+			sim_flash_data[rec + i] = (uint8_t)(0x40u + i);
+		}
+		for (uint32_t s = s1; s <= s1 + STORAGE_SECTOR; s += STORAGE_SECTOR) {
+			memset(sec, 0xD1, STORAGE_SECTOR);
+			CHECK(codeplug_kv_commit(s, sec));
+		}
+		bool kept = true;
+		for (unsigned i = 0; i < CODEPLUG_OPENFW_CHANNEL_SIZE; i++) {
+			kept = kept && sim_flash_data[rec + i] == (locked ? (uint8_t)(0x40u + i) : 0xD1);
+		}
+		CHECK(kept);
+		CHECK(sim_flash_data[rec - 1u] == 0xD1 && sim_flash_data[rec + CODEPLUG_OPENFW_CHANNEL_SIZE] == 0xD1);
+	}
+	keypin_lock();
+	keypin_note(false);
+}
 #endif
 
 int main(void)
@@ -746,6 +876,7 @@ int main(void)
 	test_power_cut();
 #if CONFIG_KEY_PIN
 	test_keypin();
+	test_guarded();
 #endif
 	sim_flash_free();
 	if (failures) {

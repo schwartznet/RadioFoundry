@@ -1122,9 +1122,17 @@ function writeChosen(c, { want }, iddb, prepared) {
 			refresh();
 			say(prepared + t("editor.write_done", { radio: c.radio.name, bytes: fmtNum(res.bytes) }), "ok");
 		} catch (e) {
-			await fail(step, e);
+			// A radio locked by its key PIN keeps its keys, its tagged channels and its net's roster whatever is
+			// written (docs/spec/key-pin.md 10.2): the check then differs there, and writing again changes nothing
+			const locked = e instanceof TransportError && e.code === "verify_failed" && keyPinLocked(S.model);
+			await fail(step, locked ? new TransportError("verify_locked", e.params) : e);
 		}
 	});
+}
+
+// Whether the codeplug came from a radio locked by its key PIN: such a radio reads its keys out hidden (key-pin.md 10.1)
+function keyPinLocked(m) {
+	return (m?.systems || []).some((s) => s.secret?.hidden || (s.trafficKeys || []).some((k) => k.hidden));
 }
 
 async function dropConnection() {

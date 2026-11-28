@@ -1166,6 +1166,15 @@ class Radio:
         raise NoAnswer("no answer from RadioFoundry's debug link to command 0x%02X (is RadioFoundry running with CONFIG_STUB_ENTRY=y and "
                         "the programming cable on UART0 at 115200?)" % cmd)
 
+    @staticmethod
+    def keypin_refusal(r):
+        """A STUB reply refused (7) with reason 2: a key PIN is set and the radio is locked (docs/spec/key-pin.md 10.3).
+        The loader reads every stored key, so the radio wants its PIN first."""
+        if r[0] == 7 and len(r) > 1 and r[1] == 2:
+            raise DumpError("the radio's key PIN is locked: unlock it on the radio (Settings > Privacy, type the PIN, "
+                            "stay off the Home screen) and run again. It locks again on Home, with the key lock and "
+                            "after 5 minutes without a key press")
+
     def rfoundry_enter(self, image=None, entry=None, board=None, force=False):
         """Load the stub into a running RadioFoundry's free RAM over its debug link and jump to it (radio ON, RadioFoundry running). Without
         `image` the embedded stub whose base is the span RadioFoundry reports in STUB INFO is used; a given image must be linked
@@ -1203,13 +1212,16 @@ class Radio:
         self.log("RadioFoundry offers %d bytes of RAM at 0x%X; sending the %d-byte stub in %d-byte chunks" % (size, load, len(image), chunk))
         r = self.dl_request(DL_STUB, b"\x01" + STUB_MAGIC.to_bytes(4, "little") + len(image).to_bytes(4, "little")
                             + (zlib.crc32(image) & 0xFFFFFFFF).to_bytes(4, "little") + entry.to_bytes(4, "little"))
+        self.keypin_refusal(r)
         if r[0] != 0:
             raise DumpError("RadioFoundry refused the stub transfer (status %d)" % r[0])
         for off in range(0, len(image), chunk):
             r = self.dl_request(DL_STUB, b"\x02" + off.to_bytes(4, "little") + image[off:off + chunk])
+            self.keypin_refusal(r)
             if r[0] != 0:
                 raise DumpError("RadioFoundry refused the chunk at offset %d (status %d)" % (off, r[0]))
         r = self.dl_request(DL_STUB, b"\x03" + STUB_MAGIC.to_bytes(4, "little"))
+        self.keypin_refusal(r)
         if r[0] == 3:
             raise DumpError("RadioFoundry refused to enter the stub: the radio is transmitting. Release PTT and run again")
         if r[0] == 7 and len(r) > 1 and r[1] == 1:
@@ -2373,6 +2385,8 @@ class FakeRFoundry:
         elif op == 3:
             st = 0 if zlib.crc32(bytes(self.mem[:self.total])) == self.crc else 4
             self.entered = st == 0
+        if op != 0 and getattr(self, "locked", False):  # a key PIN set and locked: refused, reason 2, nothing done
+            st, body, self.entered, self.total = 7, b"\x02", False, None
         rep = bytes([cmd | 0x80, seq]) + (1 + len(body)).to_bytes(2, "little") + bytes([st]) + body
         self.out = b"\xA5\x5A" + rep + crc16_ccitt(rep).to_bytes(2, "little")
 
@@ -2805,6 +2819,14 @@ def self_test():
     ro.attach = lambda: None
     ro.rfoundry_enter(fake_stub(0x17000, 0x18000))
     check(rfoundry.entered, "rfoundry_enter loads a given image that fits the span")
+    locked = FakeRFoundry((0x17000, 0x18000))
+    locked.locked = True
+    try:
+        Radio(locked, log=quiet).rfoundry_enter(fake_stub(0x17000, 0x18000))
+        check(False, "a radio whose key PIN is locked refuses the loader")
+    except DumpError as e:
+        check("key PIN is locked" in str(e) and "unlock it on the radio" in str(e) and not locked.entered,
+              "a locked key PIN says so and how to go on: %s" % e)
     mute = FakeRadio(images)
     mute.out.clear()
     try:

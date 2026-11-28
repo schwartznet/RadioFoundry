@@ -689,6 +689,9 @@ static uint8_t reboot_gate(uint8_t mode, uint32_t token)
 {
 	hal_chip_t c;
 	bool have = read_chip(&c);
+	if (KEYPIN_GUARD() && dl_keypin_refuses(DL_CMD_REBOOT, &mode, 1)) {
+		return DL_REBOOT_KEYPIN;	// the ROM loader reads the flash and runs a host's code (key-pin.md 10.3)
+	}
 	return dl_reboot_check(mode, token, have ? &c : NULL, debuglink_transmitting());
 }
 
@@ -811,6 +814,11 @@ static size_t cmd_storage(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 
 static size_t handle(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out, size_t cap)
 {
+	// While the key PIN guards the keys: nothing that hands the cable RAM, flash or the SoC (key-pin.md 10.3).
+	// REBOOT answers with its own reason byte (reboot_gate)
+	if (cmd != DL_CMD_REBOOT && KEYPIN_GUARD() && dl_keypin_refuses(cmd, req, len)) {
+		return status_only(out, DL_ST_REFUSED);
+	}
 	switch (cmd) {
 	case DL_CMD_PING:
 		out[0] = DL_ST_OK;

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // The debug link's chip commands, the portable parts (dl_chip.h)
 #include "debuglink/dl_chip.h"
+#include "debuglink/debuglink_proto.h"
 
 static bool inside(uint32_t addr, uint32_t len, uint32_t lo, uint32_t hi)
 {
@@ -42,4 +43,21 @@ uint8_t dl_reboot_check(uint8_t mode, uint32_t token, const hal_chip_t *chip, bo
 		return DL_REBOOT_RDP;
 	}
 	return DL_REBOOT_OK;
+}
+
+bool dl_keypin_refuses(uint8_t cmd, const uint8_t *req, uint16_t len)
+{
+	switch (cmd) {
+	case DL_CMD_CRASH:
+	case DL_CMD_CHIP_REG:
+		return true;
+	case DL_CMD_RX2:
+		return len >= 1 && req[0] == DL_RX2_OP_BRIDGE;
+	case DL_CMD_REBOOT:
+		return len >= 1 && req[0] == HAL_REBOOT_ROM_DFU;
+	case DL_CMD_T3:
+		return len >= 1 && req[0] == DL_T3_AUTH;
+	default:
+		return false;
+	}
 }

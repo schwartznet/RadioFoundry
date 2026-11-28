@@ -196,7 +196,10 @@ REBOOT_NORMAL, REBOOT_ROM_DFU = 0, 1
 REBOOT_REASONS = {1: "wrong confirmation token (not the chip UID's low word)",
                   2: "RDP is not level 0: the ROM bootloader would refuse flash access and its unprotect mass-erases "
                      "everything, the stock bootloader included",
-                  3: "transmitting", 4: "chip info unreadable", 5: "could not arm the ROM DFU flag"}
+                  3: "transmitting", 4: "chip info unreadable", 5: "could not arm the ROM DFU flag",
+                  6: "the radio's key PIN is locked: unlock it on the radio"}
+# Added to a refusal while a key PIN is set and the radio is locked (docs/spec/key-pin.md 10.3)
+KEYPIN_LOCKED = " (the radio's key PIN is locked: unlock it on the radio)"
 # STM32F405 sectors: (start, size)
 F4_SECTORS = [(0x08000000 + i * 0x4000, 0x4000) for i in range(4)] + [(0x08010000, 0x10000)] + \
     [(0x08020000 + i * 0x20000, 0x20000) for i in range(7)]
@@ -538,8 +541,25 @@ class DebugLink:
                 continue
             if st != ST_OK:
                 hint = " (over the air: reads and detours only, debuglink.md 7.3)" if self.air and st == ST_REFUSED else ""
+                if st == ST_REFUSED and not hint:
+                    hint = self.keypin_hint()
                 raise DebugLinkError(f"command 0x{cmd:02X}: {STATUS.get(st, st)}{hint}", st, bytes(data[1:]))
             return st, data[1:]
+
+    def keypin_hint(self):
+        """For a refused request: the reason, when a key PIN is set and the radio is locked (the link view's keypin
+        keys, docs/spec/key-pin.md 8, 10.3). Empty when it isn't, or the view can't say."""
+        if getattr(self, "_keypin_asking", False):
+            return ""
+        self._keypin_asking = True
+        try:
+            _, _, kv = self.view_section(VIEW_SECTIONS.index("link"))
+            locked = kv.get("keypin.set") == "1" and kv.get("keypin.unlocked") == "0"
+        except Exception:               # an older firmware, a port gone quiet: no hint, the refusal stands
+            locked = False
+        finally:
+            self._keypin_asking = False
+        return KEYPIN_LOCKED if locked else ""
 
     # ── commands ──
     def ping(self, data=b"rfoundry"):
@@ -3134,6 +3154,24 @@ def self_test():
         refused = True
     check(refused, "detour steps: no SoC register")
     check(detour_steps(["radio power -2"]) == [(RADIO, bytes([OP_POWER, 0xFE]))], "detour steps: a power step")
+
+    # A refusal's hint (key-pin.md 10.3): only when the link view says a key PIN is set and the radio is locked
+    class KeypinView(DebugLink):
+        def __init__(self, kv):
+            self.kv = kv
+
+        def view_section(self, section):
+            if self.kv is None:
+                raise DebugLinkError("command 0x09: unavailable", 4)
+            return 0, 0xFF, self.kv
+
+    check(KeypinView({"keypin.set": "1", "keypin.unlocked": "0"}).keypin_hint() == KEYPIN_LOCKED
+          and "unlock it on the radio" in KEYPIN_LOCKED, "a refusal on a radio with its key PIN locked says so")
+    check(KeypinView({"keypin.set": "1", "keypin.unlocked": "1"}).keypin_hint() == ""
+          and KeypinView({"keypin.set": "0", "keypin.unlocked": "0"}).keypin_hint() == ""
+          and KeypinView({}).keypin_hint() == "" and KeypinView(None).keypin_hint() == "",
+          "no key PIN hint when unlocked, no PIN set, or the view can't say")
+    check(REBOOT_REASONS[6].startswith("the radio's key PIN is locked"), "REBOOT's reason 6 is the key PIN")
     print("rfoundry_debug self-test:", "ok" if ok else "FAILED")
     return 0 if ok else 1
 

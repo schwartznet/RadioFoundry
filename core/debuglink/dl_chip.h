@@ -53,9 +53,18 @@ enum {
 	DL_REBOOT_TX		= 3,	// transmitting (radio or hotspot)
 	DL_REBOOT_NO_CHIP	= 4,	// the chip info could not be read
 	DL_REBOOT_ARM_FAILED	= 5,	// the ROM DFU flag could not be stored
+	DL_REBOOT_KEYPIN	= 6,	// ROM DFU asked while the key PIN guards the keys (dl_keypin_refuses)
 };
 
 // The gate: mode is HAL_REBOOT_*, chip NULL when unreadable. Returns DL_REBOOT_*
 uint8_t dl_reboot_check(uint8_t mode, uint32_t token, const hal_chip_t *chip, bool transmitting);
+
+// The requests the debug link refuses whole while a key PIN is set and the radio is locked (docs/spec/key-pin.md
+// 10.3), beside the ones their own handlers refuse (READ_MEM, STORAGE READ, STUB, CPKV, RADIO op 19): each hands a
+// cable RAM or flash contents, or the SoC itself. CRASH (its record holds stack words and registers, and TEST makes
+// one), CHIP_REG (SoC and chip registers: pins and buses a host could drive to read the data flash), RX2 BRIDGE (the
+// cable handed to the second SoC's loader) and REBOOT into the ROM loader. And one that takes a key: T3 AUTH, as
+// RADIO op 19. req is the request's payload
+bool dl_keypin_refuses(uint8_t cmd, const uint8_t *req, uint16_t len);
 
 #endif

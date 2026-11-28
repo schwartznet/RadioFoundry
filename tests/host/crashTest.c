@@ -14,6 +14,7 @@
 #include "debuglink/debuglink.h"
 #include "debuglink/debuglink_proto.h"
 #include "debuglink/dl_frame.h"
+#include "keypin/keypin.h"
 #include "radio/radio.h"
 
 static int failures;
@@ -586,6 +587,20 @@ static void test_debuglink(void)
 	view_text(text, sizeof text);
 	CHECK(strstr(text, "crash.flags=0x4\n") != NULL);
 	CHECK(strstr(text, "crash.stack=20000000,20000001,") && strstr(text, ",2000000f\n"));
+	CHECK(strstr(text, "crash.hidden=0\n") != NULL);
+	// A key PIN set and the radio locked (key-pin.md 10.3): the registers and the stack words may hold key octets and
+	// aren't shown; where it crashed still is. Unlocked they are back
+	keypin_note(true);
+	keypin_lock();
+	view_text(text, sizeof text);
+	CHECK(strstr(text, "crash.hidden=1\n") != NULL && strstr(text, "crash.pc=0x0802c4a9\n") != NULL);
+	CHECK(strstr(text, "crash.stack=") == NULL && strstr(text, "crash.r0=") == NULL && strstr(text, "crash.r13=") == NULL);
+	CHECK(strstr(text, "20000001") == NULL && strstr(text, "0000100d") == NULL);
+	keypin_unlock();
+	view_text(text, sizeof text);
+	CHECK(strstr(text, "crash.stack=20000000,") != NULL && strstr(text, "crash.r13=0x0000100d\n") != NULL);
+	keypin_lock();
+	keypin_note(false);
 
 	// The task snapshot: a full-length tag terminated, a short one cut at its NUL, a comma kept out of the text
 	r.ntasks = 3;

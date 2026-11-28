@@ -133,6 +133,11 @@ size_t stub_load_request(stub_load_t *s, const uint8_t *req, uint16_t len, uint8
 	if (len < 1) {
 		return status_only(out, DL_ST_BAD_ARG);
 	}
+	if (s->locked && req[0] >= STUB_OP_BEGIN && req[0] <= STUB_OP_ENTER) {
+		out[0] = DL_ST_REFUSED;		// the monitor reads every key: not until the PIN is typed on the radio
+		out[1] = STUB_REFUSE_KEYPIN;
+		return 2;
+	}
 	switch (req[0]) {
 	case STUB_OP_INFO:
 		return op_info(s, out);

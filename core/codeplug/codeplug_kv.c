@@ -356,10 +356,11 @@ static bool stored_find(uint32_t data, uint16_t len, uint16_t key, uint32_t *v, 
 	return false;
 }
 
-// A valid area in b (a whole sector) about to be committed while the key PIN guards the keys: every secret takes the
-// radio's stored value in place (the hidden one read back, a new one, a changed one), one the radio doesn't hold is
-// taken out, and a stored one b lacks (deleted by the cable) goes back at the end. The header and CRC made again. False
-// when that doesn't fit; true with nothing to merge against a later firmware's area (codeplug_kv_keep keeps it whole)
+// A valid area in b (a whole sector) about to be committed while the key PIN guards the keys: every secret and guarded
+// record (codeplug_kv_locked) takes the radio's stored value in place (the hidden one read back, a new one, a changed
+// one), one the radio doesn't hold is taken out, and a stored one b lacks (deleted by the cable) goes back at the end.
+// The header and CRC made again. False when that doesn't fit; true with nothing to merge against a later firmware's
+// area (codeplug_kv_keep keeps it whole)
 static bool keep_secrets(uint8_t *b)
 {
 	uint16_t hdr, len, slen = 0, scount;
@@ -376,7 +377,7 @@ static bool keep_secrets(uint8_t *b)
 		uint16_t k = get16(&d[at]), n = get16(&d[at + 2]);
 		uint32_t next = at + ENTRY_HDR + n, v;
 		uint16_t sn;
-		if (!codeplug_kv_secret(k)) {
+		if (!codeplug_kv_locked(k)) {
 			at = next;
 			continue;
 		}
@@ -401,7 +402,7 @@ static bool keep_secrets(uint8_t *b)
 			return false;
 		}
 		uint16_t k = get16(e), n = get16(&e[2]);
-		if (!codeplug_kv_secret(k) || seen(d, (uint32_t)l, k)) {
+		if (!codeplug_kv_locked(k) || seen(d, (uint32_t)l, k)) {
 			continue;
 		}
 		if (l + ENTRY_HDR + n > room) {
@@ -418,15 +419,54 @@ static bool keep_secrets(uint8_t *b)
 	put32(&b[8], storage_crc32(0, d, l));
 	return true;
 }
+
+// Another sector (b, at flash address addr) about to be committed while the key PIN guards the keys: every channel
+// number with a stored tag keeps its stored record and in-use bit where they lie in the sector. The tag itself can't
+// change (keep_secrets), but it counts only while the record under it is the one it was written for
+// (channel-modes.md 2.3): a record renamed, opened for TX or dropped would leave a plain channel that talks in the
+// clear. False when a read fails
+static bool keep_tagged(uint32_t addr, uint8_t *b)
+{
+	uint16_t slen = 0, scount;
+	uint32_t sdata = 0, scrc;
+	if (check_flash(&sdata, &slen, &scount, &scrc) != CODEPLUG_KV_VALID) {
+		return true;	// no tag the radio reads
+	}
+	uint8_t e[ENTRY_HDR];
+	for (uint32_t at = 0; at < slen; at += ENTRY_HDR + get16(&e[2])) {
+		if (!board.flash->read(sdata + at, e, ENTRY_HDR)) {
+			return false;
+		}
+		uint32_t n = (uint32_t)get16(e) - CODEPLUG_KEY_CH_TAG, rec, used;
+		uint8_t bit, was;
+		if (n >= CODEPLUG_CHANNELS_MAX) {
+			continue;
+		}
+		codeplug_channel_where((uint16_t)(n + 1u), &rec, &used, &bit);
+		uint32_t lo = rec > addr ? rec : addr;
+		uint32_t hi = rec + CODEPLUG_OPENFW_CHANNEL_SIZE < addr + STORAGE_SECTOR ? rec + CODEPLUG_OPENFW_CHANNEL_SIZE
+											  : addr + STORAGE_SECTOR;
+		if (lo < hi && !board.flash->read(lo, &b[lo - addr], hi - lo)) {
+			return false;
+		}
+		if (used >= addr && used < addr + STORAGE_SECTOR) {
+			if (!board.flash->read(used, &was, 1)) {
+				return false;
+			}
+			b[used - addr] = (uint8_t)((b[used - addr] & ~bit) | (was & bit));
+		}
+	}
+	return true;
+}
 #endif
 
 bool codeplug_kv_commit(uint32_t addr, uint8_t *sector)
 {
 #if CONFIG_KEY_PIN
 	uint32_t a;
-	if (keypin_guard() && area_addr(&a) && addr == a && codeplug_kv_check(sector) == CODEPLUG_KV_VALID) {
+	if (keypin_guard() && area_addr(&a) && (addr != a || codeplug_kv_check(sector) == CODEPLUG_KV_VALID)) {
 		storage_lock();
-		bool ok = keep_secrets(sector);
+		bool ok = addr != a ? keep_tagged(addr, sector) : keep_secrets(sector);
 		storage_unlock();
 		if (!ok) {
 			return false;

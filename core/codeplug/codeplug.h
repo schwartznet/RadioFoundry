@@ -138,6 +138,9 @@ bool codeplug_zone_name(uint16_t index, char out[CODEPLUG_NAME_LEN + 1]);
 bool codeplug_base_copy(uint16_t from, uint16_t to);
 // Whether a channel number holds a channel, from the in-use bitmap: no flash read
 bool codeplug_channel_used(uint16_t number);
+// Where channel number (1..CODEPLUG_CHANNELS_MAX) is in the data flash: its record's address, and the byte and bit of
+// its bank's in-use bitmap. No flash read. For the key PIN's merge of a cable write (codeplug_kv_commit)
+void codeplug_channel_where(uint16_t number, uint32_t *record, uint32_t *used_byte, uint8_t *used_bit);
 // Every channel 1..codeplug_channel_count() in order with its name, NULL for an empty number, a few records per flash
 // read (as codeplug_contacts_each, whose rules fn follows). names false: only which numbers are used, from the in-use
 // bitmap without a flash read; the name is "" then. False when the codeplug can't be read

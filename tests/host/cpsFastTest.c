@@ -990,11 +990,15 @@ static void test_keypin(void)
 	static uint8_t view[BLOCK];
 	static const uint8_t key[5 + 16] = { 1, 1, 9, 0, 0, 'H', 'I', 'D', 'D', 'E', 'N', '-', 'A', 'E', 'S', '-', 'K',
 					     'E', 'Y', '!', '!' };
-	uint8_t got[32], format;
+	static const uint8_t member[37] = { 0x01, 0x02, 0x03, 1, 0, 'R', 'O', 'S', 'T', 'E', 'R', '-', 'P', 'U', 'B' };
+	static const uint8_t tag[8] = { 5, 0, 0x5A, 0xA5, 1, 0x25, 7, 1 };	// AES, TX, key ID 7, encrypted only
+	uint8_t got[64], format;
 	unsigned requests;
 	for (unsigned staged = 0; staged < 2; staged++) {
 		boot(&dm1701_map, true);
 		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 9u, key, sizeof(key)));
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 1u, member, sizeof(member)) &&
+		      codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 7u, tag, sizeof(tag)));
 		keypin_note(true);
 		keypin_lock();
 		CHECK(read_block(CODEPLUG_KV_ADDR, view, &format, &requests));
@@ -1002,6 +1006,41 @@ static void test_keypin(void)
 		kv_send(staged ? CPSF_MODE_STAGED : CPSF_MODE_DIRECT, view, false);
 		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 9u, got, sizeof(got)) == (int)sizeof(key) &&
 		      memcmp(got, key, sizeof(key)) == 0);
+		// The guarded records (key-pin.md 10.2): the roster and the tags read as stored; a write with another radio's
+		// public key and the tag's key reference gone keeps the radio's, and channel 8, which has the tag, keeps its
+		// record and in-use bit while channel 1's are written
+		uint8_t *pub = memmem(view, BLOCK, "ROSTER-PUB", 10), *tg = memmem(view, BLOCK, tag, sizeof(tag));
+		CHECK(pub != NULL && tg != NULL);
+		if (pub != NULL && tg != NULL) {
+			memcpy(pub, "ATTACKER", 8);
+			tg[5] = 0;
+			p32(&view[8], storage_crc32(0, &view[view[5]], (uint16_t)(view[6] | view[7] << 8)));
+			kv_send(staged ? CPSF_MODE_STAGED : CPSF_MODE_DIRECT, view, false);
+		}
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 1u, got, sizeof(got)) == (int)sizeof(member) &&
+		      memcmp(got, member, sizeof(member)) == 0);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_CH_TAG + 7u, got, sizeof(got)) == (int)sizeof(tag) &&
+		      memcmp(got, tag, sizeof(tag)) == 0);
+		static uint8_t blk[BLOCK];
+		uint32_t rec1, rec8, used1, used8, s0;
+		uint8_t bit1, bit8, old8[CODEPLUG_OPENFW_CHANNEL_SIZE];
+		codeplug_channel_where(1, &rec1, &used1, &bit1);
+		codeplug_channel_where(8, &rec8, &used8, &bit8);
+		s0 = rec8 & ~(BLOCK - 1u);
+		for (unsigned i = 0; i < sizeof(old8); i++) {
+			sim_flash_data[rec8 + i] = (uint8_t)(0x80u + i);
+		}
+		sim_flash_data[used8] |= (uint8_t)(bit1 | bit8);
+		memcpy(old8, &sim_flash_data[rec8], sizeof(old8));
+		memcpy(blk, &sim_flash_data[s0], BLOCK);
+		memset(&blk[rec8 - s0], 0x77, sizeof(old8));
+		memset(&blk[rec1 - s0], 0x77, sizeof(old8));
+		blk[used8 - s0] &= (uint8_t)~(bit1 | bit8);
+		CHECK(begin(staged ? CPSF_MODE_STAGED : CPSF_MODE_DIRECT) == DL_ST_OK && write_block(s0, blk, 61) == DL_ST_OK &&
+		      op(CPSF_OP_COMMIT) == DL_ST_OK && (!staged || tick_until_done(20)));
+		CHECK(memcmp(&sim_flash_data[rec8], old8, sizeof(old8)) == 0 && sim_flash_data[rec1] == 0x77 &&
+		      sim_flash_data[rec1 + sizeof(old8) - 1u] == 0x77);
+		CHECK((sim_flash_data[used8] & (bit1 | bit8)) == bit8);
 		keypin_unlock();
 		CHECK(read_block(CODEPLUG_KV_ADDR, view, &format, &requests) && memmem(view, BLOCK, "HIDDEN-AES", 10) != NULL);
 		keypin_lock();

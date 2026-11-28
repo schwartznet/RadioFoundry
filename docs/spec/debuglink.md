@@ -573,6 +573,7 @@ The checks, at the request and again just before the reset:
 | 3 | transmitting: radio state TX, or the hotspot sending (both modes) |
 | 4 | the chip info could not be read |
 | 5 | (logged only) the ROM DFU flag could not be stored in the backup register |
+| 6 | mode 1 while a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3): the ROM bootloader reads flash and runs a host's code. Checked before the others |
 
 On OK the reply goes out first and the firmware resets 250 ms later. If a check fails at that point (a PTT came
 in), it logs `debuglink: reboot ... aborted` and stays up. Mode 1 stores a flag in an RTC backup
@@ -732,6 +733,12 @@ of the whole image checked before the jump.
 | 2 DATA | offset u32, bytes (<= max_chunk) | received u32: write a chunk (the frame's CRC-16 guards it). Not armed, or past total_len: bad argument |
 | 3 ENTER | magic u32 | ok then (after the reply) quiesce and jump; the monitor answers next. Bad magic: refused; incomplete or the CRC-32 mismatches: bad argument; the radio transmitting: busy (the image stays loaded, ENTER again later); the platform's image check says no: refused with reason byte 1 (`STUB_REFUSE_WATCHDOG`: the STM32's IWDG runs and the image header doesn't say the stub feeds it: no header, a version before 3 or no feed flag, [stub-stm32f4.md](stub-stm32f4.md) 3.1, [watchdog.md](watchdog.md) 3.1) |
 
+While a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3), BEGIN, DATA and ENTER are refused (7)
+with reason byte 2 and nothing is loaded, armed or started; INFO still answers. The monitor reads all of flash and RAM,
+the stored keys included, so the owner types the PIN on the radio before flashing this way. An ENTER accepted just
+before the PIN locked again is dropped (logged). `stubtool.py` says "the radio's key PIN is locked: unlock it on the
+radio".
+
 The CRC-32 is the standard (zlib) CRC-32. Per-chunk integrity is the debug link frame's own CRC-16, so DATA carries no
 second checksum; the span is zeroed at BEGIN, so a dropped chunk leaves zeros that fail the ENTER CRC-32. After an ok
 ENTER the firmware sends the reply, draws a static banner on the display ("PC Loader Connected" / "Power-cycle to exit",
@@ -773,7 +780,9 @@ test can check the capture. Built without the switch, every operation answers `D
 
 The token is `'CRSH'` (`0x48535243`, little endian in the payload); another value, or a transmitting radio, is answered
 refused (7). The test is dropped if PTT went down between the reply and the crash. The record shows in view section 21
-after the restart. `rfoundry_debug.py crash [show|clear|test trap|test assert|test hang|test stall]`.
+after the restart. While a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3) both operations are
+refused (7), and the view section says `crash.hidden=1` and leaves out `crash.r0`-`crash.r13` and `crash.stack`: the
+registers and stack words are whatever the crashed code held, key octets included. `rfoundry_debug.py crash [show|clear|test trap|test assert|test hang|test stall]`.
 
 ### 3.20 CODEPLUG
 
@@ -826,7 +835,8 @@ a radio with one SoC, INFO answers no flags and the rest `DL_ST_UNAVAILABLE`.
 | 2 | RESTART | token u32 | the second SoC restarts |
 
 The token is `'BRDG'` (`0x47445242`, little endian in the payload); another value, or a transmitting radio, is
-answered refused (7). The bridge is dropped if PTT went down between the reply and its start.
+answered refused (7). The bridge is dropped if PTT went down between the reply and its start. BRIDGE is refused (7)
+too while a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3).
 `rfoundry_debug.py rx2 [info|restart]`; `stubtool.py --board gd88b` uses BRIDGE.
 
 ### 3.23 IDDB
@@ -870,6 +880,9 @@ hook answers unavailable (4).
 |---|---|
 | HR_C7000 (`platform/hrc7000/mem_window.h`) | READ_MEM's register windows (3.10: system block, GPIO A-C, PIC), plus the timers `0x14000000-0x14000077` |
 | STM32F4 (`platform/stm32f4/mem_window.h`) | the peripheral buses `0x40000000-0x5FFFFFFF`, the FSMC control registers `0xA0000000-0xA0000FFF` and the Cortex-M4 private peripheral bus `0xE0000000-0xE00FFFFF` (SCB, NVIC, SysTick, DWT, DBGMCU). The access runs with bus faults ignored: a reserved address that faults is refused (7) |
+
+While a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3) every CHIP_REG request, read or
+write, is refused (7): the registers reach pins and buses a host could drive to read the data flash.
 
 Writes are logged. `rfoundry_debug.py reg CHIP REG [VALUE] [--page N]`, or `reg soc ADDR [VALUE]` for the SoC.
 
@@ -1001,8 +1014,9 @@ dmr-trunking.md 6), `unverified` (1 while the last PDU taken failed it: listen-o
 ### 3.27 CPKV
 
 A key of the codeplug settings area ([codeplug-settings.md](codeplug-settings.md)) read, written or removed, as a
-codeplug tool would. SET and REMOVE of a secret (0x0300-0x03FF, 0x1900-0x1CFF) are `DL_ST_REFUSED` while a key PIN is set
-and the radio is locked ([key-pin.md](key-pin.md) 10.3). Every op starts with the op u8 and the key u16. Writes go through `codeplug_kv_set` and
+codeplug tool would. SET and REMOVE of a secret (0x0300-0x03FF, 0x1900-0x1CFF) or a guarded record (the channel tags
+0x0400-0x07FF, the zone tags 0x1D00-0x1DFF, the OTAR roster 0x1E00-0x1E3F) are `DL_ST_REFUSED` while a key PIN is set
+and the radio is locked ([key-pin.md](key-pin.md) 10, 10.3); GET of a guarded record answers as ever. Every op starts with the op u8 and the key u16. Writes go through `codeplug_kv_set` and
 `codeplug_kv_remove`: one journaled sector rewrite each, BUSY when the area can't be written (3). Little endian.
 
 | Op | Name | Arguments | Reply |
@@ -1105,6 +1119,10 @@ capacity and atomic commit behavior are specified in [satellite.md](satellite.md
   on the STM32F4 (never RAM or peripherals); program flash, SRAM and a few register blocks without read side effects
   (system block, GPIO, PIC), in aligned words only, on the HR_C7000. Nothing in the debug link writes or erases
   internal flash or the option bytes.
+- While a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3, 10.4): no READ_MEM, STORAGE READ,
+  STUB (but INFO), CRASH, CHIP_REG, RX2 BRIDGE or REBOOT into the ROM loader, no key set (RADIO op 19, T3 AUTH), no
+  CPKV SET or REMOVE of a secret, a channel tag or the OTAR roster. One rule in the dispatcher (`dl_keypin_refuses`)
+  and the handlers' own checks, so requests over the air follow them too.
 - STUB ENTER is refused while transmitting, and the transmitter is switched to receive before the jump (3.18).
 - CRASH TEST needs its token and is refused while transmitting (3.19).
 - WATCHDOG TEST and LOAD need their token and are refused while transmitting; each ends in a reset (3.21).

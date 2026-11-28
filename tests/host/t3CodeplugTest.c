@@ -512,7 +512,29 @@ static void test_debuglink(void)
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC, NULL, 0) == (int)sizeof seed &&
 	      codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 1u, NULL, 0) == -1);
 	CHECK(cpkv(DL_CPKV_SET, 0x7F01, 0, seed, 1, out) == 1 && out[0] == DL_ST_OK);
+	// Nor a guarded record: who gets the keys (the roster) and which channels use them (the tags). Read as ever;
+	// a system record, no guarded one, is written as before
 	keypin_unlock();
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_OTAR_ROSTER, 0, seed, sizeof seed, out) == 1 && out[0] == DL_ST_OK);
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_CH_TAG + 4u, 0, seed, sizeof seed, out) == 1 && out[0] == DL_ST_OK);
+	keypin_lock();
+	static const uint16_t guarded[] = { CODEPLUG_KEY_OTAR_ROSTER, CODEPLUG_KEY_OTAR_ROSTER + 63u, CODEPLUG_KEY_CH_TAG + 4u,
+					    CODEPLUG_KEY_CH_TAG + 1023u, CODEPLUG_KEY_ZONE_TAG };
+	for (unsigned i = 0; i < sizeof guarded / sizeof guarded[0]; i++) {
+		CHECK(cpkv(DL_CPKV_SET, guarded[i], 0, seed, 2, out) == 1 && out[0] == DL_ST_REFUSED);
+		CHECK(cpkv(DL_CPKV_SET, guarded[i], 1, seed, 1, out) == 1 && out[0] == DL_ST_REFUSED);	// a patch too
+		CHECK(cpkv(DL_CPKV_REMOVE, guarded[i], 0, NULL, 0, out) == 1 && out[0] == DL_ST_REFUSED);
+	}
+	CHECK(cpkv(DL_CPKV_GET, CODEPLUG_KEY_OTAR_ROSTER, 0, NULL, 0, out) == 3u + sizeof seed && out[0] == DL_ST_OK &&
+	      memcmp(out + 3, seed, sizeof seed) == 0);
+	CHECK(cpkv(DL_CPKV_GET, CODEPLUG_KEY_CH_TAG + 4u, 0, NULL, 0, out) == 3u + sizeof seed && out[0] == DL_ST_OK &&
+	      memcmp(out + 3, seed, sizeof seed) == 0);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 63u, NULL, 0) == -1 && codeplug_kv_get(CODEPLUG_KEY_ZONE_TAG, NULL, 0) == -1);
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_SYSTEM + 9u, 0, seed, sizeof seed, out) == 1 && out[0] == DL_ST_OK);
+	keypin_unlock();
+	CHECK(cpkv(DL_CPKV_REMOVE, CODEPLUG_KEY_OTAR_ROSTER, 0, NULL, 0, out) == 1 && out[0] == DL_ST_OK);
+	CHECK(cpkv(DL_CPKV_REMOVE, CODEPLUG_KEY_CH_TAG + 4u, 0, NULL, 0, out) == 1 && out[0] == DL_ST_OK);
+	CHECK(cpkv(DL_CPKV_REMOVE, CODEPLUG_KEY_SYSTEM + 9u, 0, NULL, 0, out) == 1 && out[0] == DL_ST_OK);
 	CHECK(cpkv(DL_CPKV_REMOVE, CODEPLUG_KEY_TRAFFIC + 1u, 0, NULL, 0, out) == 1 && out[0] == DL_ST_OK);
 	keypin_lock();
 	keypin_note(false);

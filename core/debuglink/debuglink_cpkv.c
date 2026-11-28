@@ -27,8 +27,10 @@ size_t __attribute__((noinline)) debuglink_cmd_cpkv(const uint8_t *req, uint16_t
 	}
 	uint16_t key = rd16(req + 1);
 	out[0] = DL_ST_OK;
-	if ((req[0] == DL_CPKV_SET || req[0] == DL_CPKV_REMOVE) && codeplug_kv_secret(key) && KEYPIN_GUARD()) {
-		out[0] = DL_ST_REFUSED;	// loading or erasing a key by cable needs the key PIN (key-pin.md 10.3)
+	if ((req[0] == DL_CPKV_SET || req[0] == DL_CPKV_REMOVE) && codeplug_kv_locked(key) && KEYPIN_GUARD()) {
+		// Loading or erasing a key by cable needs the key PIN, and so does a change of who gets the keys or which
+		// channels use them: the roster and the tags (key-pin.md 10.3)
+		out[0] = DL_ST_REFUSED;
 		return 1;
 	}
 	switch (req[0]) {

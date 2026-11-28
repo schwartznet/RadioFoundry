@@ -22,9 +22,9 @@ screens, and what can be done from them.
 | For the UI | `core/ui/ui_svc_keypin.c` (`ui_svc_keypin_*`, `ui_svc.h`) |
 | The gates, the unlock and its lifetime | `core/ui/ui_app.c` (`ui_push`, `kp_key`, `kp_open`) |
 | Which screens are guarded, the PIN screen, the Privacy row | `core/ui/ui_menus.c` (`ui_kp_guarded`, `key_pin_screen`) |
-| Debug link | `core/debuglink/debuglink_view.c` (the `link` section, 8); the refusals (10.3) in `debuglink.c` and `debuglink_cpkv.c` |
+| Debug link | `core/debuglink/debuglink_view.c` (the `link` section, 8); the refusals (10.3) in `debuglink.c`, `dl_chip.c` (`dl_keypin_refuses`), `debuglink_cpkv.c`, `debuglink_crash.c` and `core/stubentry/stub_load.c` |
 | Unlocked, for every task | `core/keypin/keypin_state.c` (`keypin_open`, `keypin_guard`; RAM only) |
-| What the cable sees and writes | `core/codeplug/codeplug_kv.c` (`codeplug_kv_redact`, `codeplug_kv_commit`), `core/cps/cps_openfw.c` (area 1) |
+| What the cable sees and writes | `core/codeplug/codeplug_kv.c` (`codeplug_kv_redact`, `codeplug_kv_commit`), `codeplug_kv.h` (`codeplug_kv_secret`, `codeplug_kv_guarded`), `core/cps/cps_openfw.c` (areas 1 and 5) |
 | Codeplug Editor | `site/static/js/codeplug/channelmodes.js` (`keyHidden`), `site/static/js/editor/modesview.js` |
 
 ## 2. The PIN and its hash
@@ -149,15 +149,38 @@ consecutive wrong PINs). Never the PIN or its hash.
   the radio's keys or the debug link. The hash keeps the PIN from being read at a glance, nothing more; a longer PIN is
   better.
 - **Someone who watched the PIN typed**, or a radio left unlocked on a key screen for less than 5 minutes.
+- **The radio's own update mode.** The vendor loader a radio enters with keys held at power-on runs before this
+  firmware and outside it: whoever starts it can write another firmware, and where that loader reads flash, read it.
+  The PIN guards the firmware's own way into a loader (the debug link's STUB, the ROM loader, 10.3), not this one.
+- **A channel made plain on the radio.** The channel editor is not a key screen: someone holding the radio can pick
+  another key for a channel or none, turn Encrypted only off, rename or delete the channel, with the keypad or with
+  key presses sent over the debug link (KEY, limited only as the PIN's tries are). The cable's own writes can't (10.2).
+- **A look-alike channel.** A locked cable can't change a channel that has a tag, but it can add a plain channel
+  with the same name and frequency and put it in a zone. Home shows the mode and the lock of the channel selected.
 
 ## 10. The cable
 
-While a PIN is set **and** the radio is locked (`keypin_guard`), no host path hands out key material or takes new keys.
-With no PIN set, or once the right PIN is typed on the radio (until it locks again, 3), every path works as before, so
-the owner can back up and load keys on purpose. Secrets are the system secrets (keys 0x0300-0x03FF) and the traffic
-keys (0x1900-0x1CFF) of the codeplug settings area ([codeplug-settings.md](codeplug-settings.md) 3,
+While a PIN is set **and** the radio is locked (`keypin_guard`), no host path hands out key material, takes new keys,
+changes who gets the keys or which channels use them, or hands the cable the radio's memory or its processor. With no
+PIN set, or once the right PIN is typed on the radio (until it locks again, 3), every path works as before, so the
+owner can back up and load keys, and flash, on purpose. Secrets are the system secrets (keys 0x0300-0x03FF) and the
+traffic keys (0x1900-0x1CFF) of the codeplug settings area ([codeplug-settings.md](codeplug-settings.md) 3,
 [channel-modes.md](channel-modes.md) 8). The basic privacy keys are in the settings store, which no cable path reads as
 a codeplug; its raw reads are refused (10.3).
+
+**Guarded records** (`codeplug_kv_guarded`) hold no secret, so a locked cable still reads them as stored, but it can't
+change, add or remove one (10.2, 10.3):
+
+| Keys | Record | Why |
+|---|---|---|
+| 0x0400-0x07FF | Channel tags ([channel-modes.md](channel-modes.md) 2): a channel's kind, system, key reference, encrypted only | A tag changed or removed leaves a channel that talks in the clear, or under another key |
+| 0x1D00-0x1DFF | Zone tags (reserved, [channel-modes.md](channel-modes.md) 5.6) | The same, for a zone |
+| 0x1E00-0x1E3F | The OTAR roster ([otar.md](otar.md) 18): each member's DMR ID, rank, flags and public key. No private key: those are in the settings store | A net control sends the net's keys to every member on it, and a member obeys the net controls on it: a radio added by cable would be sent the keys, or could rekey and wipe |
+
+Not guarded, and written by a locked cable as before: system records and entries (0x0100-0x02FF: a change can stop a
+channel from transmitting, never make it talk in the clear, since an AES channel refuses an over it can't encrypt),
+a kind's radio-wide record, targets and target lists, the Tier III records, the scalar settings, and every channel
+without a tag, zone, contact and list of the open-firmware layout.
 
 ### 10.1 What a codeplug read sees
 
@@ -181,20 +204,34 @@ still shows it.
 
 ### 10.2 What a codeplug write does
 
-Every path commits the area's sector through `codeplug_kv_commit`, which merges first while locked, in the sector the
-path already holds (no buffer of its own):
+Every path (the CPS shim, the fast codeplug protocol, TFTP) commits every sector through `codeplug_kv_commit`, which
+merges first while locked, in the sector the path already holds (no buffer of its own). In the area's sector, for the
+secrets and the guarded records alike (`codeplug_kv_locked`):
 
 | The file's area has | Kept |
 |---|---|
 | A secret the radio holds, hidden (all 0) | The radio's value: a read, edit and write while locked loses no key |
-| A secret the radio holds, with another value | The radio's value: loading keys needs the PIN |
-| A secret the radio doesn't hold | Not added |
-| No entry for a secret the radio holds (deleted) | The radio's, appended to the area |
+| A secret or guarded record the radio holds, with another value | The radio's value: loading keys, changing the roster or a channel's tag needs the PIN |
+| A secret or guarded record the radio doesn't hold | Not added |
+| No entry for a secret or guarded record the radio holds (deleted) | The radio's, appended to the area |
 | Every other key | As the file has it, as without a PIN |
+
+In every other sector, **a channel number that has a stored tag keeps its stored record and its in-use bit**, where
+they lie in the sector (a record across two sectors keeps each part). A tag counts only while the record under it is
+the one it was written for ([channel-modes.md](channel-modes.md) 2.3): renamed, opened for TX, made FM or dropped
+from the in-use bitmap, the record would leave a plain channel that talks in the clear, with the tag untouched. So a
+tagged channel is frozen whole while locked, of any kind (the generic layer doesn't know which kinds encrypt); every
+channel without a tag, and everything else in those sectors, is written as the file has it. A stale tag the radio
+keeps as found freezes its channel number too.
+
+What the owner sees: a read, edit and write while locked changes everything but the keys, the roster and the tagged
+channels. Where the file differs from what the radio kept, the Codeplug Editor's check after the write reports that
+the radio's codeplug doesn't match; with the PIN typed on the radio the same write goes through.
 
 The rest of the transfer rule is as before ([codeplug-settings.md](codeplug-settings.md) 6): a file without a valid
 area never erases the radio's, a later version's area is never written. A merge that doesn't fit the sector fails the
-write (the path reports its usual flash error).
+write (the path reports its usual flash error). While locked, a valid area in the file over a radio without one
+brings no secret and no guarded record.
 
 A fast CPS or TFTP commit cut by a power loss is finished at the next start-up after the settings are read and the
 PIN state set (`keypin_init`, locked): it merges like any locked write, so a power cut can't load or delete keys. This
@@ -208,7 +245,40 @@ with the PIN typed.
 | CPS shim area 1 (raw flash) | Served only inside the EEPROM image or the flash image and clear of the settings store, the journal, the staging and native areas (the keys in the image read hidden, 10.1); any other read refused (`-`). qdmr's and the open-firmware CPS's reads stay inside the images |
 | Debug link STORAGE READ | `DL_ST_REFUSED` |
 | Debug link READ_MEM | `DL_ST_REFUSED`: RAM and the program flash may hold keys |
-| Debug link CPKV SET and REMOVE of a secret | `DL_ST_REFUSED` (GET of a secret is refused always) |
+| CPS shim area 5 (the MCU's program flash) | Refused (`-`), as READ_MEM |
+| Debug link CPKV SET and REMOVE of a secret or a guarded record (10) | `DL_ST_REFUSED` (GET of a secret is refused always; a guarded record reads) |
 | Debug link RADIO op 19 (`DL_OP_DMR_PRIVACY`, a basic privacy key in RAM) | `DL_ST_REFUSED` |
+| Debug link STUB BEGIN, DATA and ENTER (also the stub entry's own listener) | `DL_ST_REFUSED` with reason byte 2 (`STUB_REFUSE_KEYPIN`): the RAM monitor it loads reads all of flash and RAM. INFO answers. An ENTER accepted just before the PIN locked again is dropped. To flash, the owner types the PIN on the radio first |
+| Debug link REBOOT mode 1 (the ROM loader) | `DL_ST_REFUSED`, reason 6 (`DL_REBOOT_KEYPIN`), checked again before the reset. A normal reboot works: the radio starts locked |
+| Debug link CRASH (CLEAR and TEST) | `DL_ST_REFUSED`. The crash view section leaves out the registers and the stack words (`crash.hidden=1`): they are what the crashed code held |
+| Debug link CHIP_REG (RF chip and SoC registers, read and write) | `DL_ST_REFUSED`: pins and buses a host could drive to read the data flash |
+| Debug link RX2 BRIDGE (the cable handed to the second SoC's loader) | `DL_ST_REFUSED`. INFO and RESTART work |
+| Debug link T3 op 14 (AUTH, a staged system's authentication key in RAM) | `DL_ST_REFUSED`, as RADIO op 19 |
 
-Not covered: a debugger on SWD or a flash chip read off the board (9).
+The whole-command refusals are one rule, `dl_keypin_refuses` (`core/debuglink/dl_chip.c`), asked by the dispatcher, so
+the debug link over the air follows it too. `stubtool.py` and `rfoundry_debug.py` say "the radio's key PIN is locked:
+unlock it on the radio" (the STUB and REBOOT reasons; for any other refusal `rfoundry_debug.py` reads the link view's
+`keypin.set` and `keypin.unlocked`, 8).
+
+### 10.4 Every host path
+
+What each path can do to keys while locked. "Use" means what a person holding the radio can do with its keys anyway (6).
+
+| Path | Verdict |
+|---|---|
+| Debug link PING, VERSION, GET_DIAG, RESET_COUNTERS, INFO_CHIP, IDDB, HWOPT, SATELLITE, SNMP, APRS, SPLIT, T3 (but op 14), DMR_DATA, WATCHDOG, SUPPORT (text and one hash of the whole image) | No key material, no memory. Open |
+| GET_VIEW | Text the firmware chose: never a key or the PIN. The crash section hides its registers and stack (10.3). Open |
+| GET_LOG | Log lines: none prints a key. Open |
+| SCREENSHOT, KEY, PTT, RADIO (but op 19), AUDIO_PROBE, AIR | Use: the screen never shows a key's octets, injected keys meet the PIN screen and its back-off (4). Open |
+| READ_MEM, STORAGE READ, STUB, REBOOT mode 1, CRASH, CHIP_REG, RX2 BRIDGE, RADIO op 19, T3 op 14 | Refused (10.3) |
+| STORAGE INFO, CLAIM | CLAIM erases only a settings region another firmware left, never one of ours. Open |
+| REBOOT mode 0, RX2 RESTART, WATCHDOG tests | A restart: the radio starts locked. Open |
+| CPKV | GET of a secret refused always; SET and REMOVE of a secret or guarded record refused (10.3); the rest open |
+| CODEPLUG (fast protocol), the CPS shim's area 1, 2 reads and writes, TFTP `codeplug.bin` | Read hidden (10.1), written merged (10.2) |
+| CPS shim area 5 | Refused (10.3) |
+| CPS shim area 9 (radio info), area 10 (the flash chip's security registers: calibration), the control commands (screen text, save, a normal reboot) | No key material. Open |
+| TFTP `iddb.bin` | The DMR ID database. Open |
+| DETOUR and DMRIP (bench builds) | A detour runs requests through the same dispatcher and rules; the over-the-air key is its own, no traffic key. Open |
+| HTTP and `/ws` (status, the view, channel and zone selection, APRS-IS settings, USB network), rigctld, KISS, SNMP | Use and status: no key, no memory, no codeplug. Open |
+
+Not covered: a debugger on SWD or a flash chip read off the board, and the radio's own update mode (9).

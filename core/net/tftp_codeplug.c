@@ -409,7 +409,8 @@ static bool copy_sector(uint32_t s, uint8_t *buf)
 			return false;
 		}
 	}
-	return storage_sector_write(phys(s), buf);
+	// Through the same rule too: while the key PIN guards the keys a tagged channel keeps its record (key-pin.md 10.2)
+	return codeplug_kv_commit(phys(s), buf);
 }
 
 static int commit(uint32_t size, const char **msg)

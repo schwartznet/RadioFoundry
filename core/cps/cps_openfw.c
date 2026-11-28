@@ -351,6 +351,12 @@ static void cmd_read(void)
 		read_flash(addr, len);
 		return;
 	case 5:
+#if CONFIG_KEY_PIN
+		if (keypin_guard()) {	// the program flash, as the debug link's READ_MEM: not while locked (key-pin.md 10.3)
+			refuse();
+			return;
+		}
+#endif
 		read_other(true, addr, len);
 		return;
 	case 9:

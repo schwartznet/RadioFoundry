@@ -305,6 +305,14 @@ static uint32_t channel_addr(uint16_t number)
 	return bank_bitmap(i / CH_PER_BANK) + 16u + (i % CH_PER_BANK) * CH_SIZE;
 }
 
+void codeplug_channel_where(uint16_t number, uint32_t *record, uint32_t *used_byte, uint8_t *used_bit)
+{
+	uint32_t i = number - 1u;
+	*record = channel_addr(number);
+	*used_byte = bank_bitmap(i / CH_PER_BANK) + (i % CH_PER_BANK) / 8u;
+	*used_bit = (uint8_t)(1u << (i % 8u));
+}
+
 static bool is_used(uint16_t number)
 {
 	return number >= 1 && number <= CH_MAX && (used[(number - 1u) / 8u] & (1u << ((number - 1u) % 8u))) != 0;

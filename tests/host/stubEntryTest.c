@@ -288,6 +288,37 @@ int main(void)
 	CHECK(checked_len == sizeof(img), "the check saw the whole image (%u)", checked_len);
 	s.image_ok = accept_image;
 
+	// A key PIN set and the radio locked (the caller's KEYPIN_GUARD, key-pin.md 10.3): ENTER, BEGIN and DATA are
+	// refused with the key PIN's reason and nothing fires or changes; INFO still answers. Unlocked, the image loaded
+	// before is still there
+	s.locked = true;
+	n = req(&s, r, 5, out, &enter, &entry);
+	CHECK(n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_KEYPIN && !enter,
+	      "ENTER refused while the key PIN is locked (%zu, %u, %u)", n, out[0], out[1]);
+	{
+		uint8_t b[CAP];
+		b[0] = STUB_OP_BEGIN;
+		put32(b + 1, STUB_MAGIC);
+		put32(b + 5, sizeof(img));
+		put32(b + 9, img_crc);
+		put32(b + 13, img_entry);
+		n = req(&s, b, 17, out, &enter, &entry);
+		CHECK(n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_KEYPIN, "BEGIN refused while locked (%u)",
+		      out[0]);
+		b[0] = STUB_OP_DATA;
+		put32(b + 1, 0);
+		b[5] = 0xEE;
+		n = req(&s, b, 6, out, &enter, &entry);
+		CHECK(n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_KEYPIN, "DATA refused while locked (%u)",
+		      out[0]);
+		b[0] = STUB_OP_INFO;
+		n = req(&s, b, 1, out, &enter, &entry);
+		CHECK(n == 20 && out[0] == DL_ST_OK && out[15] == 1 && get32(out + 16) == sizeof(img),
+		      "INFO answers while locked, the transfer as it was");
+		CHECK(memcmp(region, img, sizeof(img)) == 0, "the refused BEGIN and DATA wrote nothing");
+	}
+	s.locked = false;
+
 	// A good ENTER verifies the CRC-32 and fires, with the right entry address
 	n = req(&s, r, 5, out, &enter, &entry);
 	CHECK(n == 1 && out[0] == DL_ST_OK, "ENTER ok (%u)", out[0]);

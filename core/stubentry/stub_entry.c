@@ -19,6 +19,7 @@
 #include "ui/ui_screens.h"
 #include "radio/radio.h"
 #include "settings/settings.h"
+#include "keypin/keypin.h"	// KEYPIN_GUARD: no monitor while the key PIN guards the keys (key-pin.md 10.3)
 #if CONFIG_HOTSPOT
 #include "hotspot/hotspot.h"
 #endif
@@ -116,6 +117,7 @@ size_t stub_entry_request(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 	bool enter = false;
 	uint32_t entry = 0;
 	stub.transmitting = tx;
+	stub.locked = KEYPIN_GUARD();
 	size_t n = stub_load_request(&stub, req, len, out, cap, &enter, &entry);
 	if (n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_WATCHDOG) {
 		dlog("stub: refused, it doesn't feed the watchdog (an older loader)");
@@ -141,6 +143,10 @@ void stub_entry_service(void)
 	hal_delay_ms(STUB_ENTER_DELAY_MS);	// the reply reaches the host before the radio goes quiet
 	if (on_air()) {				// PTT went down after the ENTER was accepted
 		dlog("stub: entry dropped, the radio is transmitting");
+		return;
+	}
+	if (KEYPIN_GUARD()) {			// the key PIN locked again after the ENTER was accepted
+		dlog("stub: entry dropped, the key PIN is locked");
 		return;
 	}
 	settings_flush();			// a change still in its save delay outlives the flash (the stub never saves)

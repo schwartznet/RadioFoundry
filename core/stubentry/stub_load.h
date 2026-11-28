@@ -26,6 +26,10 @@ enum {
 // (the STM32 IWDG), and the image header doesn't say the stub feeds it (docs/spec/stub-stm32f4.md 3.1). A bad
 // magic is refused with no reason byte
 #define STUB_REFUSE_WATCHDOG	1u
+// BEGIN, DATA and ENTER refused with this reason byte: a key PIN is set and the radio is locked
+// (docs/spec/key-pin.md 10.3). The monitor reads all of flash and RAM, the keys included: the owner types the PIN on
+// the radio first
+#define STUB_REFUSE_KEYPIN	2u
 // The biggest DATA chunk that fits a DL_REQ_MAX request (op byte + offset u32 + bytes)
 #define STUB_CHUNK_MAX		(DL_REQ_MAX - 1u - 4u)
 // The longest reply: INFO's
@@ -42,6 +46,8 @@ typedef struct {
 	uint32_t received;	// highest offset + length written, for progress and the exact-fill check
 	bool transmitting;	// set by the caller before each request: ENTER answers BUSY while the radio is on air,
 				// since the monitor would leave the transmitter keyed for the whole session
+	bool locked;		// set by the caller before each request: the key PIN guards the keys (KEYPIN_GUARD), so
+				// only INFO is answered; the rest is refused with STUB_REFUSE_KEYPIN
 	// Optional (NULL: any image): the platform's last check of a verified image before ENTER fires. False refuses
 	// ENTER with reason STUB_REFUSE_WATCHDOG: the image doesn't feed a watchdog that can't be stopped
 	bool (*image_ok)(const uint8_t *img, uint32_t len);

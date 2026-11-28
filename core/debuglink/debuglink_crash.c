@@ -13,6 +13,7 @@
 #include "crash/crash.h"
 #include "debuglink/dlog.h"
 #include "radio/radio.h"
+#include "keypin/keypin.h"
 
 #define CRASH_TEST_DELAY_MS	100u	// let the reply leave before the radio goes down
 
@@ -36,9 +37,13 @@ void debuglink_view_crash(dl_text_t *t)
 		(unsigned)r->status[2], (unsigned)r->status[3]);
 	dl_text(t, "crash.task=%s\ncrash.uptime_ms=%u\ncrash.build=%08x\n", task, (unsigned)r->uptime_ms,
 		(unsigned)r->build);
-	for (int k = 0; k < 14; k++)
+	// The registers and the stack words are whatever the crashed code held, key octets included: not shown while
+	// the key PIN guards the keys (key-pin.md 10.3). Where it crashed (pc, lr, the tasks) still is
+	const bool hidden = KEYPIN_GUARD();
+	dl_text(t, "crash.hidden=%u\n", hidden);
+	for (int k = 0; k < 14 && !hidden; k++)
 		dl_text(t, "crash.r%d=0x%08x\n", k, (unsigned)r->r[k]);
-	if (r->flags & CRASH_F_STACK) {
+	if ((r->flags & CRASH_F_STACK) && !hidden) {
 		dl_text(t, "crash.stack=");
 		for (int k = 0; k < CRASH_STACK_WORDS; k++)
 			dl_text(t, k ? ",%08x" : "%08x", (unsigned)r->stack[k]);

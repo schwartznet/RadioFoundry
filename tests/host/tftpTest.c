@@ -728,6 +728,42 @@ static void test_settings_area(void)
 	CHECK(memmem(img, sizeof(img), "SECRET-ARC4", 11) == NULL && memmem(img, sizeof(img), "\x01\x01\x03\x00\x00", 5) != NULL);
 	CHECK(put("codeplug.bin", NULL, img, sizeof(img), 512) == 0);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 2u, got, sizeof(got)) == (int)sizeof(key) && memcmp(got, key, sizeof(key)) == 0);
+	// The guarded records (key-pin.md 10.2): the roster and the tags are in the file as stored; a file with another
+	// radio's public key and the tag's key reference gone keeps the radio's, and channel 8, which has the tag, keeps
+	// its record and in-use bit while channel 1's are written
+	static const uint8_t member[37] = { 0x01, 0x02, 0x03, 1, 0, 'R', 'O', 'S', 'T', 'E', 'R', '-', 'P', 'U', 'B' };
+	static const uint8_t tag[8] = { 5, 0, 0x5A, 0xA5, 1, 0x25, 7, 1 };	// AES, TX, key ID 7, encrypted only
+	uint8_t big[64];
+	keypin_unlock();
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 1u, member, sizeof(member)) &&
+	      codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 7u, tag, sizeof(tag)));
+	keypin_lock();
+	CHECK(get("codeplug.bin", NULL, img, sizeof(img), 512) == (long)TFTP_CODEPLUG_SIZE);
+	uint8_t *kv = img + CODEPLUG_KV_ADDR;
+	uint8_t *pub = memmem(kv, 0x1000, "ROSTER-PUB", 10), *tg = memmem(kv, 0x1000, tag, sizeof(tag));
+	CHECK(pub != NULL && tg != NULL);
+	uint32_t rec1, rec8, used1, used8;
+	uint8_t bit1, bit8, old8[CODEPLUG_OPENFW_CHANNEL_SIZE];
+	codeplug_channel_where(1, &rec1, &used1, &bit1);
+	codeplug_channel_where(8, &rec8, &used8, &bit8);
+	memcpy(old8, &sim_flash_data[rec8], sizeof(old8));
+	CHECK((sim_flash_data[used8] & (bit1 | bit8)) == (bit1 | bit8));
+	if (pub != NULL && tg != NULL) {
+		memcpy(pub, "ATTACKER", 8);
+		tg[5] = 0;
+		uint32_t crc = storage_crc32(0, &kv[kv[5]], (uint16_t)(kv[6] | kv[7] << 8));
+		kv[8] = (uint8_t)crc; kv[9] = (uint8_t)(crc >> 8); kv[10] = (uint8_t)(crc >> 16); kv[11] = (uint8_t)(crc >> 24);
+		memset(img + (rec8 - EE), 0x77, sizeof(old8));
+		memset(img + (rec1 - EE), 0x77, sizeof(old8));
+		img[used8 - EE] &= (uint8_t)~(bit1 | bit8);
+		CHECK(put("codeplug.bin", NULL, img, sizeof(img), 512) == 0);
+	}
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 1u, big, sizeof(big)) == (int)sizeof(member) &&
+	      memcmp(big, member, sizeof(member)) == 0);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_CH_TAG + 7u, big, sizeof(big)) == (int)sizeof(tag) && memcmp(big, tag, sizeof(tag)) == 0);
+	CHECK(memcmp(&sim_flash_data[rec8], old8, sizeof(old8)) == 0 && sim_flash_data[rec1] == 0x77 &&
+	      sim_flash_data[rec1 + sizeof(old8) - 1u] == 0x77);
+	CHECK((sim_flash_data[used8] & (bit1 | bit8)) == bit8);
 	keypin_unlock();
 	CHECK(get("codeplug.bin", NULL, img, sizeof(img), 512) == (long)TFTP_CODEPLUG_SIZE);
 	CHECK(memmem(img, sizeof(img), "SECRET-ARC4", 11) != NULL);

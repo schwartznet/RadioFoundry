@@ -179,6 +179,19 @@ static inline bool codeplug_kv_secret(uint16_t key)
 	return (key >= CODEPLUG_KEY_SYS_KEY && key < CODEPLUG_KEY_CH_TAG) ||
 	       (key >= CODEPLUG_KEY_TRAFFIC && key < CODEPLUG_KEY_ZONE_TAG);
 }
+// Guarded records (docs/spec/key-pin.md 10.2): no secret, so a cable reads them, but they say which channels encrypt
+// and with which key, and who a net hands its keys to. A locked cable can't change them: the channel tags (a channel's
+// kind, system, key reference, encrypted only), the reserved zone tags and the OTAR roster (public keys only)
+static inline bool codeplug_kv_guarded(uint16_t key)
+{
+	return (key >= CODEPLUG_KEY_CH_TAG && key < CODEPLUG_KEY_T3_POLL) ||
+	       (key >= CODEPLUG_KEY_ZONE_TAG && key < CODEPLUG_KEY_OTAR_ROSTER + 0x40u);
+}
+// What a locked cable can't write: the secrets and the guarded records
+static inline bool codeplug_kv_locked(uint16_t key)
+{
+	return codeplug_kv_secret(key) || codeplug_kv_guarded(key);
+}
 
 // The cable's view of the area while the key PIN guards the keys (keypin_guard, docs/spec/key-pin.md 10): buf holds
 // len bytes read from flash address addr for a host (CPS shim, fast CPS, TFTP), and the bytes of the area's sector in
@@ -194,9 +207,11 @@ static inline void codeplug_kv_redact(uint32_t addr, uint8_t *buf, uint32_t len)
 
 // A raw write of sector (STORAGE_SECTOR bytes) at flash address addr, for every path that commits the EEPROM image's
 // sectors (CPS shim, fast CPS, TFTP): the sector is written through the journal unless codeplug_kv_keep says the
-// radio's stays, which counts as written. While the key PIN guards the keys (key-pin.md 10.2) the area's secrets are
-// merged first, in sector itself: each keeps the radio's stored value whatever the cable sent (hidden, new or gone),
-// and one the radio doesn't hold isn't added. False when the write failed, or the merge doesn't fit the sector
+// radio's stays, which counts as written. While the key PIN guards the keys (key-pin.md 10.2) the area's secrets and
+// guarded records are merged first, in sector itself: each keeps the radio's stored value whatever the cable sent
+// (hidden, new or gone), and one the radio doesn't hold isn't added. In any other sector, a channel number that has a
+// stored tag keeps its stored record and in-use bit: a rewritten record would make the tag stale and the channel a
+// plain one (channel-modes.md 2.3). False when the write failed, or the merge doesn't fit the sector
 bool codeplug_kv_commit(uint32_t addr, uint8_t *sector);
 // Whether a raw write of sector (STORAGE_SECTOR bytes) at flash address addr must leave the radio's sector as it is
 // (docs/spec/codeplug-settings.md 6): addr is the area's sector and the radio's area is CODEPLUG_KV_NEWER, or

@@ -490,6 +490,25 @@ static void test_chip(void)
 	CHECK(dl_reboot_check(HAL_REBOOT_NORMAL, 0x9ABCDEF0u, &h, false) == DL_REBOOT_OK, "HR_C7000 normal");
 	CHECK(dl_reboot_check(HAL_REBOOT_NORMAL, 0x9ABCDEF1u, &h, false) == DL_REBOOT_BAD_TOKEN, "HR_C7000 token");
 	CHECK(dl_reboot_check(HAL_REBOOT_ROM_DFU, 0x9ABCDEF0u, &h, false) == DL_REBOOT_RDP, "HR_C7000 no ROM DFU");
+
+	// What the key PIN refuses whole while locked (key-pin.md 10.3): the crash log, the chip registers, the bridge to
+	// the second SoC's loader and a reboot into the ROM loader. Never what a locked radio still needs
+	const uint8_t one[1] = { 1 }, zero[1] = { 0 }, two[1] = { 2 };
+	CHECK(dl_keypin_refuses(DL_CMD_CRASH, zero, 1) && dl_keypin_refuses(DL_CMD_CRASH, one, 6), "CRASH refused");
+	CHECK(dl_keypin_refuses(DL_CMD_CHIP_REG, zero, 3) && dl_keypin_refuses(DL_CMD_CHIP_REG, one, 9), "CHIP_REG refused");
+	CHECK(dl_keypin_refuses(DL_CMD_RX2, one, 5) && DL_RX2_OP_BRIDGE == 1, "RX2 BRIDGE refused");
+	CHECK(!dl_keypin_refuses(DL_CMD_RX2, zero, 1) && !dl_keypin_refuses(DL_CMD_RX2, two, 5), "RX2 INFO, RESTART pass");
+	CHECK(dl_keypin_refuses(DL_CMD_REBOOT, one, 5) && HAL_REBOOT_ROM_DFU == 1, "REBOOT to the ROM loader refused");
+	CHECK(!dl_keypin_refuses(DL_CMD_REBOOT, zero, 5), "a normal REBOOT passes");
+	const uint8_t auth[1] = { DL_T3_AUTH };
+	CHECK(dl_keypin_refuses(DL_CMD_T3, auth, 17) && dl_keypin_refuses(DL_CMD_T3, auth, 1), "T3 AUTH (a key) refused");
+	CHECK(!dl_keypin_refuses(DL_CMD_T3, one, 8) && !dl_keypin_refuses(DL_CMD_T3, auth, 0), "the other T3 ops pass");
+	CHECK(!dl_keypin_refuses(DL_CMD_REBOOT, one, 0) && !dl_keypin_refuses(DL_CMD_RX2, one, 0), "no payload: the handler's");
+	static const uint8_t pass[] = { DL_CMD_PING, DL_CMD_VERSION, DL_CMD_GET_VIEW, DL_CMD_KEY, DL_CMD_PTT, DL_CMD_RADIO,
+					DL_CMD_SCREENSHOT, DL_CMD_CODEPLUG, DL_CMD_CPKV, DL_CMD_STORAGE, DL_CMD_STUB };
+	for (unsigned i = 0; i < sizeof pass; i++) {
+		CHECK(!dl_keypin_refuses(pass[i], one, 1), "command 0x%02X is its handler's", pass[i]);
+	}
 }
 
 int main(void)
