@@ -476,6 +476,8 @@ typedef struct {
 	bool clock_ok;
 	uint8_t clock_src;	// UTC_SRC_* (support/utc_clock.h)
 	uint32_t now_min;	// UTC minutes now (0: no clock)
+	uint16_t next_heard;	// counts calls heard under the next keyset's key: the net changed over without us (otar.md 32)
+	uint8_t defer_lost;	// counts requests held over an over that found no room (radio_aes_otar_defer; saturates)
 } radio_otar_view_t;
 // radio_req_otar's operations
 enum { RADIO_OTAR_START, RADIO_OTAR_STOP, RADIO_OTAR_NEXT, RADIO_OTAR_CLEAR_NEXT, RADIO_OTAR_NOW, RADIO_OTAR_CLOCK,

@@ -8,6 +8,7 @@
 #include "board.h"
 #include "support/utc_clock.h"
 #include "radio/radio_sm.h"
+#include "radio/radio_aes.h"
 #include "codeplug/codeplug_modes.h"
 #if CONFIG_APRS
 #include "aprs/aprs_beacon.h"	// APRS_WHY_*
@@ -925,6 +926,20 @@ void storage_lock(void) {}
 void storage_unlock(void) {}
 void storage_quick_lock(void) {}
 void storage_quick_unlock(void) {}
+
+#if CONFIG_OTAR
+// A storage job that does nothing: the job slot taken by another write
+static void idle_job(void *ctx) { (void)ctx; }
+// Whether the codeplug holds a traffic key record with key ID kid
+static bool otar_key_there(uint8_t kid)
+{
+	for (uint8_t i = 0; i < kv_t3_n; i++)
+		if (kv_t3[i].key >= CODEPLUG_KEY_TRAFFIC && kv_t3[i].key < 0x1D00u && kv_t3[i].len > CODEPLUG_TRAFFIC_HDR &&
+		    kv_t3[i].v[2] == kid)
+			return true;
+	return false;
+}
+#endif
 
 // A boot with the settings as they are (RAM only here: the fake board has no flash)
 static void boot(void)
@@ -4008,6 +4023,84 @@ static void test_dmr_voice_features(void)
 				k8 = k8 || kv_t3[i].v[2] == 8;
 			}
 			CHECK(!k7 && k8);
+			// The review of 2026-11-28 (otar.md 32). A call heard under the next keyset's key is counted, once; one
+			// under the active key isn't
+			uint16_t nh = sm.view.otar.next_heard;
+			CHECK(hear_pi_call(9994011, 8, 0x0A0A0A01u) == 0);
+			run(50);
+			CHECK(sm.view.otar.next_heard == (uint16_t)(nh + 1u));
+			CHECK(hear_pi_call(9994012, 0, 0x0A0A0A02u) == 0);
+			run(50);
+			CHECK(sm.view.otar.next_heard == (uint16_t)(nh + 1u));
+			// The overlap ends while the job slot holds another write: the previous keyset's key is erased once the
+			// slot is free (it stayed for good)
+			o.arg = RADIO_OTAR_NOW;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 8 && sm.view.otar.has_prev && sm.view.otar.prev_kid == 0);
+			CHECK(storage_job_post(idle_job, NULL));
+			poll_for(OTAR_GRACE_MS + 1000u);
+			CHECK(!sm.view.otar.has_prev);
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			CHECK(!otar_key_there(0) && otar_key_there(8));
+			// A changeover while an erase still waits to run, an older previous keyset in its overlap: that keyset's
+			// key is erased too (its key ID was overwritten before the erase)
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, traffic5, sizeof traffic5);
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 2, traffic7, sizeof traffic7);
+			o.arg = RADIO_OTAR_NEXT;
+			o.arg2 = 7;
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_NOW;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 7 && sm.view.otar.has_prev && sm.view.otar.prev_kid == 8);
+			o.arg = RADIO_OTAR_NEXT;
+			o.arg2 = 5;
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_DROP_NEXT;
+			radio_sm_request(&sm, &o, now);
+			poll_for(200);
+			CHECK(storage_job_busy());	// key 5's erase posted, not run
+			o.arg = RADIO_OTAR_NEXT;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_NOW;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 0 && sm.view.otar.has_prev && sm.view.otar.prev_kid == 7);
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			CHECK(!otar_key_there(8) && !otar_key_there(5) && otar_key_there(7) && otar_key_there(0));
+			// Requests are made in the order asked: one that comes after the over, before the held ones are made,
+			// goes behind them (a DROP_NEXT made before the NEXT it follows found nothing to drop)
+			radio_aes_otar_defer(RADIO_OTAR_NEXT, 5);
+			CHECK(!radio_aes_otar_request(RADIO_OTAR_DROP_NEXT, 5, &sm.view.ch, now));
+			poll_for(200);
+			CHECK(!sm.view.otar.has_next);
+			// A request held twice takes one place; one that finds no room is counted
+			uint8_t lost = sm.view.otar.defer_lost;
+			for (int i = 0; i < 6; i++)
+				radio_aes_otar_defer(RADIO_OTAR_DROP_NEXT, 99);
+			for (uint32_t k = 0; k < 4; k++)
+				radio_aes_otar_defer(RADIO_OTAR_DROP_NEXT, 100u + k);
+			poll_for(200);
+			CHECK(sm.view.otar.defer_lost == (uint8_t)(lost + 1u));
+			// As it was for what follows: the overlap over, keys 0 and 8 held
+			poll_for(OTAR_GRACE_MS + 1000u);
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			CHECK(!otar_key_there(7));
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 3, traffic8, sizeof traffic8);
 			o.arg = RADIO_OTAR_CLEAR_NEXT;
 			o.arg2 = 0;
 			radio_sm_request(&sm, &o, now);
@@ -4046,6 +4139,20 @@ static void test_dmr_voice_features(void)
 		run(50);
 		CHECK(sm.view.otar.clock_src == UTC_SRC_HAND && sm.view.otar.now_min == otar_minutes(1795442700LL));
 		utc_clock_clear();
+		// A clock set once still counts after the millisecond clock wraps (49.7 days): its base is moved up, here
+		// 25 days on, and the time 50 days on is right (it read 49.7 days back)
+		{
+			int64_t s = 0;
+			const uint32_t day = 86400000u;
+			utc_clock_set(1795442700LL, 1000u, UTC_SRC_HAND);
+			utc_clock_keep(1000u + 23u * day);	// not yet: nothing moves
+			CHECK(utc_clock_now(1000u + 23u * day, &s, NULL) && s == 1795442700LL + 23 * 86400);
+			utc_clock_keep(1000u + 25u * day);
+			CHECK(utc_clock_now(1000u + 50u * day, &s, NULL) && s == 1795442700LL + 50 * 86400);
+			utc_clock_keep(1000u + 50u * day);
+			CHECK(utc_clock_now(1000u + 90u * day, &s, NULL) && s == 1795442700LL + 90 * 86400);
+			utc_clock_clear();
+		}
 	}
 #endif
 	// Every key of the channel's system plays (#1086): its TX key 0 and key 6, chosen by the PI header's key ID.

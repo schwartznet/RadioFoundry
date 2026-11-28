@@ -200,6 +200,11 @@ uint8_t zeroize_run(bool keys_only)
 		memset(st->otar_cut, 0, sizeof(st->otar_cut));
 		st->otar_cut_kid = 0;
 		memset(st->otar_run, 0, sizeof(st->otar_run));
+		// A net control's wipe is done once the keys are out of the flash; when that step failed the mark stays, and
+		// the next start tries again (otar.md 7.5)
+		if (!(failed & ZEROIZE_FAIL_KEYS)) {
+			st->otar_wipe_pend = 0;
+		}
 #endif
 	} else {
 		settings_defaults(st);		// as a factory reset: the wipe code goes too

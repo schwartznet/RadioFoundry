@@ -5233,6 +5233,11 @@ msgid " h"
 msgstr " h"
 
 #: core/ui/ui_menus.c
+msgctxt "HINT_HOLD_OK_YES"
+msgid "Hold OK yes  Back no"
+msgstr "Maint OK oui  Ret non"
+
+#: core/ui/ui_menus.c
 msgctxt "NK_MANAGE"
 msgid "Manage keys"
 msgstr "Gérer les clés"
@@ -5286,6 +5291,26 @@ msgstr "UTC en AAMMJJhhmm :"
 msgctxt "NK_OFF"
 msgid "Keys not managed"
 msgstr "Clés non gérées"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_ASK_STOP"
+msgid "Stop managing keys?"
+msgstr "Ne plus gérer les clés ?"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO"
+msgid "Change over to key "
+msgstr "Basculer sur la clé "
+
+#: core/ui/ui_menus.c
+msgctxt "NK_ASK_DROP"
+msgid "Drop next key "
+msgstr "Retirer la clé suivante "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO_END"
+msgid "?"
+msgstr "?"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_KEYSET"
@@ -5358,14 +5383,14 @@ msgid "No next key"
 msgstr "Pas de clé suivante"
 
 #: core/ui/ui_menus.c
-msgctxt "NK_CHANGED"
-msgid "Changed over"
-msgstr "Basculé"
-
-#: core/ui/ui_menus.c
 msgctxt "NK_STOPPED"
 msgid "Keys not managed now"
 msgstr "Clés plus gérées"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_CHANGED"
+msgid "Changed over"
+msgstr "Basculé"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_ID"
@@ -5548,16 +5573,6 @@ msgid " days"
 msgstr " jours"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO"
-msgid "Change over to key "
-msgstr "Basculer sur la clé "
-
-#: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO_END"
-msgid "?"
-msgstr "?"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
 msgid " of "
 msgstr " sur "
@@ -5581,6 +5596,26 @@ msgstr "Clés des membres non vérifiées"
 msgctxt "NET_ASK_LEAVE"
 msgid "Leave the net? Rejoining needs a key fill"
 msgstr "Quitter le réseau ? Revenir exige un transfert de clé"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_TAKE"
+msgid "Take over? "
+msgstr "Prendre le contrôle ? "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_PEND_NC"
+msgid "NC "
+msgstr "CR "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_ACCEPT"
+msgid " takes over? "
+msgstr " prend le contrôle ? "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_REVOKED"
+msgid " is revoked for good"
+msgstr " est révoqué définitivement"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_TO"
@@ -5628,19 +5663,14 @@ msgid "Member's DMR ID: "
 msgstr "ID DMR du membre : "
 
 #: core/ui/ui_menus.c
-msgctxt "NET_PEND_NC"
-msgid "NC "
-msgstr "CR "
-
-#: core/ui/ui_menus.c
 msgctxt "NET_PEND_SAYS"
 msgid " says NC "
 msgstr " dit que CR "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_PEND_LOST"
-msgid " is lost"
-msgstr " est perdu"
+msgid " is lost: see the last rows"
+msgstr " est perdu : voir les dernières lignes"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NET"
@@ -5783,6 +5813,26 @@ msgid "Left the net"
 msgstr "Réseau quitté"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_TOOK_OVER"
+msgid "Take over sent: rekey next"
+msgstr "Prise envoyée : changez la clé"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_BUSY"
+msgid "A rekey is running"
+msgstr "Un changement de clé est en cours"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_NO_LOST"
+msgid "No higher net control to take over from"
+msgstr "Aucun contrôle de réseau supérieur"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ACCEPTED"
+msgid "Take over accepted"
+msgstr "Prise acceptée"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_SENDING"
 msgid "Telling every member"
 msgstr "Chaque membre est prévenu"
@@ -5841,26 +5891,6 @@ msgstr "Seul le contrôle de réseau 1 le fixe"
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "Aucun ID de clé libre"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_BUSY"
-msgid "A rekey is running"
-msgstr "Un changement de clé est en cours"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_TOOK_OVER"
-msgid "Take over sent: rekey next"
-msgstr "Prise envoyée : changez la clé"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_NO_LOST"
-msgid "No higher net control to take over from"
-msgstr "Aucun contrôle de réseau supérieur"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_ACCEPTED"
-msgid "Take over accepted"
-msgstr "Prise acceptée"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REFUSED"
@@ -6018,9 +6048,19 @@ msgid "now"
 msgstr "maintenant"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_ASK_RANK"
+msgid "Rank: "
+msgstr "Rang : "
+
+#: core/ui/ui_menus.c
+msgctxt "NM_ASK_RANK_END"
+msgid "? Up/Down changes it"
+msgstr "? Haut/Bas le change"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"
-msgid "Revoke it? This can't be undone"
-msgstr "La révoquer ? Irréversible"
+msgid "Revoke it for good? If it's lost, wipe it first"
+msgstr "La révoquer pour de bon ? Perdue : effacez-la d'abord"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
@@ -6116,6 +6156,11 @@ msgstr "Rang envoyé au réseau"
 msgctxt "NM_WHY_FIRST"
 msgid "Only net control 1 sets ranks"
 msgstr "Seul le contrôle de réseau 1 donne les rangs"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_REVOKED_RK"
+msgid "Revoked: cancel the change, then rekey"
+msgstr "Révoquée : annulez le changement, puis changez la clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_T"

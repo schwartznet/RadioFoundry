@@ -72,3 +72,19 @@ void storage_quick_unlock(void)
 		xSemaphoreGiveRecursive(quick);
 	}
 }
+
+// The job slot's test and set (storage_job_post): a few instructions with the scheduler held off. Before the scheduler
+// runs there is one caller, and the kernel's critical section would leave interrupts masked until it starts
+void storage_job_enter(void)
+{
+	if (running()) {
+		taskENTER_CRITICAL();
+	}
+}
+
+void storage_job_exit(void)
+{
+	if (running()) {
+		taskEXIT_CRITICAL();
+	}
+}

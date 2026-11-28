@@ -63,6 +63,10 @@ static struct {
 	volatile bool done;	// a job ran (posted went false): poll looks at failed and the saved pending key
 } erase;
 
+static uint16_t next_heard;		// calls heard under the next keyset's key (radio_otar_view_t.next_heard)
+static uint32_t next_heard_mi;		// ... the last one's MI: a call counts once
+static uint8_t deferred_lost;		// requests held over an over that found no room (radio_otar_view_t.defer_lost)
+
 static void otar_save(uint32_t now_ms)
 {
 	settings_t *st = settings_begin();
@@ -111,22 +115,18 @@ static void erase_mark(uint8_t kid, bool pending, uint32_t now_ms)
 	settings_end(change ? now_ms : 0);
 }
 
-// The previous keyset ends: no longer heard, and its keys that no keyset still names erased from the codeplug
+// The previous keyset ends: no longer heard, and its keys that no keyset still names erased from the codeplug. Through
+// the queue (erase_later), as a withdrawn key: erased at a later poll, after an erase still running, and asked again
+// while the job slot is taken. Until 2026-11-28 the keys stayed for good when the slot was taken at that moment, and a
+// changeover during a running erase overwrote the previous keyset's key IDs before they were erased (otar.md 32)
 static void drop_prev(uint32_t now_ms)
 {
+	uint8_t kids[OTAR_CKRS];
 	prev_live = false;
-	if (erase.posted)
-		return;		// the last erase hasn't run: this one waits for the next poll
-	erase.system = otar_system(&otar);
-	erase.n = otar_drop_prev(&otar, erase.kids);
+	uint8_t n = otar_drop_prev(&otar, kids);
 	otar_save(now_ms);
-	if (erase.n != 0) {
-		erase.posted = true;
-		if (!storage_job_post(erase_job, NULL)) {
-			erase.posted = false;	// the keys stay; the record says nothing is previous now
-			erase.n = 0;
-		}
-	}
+	for (uint8_t i = 0; i < n; i++)
+		erase_later(kids[i]);
 }
 
 static void change_over(uint32_t now_ms)
@@ -192,6 +192,7 @@ static bool otar_poll(uint32_t now_ms)
 #else
 	(void)gps_ms;
 #endif
+	utc_clock_keep(now_ms);		// carried over the millisecond clock's wrap (49.7 days)
 	if (!otar_on(&otar))
 		return false;
 	uint32_t min = 0;
@@ -204,8 +205,8 @@ static bool otar_poll(uint32_t now_ms)
 		drop_prev(now_ms);
 		return true;
 	}
-	if (!prev_live && (otar.flags & OTAR_F_PREV) && !erase.posted) {
-		drop_prev(now_ms);	// held from before a restart, or an erase that couldn't be posted
+	if (!prev_live && (otar.flags & OTAR_F_PREV)) {
+		drop_prev(now_ms);	// held from before a restart
 		return true;
 	}
 	// A finished job: its failed keys queued again; the saved withdrawn key cleared once erased (nothing queued for it)
@@ -249,7 +250,30 @@ static bool otar_poll(uint32_t now_ms)
 	return false;
 }
 
+// Requests held over an over (radio_aes_otar_defer). A net control asks to change over right as its last CHANGEOVER
+// copy goes out, and a member to make a stored key next while traffic may be on: neither may be lost
+#define OTAR_DEFER	4u
+static struct {
+	uint8_t op;
+	uint32_t value;
+} deferred[OTAR_DEFER];
+static uint8_t deferred_n;
+
+static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32_t now_ms);
+
+// In the order asked: a request that comes after the over, before the held ones are made (radio_aes_poll), goes
+// behind them. A DROP_NEXT made before the NEXT_AT it follows would find nothing to drop, and the key would become
+// the next keyset after the engine gave it up (otar.md 32)
 bool radio_aes_otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32_t now_ms)
+{
+	if (deferred_n != 0 && op != RADIO_OTAR_CLOCK && op != RADIO_OTAR_TIME) {
+		radio_aes_otar_defer(op, value);
+		return false;
+	}
+	return otar_request(op, value, ch, now_ms);
+}
+
+static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32_t now_ms)
 {
 	uint32_t min = 0;
 	switch (op) {
@@ -367,6 +391,8 @@ bool radio_aes_otar_view(radio_otar_view_t *v, uint32_t now_ms)
 	int64_t s;
 	n.clock_ok = utc_clock_now(now_ms, &s, &n.clock_src);
 	n.now_min = n.clock_ok ? otar_minutes(s) : 0;
+	n.next_heard = next_heard;
+	n.defer_lost = deferred_lost;
 	bool changed = memcmp(&n, v, sizeof n) != 0;
 	*v = n;
 	return changed;
@@ -404,6 +430,22 @@ uint8_t radio_aes_tx_deny(const channel_t *ch)
 		return TXDENY_AES_KEY;
 	return aes_seq.left == 0 ? TXDENY_AES_WAIT : TXDENY_NONE;
 }
+
+#if CONFIG_OTAR
+// The call stack's hook, and a count of the calls heard under the managed system's next keyset's key: nobody sends
+// under it before the net changed over, so the OTAR engine asks its net control (otar.md 32). Once per call (its MI)
+static bool call_hook(uint8_t ambe27[27], const struct dmr_crypt_pos *pos, bool tx, void *ctx)
+{
+	bool ok = dmrAesCallHook(ambe27, pos, tx, ctx);
+	uint8_t kid;
+	if (ok && !tx && otar_on(&otar) && channel_key_system == otar_system(&otar) && otar_kid(&otar, OTAR_NEXT, 1, &kid) &&
+	    pos->key_id == kid && pos->mi != next_heard_mi) {
+		next_heard_mi = pos->mi;
+		next_heard++;
+	}
+	return ok;
+}
+#endif
 
 typedef struct {
 	int tx_id;		// the channel's TX key ID, -1 = none
@@ -477,7 +519,11 @@ bool radio_aes_configure(const channel_t *ch, dmr_call_config_t *cfg)
 	channel_keys.seq = &aes_seq;
 	if (!dmrAesHasKeys(&channel_keys))
 		return false;
+#if CONFIG_OTAR
+	cfg->crypt = call_hook;
+#else
 	cfg->crypt = dmrAesCallHook;
+#endif
 	cfg->crypt_ctx = &channel_keys;
 	if (!dmrAesTxKey(&channel_keys, &cfg->tx_crypt_alg, &cfg->tx_crypt_key_id))
 		return false;
@@ -524,21 +570,20 @@ bool radio_aes_data_config(const channel_t *ch, bool monitor, dmrDataPrivacy_t *
 }
 
 #if CONFIG_OTAR
-// Requests held over an over (radio_aes_otar_defer). A net control asks to change over right as its last CHANGEOVER
-// copy goes out, and a member to make a stored key next while traffic may be on: neither may be lost
-#define OTAR_DEFER	4u
-static struct {
-	uint8_t op;
-	uint32_t value;
-} deferred[OTAR_DEFER];
-static uint8_t deferred_n;
-
+// A request already held isn't held twice (a net control asks its DROP_NEXT again every 2 s until it is made, and
+// filled the four places during a long over). One that finds no room is counted (radio_otar_view_t.defer_lost, the
+// debug link's otar.defer_lost): the engine asks again for what it needs made (otar.md 32)
 void radio_aes_otar_defer(uint8_t op, uint32_t value)
 {
+	for (uint8_t i = 0; i < deferred_n; i++)
+		if (deferred[i].op == op && deferred[i].value == value)
+			return;
 	if (deferred_n < OTAR_DEFER) {
 		deferred[deferred_n].op = op;
 		deferred[deferred_n].value = value;
 		deferred_n++;
+	} else if (deferred_lost < 0xFFu) {
+		deferred_lost++;
 	}
 }
 #endif
@@ -548,7 +593,7 @@ bool radio_aes_poll(const channel_t *ch, uint32_t own_id, uint32_t now_ms)
 	bool keys = false;
 #if CONFIG_OTAR
 	for (uint8_t i = 0; i < deferred_n; i++)
-		keys = radio_aes_otar_request(deferred[i].op, deferred[i].value, ch, now_ms) || keys;
+		keys = otar_request(deferred[i].op, deferred[i].value, ch, now_ms) || keys;
 	deferred_n = 0;
 	keys = otar_poll(now_ms) || keys;
 #endif

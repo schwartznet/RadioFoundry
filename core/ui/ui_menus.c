@@ -9481,7 +9481,31 @@ static void nk_when_text(sbuf_t *b, uint16_t mins)
 		sb_str(b, TR(NK_HOURS, " h"));
 	}
 }
+// A question on a Net screen (P7), answered on the screen that asked it: 1 yes, 0 no, -1 neither. Back says no; a
+// digit (SF_NUMBERED picks rows) or any other key says nothing. A press of OK says yes to a step that can be put
+// right. A step that can't be undone (hard: Leave the net, a take over, a revoke, a wipe, Change over the net) takes
+// a held OK, so no run of presses says yes: "up, OK, OK" left a net twice (up from the first row is Leave the net)
+static int otar_ask_key(const input_event_t *ev, bool hard)
+{
+	if (ev->action == ACT_SELECT && ev->gesture == (hard ? GESTURE_LONG : GESTURE_PRESS))
+		return 1;
+	if (ev->gesture != GESTURE_PRESS)
+		return -1;
+	if (ev->action == ACT_BACK)
+		return 0;
+	if (ev->action == ACT_SELECT)
+		ui_toast(TR(HINT_HOLD_OK_YES, "Hold OK yes  Back no"));	// the hint row may be off
+	return -1;
+}
+static const char *otar_ask_hint(bool hard)
+{
+	return hard ? TR(HINT_HOLD_OK_YES, "Hold OK yes  Back no") : TR(HINT_OK_YES_BACK_NO, "OK yes  Back no");
+}
+
 static uint8_t nk_entry;	// 0: none; NK_NEXT: a key ID; NK_CLOCK: the time, YYMMDDhhmm
+// A row that waits for OK: Change over now, Drop the next key, Stop managing keys (a stray digit did each at once).
+// 0 (NK_MANAGE, which never asks): none
+static uint8_t nk_ask;
 static char nk_digits[11];
 static uint8_t nk_n;
 
@@ -9569,6 +9593,16 @@ static const char *nk_body(void)
 		sb_str(&b, TR(NK_OFF, "Keys not managed"));
 		return id_body;
 	}
+	if (nk_ask == NK_STOP) {
+		sb_str(&b, TR(NK_ASK_STOP, "Stop managing keys?"));
+		return id_body;
+	}
+	if (nk_ask != 0) {
+		sb_str(&b, nk_ask == NK_NOW ? TR(NET_ASK_CO, "Change over to key ") : TR(NK_ASK_DROP, "Drop next key "));
+		sb_u32(&b, o->next_kid, 1);
+		sb_str(&b, TR(NET_ASK_CO_END, "?"));
+		return id_body;
+	}
 	sb_str(&b, TR(NK_KEYSET, "Keyset "));
 	sb_u32(&b, o->keyset, 1);
 	sb_str(&b, TR(NK_KEY, ": key "));
@@ -9603,6 +9637,8 @@ static const char *nk_body(void)
 
 static const char *nk_hint(void)
 {
+	if (nk_ask != 0)
+		return otar_ask_hint(false);
 	return nk_entry ? TR(NK_HINT_ENTRY, "0-9  OK set  Back") : TR(HINT_OK_PICK_BACK, "OK pick  Back");
 }
 
@@ -9643,22 +9679,32 @@ static void nk_select(uint16_t i, bool hold)
 		}
 		break;
 	case NK_NOW:
-		if (!o->has_next) {
-			ui_toast(TR(NK_WHY_NO_NEXT, "No next key"));
-		} else {
-			radio_req_otar(RADIO_OTAR_NOW, 0);
-			ui_toast(TR(NK_CHANGED, "Changed over"));
-		}
-		break;
 	case NK_DROP:
-		radio_req_otar(RADIO_OTAR_CLEAR_NEXT, 0);
+		// No next key: said at once, not after a question
+		if (!o->has_next)
+			ui_toast(TR(NK_WHY_NO_NEXT, "No next key"));
+		else
+			nk_ask = nk_row(i);
 		break;
-	default:
-		radio_req_otar(RADIO_OTAR_STOP, 0);
-		ui_toast(TR(NK_STOPPED, "Keys not managed now"));
-		break;
+	default: nk_ask = NK_STOP; break;
 	}
 	ui_dirty();
+}
+
+// A row confirmed with OK (nk_ask)
+static void nk_confirmed(uint8_t row)
+{
+	if (row == NK_STOP) {
+		radio_req_otar(RADIO_OTAR_STOP, 0);
+		ui_toast(TR(NK_STOPPED, "Keys not managed now"));
+	} else if (!nk_view()->has_next) {
+		ui_toast(TR(NK_WHY_NO_NEXT, "No next key"));
+	} else if (row == NK_NOW) {
+		radio_req_otar(RADIO_OTAR_NOW, 0);
+		ui_toast(TR(NK_CHANGED, "Changed over"));
+	} else {
+		radio_req_otar(RADIO_OTAR_CLEAR_NEXT, 0);
+	}
 }
 
 static void nk_enter_typed(void)
@@ -9704,6 +9750,17 @@ static void nk_enter_typed(void)
 
 static bool nk_key(const input_event_t *ev)
 {
+	if (nk_ask != 0) {
+		int yes = otar_ask_key(ev, false);
+		if (yes >= 0) {
+			uint8_t row = nk_ask;
+			nk_ask = 0;
+			if (yes)
+				nk_confirmed(row);
+			ui_dirty();
+		}
+		return true;
+	}
 	if (nk_entry == 0)
 		return false;
 	if (ev->gesture != GESTURE_PRESS)
@@ -9728,6 +9785,7 @@ static bool nk_key(const input_event_t *ev)
 
 static void nk_enter(void)
 {
+	nk_ask = 0;
 	nk_entry = 0;
 	nk_when = 0;
 }
@@ -9748,16 +9806,24 @@ static uint32_t net_typed;	// Add a member: the ID typed
 static uint8_t net_typed_n;	// its digits; 0 and not typing: no entry
 static bool net_typing;
 // A row that waits for OK (P7): Change over the net (every member that lacks the key loses the net's voice; found on
-// air, a stray key press changed a net over before its members had the key) and Leave the net (the key pair wiped: rejoining needs a key fill).
+// air, a stray key press changed a net over before its members had the key) and Leave the net (the key pair wiped: rejoining needs a key fill),
+// Take over and Accept the take over (a net control revoked for good), Move and Cancel the change, Net channel.
 // NET_ROWS: none
 static uint8_t net_ask = NET_ROWS;
 // Move the net (otar.md 7.13): the channel picked, until OK or Back on the Net screen's question
 static uint16_t net_go_num;
 static char net_go_name[CODEPLUG_NAME_LEN + 1];
+static uint8_t net_ask_nc;	// Take over asked: the net control it revokes
+// What can be put right takes a press of OK, the rest a held one (otar_ask_key). A move is put right by moving back
+static bool net_ask_hard(void)
+{
+	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_GO;
+}
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
-// The rows (otar.md 9, 10, 20): not in a net, Start and Join. In one: a take over to accept first, Members, the net
-// control's rows (Take over on net control 2-4), Remote wipe, Share location, Leave
+// The rows (otar.md 9, 10, 20): not in a net, Start and Join. In one: Members, the net control's rows (Take over on
+// net control 2-4), Remote wipe, Share location, Leave, and last a take over to accept or refuse: after every other
+// row, so none moves under a finger when it comes (first, an OK or a 1 meant for Members accepted it)
 static uint8_t net_rows(uint8_t out[NET_ROWS])
 {
 	ui_net_view_t n;
@@ -9767,10 +9833,6 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		out[k++] = NET_START;
 		out[k++] = NET_JOIN;
 		return k;
-	}
-	if (n.pend) {
-		out[k++] = NET_ACCEPT;
-		out[k++] = NET_REFUSE;
 	}
 	out[k++] = NET_MEMBERS;
 	if (n.rank == 0 && !n.removed)
@@ -9800,6 +9862,10 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		out[k++] = NET_GO;	// net control 1 moves the net (otar.md 7.13) ...
 	out[k++] = NET_CHAN;		// ... and sets its channel (7.8)
 	out[k++] = NET_LEAVE;
+	if (n.pend) {
+		out[k++] = NET_ACCEPT;
+		out[k++] = NET_REFUSE;
+	}
 	return k;
 }
 static uint8_t net_row(uint16_t i)
@@ -9930,6 +9996,20 @@ static const char *net_body(void)
 		sb_str(&b, TR(NET_ASK_LEAVE, "Leave the net? Rejoining needs a key fill"));
 		return id_body;
 	}
+	if (net_ask == NET_TAKE_OVER || net_ask == NET_ACCEPT) {
+		// "Take over? NC 1 is revoked for good", "NC 2 takes over? NC 1 is revoked for good"
+		if (net_ask == NET_TAKE_OVER) {
+			sb_str(&b, TR(NET_ASK_TAKE, "Take over? "));
+		} else {
+			sb_str(&b, TR(NET_PEND_NC, "NC "));
+			sb_u32(&b, n.pend_from, 1);
+			sb_str(&b, TR(NET_ASK_ACCEPT, " takes over? "));
+		}
+		sb_str(&b, TR(NET_PEND_NC, "NC "));
+		sb_u32(&b, net_ask == NET_TAKE_OVER ? net_ask_nc : n.pend_lost, 1);
+		sb_str(&b, TR(NET_ASK_REVOKED, " is revoked for good"));
+		return id_body;
+	}
 	if (net_ask == NET_MOVE || net_ask == NET_CANCEL) {
 		ui_rekey_view_t r;
 		ui_svc_net_rekey_view(&r);
@@ -9974,7 +10054,7 @@ static const char *net_body(void)
 		sb_u32(&b, n.pend_from, 1);
 		sb_str(&b, TR(NET_PEND_SAYS, " says NC "));
 		sb_u32(&b, n.pend_lost, 1);
-		sb_str(&b, TR(NET_PEND_LOST, " is lost"));
+		sb_str(&b, TR(NET_PEND_LOST, " is lost: see the last rows"));
 		sb_chr(&b, '\n');
 	}
 	if (n.in_net) {
@@ -10050,7 +10130,7 @@ static const char *net_body(void)
 static const char *net_hint(void)
 {
 	if (net_ask != NET_ROWS)
-		return TR(HINT_OK_YES_BACK_NO, "OK yes  Back no");
+		return otar_ask_hint(net_ask_hard());
 	return net_typing ? TR(NK_HINT_ENTRY, "0-9  OK set  Back") : TR(HINT_OK_PICK_BACK, "OK pick  Back");
 }
 
@@ -10068,6 +10148,18 @@ static void net_confirmed(uint8_t row)
 	} else if (row == NET_LEAVE) {
 		ui_svc_net_leave();
 		ui_toast(TR(NET_LEFT, "Left the net"));
+	} else if (row == NET_TAKE_OVER) {
+		uint8_t lost = 0;
+		uint8_t r = ui_svc_net_take_over(v, &lost);
+		if (r == UI_NET_OK)
+			ui_toast(TR(NET_TOOK_OVER, "Take over sent: rekey next"));
+		else if (r == UI_NET_BUSY)
+			ui_toast(TR(NET_WHY_BUSY, "A rekey is running"));
+		else
+			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
+	} else if (row == NET_ACCEPT) {
+		ui_svc_net_accept(true);
+		ui_toast(TR(NET_ACCEPTED, "Take over accepted"));
 	} else if (row == NET_MOVE || row == NET_CANCEL) {
 		uint8_t r = row == NET_MOVE ? ui_svc_net_move(v, nk_mins[net_rk_when]) : ui_svc_net_cancel_change(v);
 		if (r == UI_NET_OK)
@@ -10140,14 +10232,21 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_STATUS: ui_push(SCR_NET_STATUS, 0); break;
 	case NET_TAKE_OVER: {
-		uint8_t lost = 0;
-		uint8_t r = ui_svc_net_take_over(v, &lost);
-		if (r == UI_NET_OK)
-			ui_toast(TR(NET_TOOK_OVER, "Take over sent: rekey next"));
-		else if (r == UI_NET_BUSY)
-			ui_toast(TR(NET_WHY_BUSY, "A rekey is running"));
-		else
+		// The net control it would revoke, as ui_svc_net_take_over picks it: the best-ranked one above this radio
+		// that isn't revoked. None: said at once, not after a question
+		ui_net_view_t n;
+		net_view_now(&n);
+		uint32_t id;
+		uint8_t rank, fp[3];
+		net_ask_nc = 0;
+		for (uint16_t j = 0; ui_svc_net_member(j, &id, &rank, fp); j++)
+			if (rank != 0 && rank < n.rank && (net_ask_nc == 0 || rank < net_ask_nc) &&
+			    !(ui_svc_net_member_flags(j) & UI_NET_M_REVOKED))
+				net_ask_nc = rank;
+		if (net_ask_nc == 0)
 			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
+		else
+			net_ask = NET_TAKE_OVER;
 		break;
 	}
 	case NET_WIPE_OK: {
@@ -10168,10 +10267,7 @@ static void net_select(uint16_t i, bool hold)
 		ui_svc_net_set_remote_silence(!n.remote_silence);
 		break;
 	}
-	case NET_ACCEPT:
-		ui_svc_net_accept(true);
-		ui_toast(TR(NET_ACCEPTED, "Take over accepted"));
-		break;
+	case NET_ACCEPT: net_ask = NET_ACCEPT; break;
 	case NET_REFUSE:
 		ui_svc_net_accept(false);
 		ui_toast(TR(NET_REFUSED, "Take over refused"));
@@ -10265,17 +10361,15 @@ static bool net_key(const input_event_t *ev)
 		return true;	// every other key is a random key press for the pool (ui.c)
 	}
 	if (net_ask != NET_ROWS) {
-		// Only OK says yes: a digit (SF_NUMBERED picks rows) or any other key never does
-		if (ev->gesture != GESTURE_PRESS)
-			return true;
-		if (ev->action == ACT_SELECT) {
+		// Only OK says yes (held, for what can't be undone): a digit (SF_NUMBERED picks rows) or any other key never does
+		int yes = otar_ask_key(ev, net_ask_hard());
+		if (yes >= 0) {
 			uint8_t row = net_ask;
 			net_ask = NET_ROWS;
-			net_confirmed(row);
-		} else if (ev->action == ACT_BACK) {
-			net_ask = NET_ROWS;
+			if (yes)
+				net_confirmed(row);
+			ui_dirty();
 		}
-		ui_dirty();
 		return true;
 	}
 	if (!net_typing)
@@ -10407,8 +10501,11 @@ static void members_select(uint16_t i, bool hold)
 enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
-// radio leaves the net) and Wipe the radio. Found on the bench: a single stray press sent a wipe. NM_ROWS: none
+// radio leaves the net) and Wipe the radio: a held OK (otar_ask_key). Found on the bench: a single stray press sent a
+// wipe. Rank too, with a press of OK: each press of the row used to send the next rank to the net. NM_ROWS: none
 static uint8_t nm_ask = NM_ROWS;
+static uint8_t nm_rank;		// Rank asked: the rank OK sends (0 member, 2-4 net control); Up and Down step it
+static uint8_t nm_rank_next(uint8_t r) { return r == 0 ? 2u : r >= OTAR_RANK_MAX_UI ? 0u : (uint8_t)(r + 1u); }
 
 static bool nm_member(uint32_t *id, uint8_t *rank, uint8_t *flags, uint8_t fp[3])
 {
@@ -10517,9 +10614,22 @@ static const char *nm_body(void)
 	sb_u32(&b, id, 1);
 	sb_str(&b, "  ");
 	net_fp(&b, fp);
+	if (nm_ask == NM_RANK) {	// "Rank: NC 2? Up/Down changes it"
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_ASK_RANK, "Rank: "));
+		if (nm_rank == 0) {
+			sb_str(&b, TR(NM_MEMBER, "member"));
+		} else {
+			sb_str(&b, TR(NM_NC, "NC "));
+			sb_u32(&b, nm_rank, 1);
+		}
+		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
+		return id_body;
+	}
 	if (nm_ask != NM_ROWS) {
 		sb_chr(&b, '\n');
-		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke it? This can't be undone") :
+		// A revoked radio is sent no wipe (ui_svc_net_wipe), so the order is said before the revoke
+		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke it for good? If it's lost, wipe it first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke? It isn't told. Can't be undone") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Wipe the whole radio? Keys and channels") :
 						   TR(NM_ASK_WIPE, "Wipe its keys? It leaves the net"));
@@ -10592,17 +10702,23 @@ static void nm_do(uint16_t i)
 	uint8_t res;
 	switch (i) {
 	case NM_RANK:
-		res = ui_svc_net_set_rank(v, id, r == 0 ? 2u : r >= OTAR_RANK_MAX_UI ? 0u : (uint8_t)(r + 1u));
+		res = ui_svc_net_set_rank(v, id, nm_rank);
 		ui_toast(res == UI_NET_OK ? TR(NM_RANK_SENT, "Rank sent to the net") :
 			 res == UI_NET_NOT_FIRST ? TR(NM_WHY_FIRST, "Only net control 1 sets ranks") :
 			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A rekey is running") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
-	case NM_REVOKE:
+	case NM_REVOKE: {
+		// During a rekey the radio may hold the key being sent, and a revoked radio is sent no WITHDRAW: the change
+		// is cancelled first, so that key is never used
+		ui_rekey_view_t rk;
+		ui_svc_net_rekey_view(&rk);
 		res = ui_svc_net_revoke(v, id);
-		ui_toast(res == UI_NET_OK ? TR(NM_REVOKED_T, "Revoked: rekey now to lock it out") :
+		ui_toast(res == UI_NET_OK ? (rk.on && !rk.cancel ? TR(NM_REVOKED_RK, "Revoked: cancel the change, then rekey") :
+							       TR(NM_REVOKED_T, "Revoked: rekey now to lock it out")) :
 			 res == UI_NET_HIGHER ? TR(NM_WHY_HIGHER, "A higher net control: use Take over") :
 			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A rekey is running") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
+	}
 	case NM_INV:
 		res = ui_svc_net_inventory(v, id);
 		if (res != UI_NET_OK)
@@ -10645,10 +10761,23 @@ static void nm_do(uint16_t i)
 static void nm_select(uint16_t i, bool hold)
 {
 	(void)hold;
-	if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE)
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	if (i == NM_RANK) {
+		// The rank after the one it has, to change before OK. Not net control 1: said at once, not after a question
+		ui_net_view_t n;
+		ui_svc_net_view(&n);
+		if (n.rank != 1u) {
+			ui_toast(TR(NM_WHY_FIRST, "Only net control 1 sets ranks"));
+		} else if (nm_member(&id, &r, &f, fp)) {
+			nm_rank = nm_rank_next(r);
+			nm_ask = NM_RANK;
+		}
+	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
 		nm_ask = (uint8_t)i;
-	else
+	} else {
 		nm_do(i);
+	}
 	ui_dirty();
 }
 
@@ -10656,23 +10785,29 @@ static bool nm_key(const input_event_t *ev)
 {
 	if (nm_ask == NM_ROWS)
 		return false;
-	// Only OK says yes: a digit (SF_NUMBERED picks rows) or any other key never does
-	if (ev->gesture != GESTURE_PRESS)
+	// Only OK says yes (held, but for a rank): a digit (SF_NUMBERED picks rows) or any other key never does
+	if (nm_ask == NM_RANK &&
+	    (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
+		if (ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP) {
+			nm_rank = nm_rank_next(nm_rank);
+			ui_dirty();
+		}
 		return true;
-	if (ev->action == ACT_SELECT) {
+	}
+	int yes = otar_ask_key(ev, nm_ask != NM_RANK);
+	if (yes >= 0) {
 		uint8_t row = nm_ask;
 		nm_ask = NM_ROWS;
-		nm_do(row);
-	} else if (ev->action == ACT_BACK) {
-		nm_ask = NM_ROWS;
+		if (yes)
+			nm_do(row);
+		ui_dirty();
 	}
-	ui_dirty();
 	return true;
 }
 
 static const char *nm_hint(void)
 {
-	return nm_ask != NM_ROWS ? TR(HINT_OK_YES_BACK_NO, "OK yes  Back no") : TR(HINT_OK_PICK_BACK, "OK pick  Back");
+	return nm_ask != NM_ROWS ? otar_ask_hint(nm_ask != NM_RANK) : TR(HINT_OK_PICK_BACK, "OK pick  Back");
 }
 
 static void nm_enter(void) { nm_ask = NM_ROWS; }

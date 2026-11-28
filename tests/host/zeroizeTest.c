@@ -325,6 +325,7 @@ static void test_wipe_keys_only(void)
 	sn->otar_cut_kid = 90;
 	sn->otar_run[0] = 1;
 	sn->otar_run[1] = 91;
+	sn->otar_wipe_pend = 1;		// a net control's wipe owed (otar.md 7.5): done by this wipe
 	sn->otar_msgnum = 4000;
 	settings_end(1);
 #endif
@@ -364,6 +365,7 @@ static void test_wipe_keys_only(void)
 	CHECK(st.otar_chan.rx_hz == 0 && st.otar_seen == 0 && st.otar_seen_nc[1] == 0 && st.otar_seen_id[0] == 0);
 	CHECK(st.otar_cut[1] == 0 && st.otar_cut_kid == 0 && st.otar_run[0] == 0 && st.otar_run[1] == 0);
 	CHECK(st.otar_msgnum == 4000);	// this radio's own message number only ever goes up
+	CHECK(st.otar_wipe_pend == 0);
 #endif
 	CHECK(zeroize_code_check("2468") && zeroize_keys_only());
 	CHECK(radio_zeroizes == 2 && hook_calls == 1);

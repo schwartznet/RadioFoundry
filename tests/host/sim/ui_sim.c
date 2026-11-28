@@ -2834,6 +2834,7 @@ static struct {
 	uint32_t loc_at;	// when it answered
 	otar_chan_t chan;	// the net's channel (otar.md 7.8): "NET CH" from a start or a join, until Net channel
 	bool away;		// netaway: the radio is tuned away from it
+	bool pend;		// netpend: net control 2 says net control 1 is lost, waiting for this radio's answer
 } net_sim;
 
 // The net's channel a start or a join leaves: "NET CH" on 464.5 MHz
@@ -2876,6 +2877,9 @@ void ui_svc_net_view(ui_net_view_t *v)
 	v->sched_days = net_sim.sched;
 	v->sched_at = net_sim.sched_at;
 	v->hello = net_sim.hello;
+	v->pend = net_sim.in && net_sim.pend;
+	v->pend_from = 2;
+	v->pend_lost = 1;
 	if (net_sim.in)
 		v->chan = net_sim.chan;
 }
@@ -2923,7 +2927,8 @@ bool ui_svc_net_member(uint16_t i, uint32_t *id, uint8_t *rank, uint8_t fp[3])
 	fp[2] = 0x3E;
 	return true;
 }
-// Phase 4: ranks and revoking change the roster at once; a take over finds no higher net control (this radio is NC 1)
+// Phase 4: ranks and revoking change the roster at once; a take over revokes the best-ranked net control above this
+// radio (none while it is NC 1; netnc2 makes it NC 2 under the one it joined)
 uint8_t ui_svc_net_member_flags(uint16_t i) { return i < net_sim.n ? net_sim.flags[i] : 0; }
 static int sim_member(uint32_t id)
 {
@@ -2960,7 +2965,18 @@ uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost)
 {
 	(void)v;
 	*lost = 0;
-	return net_sim.rank < 2 ? UI_NET_NOT_NC : UI_NET_NO_LOST;
+	if (net_sim.rank < 2)
+		return UI_NET_NOT_NC;
+	int best = -1;
+	for (uint8_t i = 0; i < net_sim.n; i++)
+		if (net_sim.ranks[i] != 0 && net_sim.ranks[i] < net_sim.rank && !net_sim.flags[i] &&
+		    (best < 0 || net_sim.ranks[i] < net_sim.ranks[best]))
+			best = i;
+	if (best < 0)
+		return UI_NET_NO_LOST;
+	*lost = net_sim.ranks[best];
+	net_sim.flags[best] = UI_NET_M_REVOKED;
+	return UI_NET_OK;
 }
 // A wipe is answered at once: wiped
 uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
@@ -3007,7 +3023,16 @@ uint8_t ui_svc_net_wipe_state(uint32_t id)
 {
 	return id != 0 && id == net_sim.wipe_id ? UI_ZZ_WIPED : UI_ZZ_NONE;
 }
-void ui_svc_net_accept(bool yes) { (void)yes; }
+// A take over answered: accepted, net control 1 is revoked on this radio's roster
+void ui_svc_net_accept(bool yes)
+{
+	if (!net_sim.pend)
+		return;
+	net_sim.pend = false;
+	for (uint8_t i = 0; yes && i < net_sim.n; i++)
+		if (net_sim.ranks[i] == 1)
+			net_sim.flags[i] = UI_NET_M_REVOKED;
+}
 void ui_svc_net_set_remote_wipe(bool on) { net_sim.wipe = on; }
 void ui_svc_net_set_share_location(bool on) { net_sim.share = on; }
 // Get location: asking, then what the token says (sim_loc_token): a position 1.2 km north-east, its fix 40 s old
@@ -4852,6 +4877,21 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "netaway") == 0) {	// the radio tuned away from the net's channel (otar.md 7.8)
 		net_sim.away = true;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netpend") == 0) {	// net control 2 says net control 1 is lost: a take over to accept or refuse
+		net_sim.pend = true;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netnc2") == 0) {		// this radio, a member, made net control 2 (Take over is its row)
+		for (uint8_t i = 0; i < net_sim.n; i++)
+			if (net_sim.ranks[i] == 0)
+				net_sim.ranks[i] = 2;
+		net_sim.rank = 2;
 		changed();
 		advance(200);
 		return true;
