@@ -5145,14 +5145,14 @@ msgid " left"
 msgstr " 后关闭"
 
 #: core/ui/ui_menus.c
-msgctxt "GK_BODY_NEW_KEY"
-msgid "New AES-256 key"
-msgstr "新的 AES-256 密钥"
-
-#: core/ui/ui_menus.c
 msgctxt "GK_BODY_NEW_CHANNEL"
 msgid "New key + AES channel"
 msgstr "新密钥 + AES 信道"
+
+#: core/ui/ui_menus.c
+msgctxt "GK_BODY_NEW_KEY"
+msgid "New AES-256 key"
+msgstr "新的 AES-256 密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "GK_BODY_FROM"
@@ -5220,6 +5220,11 @@ msgid " h"
 msgstr " 小时"
 
 #: core/ui/ui_menus.c
+msgctxt "HINT_HOLD_OK_YES"
+msgid "Hold OK yes  Back no"
+msgstr "长按 OK 是  返回 否"
+
+#: core/ui/ui_menus.c
 msgctxt "NK_MANAGE"
 msgid "Manage keys"
 msgstr "启用网络密钥"
@@ -5273,6 +5278,26 @@ msgstr "UTC YYMMDDhhmm:"
 msgctxt "NK_OFF"
 msgid "Keys not managed"
 msgstr "未启用网络密钥"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_ASK_STOP"
+msgid "Stop managing keys?"
+msgstr "停用网络密钥？"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO"
+msgid "Change over to key "
+msgstr "切换到密钥 "
+
+#: core/ui/ui_menus.c
+msgctxt "NK_ASK_DROP"
+msgid "Drop next key "
+msgstr "删除下一密钥 "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO_END"
+msgid "?"
+msgstr "？"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_KEYSET"
@@ -5345,14 +5370,14 @@ msgid "No next key"
 msgstr "无下一密钥"
 
 #: core/ui/ui_menus.c
-msgctxt "NK_CHANGED"
-msgid "Changed over"
-msgstr "已更换"
-
-#: core/ui/ui_menus.c
 msgctxt "NK_STOPPED"
 msgid "Keys not managed now"
 msgstr "已停用网络密钥"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_CHANGED"
+msgid "Changed over"
+msgstr "已更换"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_ID"
@@ -5530,16 +5555,6 @@ msgid " days"
 msgstr " 天"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO"
-msgid "Change over to key "
-msgstr "切换到密钥 "
-
-#: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO_END"
-msgid "?"
-msgstr "？"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
 msgid " of "
 msgstr " / "
@@ -5563,6 +5578,26 @@ msgstr "未检查电台密钥"
 msgctxt "NET_ASK_LEAVE"
 msgid "Leave the net? Rejoining needs a key fill"
 msgstr "退出网络？重新加入需密钥注入"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_TAKE"
+msgid "Take over? "
+msgstr "接任主台？ "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_PEND_NC"
+msgid "NC "
+msgstr "主台 "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_ACCEPT"
+msgid " takes over? "
+msgstr " 接任？ "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_REVOKED"
+msgid " is revoked for good"
+msgstr " 撤销后无法恢复"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_TO"
@@ -5600,19 +5635,14 @@ msgid "Member's DMR ID: "
 msgstr "电台 DMR ID: "
 
 #: core/ui/ui_menus.c
-msgctxt "NET_PEND_NC"
-msgid "NC "
-msgstr "主台 "
-
-#: core/ui/ui_menus.c
 msgctxt "NET_PEND_SAYS"
 msgid " says NC "
 msgstr " 说主台 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_PEND_LOST"
-msgid " is lost"
-msgstr " 失联"
+msgid " is lost: see the last rows"
+msgstr " 失联: 见列表末尾"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NET"
@@ -5735,6 +5765,26 @@ msgid "Left the net"
 msgstr "已退出网络"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_TOOK_OVER"
+msgid "Take over sent: rekey next"
+msgstr "接任已发送: 请更换密钥"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_BUSY"
+msgid "A rekey is running"
+msgstr "正在更换密钥"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_NO_LOST"
+msgid "No higher net control to take over from"
+msgstr "无更高的主台"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ACCEPTED"
+msgid "Take over accepted"
+msgstr "已接受接任"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_SENDING"
 msgid "Telling every member"
 msgstr "正在发给全部电台"
@@ -5778,26 +5828,6 @@ msgstr "请先启用本信道的网络密钥"
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "无空闲密钥 ID"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_BUSY"
-msgid "A rekey is running"
-msgstr "正在更换密钥"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_TOOK_OVER"
-msgid "Take over sent: rekey next"
-msgstr "接任已发送: 请更换密钥"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_NO_LOST"
-msgid "No higher net control to take over from"
-msgstr "无更高的主台"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_ACCEPTED"
-msgid "Take over accepted"
-msgstr "已接受接任"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REFUSED"
@@ -5945,9 +5975,19 @@ msgid "now"
 msgstr "现在"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_ASK_RANK"
+msgid "Rank: "
+msgstr "级别: "
+
+#: core/ui/ui_menus.c
+msgctxt "NM_ASK_RANK_END"
+msgid "? Up/Down changes it"
+msgstr "？上/下键更改"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"
-msgid "Revoke it? This can't be undone"
-msgstr "撤销？无法恢复"
+msgid "Revoke it for good? If it's lost, wipe it first"
+msgstr "撤销？无法恢复。电台失联请先擦除"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
@@ -6043,6 +6083,11 @@ msgstr "级别已发送"
 msgctxt "NM_WHY_FIRST"
 msgid "Only net control 1 sets ranks"
 msgstr "只有主台 1 能设级别"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_REVOKED_RK"
+msgid "Revoked: cancel the change, then rekey"
+msgstr "已撤销: 请取消切换后更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_T"

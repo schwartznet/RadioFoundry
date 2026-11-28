@@ -135,7 +135,8 @@ A menu, a fixed set of at most 9 actions or choices, is numbered: the hub, Tools
 message's actions, the composer, New message. A list of content (contacts, channels, zones, messages, Recent), a list
 that can hold more than 9 rows, a form whose rows are values (a settings group, the channel and contact editors) and a
 screen where digits type are not. Neither is the confirmation of a step that can't be undone (P7: Factory reset, Delete
-Zone, Unsaved Changes, Old codeplug), so a stray digit never answers it.
+Zone, Unsaved Changes, Old codeplug), so a stray digit never answers it. The Net screens are numbered and ask on the
+screen itself: their rule is 2.6.
 
 When the focused row goes (a message deleted, a shorter list), the focus moves to a row that can take it: the last
 row, or from a text row the nearest one above, else below.
@@ -433,6 +434,48 @@ hand-tuned bitmap at that line height: an outline font scaled to 12x12 loses the
 characters (`tools/cjkfont.py`). It needs an advance width and row pitch of its own in `ui_layout_init`, and every
 screen that draws words needs checking at the new pitch. The generated 16x16 face is cropped there and cannot be
 reused, so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported until a face with a suitable license exists.
+
+### 2.6 Questions on the Net screens
+
+Tools > Key fill > Net (`net`), a member's actions (`net-member`) and Net keys (`net-keys`) are numbered menus
+(`CONFIG_OTAR`, [otar.md](otar.md) 12), so a digit picks a row at once. A row that changes the net or a key asks
+first, on the screen that asked: the body gives the question in place of its other lines, the hint row says how to
+answer, and the rows stay where they were. These screens are often the deepest frame of the stack (2), so the question
+is not a screen of its own as Delete Zone's is.
+
+| Answer | Key |
+|---|---|
+| No | BACK, always. Nothing is sent or changed |
+| Yes, to a step that can be put right | a press of OK. Hint "OK yes  Back no" |
+| Yes, to a step that can't be undone | OK held (the long press). Hint "Hold OK yes  Back no"; a press of OK changes nothing and shows the hint as a toast, for a radio with the hint row off |
+| Nothing | a digit and every other key: a row's number never answers, and no row is picked while a question is open |
+
+Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
+first row of Net is its last row, Leave the net, and "Up, OK, OK", once by hand and once from a script, left a net:
+a second OK no longer does. A long press of OK from the debug link is a held OK.
+
+| Screen | Asks, a press of OK | Asks, OK held | Acts at once |
+|---|---|---|---|
+| Net | Move the change, Cancel the change, Net channel | Leave the net, Change over the net, Take over, Accept the take over | Members, Add a member, Rekey now, Key change, Net status, Send the roster, Check all members, Rekey every, Send the time, Request keys, Refuse the take over, and the radio's own switches Remote wipe, Share location, Remote silence |
+| A member | Rank | Revoke, Wipe its keys, Wipe the radio, Silent revoke | Ask its keys, Get location, Radio silence |
+| Net keys | Change over now, Drop the next key, Stop managing keys | | Manage keys, Next key, Change over, Set the clock |
+
+What acts at once is harmless, often used, or put right by the same row: Rekey now opens Net status, where the run
+shows, and its change can be moved or cancelled; Radio silence is turned off by the row that turned it on.
+
+- A row that can't do anything says why at once, with no question: Change over the net and Change over now without a
+  next key, Drop the next key without one, Take over with no higher net control, Rank on a radio that isn't net
+  control 1.
+- Take over and Accept the take over name the net control they revoke: "Take over? NC 1 is revoked for good", "NC 2
+  takes over? NC 1 is revoked for good".
+- Accept the take over and Refuse the take over are the last rows of Net, after Leave the net, and the body's first
+  line says so ("NC 2 says NC 1 is lost: see the last rows"). A take over can arrive while Net is open; as the first
+  rows they moved every row down, and an OK or a 1 meant for Members accepted it. No row moves now.
+- Rank shows the rank OK will send, the one after the radio's own ("Rank: NC 2? Up/Down changes it"): Up, Down or the
+  knob steps it through member, NC 2, NC 3, NC 4. Nothing goes to the net before OK.
+- Revoke says the order: "Revoke it for good? If it's lost, wipe it first". A revoked radio is sent no wipe. After a
+  revoke during a rekey the toast is "Revoked: cancel the change, then rekey": the radio may hold the key being sent
+  and is sent no message to drop it, so that key must not come into use.
 
 ## 3. Key meanings
 
