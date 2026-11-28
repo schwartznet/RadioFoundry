@@ -39,6 +39,9 @@ enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_I
 enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2 };
 #define OTAR_ALT_NONE	INT16_MIN	// POSITION: altitude not known (0x8000)
 
+// HELLO flags. A radio from before a flag reads only the bits it knows, and sends the others 0
+#define OTAR_HELLO_NEXT		0x01u	// a next keyset is held (its number is in the message)
+#define OTAR_HELLO_NO_CLOCK	0x02u	// the sender has no clock: its net control sends TIME with the answer (7.4)
 // REKEY flags (7.1)
 #define OTAR_RK_CLOCK	0x01u	// change over at the changeover time by the member's clock
 #define OTAR_RK_NOW	0x02u	// the net's active key: change over to it once stored (a member that missed it, 9)
@@ -83,7 +86,7 @@ typedef struct {
 	uint8_t ckr;
 	uint8_t kid;		// REKEY, CHANGEOVER, WITHDRAW
 	uint32_t changeover;	// REKEY: UTC minutes since 2026-01-01, 0 by hand
-	uint8_t flags;		// REKEY: OTAR_RK_*; HELLO: bit 0 a next key is held
+	uint8_t flags;		// REKEY: OTAR_RK_*; HELLO: OTAR_HELLO_*
 	union {
 		uint8_t tek[OTAR_KEY_LEN];	// REKEY: unwrapped (wipe it)
 		uint8_t rec[OTAR_ROSTER_REC];	// ROSTER: the entry, as the roster stores it

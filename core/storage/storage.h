@@ -119,7 +119,10 @@ bool storage_scrub(void);
 bool storage_purge(void);
 
 // --- Deferred flash work: a task that must not wait for the flash (the UI) hands a job to the housekeeping task,
-// which runs it from its loop (storage_job_poll, every 100 ms). One job at a time, posted from one task ---
+// which runs it from its loop (storage_job_poll, every 100 ms). One job at a time, posted from any task (never an
+// interrupt): the slot is taken inside storage_job_enter() / storage_job_exit(), a critical section in storage_rtos.c ---
+void storage_job_enter(void);
+void storage_job_exit(void);
 typedef void (*storage_job_fn)(void *ctx);
 // False while the last job is still pending or running
 bool storage_job_post(storage_job_fn fn, void *ctx);

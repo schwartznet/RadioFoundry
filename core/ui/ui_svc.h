@@ -154,6 +154,7 @@ typedef struct {
 	bool removed;		// a net control revoked this radio: "Removed from the net"
 	uint8_t sched_days;	// a net control's rekey schedule: every this many days (OTAR_SCHED_HOURS: hours), 0 by hand
 	uint32_t sched_at;	// ... the next one, UTC minutes (0: none yet)
+	bool sched_held;	// ... is due, and waits for a next keyset to change over or a run to end (otar.md 32)
 	uint8_t hello;		// a member's request for keys (HELLO, otar.md 9): UI_HELLO_*
 	otar_chan_t chan;	// the net's channel (otar.md 7.8; rx_hz 0: none)
 } ui_net_view_t;

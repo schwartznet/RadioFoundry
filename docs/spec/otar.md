@@ -159,7 +159,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 1 | REKEY | NC to a member | Individual, confirmed | keyset number (4), CKR (1), KID (1), changeover in UTC minutes (4), flags (1), TEK wrapped (40) | the pair's K_mac |
 | 2 | ACK | member to NC; NC to member, answering its HELLO | Individual, confirmed | keyset number (4), CKR (1), result (1), check value (3), the message number of the message it answers (4) | the pair's K_mac |
 | 3 | CHANGEOVER | NC to the talkgroup | Group, 3 copies 2 s apart | keyset number (4), KID (1) | from the next keyset (7.3) |
-| 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1) | the pair's K_mac |
+| 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1: bit 0 a next keyset is held, bit 1 the sender has no clock, 32) | the pair's K_mac |
 | 5 | INVENTORY | NC to a member | Individual, confirmed | none: the member answers an ACK for each TEK it holds | the pair's K_mac |
 | 6 | ROSTER | NC to a member | Individual, confirmed | DMR ID (3), rank (1), flags (1: revoked), public key (32) | the pair's K_mac |
 | 7 | TIME | NC to each member in turn | Individual, confirmed | UTC seconds (4) | the pair's K_mac |
@@ -273,6 +273,11 @@ the ACK's ciphertext. It takes and sends nothing else. Once the transport has le
 10 s), or after 60 s whatever happens, the wipe starts. "Wiped" thus means "taken, wiping": a radio switched off in
 those few seconds keeps its keys, as it would after an emergency wipe cut short. With Remote wipe Off, or from a
 net control that doesn't rank above it, the member answers 6 (refused) and wipes nothing.
+
+Since 2026-11-28 (32) the wipe is owed over a power cut too: before the answer goes out it is marked in the settings
+(`otar_wipe_pend`), the answer waits until the mark is saved (at most 3 s), and a radio that starts with the mark
+wipes then. The engine follows the wipe it started until the storage job has run, so a job slot taken at that moment
+only delays it.
 
 NC tries a ZEROIZE up to 3 times, 20 s apart, and stops at the answer. The member screen shows "Wipe: sending", "wiped",
 "refused" or "no answer". No answer doesn't prove the radio kept its keys: it may be off, out of range, or wiped with
@@ -635,8 +640,11 @@ on voice.
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line |
 
-As built, Change over the net and Leave the net ask first: only OK says yes, Back says no, a digit never does. Change
-over names the key and how many members hold it, and warns that the others can't hear the net (23.3).
+As built, every row that changes the net or a key asks first ([ui.md](ui.md) 2.6): Back says no, a digit never
+answers, and what can't be undone (Leave the net, Change over the net, Take over, Accept the take over, a member's
+Revoke, Wipe its keys, Wipe the radio and Silent revoke) takes OK held, not a press. Change over names the key and how
+many members hold it, and warns that the others can't hear the net (23.3). Accept and Refuse the take over are the
+last rows of Net, so no row moves when a take over arrives.
 
 ## 13. Storage
 
@@ -646,6 +654,7 @@ over names the key and how many members hold it, and warns that the others can't
 | Net ID, rank, own public key | Settings record | about 40 B |
 | Roster | Codeplug records (public). Emptied by Leave, Start a net and Join a net, and by every wipe, the keys-only one and a net control's ZEROIZE too ([zeroize.md](zeroize.md) 4.1): it names who may command the radio | 40 B per member, up to 64 |
 | A net control's open rekey run | Settings record (`otar_run`): a flag and the key ID of the next keyset it made | 2 B |
+| A net control's wipe taken and not yet done | Settings record (`otar_wipe_pend`): 1 the keys, 2 the whole radio (7.5, 32) | 1 B |
 | Keysets | Traffic key records of the OTAR system, plus a record with keyset numbers, changeover time and state | 32 B per TEK + 16 B |
 | Message numbers | Settings record: own, and the last taken from each NC | 20 B |
 | The net's channel (7.8) | Settings record | 28 B |
@@ -1215,3 +1224,38 @@ clear storing nothing); a restart during a run (the same key, number and changeo
 a restart without a clock (nothing until it has one), a cancelled change taken up as a cancel run, a member revoked before the restart left out. `zeroizeTest` adds the
 roster record and the net's settings to the keys-only wipe. Each new check fails with its fix taken out. The call in
 key fill that picks `otar_roster_join` for a join isn't covered by a host test (`keyFillTest` builds without OTAR).
+
+## 32. Fourth review, second part: wipes during a rekey, old keys, Leave, clocks, a missed changeover (as built, 2026-11-28)
+
+The review's items 5 to 9, 11 and 12. Each was checked against the code first; all seven were real.
+
+| Found | Fix |
+|---|---|
+| A wipe (ZEROIZE, WIPE), a SILENCE and the catch-up key for a member's HELLO waited for an open rekey run to end, and a run by the clocks stays open until its changeover, up to a day (25 hours for a cancel run taken up again). A lost radio was wiped a day late. Silent revoke already went during a run (31) | They go during a run, between its REKEYs, one message at a time through the engine's one outgoing message, as LOCATE and INVENTORY do (25). The run doesn't wait for their answers. The time and the net's channel sent after a HELLO go during a run too |
+| The catch-up during a run | A member behind the active key that says HELLO during a run is sent the active key flagged now first; its REKEY of the run follows 20 s later (the time an ACK takes), because the run's key taken first would make it refuse the active one as old (7.1). A member that already holds the run's key as its next keyset gets no catch-up for that reason: it changes over with the net, as before |
+| Old traffic keys could stay in the codeplug. When the overlap ended while the storage job slot held another write, the erase was given up for good ("the keys stay"). And a changeover while an erase was still waiting, with an older previous keyset in its overlap, overwrote that keyset's key IDs before they were erased | The previous keyset's key IDs go through the same queue as a withdrawn key (`erase_later`, `radio_aes.c`): erased at a later poll, after an erase still running, asked again while the job slot is taken, and never a key a keyset names |
+| The job slot itself was tested and then set without a lock, and is posted from the UI task (priority 1) and the radio task (4): the radio task could take the slot between the two, and the UI's set then replaced its job, which never ran while the radio task waited for it (no key erased from then on) | The test and set are one critical section (`storage_job_enter` / `storage_job_exit`, `storage_rtos.c`; empty in the host tests, which post from one thread) |
+| Leave zeroed the key pair in the live settings only: the settings ring's older records still held it until they were overwritten | After Leave the ring is scrubbed as the emergency wipe scrubs it (`settings_scrub`, [zeroize.md](zeroize.md) 4.1): a storage job, a second or so, eight sector erases on a DM-32, once per Leave; tried three times when it fails. A power cut during that second loses the settings (they return to their defaults), as during a wipe: see the open points below |
+| A radio told it is revoked kept its key pair until its user chose Leave | The key pair goes when the revoke is stored, after the answer was built under the pair keys, and the ring is scrubbed the same way. The radio still shows "Removed from the net" until it leaves; joining again makes a new key pair, as it always did. A net control's ZEROIZE (keys only) needed nothing: that wipe scrubs the ring already |
+| A clock set back froze the schedule. With the clock ahead when the schedule was set (a time set by hand, a wrong board clock) and set right later (GPS), the next rekey stayed that far in the future | The next rekey is never more than one interval away: further than that, it is set to one interval from now (`sched_tick`) |
+| A next keyset that never changed over (a rekey by hand nobody changed over, another net control's, one whose changeover is far away) held the schedule back with nothing shown | `ui_net_view_t.sched_held`: the schedule is due and waits for a next keyset or a run. The Net screen doesn't show it yet (a string is needed) |
+| A rekey by the clocks made while the clock was ahead kept its changeover that far away after the clock was set right, on every member | The net control that has the run open times the changeover again, the time the run asked for from now, when it finds it more than 10 minutes further away than that (`rk_step`); every member is sent the REKEY again as at Move the change (7.9), and one holding the key takes the new time with its "held". A run taken up after a restart counts from what was left then. A member that was off keeps the old time until its HELLO, which gets the REKEY (in the run) or the active key (after the changeover) |
+| After 49.7 days without a restart a clock set once (by hand, by TIME, by the board's clock at the start) jumped back 49.7 days: the millisecond clock wrapped | The radio task moves the clock's base up to now once it is 24 days old (`utc_clock_keep`) |
+| A member without a clock that missed the three CHANGEOVER copies held the next key (so it heard the net) and went on transmitting under the old one, which the others drop after the overlap. It never asked: asking by itself (30.1) is for a key it doesn't hold | The radio task counts the calls heard under the managed system's next keyset's key (`radio_otar_view_t.next_heard`, once per call). Nobody transmits under a key before the net changed over to it, so on such a call from a radio on the roster (not revoked) the member says HELLO, within the 3 minute limit of 30.1; its net control's answer, the active key flagged now, changes it over. Not when its own clock changes it over within 2 minutes (a member whose clock runs a little ahead is heard under the next key by all the others) |
+| TIME with the answer | A HELLO says when its sender has no clock (flags bit 1, 7); the net control then sends it TIME after the answer, if it has a clock itself. A radio from before reads only bit 0 and sends bit 1 clear, so nothing changes for it. The protocol version stays 4 |
+| Every member asked at the same instant: the HELLO 20 s after a start of the whole net, each retry, and the HELLO on a call nobody could decrypt. A net control works on one HELLO per 2 s and answers 8 per 2 minutes | A HELLO the radio sends by itself waits a slot of 2 s picked by its DMR ID among as many slots as the roster has entries, at most 30 (a minute): the start, every retry, and both kinds of asking by itself. Request keys from the menu doesn't wait. A net of 4 spreads over 8 s, one of 30 over a minute |
+| A rekey whose key was made while the net control transmitted was given up after 30 s, though the radio task had only held the request back until the over ended. It then made the key its next keyset with no run: the net control changed over alone | The 30 s don't count while the radio transmits or PTT is held. When the run is given up all the same, the engine asks the radio task to drop that key by name (DROP_NEXT), and the radio task makes its requests in the order asked: one that comes after the over, before the held ones are made, goes behind them. So the key can't become the next keyset after the engine gave it up |
+| The schedule moved on when a scheduled rekey was asked for, also when that run never started | It moves on when the run has its key as the next keyset. A scheduled rekey that didn't start is tried again 10 minutes later |
+| The radio task holds four requests over an over; a fifth was dropped silently, and a net control's DROP_NEXT, asked again every 2 s, filled the four during a long over | A request already held isn't held twice. One that finds no room is counted: `otar.defer_lost` on the debug link |
+| A remote wipe could be lost after "wiped" was answered: when the job slot held another write at the moment the wipe started, the wipe waited for a second try that only the wipe's own screen made, a screen a remote wipe never opens | The engine follows a wipe it started until it has run (`zz_follow`), which posts it once the slot is free |
+| The answer went out before the wipe and the wipe was owed in RAM only: a power cut in between kept the keys (7.5) | The wipe is marked in the settings (`otar_wipe_pend`: 1 the keys, 2 the whole radio, [settings-store.md](settings-store.md)) before the answer: the answer is held until the mark is saved, at most 3 s (a radio whose settings can't be saved still answers and wipes). A radio that starts with the mark wipes then. The wipe clears it; a keys-only wipe whose key erase failed leaves it, and the next start tries again |
+
+Open points:
+
+- The scrub after Leave erases the whole settings ring and then saves the settings again. A power cut in that second leaves no settings record: the radio starts with its defaults (the key PIN and the wipe code gone too). The emergency wipe has the same window. A scrub that writes the new record into a fresh sector first and erases the others after would close it (`settings.c`).
+- A member behind the active key that was reached by the run's REKEY before its HELLO holds the run's key as its next and gets no catch-up: it hears nothing until the changeover. Taking the active key between its own active and next keysets would need a new rule on the member (7.1).
+- A wiped radio stays in an open run and is tried every minute until the changeover; Net status counts it as not having the key.
+- The clock that was ahead is seen only by the net control with the run open. A member whose own clock is wrong is covered by the HELLO on the net's voice under its next key.
+- The radio task's hook that counts calls under the next key isn't told which radio sent the call: the engine reads the caller from the radio view at its next tick.
+
+Tests: `otarEngineTest` (966 checks) adds a wipe and a silence sent and answered during a run, with the run going on; the catch-up before the run's REKEY and none to a member holding the run's key; the scrub after Leave, three tries when it fails, and after a revoke (the answer still under the pair keys); a wipe started with the job slot taken, the answer held until the mark is saved and for at most 3 s, a restart with the mark (keys, whole radio, any other value nothing); the schedule after a clock set back, the schedule held and shown, a changeover timed again once; a run that waits through a 45 s over, one given up with its key dropped, a scheduled rekey that didn't start; a HELLO on a call under the next key (not from a radio off the roster, not when the clock changes over within 2 minutes), the wait before every HELLO sent by itself, the no clock flag and TIME after the answer. `radioCoreTest` adds the count of calls under the next key, the erase after an overlap that ended with the job slot taken and after a changeover during a waiting erase, requests in the order asked, the count of requests that found no room, and the clock carried over 50 and 90 days. `zeroizeTest` adds the wipe's mark cleared by the keys-only wipe. Each new check fails with its fix taken out (24 fixes taken out in four batches, the tree restored and compared after each). Not covered by a host test: the critical section around the job slot (the host posts from one thread) and the radio task's call of `utc_clock_keep`. Not checked on air.

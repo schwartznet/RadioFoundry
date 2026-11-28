@@ -304,7 +304,10 @@ typedef struct {
 	// A net control's open rekey run (otar.md 9; was otar_sil_reserved[0..1]: an older record reads none): [0] 1 while
 	// the next keyset is one this radio made and is still sending, [1] its key ID. A restart takes the run up again
 	uint8_t otar_run[2];
-	uint8_t otar_sil_reserved[1];	// 0
+	// A net control's ZEROIZE or WIPE taken and not yet done (otar.md 7.5; was otar_sil_reserved[0]: an older record
+	// reads none): 0 none, 1 the keys, 2 the whole radio. Saved before the answer goes out; a radio that starts with
+	// it set wipes then. Cleared by the wipe itself
+	uint8_t otar_wipe_pend;
 	// The key PIN (docs/spec/key-pin.md 5), appended: an older record reads no PIN. kp_flags: bit 0 a PIN is set
 	// (SETTINGS_KP_SET), bits 4-7 the consecutive wrong tries (saturating at 15; kept so a restart doesn't reset the
 	// back-off). The PIN itself is never stored: kp_hash is the first 16 octets of

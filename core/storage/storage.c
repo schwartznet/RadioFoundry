@@ -628,14 +628,32 @@ out:
 static storage_job_fn volatile job_fn;	// set last by the poster, cleared by the housekeeping task when done
 static void *volatile job_ctx;
 
+// The slot's test and set as one step: storage_rtos.c makes these a critical section. Weak and empty here for the host
+// tests, which post from one thread
+__attribute__((weak)) void storage_job_enter(void)
+{
+}
+
+__attribute__((weak)) void storage_job_exit(void)
+{
+}
+
+// Posted from more than one task (the UI, and the radio task's erase of an old OTAR key at priority 4): without the
+// critical section the radio task could take the slot between the UI's test and its set, and the UI's set then
+// replaced the radio task's job, which never ran while its owner waited for it
 bool storage_job_post(storage_job_fn fn, void *ctx)
 {
-	if (fn == NULL || job_fn != NULL) {
+	if (fn == NULL) {
 		return false;
 	}
-	job_ctx = ctx;
-	job_fn = fn;
-	return true;
+	storage_job_enter();
+	bool ok = job_fn == NULL;
+	if (ok) {
+		job_ctx = ctx;
+		job_fn = fn;
+	}
+	storage_job_exit();
+	return ok;
 }
 
 bool storage_job_busy(void)

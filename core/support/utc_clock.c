@@ -52,6 +52,19 @@ bool utc_clock_now(uint32_t now_ms, int64_t *unix_s, uint8_t *src)
 	return false;
 }
 
+// The millisecond clock wraps after 49.7 days: a time set once (by hand, by TIME, by the board's clock at the start)
+// and never again would jump back by that much. The base moves up with the clock, in whole seconds, long before
+void utc_clock_keep(uint32_t now_ms)
+{
+	uint32_t passed = now_ms - base_ms;
+	if (source == UTC_SRC_NONE || passed < UTC_KEEP_MS)
+		return;
+	seq++;
+	base_s += (int64_t)(passed / 1000u);
+	base_ms += passed / 1000u * 1000u;
+	seq++;
+}
+
 void utc_clock_clear(void)
 {
 	seq++;
