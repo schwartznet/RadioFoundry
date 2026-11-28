@@ -151,7 +151,9 @@ CONFIG_USB_SERIAL_REQUEST ?= $(CONFIG_USB_NETWORK)
 # a radio whose only IP link it is; off on the USB radios (docs/feature-matrix.md)
 CONFIG_NET_PPP ?= n
 # MMDVM modem / hotspot mode over the host port (needs DMR and HOSTLINK)
-CONFIG_HOTSPOT ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_HOSTLINK))),y,n)
+# This fork: off by default (upstream RadioFoundry: on wherever DMR and HOSTLINK are). Still offered: CONFIG_HOTSPOT=y,
+# or its box on the installer. Not for an upstream pull request
+CONFIG_HOTSPOT ?= n
 # split duplex repeater: two radios as one duplex MMDVM modem through the hotspot's vendor command 0xD6 (needs
 # HOTSPOT; core/hotspot/hotspotSplit.c, core/dmr/bsOutbound.c, core/dmr/slotEpoch.c, docs/spec/split-duplex.md)
 CONFIG_HOTSPOT_SPLIT ?= $(CONFIG_HOTSPOT)
