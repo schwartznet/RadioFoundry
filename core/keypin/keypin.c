@@ -266,9 +266,15 @@ keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms)
 	bool wipe_now = limit != 0 && wrong_of(st) >= limit;
 	if (wipe_now) {
 #if CONFIG_ZEROIZE
-		if (st->otar_wipe_pend != 2u) {
+		// (bits 4-7 count the runs of an owed wipe that failed, zeroize.md 4.6: a whole wipe stays one with its
+		// count, anything else becomes a keys-only wipe owed afresh)
+		if ((st->otar_wipe_pend & 0x0Fu) != 2u) {
 			st->otar_wipe_pend = 1u;
 		}
+		// Radio silence ends with this wipe (radio-silence.md 4): its Off is behind the PIN nobody has, and the
+		// keys-only wipe keeps the PIN. Stored with the mark, so the wipe a restart runs ends it too; the UI tells
+		// the radio core, which holds its own copy until the restart
+		st->rs_flags &= (uint8_t)~SETTINGS_RS_SILENCE;
 #endif
 	}
 	settings_end(hal_millis());

@@ -164,30 +164,73 @@ static bool radio_cleared(void)
 	return true;
 }
 
-uint8_t zeroize_run(bool keys_only)
+// --- The mark of a wipe owed (settings otar_wipe_pend, spec 4.6): bits 0-1 what is owed (ZEROIZE_OWED_*), bits 2-3 zero
+// (anything else there is no mark), bits 4-7 the runs that came to their end with a flash step failed ---
+#define OWED_FAILS_SHIFT	4
+
+static uint8_t owed_kind(uint8_t pend)
 {
+	return (pend & 0x0Cu) == 0 ? (uint8_t)(pend & 0x03u) : 0u;
+}
+
+// A save the wipe waits for. A detour's hold stores the mark with the key PIN's fields and still answers false
+// (settings.c kp_through): not a save that failed
+static bool flushed(void)
+{
+	bool ok = settings_flush();
+#if CONFIG_RADIO_DETOUR
+	ok = ok || settings_held();
+#endif
+	return ok;
+}
+
+// The wipe (zeroize_run), or what is left of one (zeroize_boot). want ZEROIZE_OWED_CLEANUP: the keys went in an
+// earlier run and only old copies are owed (the settings scrub, the purge). Then nothing is taken out of the codeplug
+// or the settings and no key in RAM is dropped: keys loaded since that wipe stay
+static uint8_t run(uint8_t want)
+{
+	const bool keys_only = want == ZEROIZE_OWED_KEYS, cleanup = want == ZEROIZE_OWED_CLEANUP;
 	uint8_t failed = 0;
-	// A claim of the settings area asked for and not yet done (settings_poll does it, on this task) is done first:
-	// storage that isn't ours takes no write, and the keys in the flash would stay (the wipe key-pin.md 5.1 starts)
+	// A claim of the settings area asked for and not yet done is done first, as the housekeeping task's poll does it
+	// (this task): storage that isn't ours takes no write, and the keys in the flash would stay (the wipe key-pin.md
+	// 5.1 starts). The poll also attaches the settings store to the claimed ring and saves the settings there, the
+	// mark of lost settings in them; until 2026-11-29 the claim ran alone, the mark below was never saved, and a
+	// power cut after the claim left a blank ring of ours: a radio that started open with its keys still stored
 	if (storage_claim_pending()) {
-		(void)storage_claim();
+		settings_poll(hal_millis());
 	}
 	bool flash = storage_ready();
+	// Another firmware's settings area that wasn't claimed, or whose claim failed (an erase error): the keys in the
+	// codeplug can't be erased, and the wipe says so instead of "done" and a restart into the same state. A radio
+	// with no flash map at all has stored no key: only RAM is cleared, and that is all of it
+	if (!flash && storage_region() == STORAGE_REGION_FOREIGN) {
+		failed |= ZEROIZE_FAIL_KEYS;
+	}
 	// First, without waiting: the radio core drops its key, so it can't write it back into the settings while
 	// they are erased (it saves the key in use with the channel, settings-store.md 2)
-	radio_req_zeroize();
+	if (!cleanup) {
+		radio_req_zeroize();
+	}
 	// The mark of this wipe owed, in the flash before anything is erased (already there for the key PIN's wipe and a
 	// net control's; now for every wipe): it stays through the scrub and is cleared after the last flash step, so a
 	// power cut anywhere leaves a radio that starts with the mark and wipes again (zeroize_boot). Until 2026-11-29
 	// the mark was cleared before the scrub: a cut during the scrub's erases left old records, keys in them, behind
-	// a valid new set, and nothing finished it. A whole wipe owed (2) stays one
-	uint8_t mark = keys_only ? 1u : 2u;
+	// a valid new set, and nothing finished it. A whole wipe owed (2) stays one. The count of runs that failed
+	// stays with the mark
+	uint8_t mark = want, fails = 0;
 	if (flash) {
 		settings_t *sm = settings_begin();
-		mark = sm->otar_wipe_pend == 2u ? 2u : mark;
-		sm->otar_wipe_pend = mark;
+		uint8_t was = owed_kind(sm->otar_wipe_pend);
+		if (was != 0) {
+			fails = (uint8_t)(sm->otar_wipe_pend >> OWED_FAILS_SHIFT);
+			mark = was == ZEROIZE_OWED_ALL && !cleanup ? ZEROIZE_OWED_ALL : mark;
+		}
+		sm->otar_wipe_pend = (uint8_t)(mark | (fails << OWED_FAILS_SHIFT));
 		settings_end(hal_millis());
 		(void)settings_flush();
+	}
+	if (cleanup) {
+		goto scrub;
 	}
 	// 1. The keys in the flash: the codeplug settings area's first, then the privacy key slots
 	if (flash) {
@@ -209,7 +252,9 @@ uint8_t zeroize_run(bool keys_only)
 		memset(st->privacy_key, 0, sizeof(st->privacy_key));
 		memset(st->privacy_type, 0, sizeof(st->privacy_type));
 		st->privacy_active = 0;
-#if CONFIG_OTAR
+		// In every build, with OTAR or without: the fields are in every build's settings, key fill keeps the pool's
+		// seed without OTAR, and a radio that was in a net under a build with OTAR still holds the rest. Until
+		// 2026-11-29 a build without OTAR kept them all through every wipe
 		memset(&st->otar_net, 0, sizeof(st->otar_net));	// the radio's X25519 key pair and its net (otar.md 5)
 		memset(st->entropy_seed, 0, sizeof(st->entropy_seed));	// the randomness pool's seed (key-fill.md 6.1)
 		memset(&st->otar, 0, sizeof(st->otar));	// its keysets: the keys they name are gone (otar.md 21)
@@ -223,20 +268,26 @@ uint8_t zeroize_run(bool keys_only)
 		memset(st->otar_cut, 0, sizeof(st->otar_cut));
 		st->otar_cut_kid = 0;
 		memset(st->otar_run, 0, sizeof(st->otar_run));
-#endif
 	} else {
 		settings_defaults(st);		// as a factory reset: the wipe code goes too
 	}
-	st->otar_wipe_pend = flash ? mark : 0;	// (the scrubbed set holds the mark: cleared below, when all went)
+	// The scrubbed set holds the mark (cleared below, when all went). With the keys out of a keys-only wipe it names
+	// the clean-up alone: a start that finds it scrubs again and takes no key away. (A whole wipe owed stays one
+	// through a keys-only run: the codeplug is still owed)
+	if (mark == ZEROIZE_OWED_KEYS && !(failed & ZEROIZE_FAIL_KEYS)) {
+		mark = ZEROIZE_OWED_CLEANUP;
+	}
+	st->otar_wipe_pend = flash ? (uint8_t)(mark | (fails << OWED_FAILS_SHIFT)) : 0;
 	// "Settings lost, keys still stored" (key-pin.md 5.1) ends with the keys out of the flash, and only then: not when
 	// that step failed, nor on a radio whose storage this wipe can't write
 	st->kp_flags = (uint8_t)((st->kp_flags & ~SETTINGS_KP_LOST) | (flash && !(failed & ZEROIZE_FAIL_KEYS) ? 0 : kp_lost));
 	settings_end(hal_millis());
+scrub:
 	if (flash && !settings_scrub()) {
 		failed |= ZEROIZE_FAIL_SETTINGS;
 	}
 	// 2. The codeplug
-	if (flash && !keys_only) {
+	if (flash && want == ZEROIZE_OWED_ALL) {
 		failed |= codeplug_wipe() ? 0 : ZEROIZE_FAIL_CODEPLUG;
 		failed |= storage_native_erase() == STORAGE_NATIVE_FAILED ? ZEROIZE_FAIL_NATIVE : 0;
 	}
@@ -244,14 +295,35 @@ uint8_t zeroize_run(bool keys_only)
 	if (flash && !storage_purge()) {
 		failed |= ZEROIZE_FAIL_PURGE;
 	}
-	// Every flash step went: the wipe is done, the mark goes (one more save). The key PIN's count of wrong tries
-	// starts again with it, not before (key-pin.md 4.1). A step that failed keeps both: the next start wipes again
-	if (flash && (failed & (uint8_t)~ZEROIZE_FAIL_RADIO) == 0) {
-		st = settings_begin();
-		st->otar_wipe_pend = 0;
-		st->kp_flags &= (uint8_t)~(0x0Fu << SETTINGS_KP_WRONG_SHIFT);
+	if (flash) {
+		const uint8_t step = failed & (uint8_t)~ZEROIZE_FAIL_RADIO;
+		settings_t *se = settings_begin();
+		if (step == 0) {
+			// Every flash step went: the wipe is done, the mark goes (one more save). The key PIN's count of wrong
+			// tries starts again with it, not before (key-pin.md 4.1)
+			se->otar_wipe_pend = 0;
+			se->kp_flags &= (uint8_t)~(0x0Fu << SETTINGS_KP_WRONG_SHIFT);
+		} else {
+			// A step failed: the mark stays and says what is still owed. With the keys and the codeplug gone only
+			// the clean-up is, which takes no key loaded from here on; until 2026-11-29 the mark stayed a wipe's
+			// and every start wiped again, the keys loaded since included. This run is counted: after
+			// ZEROIZE_BOOT_TRIES of them a start no longer tries (zeroize_boot)
+			if (!(step & (ZEROIZE_FAIL_KEYS | ZEROIZE_FAIL_CODEPLUG | ZEROIZE_FAIL_NATIVE)) &&
+			    (mark != ZEROIZE_OWED_ALL || want == ZEROIZE_OWED_ALL)) {
+				mark = ZEROIZE_OWED_CLEANUP;
+			}
+			fails = (uint8_t)(fails < 15u ? fails + 1u : 15u);
+			se->otar_wipe_pend = (uint8_t)(mark | (fails << OWED_FAILS_SHIFT));
+		}
 		settings_end(hal_millis());
-		(void)settings_flush();
+		// The save that clears the mark failed: said as the settings' step, so no restart follows. The flash still
+		// holds the mark, and a restart would run the wipe again, and again for as long as the save fails
+		if (!flushed() && step == 0) {
+			failed |= ZEROIZE_FAIL_SETTINGS;
+		}
+	}
+	if (cleanup) {
+		return failed;
 	}
 	// 4. RAM: the radio core again (a key set meanwhile), what other features hold, the crash record's stack words
 	radio_req_zeroize();
@@ -264,23 +336,43 @@ uint8_t zeroize_run(bool keys_only)
 	return failed;
 }
 
+uint8_t zeroize_run(bool keys_only)
+{
+	return run(keys_only ? ZEROIZE_OWED_KEYS : ZEROIZE_OWED_ALL);
+}
+
 uint8_t zeroize_owed(void)
 {
-	uint8_t owed = SETTINGS_FIELD(otar_wipe_pend);
-	return owed == 1u || owed == 2u ? owed : 0u;
+	return owed_kind(SETTINGS_FIELD(otar_wipe_pend));
+}
+
+static bool unfinished;		// zeroize_boot found a wipe owed and the radio came up with it still owed
+
+bool zeroize_unfinished(void)
+{
+	return unfinished;
 }
 
 bool zeroize_boot(void)
 {
-	uint8_t owed = zeroize_owed();
+	uint8_t pend = SETTINGS_FIELD(otar_wipe_pend), owed = owed_kind(pend);
+	unfinished = false;
 	if (owed == 0) {
 		return false;
 	}
 	// As the wipe's job (ui_svc_zeroize.c): the restart when every step went. A step that failed leaves the radio
-	// running; the mark stays when it was the keys' step, and the next start tries again
-	if (zeroize_run(owed == 1u) == 0 && board.system != NULL && board.system->reboot != NULL) {
-		board.system->reboot(HAL_REBOOT_NORMAL);
+	// running and the mark in place, counted; the next start tries again, ZEROIZE_BOOT_TRIES starts in all. After
+	// that the radio comes up as it is and says so: a flash that fails the same step every time is not worn further
+	// at every start, and nothing is wiped behind the user's back for good. Only runs that came to their end count,
+	// so cutting the power during a start's wipe never uses one up
+	uint8_t failed = ZEROIZE_FAIL_SETTINGS;
+	if ((uint8_t)(pend >> OWED_FAILS_SHIFT) < ZEROIZE_BOOT_TRIES) {
+		failed = run(owed);
+		if (failed == 0 && board.system != NULL && board.system->reboot != NULL) {
+			board.system->reboot(HAL_REBOOT_NORMAL);
+		}
 	}
+	unfinished = (failed & (uint8_t)~ZEROIZE_FAIL_RADIO) != 0;
 	return true;
 }
 #endif

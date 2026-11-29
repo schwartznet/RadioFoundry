@@ -34,7 +34,8 @@ static uint8_t channel_name(const satellite_record_summary_t *record, char out[C
 	return length;
 }
 
-static int satellite_zone(void)
+// noinline: its zone copy not in the caller's frame, under the codeplug writes (see sync_channels)
+static __attribute__((noinline)) int satellite_zone(void)
 {
 	zone_t zone;
 	for (uint16_t i = 0; i < codeplug_zone_count(); i++) {
@@ -54,6 +55,19 @@ static bool has_channel(const zone_t *zone, const char *name)
 	return false;
 }
 
+// The zone's channel count and, with a name, whether it has a channel called so; false when the zone can't be read.
+// noinline: the zone and a channel read here, not kept in sync_channels' frame (some 290 bytes) under its codeplug
+// writes, the deepest path of the task that runs the storage jobs (docs/dev/stack-check.md)
+static __attribute__((noinline)) bool zone_look(uint16_t index, const char *name, uint16_t *count, bool *has)
+{
+	zone_t zone;
+	if (!codeplug_zone(index, &zone))
+		return false;
+	*count = zone.count;
+	*has = name != NULL && has_channel(&zone, name);
+	return true;
+}
+
 typedef struct {
 	const char *name;
 	uint16_t number;
@@ -65,6 +79,57 @@ static bool find_channel(uint16_t number, const char *name, void *ctx)
 	if (name != NULL && strcmp(name, lookup->name) == 0) {
 		lookup->number = number;
 		return false;
+	}
+	return true;
+}
+
+// The zone's channels, one per stored satellite. noinline: inlined, the channel it makes lies under the zone's
+// creation in satellite_channels_sync, a codeplug write as deep as its own
+static __attribute__((noinline)) bool sync_channels(int index, uint8_t count)
+{
+	uint16_t zone_count;
+	bool has;
+	if (!zone_look((uint16_t)index, NULL, &zone_count, &has))
+		return false;
+	for (uint8_t i = 0; i < count; i++) {
+		satellite_record_summary_t record;
+		char name[CODEPLUG_NAME_LEN + 1];
+		if (!satellite_store_summary_get(i, &record) || channel_name(&record, name) == 0u)
+			return false;
+		if (!zone_look((uint16_t)index, name, &zone_count, &has))
+			return false;
+		if (has)
+			continue;
+		channel_lookup_t lookup = { .name = name };
+		if (!codeplug_channel_names_each(find_channel, &lookup, true))
+			return false;
+		if (lookup.number != 0u) {
+			if (zone_edit_insert((uint16_t)index, zone_count, lookup.number) != ZONE_EDIT_OK ||
+			    !zone_look((uint16_t)index, NULL, &zone_count, &has))
+				return false;
+			continue;
+		}
+		channel_t channel;
+		radio_get_channel_profile(&channel);
+		if (channel.rx_hz == 0u || channel.tx_hz == 0u || channel.rx_hz >= 1000000000u ||
+		    channel.tx_hz >= 1000000000u || zone_count >= codeplug_zone_capacity())
+			return false;
+		strcpy(channel.name, name);
+		channel.mode = RADIO_MODE_FM;
+		channel.bw = RADIO_BW_12K5;
+		channel.rx_tone = (subtone_t){ 0 };
+		channel.tx_tone = (subtone_t){ 0 };
+		apply_fm_profile(record.catalog_id, &channel);
+		channel.rx_only = false;
+		channel.contact = 0u;
+		channel.listen_list = 0u;
+		channel.dmr_id = 0u;
+		channel.alias_tx = 0u;
+		uint16_t number = codeplug_free_channel();
+		if (number == 0u || zone_edit_add_new((uint16_t)index, zone_count, number, &channel) != ZONE_EDIT_OK)
+			return false;
+		if (!zone_look((uint16_t)index, NULL, &zone_count, &has))
+			return false;
 	}
 	return true;
 }
@@ -81,48 +146,7 @@ bool satellite_channels_sync(void)
 			return false;
 		index = created;
 	}
-	zone_t zone;
-	if (!codeplug_zone((uint16_t)index, &zone))
-		return false;
-	for (uint8_t i = 0; i < count; i++) {
-		satellite_record_summary_t record;
-		char name[CODEPLUG_NAME_LEN + 1];
-		if (!satellite_store_summary_get(i, &record) || channel_name(&record, name) == 0u)
-			return false;
-		if (has_channel(&zone, name))
-			continue;
-		channel_lookup_t lookup = { .name = name };
-		if (!codeplug_channel_names_each(find_channel, &lookup, true))
-			return false;
-		if (lookup.number != 0u) {
-			if (zone_edit_insert((uint16_t)index, zone.count, lookup.number) != ZONE_EDIT_OK ||
-			    !codeplug_zone((uint16_t)index, &zone))
-				return false;
-			continue;
-		}
-		channel_t channel;
-		radio_get_channel_profile(&channel);
-		if (channel.rx_hz == 0u || channel.tx_hz == 0u || channel.rx_hz >= 1000000000u ||
-		    channel.tx_hz >= 1000000000u || zone.count >= codeplug_zone_capacity())
-			return false;
-		strcpy(channel.name, name);
-		channel.mode = RADIO_MODE_FM;
-		channel.bw = RADIO_BW_12K5;
-		channel.rx_tone = (subtone_t){ 0 };
-		channel.tx_tone = (subtone_t){ 0 };
-		apply_fm_profile(record.catalog_id, &channel);
-		channel.rx_only = false;
-		channel.contact = 0u;
-		channel.listen_list = 0u;
-		channel.dmr_id = 0u;
-		channel.alias_tx = 0u;
-		uint16_t number = codeplug_free_channel();
-		if (number == 0u || zone_edit_add_new((uint16_t)index, zone.count, number, &channel) != ZONE_EDIT_OK)
-			return false;
-		if (!codeplug_zone((uint16_t)index, &zone))
-			return false;
-	}
-	return true;
+	return sync_channels(index, count);
 }
 
 static volatile uint8_t sync_status;

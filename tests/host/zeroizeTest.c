@@ -18,6 +18,7 @@
 #include "settings/settings.h"
 #include "storage/storage.h"
 #include "radio/radio.h"
+#include "ui/ui_svc.h"
 #include "hal_time.h"
 #include "sim/sim_flash.h"
 
@@ -316,7 +317,8 @@ static void test_wipe_keys_only(void)
 	fresh();
 	populate();
 	zeroize_set_keys_only(true);
-#if CONFIG_OTAR
+	// An OTAR net in the settings, in a build without OTAR too (zeroizeTestNoOtar: the fields are in every build's
+	// settings, and a radio flashed from a build with OTAR to one without still holds them)
 	settings_begin()->otar.ks_active = 6;	// a net's keysets: they name keys the wipe erases (otar.md 21)
 	settings_end(1);
 	// ... and what else describes the net: its channel, its net controls' IDs and message numbers, a withdrawn keyset,
@@ -332,8 +334,11 @@ static void test_wipe_keys_only(void)
 	sn->otar_run[1] = 91;
 	sn->otar_wipe_pend = 1;		// a net control's wipe owed (otar.md 7.5): done by this wipe
 	sn->otar_msgnum = 4000;
+	// The radio's private key and its net, and the randomness pool's seed (key fill keeps it without OTAR too)
+	memset(sn->otar_net.priv, 0x7E, sizeof(sn->otar_net.priv));
+	sn->otar_net.flags = OTAR_NET_IN;
+	memset(sn->entropy_seed, 0x3D, sizeof(sn->entropy_seed));
 	settings_end(1);
-#endif
 	// The net's roster (otar.md 13): a net control of the net wiped away, who could command this radio in the next one
 	uint8_t member[37] = { 0x47, 0x52, 0x53, 1, 0 };
 	memset(&member[5], 0x5C, 32);
@@ -365,13 +370,16 @@ static void test_wipe_keys_only(void)
 	settings_read(&st);
 	CHECK(st.privacy_key[0] == 0 && st.privacy_type[0] == 0 && st.privacy_active == 0);
 	CHECK(st.brightness == 51);
-#if CONFIG_OTAR
+	static const settings_t none;
+	CHECK(memcmp(&st.otar_net, &none.otar_net, sizeof(st.otar_net)) == 0);
+	CHECK(memcmp(st.entropy_seed, none.entropy_seed, sizeof(st.entropy_seed)) == 0);
+	static const uint8_t was_priv[4] = { 0x7E, 0x7E, 0x7E, 0x7E }, was_seed[4] = { 0x3D, 0x3D, 0x3D, 0x3D };
+	CHECK(!found(was_priv, sizeof(was_priv)) && !found(was_seed, sizeof(was_seed)));	// nor in an old record
 	CHECK(st.otar.ks_active == 0);
 	CHECK(st.otar_chan.rx_hz == 0 && st.otar_seen == 0 && st.otar_seen_nc[1] == 0 && st.otar_seen_id[0] == 0);
 	CHECK(st.otar_cut[1] == 0 && st.otar_cut_kid == 0 && st.otar_run[0] == 0 && st.otar_run[1] == 0);
 	CHECK(st.otar_msgnum == 4000);	// this radio's own message number only ever goes up
 	CHECK(st.otar_wipe_pend == 0);
-#endif
 	CHECK(zeroize_code_check("2468") && zeroize_keys_only());
 	CHECK(radio_zeroizes == 2 && hook_calls == 1);
 	CHECK(sim_flash_violations() == 0);
@@ -471,7 +479,10 @@ static void wipe_cut_run(bool keys_only)
 	settings_init();
 	CHECK(zeroize_owed() == 0 && SETTINGS_FIELD(kp_flags) == (keys_only ? SETTINGS_KP_SET : 0));	// in the flash
 
-	unsigned left = 0, resumed = 0;
+	// done: the wipe said "all went" (its caller restarts the radio then) with the mark still in the flash: a wipe and
+	// a restart at every start for as long as the save that clears the mark fails. counted: a run the power cut was
+	// counted as one that failed (zeroize_boot gives up after ZEROIZE_BOOT_TRIES of those: a cut must not use one up)
+	unsigned left = 0, resumed = 0, done = 0, counted = 0;
 	for (uint32_t cut = 1; cut <= total; cut++) {
 		memcpy(sim_flash_data, snap, FLASH_SIZE);
 		sim_flash_power_on();
@@ -479,21 +490,24 @@ static void wipe_cut_run(bool keys_only)
 		settings_init();
 		codeplug_init();
 		sim_flash_cut_after(cut);
-		(void)zeroize_run(keys_only);
+		uint8_t f = zeroize_run(keys_only);
 		sim_flash_power_on();
 		(void)storage_init();
 		settings_init();
 		codeplug_init();
 		if (zeroize_owed() != 0) {
 			resumed++;
+			done += f == 0;
+			counted += (SETTINGS_FIELD(otar_wipe_pend) >> 4) != 0;
 			(void)zeroize_boot();
 		}
 		left += secret_left();
 	}
 	CHECK(left == 0 && resumed != 0);
+	CHECK(done == 0 && counted == 0);
 	if (getenv("ZZ_DEBUG"))
-		printf("  wipe cuts (%s): %u units, %u resumed, %u with a key left\n", keys_only ? "keys" : "all",
-		       (unsigned)total, resumed, left);
+		printf("  wipe cuts (%s): %u units, %u resumed, %u with a key left, %u said done with the mark stored\n",
+		       keys_only ? "keys" : "all", (unsigned)total, resumed, left, done);
 	free(snap);
 }
 
@@ -539,7 +553,14 @@ static void test_lost_mark(void)
 	CHECK(settings_init() == SETTINGS_FOREIGN);
 	settings_begin()->kp_flags = SETTINGS_KP_LOST;
 	settings_end(1);
-	(void)zeroize_run(true);
+	// ... and the wipe says the keys' step failed: "done" and a restart would come back to the same lock
+	CHECK(zeroize_run(true) == ZEROIZE_FAIL_KEYS);
+	CHECK(SETTINGS_FIELD(kp_flags) == SETTINGS_KP_LOST && found(traffic_key, sizeof(traffic_key)));
+	// The same when the claim it asked for fails (a ring sector that doesn't read back blank)
+	CHECK(storage_claim_request());
+	sim_flash_bad_read(SETTINGS + 3u * SECTOR, 16);
+	CHECK(zeroize_run(true) == ZEROIZE_FAIL_KEYS && storage_region() == STORAGE_REGION_FOREIGN);
+	sim_flash_bad_read(0, 0);
 	CHECK(SETTINGS_FIELD(kp_flags) == SETTINGS_KP_LOST && found(traffic_key, sizeof(traffic_key)));
 	// ... until it is claimed. A claim asked for and not yet done is done by the wipe first (the PIN screen's wipe on
 	// such a radio, key-pin.md 5.1): the keys go, the mark with them, and the settings are saved in the claimed ring
@@ -550,6 +571,244 @@ static void test_lost_mark(void)
 	CHECK(settings_init() == SETTINGS_LOADED);
 	settings_read(&st);
 	CHECK(st.kp_flags == 0);
+}
+
+// A secret in the codeplug settings area, as the start-up task looks for one (app.c keys_stored)
+static bool keys_stored(void)
+{
+	codeplug_kv_cursor_t c;
+	uint16_t key;
+
+	codeplug_kv_begin(&c, CODEPLUG_KEY_SYS_KEY, CODEPLUG_KEY_SYS_KEY + 0xFFu);
+	if (codeplug_kv_next(&c, &key, NULL, 0) >= 0) {
+		return true;
+	}
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_ZONE_TAG - 1u);
+	return codeplug_kv_next(&c, &key, NULL, 0) >= 0;
+}
+
+// A start as the start-up task makes it (app.c): the storage and the settings read, "settings lost with keys still
+// stored" looked for and marked (keypin_lost_suspect, keypin_lost_check: core/keypin isn't linked here, so by hand),
+// the codeplug read, then the wipe owed. True: the radio is locked for its lost settings (key-pin.md 5.1)
+static bool start_up(void)
+{
+	settings_stats_t s;
+
+	sim_flash_power_on();
+	(void)storage_init();
+	settings_init();
+	settings_get_stats(&s);
+	bool keys = keys_stored();
+	settings_t *st = settings_begin();
+	if (!keys) {
+		st->kp_flags &= (uint8_t)~SETTINGS_KP_LOST;
+	} else if (s.lost) {
+		st->kp_flags |= SETTINGS_KP_LOST;
+	}
+	settings_end_soon(hal_millis());
+	codeplug_init();
+	(void)zeroize_boot();
+	return (SETTINGS_FIELD(kp_flags) & SETTINGS_KP_LOST) != 0;
+}
+
+// The wipe the PIN screen starts on a radio whose settings area is another firmware's (key-pin.md 5.1: the claim,
+// then the keys-only wipe), with the power cut after every flash unit of the two. Whichever unit the cut falls on,
+// the radio never starts open with a key in the flash: it is locked again (OK held wipes), or it starts with the
+// wipe's mark and wipes by itself. whole: every sector of the ring and the journal holds the other firmware's
+// bytes; else only one ring sector does, the rest of the ring and the journal are blank
+static void lost_claim_cuts(bool whole)
+{
+	fresh();
+	populate();
+	memset(&sim_flash_data[SETTINGS], 0xFF, SETTINGS_SIZE);
+	memset(&sim_flash_data[JOURNAL], 0xFF, 2u * SECTOR);
+	memset(&sim_flash_data[SETTINGS], 0x5A, whole ? SETTINGS_SIZE : SECTOR);
+	if (whole) {
+		memset(&sim_flash_data[JOURNAL], 0x5A, 2u * SECTOR);
+	}
+	uint8_t *snap = malloc(FLASH_SIZE);
+	memcpy(snap, sim_flash_data, FLASH_SIZE);
+	CHECK(start_up() && storage_region() == STORAGE_REGION_FOREIGN && secret_left());
+	uint32_t u0 = sim_flash_units();
+	CHECK(storage_claim_request());
+	CHECK(zeroize_run(true) == 0 && !secret_left());
+	uint32_t total = sim_flash_units() - u0;
+	CHECK(!start_up() && !secret_left() && storage_region() == STORAGE_REGION_OURS);
+
+	unsigned open = 0, locked = 0, left = 0;
+	for (uint32_t cut = 1; cut <= total; cut++) {
+		memcpy(sim_flash_data, snap, FLASH_SIZE);
+		(void)start_up();
+		(void)storage_claim_request();
+		sim_flash_cut_after(cut);
+		(void)zeroize_run(true);
+		// The start after the cut: locked, or nothing left to guard (the start's own wipe ran)
+		bool lock = start_up();
+		open += !lock && secret_left();
+		if (lock) {
+			// OK held on the PIN screen again; at every other cut point the housekeeping task's poll comes first
+			locked++;
+			if (cut & 1u) {
+				settings_poll(hal_millis());
+			}
+			(void)storage_claim_request();
+			CHECK(zeroize_run(true) == 0);
+			lock = start_up();
+		}
+		left += lock || secret_left();
+	}
+	CHECK(open == 0 && left == 0 && locked != 0);
+	if (getenv("ZZ_DEBUG"))
+		printf("  lost claim cuts (%s): %u units, %u locked again, %u open with a key, %u not wiped at the end\n",
+		       whole ? "whole area" : "one sector", (unsigned)total, locked, open, left);
+	free(snap);
+}
+
+static void restart(void)
+{
+	CHECK(storage_init());
+	settings_init();
+	codeplug_init();
+	radio_zeroizes = hook_calls = 0;
+}
+
+// A wipe whose flash step keeps failing (zeroize.md 4.6). With the keys out, the mark names the clean-up alone: the
+// starts after it scrub again and take away no key loaded since. Each run that came to its end is counted, and after
+// ZEROIZE_BOOT_TRIES of them a start leaves the radio as it is and says so
+static void test_unfinished(void)
+{
+	static const uint8_t new_key[32] = "NEW-KEY-loaded-after-that-wipe!!";
+	uint8_t rec[5 + sizeof(new_key)] = { 0, 1, 1, 0, 0 }, v[64];
+	settings_t st;
+
+	memcpy(&rec[5], new_key, sizeof(new_key));
+	for (int pass = 0; pass < 2; pass++) {
+		// The keys go, the scrub fails (a ring sector that doesn't read back blank)
+		fresh();
+		populate();
+		reboots = 0;
+		sim_flash_bad_read(SETTINGS + 5u * SECTOR, 16);
+		CHECK(zeroize_run(true) == ZEROIZE_FAIL_SETTINGS);
+		CHECK(zeroize_owed() == ZEROIZE_OWED_CLEANUP && SETTINGS_FIELD(otar_wipe_pend) == 0x13);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, v, sizeof(v)) == -1);
+		// The owner loads keys again
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 3u, rec, sizeof(rec)));
+		settings_t *w = settings_begin();
+		w->privacy_type[0] = 2;
+		w->privacy_key[0] = PRIVACY_KEY;
+		settings_end(1);
+		CHECK(settings_flush());
+		if (pass == 1) {
+			// The sector reads again: the next start finishes the clean-up and restarts, the new keys kept
+			sim_flash_bad_read(0, 0);
+			restart();
+			CHECK(zeroize_boot() && reboots == 1 && !zeroize_unfinished() && zeroize_owed() == 0);
+			CHECK(radio_zeroizes == 0 && hook_calls == 0);
+			restart();
+			settings_read(&st);
+			CHECK(st.otar_wipe_pend == 0 && st.privacy_key[0] == PRIVACY_KEY);
+			CHECK(found(new_key, sizeof(new_key)) && !found(traffic_key, sizeof(traffic_key)));
+			CHECK(!zeroize_boot() && !zeroize_unfinished());
+			break;
+		}
+		// It keeps failing: each start tries, takes nothing, doesn't restart and says so
+		for (unsigned n = 2; n <= ZEROIZE_BOOT_TRIES; n++) {
+			restart();
+			CHECK(zeroize_boot() && reboots == 0 && zeroize_unfinished());
+			CHECK(SETTINGS_FIELD(otar_wipe_pend) == (3u | (n << 4)) && radio_zeroizes == 0 && hook_calls == 0);
+			settings_read(&st);
+			CHECK(st.privacy_key[0] == PRIVACY_KEY && found(new_key, sizeof(new_key)));
+			CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, v, sizeof(v)) > 0);
+		}
+		// The tries are used up: the start erases and writes nothing, and says so, whether the sector reads or not
+		for (int k = 0; k < 2; k++) {
+			restart();
+			uint32_t u = sim_flash_units();
+			CHECK(zeroize_boot() && zeroize_unfinished() && reboots == 0 && sim_flash_units() == u);
+			CHECK(zeroize_owed() == ZEROIZE_OWED_CLEANUP);
+			sim_flash_bad_read(0, 0);
+		}
+		// The owner's own wipe (Wipe all keys) ends it
+		CHECK(zeroize_run(true) == 0 && zeroize_owed() == 0);
+		restart();
+		CHECK(SETTINGS_FIELD(otar_wipe_pend) == 0 && !zeroize_boot() && !zeroize_unfinished());
+	}
+	// The keys' step itself keeps failing: the mark stays a wipe's, tried at ZEROIZE_BOOT_TRIES starts, then left
+	fresh();
+	populate();
+	reboots = 0;
+	settings_begin()->otar_wipe_pend = 1;
+	settings_end(1);
+	CHECK(settings_flush());
+	sim_flash_bad_read(EE + CODEPLUG_KV_ADDR, 16);
+	for (unsigned n = 1; n <= ZEROIZE_BOOT_TRIES; n++) {
+		restart();
+		CHECK(zeroize_boot() && reboots == 0 && zeroize_unfinished());
+		CHECK(SETTINGS_FIELD(otar_wipe_pend) == (1u | (n << 4)));
+	}
+	restart();
+	uint32_t u = sim_flash_units();
+	CHECK(zeroize_boot() && zeroize_unfinished() && reboots == 0 && sim_flash_units() == u);
+	sim_flash_bad_read(0, 0);
+	// A whole wipe owed stays one through a keys-only run whose scrub fails (the codeplug is still owed); a whole
+	// run whose keys and codeplug went owes the clean-up alone
+	fresh();
+	populate();
+	settings_begin()->otar_wipe_pend = 2;
+	settings_end(1);
+	CHECK(settings_flush());
+	sim_flash_bad_read(SETTINGS + 5u * SECTOR, 16);
+	CHECK(zeroize_run(true) == ZEROIZE_FAIL_SETTINGS && SETTINGS_FIELD(otar_wipe_pend) == 0x12);
+	CHECK(zeroize_run(false) == ZEROIZE_FAIL_SETTINGS && SETTINGS_FIELD(otar_wipe_pend) == 0x23);
+	sim_flash_bad_read(0, 0);
+	CHECK(sim_flash_violations() == 0);
+}
+
+static int other_jobs;
+static void other_job(void *ctx) { other_jobs++; }
+
+// The wipe as the UI starts it (ui_svc_zeroize.c): a storage job. Called first of the tests that ask
+// ui_svc_wipe_poll: it says a start's unfinished wipe once, at its first call
+static void test_wipe_job(void)
+{
+	uint8_t f;
+
+	// The start left a wipe owed unfinished (its tries used up): the UI's first tick says so, once
+	fresh();
+	populate();
+	settings_begin()->otar_wipe_pend = (uint8_t)(1u | (ZEROIZE_BOOT_TRIES << 4));
+	settings_end(1);
+	CHECK(settings_flush());
+	restart();
+	CHECK(zeroize_boot() && zeroize_unfinished());
+	CHECK(ui_svc_wipe_poll() && !ui_svc_wipe_poll());
+	CHECK(ui_svc_wipe_state(&f) == UI_WIPE_IDLE);
+	// A wipe started while the job slot holds another write (a channel save) and from a screen that doesn't follow
+	// it (the PIN screen's "Settings lost" wipe goes Home): the UI's tick posts it once the slot is free. Until
+	// 2026-11-29 nothing did, and the radio said "Wiping the keys" for good
+	reboots = 0;
+	CHECK(storage_job_post(other_job, NULL));
+	CHECK(ui_svc_clear_keys_start());
+	storage_job_poll();
+	CHECK(other_jobs == 1 && found(traffic_key, sizeof(traffic_key)));
+	storage_job_poll();				// not in the slot yet
+	CHECK(found(traffic_key, sizeof(traffic_key)));
+	CHECK(!ui_svc_wipe_poll());			// the tick
+	storage_job_poll();
+	CHECK(!secret_left() && reboots == 1 && zeroize_owed() == 0);
+	CHECK(ui_svc_wipe_state(&f) == UI_WIPE_DONE && f == 0 && !ui_svc_wipe_poll());
+	// A wipe that ends with a step failed is said once by the tick (the wipe's own screen shows it by itself)
+	fresh();
+	populate();
+	sim_flash_bad_read(EE + CODEPLUG_KV_ADDR, 16);
+	CHECK(ui_svc_clear_keys_start());
+	storage_job_poll();
+	sim_flash_bad_read(0, 0);
+	CHECK(ui_svc_wipe_state(&f) == UI_WIPE_FAILED && (f & ZEROIZE_FAIL_KEYS) != 0 && reboots == 1);
+	CHECK(ui_svc_wipe_poll() && !ui_svc_wipe_poll());
+	CHECK(ui_svc_clear_keys_start());		// OK again
+	storage_job_poll();
+	CHECK(ui_svc_wipe_state(&f) == UI_WIPE_DONE && reboots == 2 && !ui_svc_wipe_poll());
 }
 
 static void test_failures(void)
@@ -807,6 +1066,10 @@ int main(void)
 	test_lost_mark();
 	wipe_cut_run(true);
 	wipe_cut_run(false);
+	lost_claim_cuts(true);
+	lost_claim_cuts(false);
+	test_unfinished();
+	test_wipe_job();
 	test_failures();
 	test_erase_guard();
 	test_rekey_wear();

@@ -609,6 +609,9 @@ bool ui_svc_wipe_all_start(void);
 // Where it is, UI_WIPE_*; *failed the zeroize.h ZEROIZE_FAIL_* bits of a wipe that didn't finish
 enum { UI_WIPE_IDLE, UI_WIPE_RUNNING, UI_WIPE_DONE, UI_WIPE_FAILED };
 uint8_t ui_svc_wipe_state(uint8_t *failed);
+// Every UI tick: posts a wipe that is waiting for the job slot. True once when a wipe ended with a step failed, or
+// the start left a wipe owed unfinished (zeroize.md 4.6): the UI says so, unless the wipe's own screen is showing it
+bool ui_svc_wipe_poll(void);
 // The UI_SET_WIPE_* settings, for ui_svc_setting_get / _set in the firmware (ui_svc_zeroize.c)
 int32_t ui_svc_wipe_get(uint8_t id);
 bool ui_svc_wipe_set(uint8_t id, int32_t value);

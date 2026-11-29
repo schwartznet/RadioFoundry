@@ -692,8 +692,12 @@ static void vibrate(uint8_t vibe)
 		ui_svc_vibrate(vibe);
 }
 
-static void handle_event(const ui_event_t *ev)
+// Returns the screen the event opens, for the caller to push, or -1. noinline, and no ui_push() here: the banner's
+// text and a message copy (some 290 bytes) lay under every screen's enter and first draw, the UI task's deepest
+// paths (docs/dev/stack-check.md)
+__attribute__((noinline)) static int handle_event(const ui_event_t *ev)
 {
+	int open = -1;
 	char title[UI_BANNER_TEXT];
 	sbuf_t b;
 	sb_init(&b, title, sizeof title);
@@ -769,7 +773,7 @@ static void handle_event(const ui_event_t *ev)
 		emerg_id = ev->id;
 		strcpy(emerg_name, ev->name);
 		if (stack[sp].scr != SCR_EMERGENCY)
-			ui_push(SCR_EMERGENCY, 0);
+			open = SCR_EMERGENCY;
 		wake_req = true;
 		vibrate(UI_VIBE_EMERGENCY);
 		break;
@@ -824,7 +828,7 @@ static void handle_event(const ui_event_t *ev)
 	case UI_EV_CODEPLUG_FOREIGN:
 		ui_st.toast = NULL;	// the screen that asked may have said "Saved": the question says what happens
 		if (stack[sp].scr != SCR_CP_FOREIGN)
-			ui_push(SCR_CP_FOREIGN, 0);
+			open = SCR_CP_FOREIGN;
 		wake_req = true;
 		break;
 	case UI_EV_CALL_ALERT_RESULT:
@@ -901,6 +905,7 @@ static void handle_event(const ui_event_t *ev)
 		break;
 	}
 	dirty = true;
+	return open;
 }
 
 static void banner_open(void)
@@ -2522,8 +2527,10 @@ void ui_app_key(const input_event_t *ev)
 			bool on = ui_svc_setting_get(UI_SET_SILENCE) == 0;
 #if CONFIG_KEY_PIN
 			// Off is the weaker way, and the setting is a Privacy row: with a key PIN set and locked the PIN comes
-			// first, then silence ends without a second press (key-pin.md 6). On stays one key away
-			if (!on && kp_set() && !keypin_open()) {
+			// first, then silence ends without a second press (key-pin.md 6). On stays one key away. Not once the
+			// settings were lost (key-pin.md 5.1): no PIN exists then, the PIN screen opens for none, and this key,
+			// which turned silence on, would have no way back but wiping the keys
+			if (!on && kp_set() && !ui_svc_keypin_lost() && !keypin_open()) {
 				if (stack[sp].scr != SCR_KEY_PIN)
 					ui_kp_ask_silence();
 				return;
@@ -2747,7 +2754,18 @@ __attribute__((noinline)) static void knob_tick(const radio_view_t *v)
 }
 #endif
 
-// The tick without the key services (ui_app_tick): its frame, about 380 bytes, isn't under their crypto
+// Unread messages, the APRS ones too. noinline: the APRS view is some 200 bytes and only its count is used; inlined
+// it lies in the tick's frame, under every screen the tick opens (docs/dev/stack-check.md)
+__attribute__((noinline)) static uint16_t unread_count(void)
+{
+	uint16_t unread = ui_svc_msg_unread();
+	aprs_view_t aprs_view;
+	if (ui_svc_aprs_view(&aprs_view))
+		unread += aprs_view.unread;
+	return unread;
+}
+
+// The tick without the key services (ui_app_tick): its frame isn't under their crypto
 __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t now_ms)
 {
 	static uint32_t serial_seen;
@@ -2774,6 +2792,14 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 #endif
 #if CONFIG_CRASH_SCREEN
 	ui_crash_tick(now_ms);
+#endif
+#if CONFIG_ZEROIZE
+	// A wipe waiting for the job slot is posted from here, and one that didn't finish is said where it has no screen
+	// of its own to say so: started by the PIN screen or a net control, or owed at the start (zeroize.md 4.5, 4.6)
+	if (ui_svc_wipe_poll() && stack[sp].scr != SCR_WIPE) {
+		ui_toast(TR(WIPE_TOAST_UNFINISHED, "Wipe unfinished: service the radio"));
+		wake_req = true;
+	}
 #endif
 #if CONFIG_KEY_FILL
 	// The key fill session runs in svc_tick; its screen keeps the backlight on (key-fill.md 9)
@@ -2819,8 +2845,14 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 
 #if CONFIG_OTAR
 	// Off the net's channel (UI_EV_NET_AWAY set the mark): it goes when the radio is back on it, or the net's channel
-	// is this one now or gone with the net
-	if (ui_st.net_away && ui_svc_net_on_chan(v)) {
+	// is this one now or gone with the net. A scan, dual watch or a roaming zone started while away ends it too: the
+	// channel on view moves by itself there, and the engine itself says "not away" (away_tick, otar.md 36); it says
+	// away again, banner first, when that ends off the channel. Until 2026-11-29 the mark stayed through all three
+	bool net_moving = v->scan != 0;
+#if CONFIG_DMR_ROAMING
+	net_moving = net_moving || v->roam.zone_on;
+#endif
+	if (ui_st.net_away && (net_moving || ui_svc_net_on_chan(v))) {
 		ui_st.net_away = false;
 		dirty = true;
 	}
@@ -2836,7 +2868,9 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	while (ev_tail != ev_head) {
 		ui_event_t ev = events[ev_tail];
 		ev_tail = (uint8_t)((ev_tail + 1u) % UI_EVENTS);
-		handle_event(&ev);
+		int open = handle_event(&ev);
+		if (open >= 0)
+			ui_push((uint8_t)open, 0);
 	}
 #if CONFIG_ZONE_WRITE
 	// The codeplug changed (a zone edit's job, an import, a CPS write): the screens holding a zone index follow it when
@@ -2925,10 +2959,7 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 #endif
 	if (ui_st.entry && (now - entry_last >= ENTRY_TIMEOUT_MS || !view->vfo))
 		entry_cancel();
-	uint16_t unread = ui_svc_msg_unread();
-	aprs_view_t aprs_view;
-	if (ui_svc_aprs_view(&aprs_view))
-		unread += aprs_view.unread;
+	uint16_t unread = unread_count();
 	if (unread != ui_st.unread) {
 		ui_st.unread = unread;
 		dirty = true;

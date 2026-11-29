@@ -63,6 +63,10 @@ bool dl_keypin_refuses(uint8_t cmd, const uint8_t *req, uint16_t len)
 		return len >= 1 && req[0] != DL_PROBE_OP_STATUS;
 	case DL_CMD_SPLIT:
 		return len >= 1 && req[0] == DL_SPLIT_OP_VARIANT;	// raw modem register writes at the next key-up
+	case DL_CMD_STORAGE:
+		// The claim erases the settings ring, where the PIN and the mark of lost settings are (key-pin.md 5.1): on a
+		// locked radio only its owner starts one, by OK held on the PIN screen. INFO answers; READ is its handler's
+		return len >= 1 && req[0] == DL_STORAGE_OP_CLAIM;
 	default:
 		return false;
 	}

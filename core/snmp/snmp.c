@@ -370,7 +370,10 @@ static int doBulk(response_t *r, uint8_t *resp, int cap, berReader_t *list, int3
 	return endResponse(r, r->outer);
 }
 
-int snmpProcess(const snmpRequestCfg_t *cfg, const uint8_t *req, int reqLen, uint8_t *resp, int cap, bool *authFail)
+// noinline: inlined into the agent's glue, its frame (about 400 bytes) lies under the snapshot the glue takes first and
+// that one's codeplug read, the deepest path of the task that answers (docs/dev/stack-check.md)
+__attribute__((noinline)) int snmpProcess(const snmpRequestCfg_t *cfg, const uint8_t *req, int reqLen, uint8_t *resp,
+					   int cap, bool *authFail)
 {
 	snmpStats_t *st = cfg->stats;
 	const snmpMib_t *mib = cfg->mib;

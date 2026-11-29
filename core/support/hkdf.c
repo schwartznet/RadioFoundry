@@ -6,14 +6,14 @@
 
 #define BLOCK	64u
 
-static void pad_key(sha256_t *s, const uint8_t k0[BLOCK], uint8_t pad)
+// Starts s with the key block k XOR pad. In place, k is left XORed: a second copy of the block here would sit on the
+// stack under the hash's compression, on the deepest path of the tasks that derive keys (docs/dev/stack-check.md)
+static void pad_key(sha256_t *s, uint8_t k[BLOCK], uint8_t pad)
 {
-	uint8_t b[BLOCK];
 	for (unsigned i = 0; i < BLOCK; i++)
-		b[i] = (uint8_t)(k0[i] ^ pad);
+		k[i] ^= pad;
 	sha256_init(s);
-	sha256_update(s, b, BLOCK);
-	crypto_wipe(b, sizeof b);
+	sha256_update(s, k, BLOCK);
 }
 
 void hmac_sha256_init(hmac_sha256_t *h, const uint8_t *key, size_t key_len)
@@ -21,15 +21,15 @@ void hmac_sha256_init(hmac_sha256_t *h, const uint8_t *key, size_t key_len)
 	uint8_t k0[BLOCK];
 	memset(k0, 0, sizeof k0);
 	if (key_len > BLOCK) {
-		sha256_t s;
-		sha256_init(&s);
-		sha256_update(&s, key, key_len);
-		sha256_final(&s, k0);
+		// A long key is hashed first, in h's inner context (started again below) rather than one more on the stack
+		sha256_init(&h->inner);
+		sha256_update(&h->inner, key, key_len);
+		sha256_final(&h->inner, k0);
 	} else if (key_len > 0) {
 		memcpy(k0, key, key_len);
 	}
-	pad_key(&h->inner, k0, 0x36);
-	pad_key(&h->outer, k0, 0x5c);
+	pad_key(&h->inner, k0, 0x36);		// k0 is now K0 ^ ipad
+	pad_key(&h->outer, k0, 0x36 ^ 0x5c);	// and now K0 ^ opad
 	crypto_wipe(k0, sizeof k0);
 }
 

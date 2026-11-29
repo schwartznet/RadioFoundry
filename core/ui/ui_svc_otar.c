@@ -221,12 +221,13 @@ static void net_job(void *ctx)
 	} else if (net.job == 2) {
 		(void)otar_roster_clear();
 	} else if (net.job == 3) {
-		// The key pair zeroed in the live settings is still in the ring's older records: the ring erased and the live
-		// settings saved as its first record, as the emergency wipe does (zeroize.md 4.1). A second or so on the
-		// housekeeping task, one erase per sector of the ring, once per Leave. Tried again when it fails (the settings
-		// held by a detour, a flash error)
-		// The ring alone (settings_scrub_ring): not the journal or the staging area, which a codeplug being sent to
-		// the radio uses, and nothing under a detour's hold. Until 2026-11-29 this was the emergency wipe's scrub
+		// The key pair zeroed in the live settings is still in the ring's older records. The ring alone is scrubbed
+		// (settings_scrub_ring): the live settings saved into a freshly erased sector, then every other sector of
+		// the ring erased, so a valid set is in force at every instant. Not the journal or the staging area, which a
+		// codeplug being sent to the radio uses, and nothing under a detour's hold or while a codeplug write is
+		// pending (busy: asked again, no try spent). A second or so on the housekeeping task. A failure is tried
+		// again (net.want_scrub) and stays owed over a restart (OTAR_NET_SCRUB, otar.md 36). Until 2026-11-29 this
+		// was the emergency wipe's scrub, journal and staging area too
 #if CONFIG_ZEROIZE
 		settings_scrub_t r = settings_scrub_ring();
 		net.scrub_res = r == SETTINGS_SCRUB_DONE ? 1u : r == SETTINGS_SCRUB_BUSY ? 2u : 3u;
@@ -430,6 +431,17 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 #define AUTO_REQ_MAX_MS	3600000u	// asking by itself: the gap doubles with each ask no key came of, up to this
 #define KC_N		4u	// a net control keeps the MAC keys of the last members it worked them out for (nc_kmac)
 #define KC_HELLO_N	2u	// ... and works out at most this many per HELLO_GAP_MS for HELLOs from members not kept
+// eng.kc_n: bits 0-1 those worked out since kc_at; KC_N_BAD one of them was for an ID a HELLO failed its MAC under;
+// KC_N_OK the one more a member whose last message checked may have; KC_N_NEW the last key asked for was worked out
+#define KC_N_ALL	0x03u
+#define KC_N_BAD	0x04u
+#define KC_N_OK		0x08u
+#define KC_N_NEW	0x80u
+// A member's bit in eng.kc_ok and eng.kc_bad, by its DMR ID: 64 bits for a roster of OTAR_ROSTER_MAX, so two members
+// may share one (they then share the mark, no more). Functions, not macros: the stack check reads a macro called
+// with an argument as a call it can't follow
+static inline uint8_t mark_bit(uint32_t id) { return (uint8_t)(1u << (id & 7u)); }
+static inline unsigned mark_at(uint32_t id) { return (id >> 3) & 7u; }
 
 typedef struct {
 	uint32_t id;
@@ -712,10 +724,13 @@ static struct {
 		uint8_t kmac[OTAR_KEY_LEN];
 	} kc[KC_N];
 	uint8_t kc_bits;
-	// ... kc_n: the X25519 done since kc_at for HELLOs from members not kept. auto_n: asks by itself no key came of
-	// (auto_req)
+	// ... kc_n: the X25519 done since kc_at for HELLOs from members not kept (KC_N_*). auto_n: asks by itself no key
+	// came of (auto_req)
 	uint8_t kc_n, auto_n;
 	uint32_t kc_at;
+	// ... who pays for them (otar.md 38), a bit per member (mark_bit): kc_ok its last message's MAC checked; kc_bad a
+	// HELLO under its ID failed its MAC since, after an X25519 spent on it
+	uint8_t kc_ok[8], kc_bad[8];
 } eng;
 
 // The secrets this file keeps in RAM between messages, wiped in place: the pair keys with the last radio heard or sent
@@ -735,6 +750,8 @@ static void eng_scrub(void)
 	net.fp_ok = false;
 	crypto_wipe(eng.kc, sizeof eng.kc);	// a net control's MAC keys with its last members (nc_kmac)
 	eng.kc_bits = 0;
+	memset(eng.kc_ok, 0, sizeof eng.kc_ok);
+	memset(eng.kc_bad, 0, sizeof eng.kc_bad);
 }
 
 #if CONFIG_ZEROIZE
@@ -1016,20 +1033,22 @@ __attribute__((noinline)) static bool pair_keys(uint32_t own, uint32_t id, uint1
 }
 
 _Static_assert(KC_N == 4u, "kc_bits: four entries, and ui_svc_net_ram_clean names each");
+_Static_assert(KC_HELLO_N <= KC_N_ALL, "kc_n: the count has two bits");
 
 // A net control: the MAC key with member id, for a message from it or a message to it that needs no UKEK. Kept for the
 // last KC_N members (eng.kc), so the X25519 is done once per member, not once per message: a member's ACKs and HELLOs,
 // and the time and the net's channel sent after its HELLO. hello: for a HELLO, whose sender isn't known to be the member
-// until its MAC checks. A HELLO from a member not kept costs the X25519, and that at most once per HELLO_GAP_MS: forged
-// HELLOs under many members' IDs can't tie this radio up (before, each cost one). An entry is found by the
-// ID and the public key on the roster now, so a member that joined again (a new key pair) never meets its old keys.
-// False: not on the roster, no key pair, or a HELLO that has to wait
+// until its MAC checks. A HELLO from a member not kept costs the X25519, and that at most KC_HELLO_N times per
+// HELLO_GAP_MS: forged HELLOs under many members' IDs can't tie this radio up (before, each cost one). An entry is
+// found by the ID and the public key on the roster now, so a member that joined again (a new key pair) never meets
+// its old keys. False: not on the roster, no key pair, or a HELLO that has to wait
 static __attribute__((noinline)) bool nc_kmac(uint32_t own, uint32_t id, uint16_t net_id, bool hello, uint32_t now,
 					      uint8_t kmac[OTAR_KEY_LEN])
 {
 	otar_member_t *m = &eng.ros_e;
 	if (!otar_roster_find(id, m))
 		return false;
+	eng.kc_n &= (uint8_t)~KC_N_NEW;
 	for (unsigned i = 0; i < KC_N; i++)
 		if (eng.kc[i].id == id && memcmp(eng.kc[i].tag, m->pub, sizeof eng.kc[i].tag) == 0) {
 			memcpy(kmac, eng.kc[i].kmac, OTAR_KEY_LEN);
@@ -1047,9 +1066,21 @@ static __attribute__((noinline)) bool nc_kmac(uint32_t own, uint32_t id, uint16_
 			eng.kc_bits |= 0x80u;
 			eng.kc_n = 0;
 		}
-		if (eng.kc_n >= KC_HELLO_N)
+		// Who pays (otar.md 38). Until 2026-11-29 the two were anybody's, and two forged HELLOs in every 2 s kept
+		// every member not kept here out. Now an ID under which a HELLO failed its MAC (kc_bad) is charged for it:
+		// all such IDs have one of the two between them, so the forger's IDs can't take both, and the other stays
+		// for a member no HELLO was forged under. And a member whose last message checked (kc_ok: every member that
+		// ACKed a run) has one more when both are gone. A forged HELLO under its ID spends that once: it then
+		// counts as charged until a message of its own checks again. So at most KC_HELLO_N in 2 s for as long as
+		// a forger sends, one more per member forged under for the first time
+		bool bad = (eng.kc_bad[mark_at(id)] & mark_bit(id)) != 0;
+		if ((eng.kc_n & KC_N_ALL) < KC_HELLO_N && !(bad && (eng.kc_n & KC_N_BAD)))
+			eng.kc_n = (uint8_t)((eng.kc_n + 1u) | (bad ? KC_N_BAD : 0u));
+		else if ((eng.kc_ok[mark_at(id)] & mark_bit(id)) && !(eng.kc_n & KC_N_OK))
+			eng.kc_n |= KC_N_OK;
+		else
 			return false;
-		eng.kc_n++;
+		eng.kc_n |= KC_N_NEW;
 	}
 	uint8_t ukek[OTAR_KEY_LEN];
 	bool ok = pair_keys(own, id, net_id, ukek, kmac);
@@ -1083,6 +1114,19 @@ static void kc_checked(uint32_t id)
 	for (unsigned i = 0; i < KC_N; i++)
 		if (eng.kc[i].id == id)
 			eng.kc_bits |= (uint8_t)(1u << i);
+	eng.kc_ok[mark_at(id)] |= mark_bit(id);
+	eng.kc_bad[mark_at(id)] &= (uint8_t)~mark_bit(id);
+}
+
+// ... a HELLO under member id's ID failed its MAC: forged, or from a radio with another key pair than the roster's.
+// When its MAC key had to be worked out for it, that ID is charged from now on (nc_kmac). Under a key kept, it cost
+// nothing and changes nothing: forged HELLOs under the ID of a member heard lately don't take its place away
+static void kc_failed(uint32_t id)
+{
+	if (!(eng.kc_n & KC_N_NEW))
+		return;
+	eng.kc_ok[mark_at(id)] &= (uint8_t)~mark_bit(id);
+	eng.kc_bad[mark_at(id)] |= mark_bit(id);
 }
 
 // Radio silence (radio-silence.md 3): the message in eng.out isn't sent when it is a reply. A member sends nothing but
@@ -2096,6 +2140,12 @@ __attribute__((noinline)) static void on_changeover(const radio_view_t *v, const
 // whether the time has passed (its run waits for a clock, engine_tick). A member's HELLO, its MAC checked, that names
 // that keyset as its active one is proof the net changed over: this radio changes over too, and the run's end sends
 // the CHANGEOVER (rk_step, rk_resume). Never for a key switch by hand: the owner is there to press the row.
+// The proof is the key, not the number (otar.md 38): the HELLO carries the check value of the member's active key
+// (OTAR_HELLO_KCV), and it has to be that of the key this radio made. Until 2026-11-29 the number was enough: a radio
+// joined again that still held a silent removal's throwaway under that number counted, and so did a key of another
+// net control. And the member's clock has to be from GPS or a net control's time (OTAR_HELLO_CLOCK): one member
+// whose clock was set an hour fast by hand changed over early, and its HELLO moved the whole net. A HELLO from a
+// build before this one carries neither: this radio then waits for a clock, as it does when no member asks.
 // Until 2026-11-29 the proof was a call heard under the next key's ID from a roster member's DMR ID (auto_req):
 // neither needs a key, DMR AES voice carries no check a radio could make, and one forged voice header made a net
 // control switch early and send the CHANGEOVER (otar.md 36)
@@ -2103,6 +2153,10 @@ static void run_proof(const radio_view_t *v, const otar_msg_t *m)
 {
 	const radio_otar_view_t *o = &v->otar;
 	if (!o->on || !o->has_next || m->keyset != o->next_keyset || !o->by_clock || o->changeover == 0 || o->clock_ok)
+		return;
+	uint8_t kcv[KCV_LEN];
+	if ((m->flags & (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK)) != (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK) ||
+	    !key_kcv(o->system, o->next_kid, kcv) || memcmp(kcv, m->kcv, KCV_LEN) != 0)
 		return;
 	settings_t *st = settings_begin();
 	bool own = st->otar_run[0] != 0 && st->otar_run[1] == o->next_kid;
@@ -2451,6 +2505,8 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		otar_note_ack(OTAR_AN_BAD_MAC, 0);
 	if (ok)
 		kc_checked(src);
+	else if (!ack)
+		kc_failed(src);
 	if (ok && m.type == OTAR_HELLO) {
 		run_proof(v, &m);
 		hello_answer(v, &m, src, n, kmac, now);
@@ -3138,6 +3194,13 @@ static __attribute__((noinline)) void say_hello(const radio_view_t *v, const ota
 	m.keyset = eng.hello_differ ? 0u : v->otar.keyset;	// no keyset named: the net control sends its active key
 	m.next_keyset = v->otar.has_next ? v->otar.next_keyset : 0u;
 	m.flags = (uint8_t)((v->otar.has_next ? OTAR_HELLO_NEXT : 0u) | (v->otar.clock_ok ? 0u : OTAR_HELLO_NO_CLOCK));
+	// Which key the active keyset's number stands for, where no next keyset's number is in the way, and whether
+	// this radio's clock is one a net control may go by (38, run_proof): GPS or a net control's time, not one set
+	// by hand or a backed clock nobody knows the setting of
+	if (v->otar.on && !v->otar.has_next && m.keyset != 0 && key_kcv(v->otar.system, v->otar.kid, m.kcv))
+		m.flags |= OTAR_HELLO_KCV;
+	if (v->otar.clock_ok && (v->otar.clock_src == UTC_SRC_GPS || v->otar.clock_src == UTC_SRC_NET))
+		m.flags |= OTAR_HELLO_CLOCK;
 	otar_addr_t a = { v->dmr.own_id, to };
 	out_set(to, false, otar_hello_build(eng.out, &a, eng.kmac, &m));
 	eng.hello.to = to;
@@ -3538,14 +3601,14 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.open = in;
 		if (!in)
 			eng.joined_at = 0;	// out of the net: a reset is taken only after the next join (7.12)
-		eng.zz_boot = false;	// a wipe owed (settings otar_wipe_pend) is looked for again, as at the start
+		// (a wipe owed, settings otar_wipe_pend, is not looked for again here: the start ran it, zeroize_boot, and a
+		// mark its failed run left would otherwise wipe the keys of this join, zeroize.md 4.6)
 		eng.sched_ms = now - SCHED_LOOK_MS;	// the schedule looked at now (the look is signed: sched_ms is never far off)
 		memset(&eng.hello, 0, sizeof eng.hello);
 		eng.hello_differ = false;
 		eng.away = 0;
 		eng.run_wait = 0;
 		eng.resume_at = (uint8_t)((now >> 11) - 1u);	// a run from before the restart looked for at once
-
 		eng.hello.on = true;
 		eng.hello.due = now + HELLO_AFTER_MS + (in ? hello_jit(v->dmr.own_id) : 0u);
 		memset(eng.hans, 0, sizeof eng.hans);

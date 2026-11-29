@@ -48,6 +48,8 @@ TTL = 30.0              # s without a heartbeat after which a hold is stale, wha
 HEARTBEAT = 5.0         # s between a holder's touches of its files
 GRACE = 2.0             # s past a heartbeat that a reader waits before a silent holder is dead
 LOCK_STALE = 10.0       # s after which a take-over lock is a dead tool's
+ASK_TIMEOUT = 5.0       # s cmd.exe gets to answer from WSL (it takes 0.05 s; interop that hangs never answers)
+ASK_AGAIN = 300.0       # s for which a cmd.exe that hung is not asked again, by any tool of this WSL user
 DEFAULT_MINUTES = 60
 MAX_MINUTES = 24 * 60
 TOKENS_ENV = "RFOUNDRY_CLAIM_TOKENS"     # the holds of this process and its parents: a child tool shares them
@@ -139,15 +141,23 @@ def side():
     return "wsl:" + d if d else "posix"
 
 
-def _run(args, cwd=None):
-    """A Windows program's first output line from WSL, None when it can't be run (interop off)"""
+_run_hung = False           # a program _run started did not answer within ASK_TIMEOUT
+
+
+def _run(args, cwd=None, encoding="utf-8"):
+    """A program's first output line (a Windows program's, from WSL), None when it can't be run (interop off) or
+    doesn't answer in ASK_TIMEOUT s (_run_hung says which)"""
+    global _run_hung
     import subprocess
     try:
         r = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           timeout=10)
+                           timeout=ASK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        _run_hung = True
+        return None
     except (OSError, subprocess.SubprocessError):
         return None
-    lines = r.stdout.decode("utf-8", "replace").strip().splitlines()
+    lines = r.stdout.decode(encoding, "replace").strip().splitlines()
     return lines[0].strip() if r.returncode == 0 and lines else None
 
 
@@ -168,12 +178,18 @@ _windows_dir = False        # not looked for yet; None: not found
 def windows_claim_dir():
     """Under WSL: the Windows user's claim directory, as this side sees it (/mnt/c/Users/x/AppData/Local/Temp/
     rfoundry-ports), so that both sides share one. Asked from cmd.exe once and remembered in ~/.cache/rfoundry; None
-    when Windows can't be asked (interop off) or its directory isn't mounted: the claims are then this side's only."""
-    global _windows_dir
+    when Windows can't be asked (interop off) or its directory isn't mounted: the claims are then this side's only.
+
+    cmd.exe /u writes UTF-16: without it the answer comes in the console's code page (437, 850, 932 ...), and a user
+    name with a letter outside ASCII read as UTF-8 named a directory that isn't there. A cmd.exe that hangs (interop
+    present, Windows not answering) is waited for once, ASK_TIMEOUT s, not once per name tried, and not again for
+    ASK_AGAIN s by any tool: until then every tool start waited 2 x 10 s."""
+    global _windows_dir, _run_hung
     if _windows_dir is not False:
         return _windows_dir
     _windows_dir = None
     cache = os.path.join(os.path.expanduser("~"), ".cache", "rfoundry", "windows-claim-base")
+    hung = os.path.join(os.path.dirname(cache), "windows-claim-hung")
     try:
         with open(cache, "r", encoding="utf-8") as f:
             base = f.read().strip()
@@ -181,26 +197,39 @@ def windows_claim_dir():
         base = ""
     if not base or not os.path.isdir(base):
         base = None
+        try:
+            ask = abs(time.time() - os.path.getmtime(hung)) >= ASK_AGAIN
+        except OSError:
+            ask = True
         cwd = "/mnt/c" if os.path.isdir("/mnt/c") else None      # cmd.exe complains about a Linux directory
-        for exe in ("cmd.exe", "/mnt/c/Windows/System32/cmd.exe"):
-            local = _run([exe, "/c", "echo %LOCALAPPDATA%"], cwd)
+        _run_hung = False
+        for exe in ("cmd.exe", "/mnt/c/Windows/System32/cmd.exe") if ask else ():
+            local = _run([exe, "/u", "/c", "echo %LOCALAPPDATA%"], cwd, "utf-16-le")
             if local and "%" not in local:
                 p = _wsl_path(local)
                 base = os.path.join(p, "Temp") if p and os.path.isdir(os.path.join(p, "Temp")) else None
                 break
-        if base:
-            try:
+            if _run_hung:
+                break                   # the same program by its full path would hang as long
+        try:
+            if base or _run_hung:
                 os.makedirs(os.path.dirname(cache), exist_ok=True)
-                with open(cache, "w", encoding="utf-8") as f:
-                    f.write(base + "\n")
-            except OSError:
-                pass
+                with open(cache if base else hung, "w", encoding="utf-8") as f:
+                    f.write(base + "\n" if base else "cmd.exe did not answer\n")
+            if ask and not _run_hung and os.path.exists(hung):
+                os.remove(hung)
+        except OSError:
+            pass
     if base:
         _windows_dir = os.path.join(base, "rfoundry-ports")
     return _windows_dir
 
 
+_own_noted = False          # the note that WSL uses its own directory went out
+
+
 def claim_dir():
+    global _own_noted
     d = os.environ.get("RFOUNDRY_CLAIM_DIR")
     if d:
         return d
@@ -214,8 +243,16 @@ def claim_dir():
             return d
     run = os.environ.get("XDG_RUNTIME_DIR")
     if run and os.path.isdir(run):
-        return os.path.join(run, "rfoundry-ports")
-    return os.path.join("/tmp", "rfoundry-ports-%d" % getattr(os, "getuid", lambda: 0)())
+        d = os.path.join(run, "rfoundry-ports")
+    else:
+        d = os.path.join("/tmp", "rfoundry-ports-%d" % getattr(os, "getuid", lambda: 0)())
+    if side().startswith("wsl") and not _own_noted:
+        # Said once by every tool, not only by the listing: two tools on one port, one on each side, is what the
+        # claim is there to stop, and a tool that fell back here does not see the other side's holds
+        _own_noted = True
+        print("note: port claims: the Windows claim directory was not found from WSL (interop off or not answering): "
+              "using WSL's own, %s; the Windows tools do not see these claims" % d, file=sys.stderr)
+    return d
 
 
 def port_key(port):
@@ -737,10 +774,11 @@ def main(argv=None):
                                                                     _when(r["until"]),
                                                                     ": " + r["note"] if r.get("note") else ""))
             if not rows:
-                print("no port is held or reserved (%s)" % claim_dir())
-            if wsl_distro() and not os.environ.get("RFOUNDRY_CLAIM_DIR") and windows_claim_dir() is None:
-                print("note: Windows' claim directory was not found from WSL (interop off?): these claims are WSL's "
-                      "only, the Windows tools don't see them", file=sys.stderr)
+                print("no port is held or reserved")
+            # Always: claims are per directory, and a tool run as another user (an elevated shell under an
+            # administrator's account, a WSL started by one) has another. Two listings that name two directories
+            # are two sets of claims. (WSL on its own directory: claim_dir said so on stderr)
+            print("claim directory: %s" % claim_dir())
             return 0
         if a.cmd == "claim":
             rec = reserve(a.port, a.owner.strip(), a.minutes, a.note, a.force)

@@ -49,6 +49,9 @@ MCU_DEFS += -DHRC_STUB_BASE=0x00030000u -DHRC_STUB_SIZE=0x00020000u
 endif
 # ci's maximal configuration (CONFIG_DMR on) builds the DMR transmitter too
 MAXIMAL_VARS := DB25D_DMR_TX=1
+# Every switch at once no longer fits beside Italian (2.3 KB over at 5f2c320a1). Italian stays in the maximal build of
+# the boards that list no LANG_IT here, French in this one
+MAXIMAL_SKIP := LANG_IT
 # Bench sweep of the reference trim: make BOARD=db25d DB25D_TX_CENTER=116 replaces the page's TX center byte (the bias the C7000
 # modem drives into the TCXO, hardware-db25d.md 4.6). Unset: the page's value
 DB25D_TX_CENTER ?=

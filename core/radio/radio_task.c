@@ -258,7 +258,9 @@ static void publish(void)
 	bench_ack = sm.bench_seq;
 #endif
 }
-static void apply_pending_settings(void)
+// The requests' helpers below are noinline: inlined, their locals (a copy of the settings, a satellite update) lie in
+// the task function's frame, under every request, tick and poll: the task's deepest paths (docs/dev/stack-check.md)
+static void __attribute__((noinline)) apply_pending_settings(void)
 {
 	radio_settings_t set;
 	xSemaphoreTake(view_lock, portMAX_DELAY);
@@ -291,7 +293,7 @@ static void satellite_apply_update(const satellite_service_update_t *update, uin
 				  update->targets.rx_offset_hz, update->targets.tx_offset_hz, now_ms);
 }
 
-static void satellite_request(bool enabled, uint8_t record_index, uint32_t now_ms)
+static void __attribute__((noinline)) satellite_request(bool enabled, uint8_t record_index, uint32_t now_ms)
 {
 	satellite_service_update_t update;
 	satellite_service_channel_t channel = satellite_channel();
@@ -299,7 +301,7 @@ static void satellite_request(bool enabled, uint8_t record_index, uint32_t now_m
 	satellite_apply_update(&update, now_ms);
 }
 
-static void satellite_scan_request(bool enabled, uint32_t now_ms)
+static void __attribute__((noinline)) satellite_scan_request(bool enabled, uint32_t now_ms)
 {
 	satellite_service_update_t update;
 	bool changed = satellite_service_scan_request(satellite_service, enabled, now_ms, &update);
@@ -318,6 +320,27 @@ static void satellite_run(uint32_t now_ms)
 }
 #endif
 
+#if CONFIG_P25
+static void __attribute__((noinline)) apply_pending_p25(void)
+{
+	radio_p25_settings_t p;
+	xSemaphoreTake(view_lock, portMAX_DELAY);
+	p = pending_p25;
+	xSemaphoreGive(view_lock);
+	radio_p25_set_settings(&p);
+}
+#endif
+
+#if CONFIG_NXDN
+static void __attribute__((noinline)) apply_pending_nxdn(void)
+{
+	radio_nxdn_settings_t n;
+	xSemaphoreTake(view_lock, portMAX_DELAY);
+	n = pending_nxdn;
+	xSemaphoreGive(view_lock);
+	radio_nxdn_set_settings(&n);
+}
+#endif
 
 static void radio_task(void *arg)
 {
@@ -345,20 +368,12 @@ static void radio_task(void *arg)
 					woken = true;
 #if CONFIG_P25
 				} else if (req.type == RREQ_P25_SET) {
-					radio_p25_settings_t p;
-					xSemaphoreTake(view_lock, portMAX_DELAY);
-					p = pending_p25;
-					xSemaphoreGive(view_lock);
-					radio_p25_set_settings(&p);
+					apply_pending_p25();
 					radio_sm_request(&sm, &req, hal_millis());
 #endif
 #if CONFIG_NXDN
 				} else if (req.type == RREQ_NXDN_SET) {
-					radio_nxdn_settings_t n;
-					xSemaphoreTake(view_lock, portMAX_DELAY);
-					n = pending_nxdn;
-					xSemaphoreGive(view_lock);
-					radio_nxdn_set_settings(&n);
+					apply_pending_nxdn();
 					radio_sm_request(&sm, &req, hal_millis());
 #endif
 				} else if (req.type == RREQ_SETTINGS) {

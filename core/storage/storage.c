@@ -26,6 +26,9 @@
 #define P_DATA		24u
 #define P_MAX		(STORAGE_SECTOR - P_DATA)
 #define CHUNK		256u
+// The read-back checks' chunk (flash_crc, same). They run at the bottom of every sector write, the deepest path of
+// the tasks that write the codeplug (docs/dev/stack-check.md): a small buffer there, at 4 reads for 1
+#define CHECK_CHUNK	64u
 
 static bool ready;			// usable flash (the region may still be foreign)
 static storage_region_t region;
@@ -109,10 +112,10 @@ static bool er(uint32_t addr)
 // CRC of a flash range, read in chunks, continuing from crc (0 to start)
 static bool flash_crc(uint32_t addr, uint32_t len, uint32_t crc, uint32_t *out)
 {
-	uint8_t c[CHUNK];
+	uint8_t c[CHECK_CHUNK];
 
-	for (uint32_t off = 0; off < len; off += CHUNK) {
-		uint32_t n = len - off < CHUNK ? len - off : CHUNK;
+	for (uint32_t off = 0; off < len; off += CHECK_CHUNK) {
+		uint32_t n = len - off < CHECK_CHUNK ? len - off : CHECK_CHUNK;
 		if (!rd(addr + off, c, n)) {
 			return false;
 		}
@@ -125,10 +128,10 @@ static bool flash_crc(uint32_t addr, uint32_t len, uint32_t crc, uint32_t *out)
 // Whether the flash holds exactly data
 static bool same(uint32_t addr, const uint8_t *data, uint32_t len)
 {
-	uint8_t c[CHUNK];
+	uint8_t c[CHECK_CHUNK];
 
-	for (uint32_t off = 0; off < len; off += CHUNK) {
-		uint32_t n = len - off < CHUNK ? len - off : CHUNK;
+	for (uint32_t off = 0; off < len; off += CHECK_CHUNK) {
+		uint32_t n = len - off < CHECK_CHUNK ? len - off : CHECK_CHUNK;
 		if (!rd(addr + off, c, n) || memcmp(c, data + off, n) != 0) {
 			return false;
 		}
@@ -433,8 +436,26 @@ bool storage_claim(void)
 		storage_unlock();
 		return false;
 	}
+	// A cut anywhere in here must not leave a ring that reads as a new radio's (blank and ours): the settings would
+	// load as "nothing lost", and a radio locked for its lost settings (key-pin.md 5.1) would start open with its
+	// keys still stored. So before the ring's erases a slot with our magic and nothing else goes into a sector that
+	// is blank (or, when none is, into the first one, erased while the others still hold what makes the region
+	// foreign). It reads as a torn record of ours: the region stays foreign while other bytes are left, and after
+	// that the settings load says "lost" (settings_stats_t.lost) until a set is saved
+	uint32_t keep = m->settings_addr;
+	bool free_one = false;
+	for (uint32_t a = m->settings_addr; !free_one && a < m->settings_addr + m->settings_size; a += STORAGE_SECTOR) {
+		if (blank(a, STORAGE_SECTOR)) {
+			keep = a;
+			free_one = true;
+		}
+	}
+	uint8_t *r = region_slot;
+	put32(r, STORAGE_SLOT_MAGIC);
+	ok = (free_one || (er(keep) && blank(keep, STORAGE_SECTOR))) && wr(keep, r, 4) &&
+	     rd(keep, r, STORAGE_SLOT_SIZE) && storage_slot_check(r) == STORAGE_SLOT_TORN;
 	for (uint32_t a = m->settings_addr; ok && a < m->settings_addr + m->settings_size; a += STORAGE_SECTOR) {
-		ok = er(a) && blank(a, STORAGE_SECTOR);
+		ok = a == keep || (er(a) && blank(a, STORAGE_SECTOR));
 	}
 	for (uint32_t a = m->journal_addr; ok && a < m->journal_addr + 2u * STORAGE_SECTOR; a += STORAGE_SECTOR) {
 		ok = er(a) && blank(a, STORAGE_SECTOR);

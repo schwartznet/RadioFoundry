@@ -6703,7 +6703,8 @@ void ui_crash_reset(void)
 	crash_watch = false;
 }
 
-void ui_crash_tick(uint32_t now_ms)
+// noinline: inlined into the UI's tick, its locals lie in that frame under every screen the tick opens and draws
+__attribute__((noinline)) void ui_crash_tick(uint32_t now_ms)
 {
 	if (!crash_checked) {
 		if (crash_since == 0)
@@ -8349,6 +8350,21 @@ void ui_kp_ask_silence(void)
 }
 #endif
 
+#if CONFIG_ZEROIZE
+// A wipe the PIN screen starts (the Nth wrong PIN, key-pin.md 4.1; "Settings lost", 5.1) ends radio silence: its
+// Off sits behind the PIN nobody has, and the keys-only wipe keeps the PIN. Without this a forgotten PIN left the
+// whole wipe as the only way to make the radio answer again (radio-silence.md 4)
+static void kp_silence_end(void)
+{
+#if CONFIG_RADIO_SILENCE
+	if (ui_svc_setting_get(UI_SET_SILENCE) != 0) {
+		ui_svc_setting_set(UI_SET_SILENCE, 0);
+		ui_svc_apply(UI_SET_SILENCE, 0);
+	}
+#endif
+}
+#endif
+
 void ui_kp_open_privacy(void)
 {
 	for (uint8_t g = 0; g < GROUPS; g++) {
@@ -8504,6 +8520,7 @@ static void kp_submit_ask(void)
 		// The last of "PIN wipe after" (key-pin.md 4.1): every key wiped, the channels kept, as Wipe all keys; the
 		// radio restarts when it is done. Home meanwhile (the PIN screen has nothing left to open)
 		ui_svc_beep(UI_BEEP_ERROR);
+		kp_silence_end();
 		(void)ui_svc_clear_keys_start();
 		ui_go_home();
 		ui_toast(TR(KP_TOAST_WIPED, "Too many wrong PINs: wiping the keys"));
@@ -8568,6 +8585,9 @@ static void kp_select(uint16_t i, bool hold)
 			// the radio restarts with its key screens open, no PIN set. A press says so
 			kp_forget();
 			if (hold && ui_svc_keypin_lost_wipe()) {
+#if CONFIG_ZEROIZE	// without the wipe nothing starts here (ui_svc_keypin_lost_wipe is false)
+				kp_silence_end();
+#endif
 				ui_go_home();
 				ui_toast(TR(KP_TOAST_LOST_WIPE, "Wiping the keys. Don't switch off"));
 			} else {
@@ -9179,8 +9199,11 @@ static void kfm_item(uint16_t i, ui_item_t *it)
 	static const tr_id_t names[KFM_COUNT] = { TRN(KF_ROW_RECEIVE, "Receive a key"), TRN(KF_ROW_SEND, "Send a key"),
 						  TRN(GK_ROW_RECEIVE, "Receive group key"),
 						  TRN(GK_ROW_GENERATE, "Generate a key"),
-						  TRN(NK_ROW, "Key updates"), TRN(NET_ROW, "Net") };
-	if (i >= KFM_COUNT)
+#if CONFIG_OTAR	// (their text stays out of a build without them: tools/i18n.py --used)
+						  TRN(NK_ROW, "Key updates"), TRN(NET_ROW, "Net"),
+#endif
+	};
+	if (i >= kfm_count())
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
 	item_num(it, (uint16_t)(i + 1u));
@@ -9236,9 +9259,11 @@ void ui_kf_open(int32_t key, uint32_t dst)
 			ui_pop();	// the session in its place: Back goes to Stored keys
 		ui_push(SCR_KEY_FILL, !(key == -1 || key == UI_KF_JOIN));	// arg 1: the sender
 		break;
+#if CONFIG_OTAR
 	case UI_KF_NOT_NC:
 		ui_toast(TR(NET_WHY_NOT_NC, "Only a net control adds members"));
 		break;
+#endif
 	case UI_KF_NO_ID:
 		ui_toast(TR(KF_WHY_NO_DMR_ID, "Set this radio's DMR ID first"));
 		break;
@@ -9971,7 +9996,7 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		// A rekey run with its key made: its change moved (to Key change's choice) or cancelled (otar.md 7.9)
 		ui_rekey_view_t r;
 		ui_svc_net_rekey_view(&r);
-		run =r.on && !r.cancel && r.presses == 0;
+		run = r.on && !r.cancel && r.presses == 0;
 		for (unsigned j = 0; j < sizeof nc; j++)
 			out[k++] = nc[j];
 		out[k++] = NET_CHECK;	// every member's keys, in turn (otar.md 30): after those, so rows 1-9 stay
@@ -10732,7 +10757,7 @@ static void nm_item(uint16_t i, ui_item_t *it)
 			sb_u32(&b, r, 1);
 		}
 	} else if (i == NM_REVOKE && (f & UI_NET_M_REVOKED)) {
-		// On Remove alone: beside Remove silently it left no room for the label on the DM-32UV ("Remove ...lently");
+		// On Remove alone: beside Remove silently it left no room for the label on a 160x128 display ("Remove ...lently");
 		// the body says how it was removed
 		sb_str(&b, TR(NM_REVOKED, "removed"));
 	} else if (i == NM_SILENCE) {

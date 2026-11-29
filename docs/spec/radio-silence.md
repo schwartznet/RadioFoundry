@@ -19,7 +19,7 @@ word on Home. Its flash and RAM per radio: [feature-matrix.md](../feature-matrix
 | Where | Name | Values | Stored |
 |---|---|---|---|
 | Settings > Privacy, the last row | Radio silence | Off (default), On | `settings_t.rs_flags` bit 6 (`SETTINGS_RS_SILENCE`), with the radio core's settings: a record from before reads off |
-| Settings > Keys, a side key's press or long press | Radio silence | toggles it, saved as the menu saves it | key function 22 (`KEYFN_SILENCE`, appended after `KEYFN_MONITOR_TOGGLE`) |
+| Settings > Keys, a side key's press or long press | Radio silence | On at once. Off at once too, unless a key PIN is set and locked: then the PIN first (4). Saved as the menu saves it | key function 22 (`KEYFN_SILENCE`, appended after `KEYFN_MONITOR_TOGGLE`) |
 
 It is kept over a restart on purpose: a radio switched on again under silence must not register (ARS) or answer
 before its user turns silence off. The radio core sets `radio_silence_flag` (`radio_silence_set`) whenever its
@@ -76,6 +76,20 @@ Limits worth knowing:
 Home's status strip shows `SIL` (warning color) while radio silence is on, ahead of the other words (DUAL, SCAN,
 ROAM, MON). The side key says what it did: "Radio silence: only PTT transmits" or "Radio silence off".
 
+**Ending it behind a key PIN.** Off makes the radio answer and beacon again, so with a key PIN set and locked both
+ways to it ask for the PIN first: Settings > Privacy, and the side key ([key-pin.md](key-pin.md) 6). On never asks.
+What ends silence when the PIN can't be typed:
+
+| Case | Way out |
+|---|---|
+| The PIN is forgotten, PIN wipe after is 5 or 10 | The Nth wrong PIN wipes the keys ([key-pin.md](key-pin.md) 4.1) and ends radio silence: the silence bit is cleared in the save that stores the wipe's mark (`keypin_try`), so a wipe finished by a restart ends it too, and the PIN screen tells the radio core (`kp_silence_end`). The PIN stays. Until 2026-11-29 that wipe kept the silence, behind the PIN it also kept |
+| The PIN is forgotten, PIN wipe after is Off | The emergency wipe set to wipe everything, or a wipe of the whole radio by a net control ([zeroize.md](zeroize.md)): the settings go back to their defaults, silence off and no PIN. A net control's Radio silence off ends only a silence a net control turned on (3). In a build without the wipe (`CONFIG_ZEROIZE=n`): writing the firmware and the settings again |
+| "Settings lost" ([key-pin.md](key-pin.md) 5.1): the key screens are shut and no PIN exists | The side key ends silence as it started it, with no PIN screen. OK held on the PIN screen (the wipe of the keys) ends it too. Until 2026-11-29 one press of the side key turned silence on there and only that wipe opened the way back |
+
+The other keys-only wipes (Wipe all keys, the wipe code set to keys only, a net control's wipe of the keys) leave
+radio silence as it is: their user is past the PIN or far away, and a radio wiped from afar must not start to
+transmit by itself.
+
 ## 5. Tests
 
 | Test | What |
@@ -84,5 +98,6 @@ ROAM, MON). The side key says what it did: "Radio silence: only PTT transmits" o
 | `radioFeaturesTest` `test_vox_silence` | The setting saved (`rs_flags`) and shown (`view.silence`); VOX doesn't key under silence, PTT does; VOX on air ends when silence comes on |
 | `radioCoreTest` (position) | Under silence a voice call goes without its GPS Info, even on a channel the codeplug asks it for |
 | `aprsRadioTest` `test_silence` | No timed beacon for two intervals; Send now goes; off again, the timed beacon comes back |
-| `uiFlowTest` | The Privacy row, the side key both ways, Home's `SIL` |
+| `uiFlowTest` | The Privacy row, the side key both ways, Home's `SIL`; behind a key PIN: the side key asks before Off; "Settings lost": the side key ends silence, and so does the wipe; the Nth wrong PIN's wipe ends it, a wrong PIN short of it doesn't |
+| `keypinTest`, `keypinTestNoOtar` | The Nth wrong PIN clears `SETTINGS_RS_SILENCE` in the flash with the wipe's mark, the other `rs_flags` bits kept; four wrong PINs leave it |
 | `keyassignTest` | `KEYFN_SILENCE` is 22, appended |

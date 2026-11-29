@@ -49,6 +49,7 @@ also from the installer's [manual install kit](02-installing.md#install-from-the
 | "...: not in this build" | The feature is switched off in this build, or isn't built yet |
 | The radio is stuck on the hotspot screen | A host has the serial port open. Press **OK**, or stop the host program. Turn **Settings > Connections > Hotspot allowed** off to prevent it |
 | Zone or channel changed by itself | A scan is running (SCAN in the status line). Press **Back** on Home |
+| "Wipe unfinished: service the radio" when the radio starts, or after a wipe | A wipe of the keys could not finish: a part of the radio's memory did not erase or save. The radio tried again at up to three starts and then stopped. Keys or old copies of them may still be stored. Run **Settings > Privacy > Wipe all keys** once more; if the message stays, the memory chip is failing: have the radio repaired, and treat its keys as known to others |
 | qdmr, rfoundry or a hotspot host doesn't find the radio's serial port | USB is in network mode. Switch back in **Tools > USB network**, or turn off **Settings > Connections > USB network at start** and restart. The debug link and MMDVM also answer on UDP port 3334 ([USB network](15-usb-network.md#serial-tools-in-network-mode)) |
 | In network mode the computer gets no address | The radio goes back to serial when the computer doesn't set the adapter up within 10 s. Check that the computer shows a new network adapter, then switch again |
 

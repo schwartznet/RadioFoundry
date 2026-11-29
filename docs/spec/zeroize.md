@@ -104,7 +104,9 @@ someone who unlocks it first is not counted.
 
 Settings > Privacy > **Wipe all keys** erases every key on the radio and keeps the channels, zones and contacts: the
 privacy slots, the traffic keys (AES and the other modes' keys), their copies in RAM and a running key fill session.
-An OTAR net goes with them: the radio's key pair, its keysets and the net's roster (4.1).
+An OTAR net goes with them: the radio's key pair, its keysets and the net's roster (4.1), in a build without OTAR
+too. Such a build has no Net screen to leave a net by, so this is how a radio that joined a net under a build with
+OTAR is taken out of it there; better, leave the net before installing an image without OTAR.
 It runs the same steps as a wipe with Wipe what at Keys only (4.1, 4.2, 4.5), whatever Wipe what is set to, and the
 radio restarts. It needs no wipe code and always asks first, whatever Wipe confirm says: **OK** clears, any other key
 goes back. A failure shows as for the wipe (4.5), and **OK** tries the keys again.
@@ -126,7 +128,7 @@ Erased with sector erases, read back blank.
 | Traffic keys (0x1900-0x1CFF) and system secrets (0x0300-0x03FF) | The codeplug settings area, EEPROM image 0xE000 ([codeplug-settings.md](codeplug-settings.md), [channel-modes.md](channel-modes.md) 5.4, 7.4) | The two families removed, the rest kept: one journaled rewrite of the area's sector. An area that can't be read as ours (damaged, a later version, the sector buffer taken by a CPS session) or rewritten may hold keys all the same: its sector is erased | The area's sector and its reserved continuation (0xF000) erased |
 | Privacy key slots | The settings ring ([settings-store.md](settings-store.md) 3.1) | The slots zeroed in the live copy, then the scrub below | The settings back to their defaults, then the scrub |
 | An OTAR net's roster (0x1E00-0x1E3F; [otar.md](otar.md) 13, 31) | The codeplug settings area, as the traffic keys | Removed in the same rewrite. It holds public keys, no secret, but it names who may command the radio: left behind, a net control of the net wiped away would still be listed in the next net the radio joins | Erased with the area |
-| The OTAR net in the settings: the radio's key pair and net, its keysets, the randomness pool's seed, the net's channel, its net controls' DMR IDs and message numbers, a withdrawn keyset, an open rekey run, the mark of a net control's wipe still owed ([otar.md](otar.md) 7.5) | The settings ring | Zeroed in the live copy, then the scrub. The radio's own message number is kept (it only goes up). The wipe's mark stays when the key erase failed: the next start wipes again | The settings back to their defaults, then the scrub |
+| The OTAR net in the settings: the radio's key pair and net, its keysets, the randomness pool's seed, the net's channel, its net controls' DMR IDs and message numbers, a withdrawn keyset, an open rekey run, the mark of a net control's wipe still owed ([otar.md](otar.md) 7.5) | The settings ring | Zeroed in the live copy, then the scrub. The radio's own message number is kept (it only goes up). The wipe's mark stays when a flash step failed (4.6). In every build, with OTAR or without: the fields are in every build's settings, key fill keeps the pool's seed without OTAR, and a radio that was in a net under a build with OTAR still holds the rest. Until 2026-11-29 a build without OTAR kept them all through every wipe | The settings back to their defaults, then the scrub |
 
 **The scrub** (`settings_scrub`). Every old settings record holds the keys of its day, so zeroing the live copy and
 saving isn't enough. Under the storage lock, in this order:
@@ -143,8 +145,8 @@ The scrub is power-safe: at every instant the ring holds a whole valid set, the 
 the new one after it. A power cut never brings the radio up on its defaults (the key PIN off, the wipe code off), and
 the region never looks foreign. After a cut before step 3 completes the radio still has its old settings, the keys in
 them included; after a cut in step 4 it has the new ones and some old sectors still hold old records. Neither is
-finished at the next start by the store itself: the caller runs the scrub again (the emergency wipe is started again
-by its user; Leave is open concern 1 below). When the scrub returns true, no old record is left.
+finished at the next start by the store itself: the caller runs the scrub again (a wipe by its mark, 4.6; Leave is
+open concern 1 below). When the scrub returns true, no old record is left.
 
 A ring of two sectors with the set in force across both has no free sector: an ordinary save first draws the set
 into one. When a step fails (a sector that doesn't erase or a save that doesn't read back), the scrub falls back on
@@ -237,15 +239,36 @@ its codeplug without keys (Keys only).
 
 A step that fails doesn't stop the others: every step runs, RAM is cleared, and the wipe screen lists what failed
 ("Wipe incomplete: keys area, settings, codeplug, purge") and stays, with no restart, so the radio is never left half
-wiped without saying so. OK on that screen runs the wipe again. A radio whose storage isn't usable (no flash map, a
-foreign region: settings-store.md 5) has stored no key, so only RAM is cleared.
+wiped without saying so. OK on that screen runs the wipe again.
+
+| Storage | The wipe |
+|---|---|
+| No flash map, or a flash that didn't start | Nothing was ever stored: only RAM is cleared, and the wipe says done |
+| Another firmware's settings area ([settings-store.md](settings-store.md) 5), not claimed, or whose claim failed | The keys in the codeplug can't be erased (every write goes through the journal, which is in that area): `keys area` is reported and nothing restarts. Until 2026-11-29 the wipe said done and restarted with the keys still stored |
+
+A wipe started from another screen than its own (the PIN screen's "Settings lost" wipe and the Nth wrong PIN,
+[key-pin.md](key-pin.md) 4.1, 5.1; a net control's, [otar.md](otar.md) 7.5) is a storage job like any other, and the
+job slot may hold another write at that moment. The UI's tick posts it once the slot is free (`ui_svc_wipe_poll`).
+Until 2026-11-29 only the wipe's own screen and the OTAR engine asked again, so such a wipe could wait for good while
+the radio said it was wiping. When a wipe of that kind ends with a step failed, the same tick says so with a toast,
+"Wipe unfinished: service the radio": there is no screen to list what failed.
 
 ### 4.6 A wipe owed at the start
 
-A wipe must not be lost to a power cut, so a mark is saved before anything is erased (`settings_t.otar_wipe_pend`: 1
-the keys, 2 the whole radio). The Nth wrong key PIN ([key-pin.md](key-pin.md) 4.1; in every build with the wipe) and
-a net control's wipe ([otar.md](otar.md) 7.5, 32) save it before they answer. Every other wipe (the wipe code, Wipe
-all keys) saves it as its first step (`zeroize_run`). A whole wipe owed stays a whole one.
+A wipe must not be lost to a power cut, so a mark is saved before anything is erased (`settings_t.otar_wipe_pend`).
+The Nth wrong key PIN ([key-pin.md](key-pin.md) 4.1; in every build with the wipe) and a net control's wipe
+([otar.md](otar.md) 7.5, 32) save it before they answer. Every other wipe (the wipe code, Wipe all keys) saves it as
+its first step (`zeroize_run`). A whole wipe owed stays a whole one.
+
+| Bits of `otar_wipe_pend` | Meaning |
+|---|---|
+| 0-1 | What is owed: 0 nothing, 1 the keys (the keys-only wipe from its first step), 2 the whole radio, 3 the clean-up alone (below) |
+| 2-3 | 0. Any other value: no mark, nothing runs |
+| 4-7 | The runs of this wipe that came to their end with a flash step failed, saturating at 15 |
+
+1 and 2 with no count are what every firmware since the mark exists writes, and they mean what they did. A firmware
+from before 2026-11-29 reads a mark with a count, or 3, as no mark: flashed back to it, a radio forgets a wipe whose
+run failed.
 
 The mark stays through the wipe. The settings scrub (4.1) puts the new set in force first and erases the old
 records after, so the new set holds the mark too. The wipe clears it with one more save after its last flash step,
@@ -254,25 +277,46 @@ Until 2026-11-29 the mark was cleared before the scrub: a cut during the scrub's
 them, behind a valid new set, and nothing finished the job. The key PIN's count of wrong tries is set to 0 by the
 same last save ([key-pin.md](key-pin.md) 4.1).
 
-A radio that starts with the mark wipes then (`zeroize_boot`, called by the start-up task in `app.c`): after the
-radio core is up, so it can drop its keys (4.2), and before the keypad, the UI and the cable start. Then it restarts,
-as after any wipe. The display stays blank for that second. It doesn't depend on OTAR: until 2026-11-29 only the
-OTAR engine looked for the mark, so a build without OTAR never ran a wipe the key PIN owed.
+**The clean-up alone.** Once the keys are out of the codeplug and the settings, what a failed or interrupted wipe
+still owes is old copies: the settings scrub and the purge. The mark says so (3): in the set the scrub of a keys-only
+wipe saves, and at the end of any wipe whose keys and codeplug steps went and whose scrub or purge didn't. A run for
+that mark scrubs and purges and does nothing else: no key is taken out of the codeplug or the settings, and the radio
+core drops none. Until 2026-11-29 the mark stayed a wipe's, so a radio whose scrub kept failing wiped the keys its
+owner had loaded since, at every start and without a word. A whole wipe whose codeplug or native step failed stays
+a whole wipe owed.
+
+**The save that clears the mark fails.** The wipe reports `settings` and nothing restarts. The flash still holds the
+mark, and a restart would wipe and restart again for as long as that save fails. The settings store tries the save
+again by itself (the poll's retry, [settings-store.md](settings-store.md) 4).
+
+A radio that starts with the mark runs what it names (`zeroize_boot`, called by the start-up task in `app.c`): after
+the radio core is up, so it can drop its keys (4.2), and before the keypad, the UI and the cable start. Then it
+restarts, as after any wipe. The display stays blank for that second. It doesn't depend on OTAR: until 2026-11-29
+only the OTAR engine looked for the mark, so a build without OTAR never ran a wipe the key PIN owed.
 
 | Case | What happens |
 |---|---|
-| A build with OTAR | The wipe has run and cleared the mark before the OTAR engine looks for it (`zz_follow`), so nothing is wiped twice |
-| A flash step failed | No restart: the radio comes up. The mark stays, and the next start tries again. The radio core not answering in time (4.2) is not such a step |
-| The power is cut during this wipe | The mark is still there: the next start wipes again, from the first step |
-| The power is cut during the save that clears the mark | The set before it is in force, with the mark: one more wipe of a radio that holds no key |
+| A build with OTAR | The start has run the wipe and cleared or counted the mark before the OTAR engine looks for it (`zz_follow`: a mark of 1 or 2 with no count, at the engine's start only), so nothing is wiped twice. Until 2026-11-29 the engine looked again whenever the net opened: a mark left by a failed run wiped the keys of a join made after it |
+| A flash step failed | No restart: the radio comes up and says "Wipe unfinished: service the radio" (a toast at the UI's first tick). The mark stays, counted. The radio core not answering in time (4.2) is not such a step |
+| It failed at 3 runs (`ZEROIZE_BOOT_TRIES`) | The start leaves the mark alone: nothing is erased or written, the radio comes up as it is and says the same at every start. A flash that fails the same step every time is not worn further, and nothing more is wiped behind the user's back. The owner's own wipe (the wipe code, Wipe all keys) still runs, and ends it when it goes through. The Nth wrong key PIN makes a keys-only mark afresh (a whole wipe owed stays one, with its count) |
+| The power is cut during this wipe | The mark is still there, and the run isn't counted (only a run that came to its end is): the next start runs it again, from its first step. Cutting the power never uses up a try |
+| The power is cut during the save that clears the mark | The set before it is in force, with the mark: one more run on a radio that holds no key |
+| The count can't be saved (the ring takes no save at all) | The mark in the flash is as it was: every start runs it and says "unfinished". Nothing bounds that; such a radio can't save a setting either |
 | A detour's hold ([debuglink.md](debuglink.md) 7.4) | The mark is stored during the hold with the key PIN's fields, and the release keeps it (`settings.c`, `kp_through`) |
-| A value other than 1 or 2 | No mark: nothing runs |
+
+Not done: key fill and the cable's key writes are not refused while a mark is stored. With the clean-up alone owed
+they lose nothing; with a wipe of 1 or 2 still owed (its keys' step failed) keys loaded now go at the next start that
+still has a try, and the toast at each start is the only warning.
 
 The mark of lost settings (`kp_flags` bit 1, [key-pin.md](key-pin.md) 5.1) is cleared by a wipe of either scope when
 the keys' step went. It stays when that step failed, and on a radio whose storage the wipe can't write. A claim of
 the settings area that was asked for and hasn't run yet ([settings-store.md](settings-store.md) 5) is done by the
-wipe first, so the wipe the PIN screen starts on such a radio (key-pin.md 5.1) erases the keys whichever of the two
-the housekeeping task reaches first.
+wipe first, as the housekeeping task's poll does it (`settings_poll`: the claim, the settings store attached to the
+claimed ring, the settings saved there with the mark of lost settings). So the wipe the PIN screen starts on such a
+radio (key-pin.md 5.1) erases the keys whichever of the two the housekeeping task reaches first, its own mark is in
+the flash before the first key goes, and the scrub is the power-safe one. A power cut at any flash unit of the claim
+and the wipe leaves a radio that is locked again or that starts with the wipe's mark, never one that starts open
+with a key stored.
 
 ## 5. Settings store fields
 
@@ -304,10 +348,19 @@ Page 1, appended after `reserved11` (an older record reads no code and the defau
   reads as the built-in set (keys + codeplug); RAM copies cleared, the hook called, a failed erase reported.
   `test_owed_at_start`: a wipe owed (4.6) runs at the start in both scopes and restarts, nothing runs without the
   mark or at the start after it, a failed keys' step keeps the mark. `test_lost_mark`: the mark of lost settings
-  goes with the keys and stays when the keys' step failed or the storage isn't ours. `wipe_cut_run`: a wipe of each
+  goes with the keys and stays when the keys' step failed or the storage isn't ours; a wipe on another firmware's
+  area that isn't claimed, or whose claim fails, reports the keys' step. `wipe_cut_run`: a wipe of each
   scope with the power cut after every flash unit of it (9,602 and 1,402 cut points), then a start as the firmware
-  makes it: no copy of a key is left in the flash, and the wipe that ran to its end leaves no mark and the PIN's
-  count at 0.
+  makes it: no copy of a key is left in the flash, the wipe that ran to its end leaves no mark and the PIN's
+  count at 0, no cut run says "done" with the mark still stored, and none is counted as a failed run.
+  `lost_claim_cuts`: the claim and the wipe the PIN screen starts on another firmware's settings area, cut after
+  every flash unit (11,018 cut points, the area full of foreign bytes and with one foreign sector): the start after
+  it is locked again or wipes by its mark, never open with a key stored. `test_unfinished` (4.6): a wipe whose scrub
+  keeps failing leaves the clean-up's mark, the starts after it take no key loaded since, the third failed run is
+  the last a start makes, and a keys' step that keeps failing is bounded the same way. `test_wipe_job`: a wipe
+  started while the job slot is taken is posted by the UI's tick, and an unfinished one is said once.
+  `zeroizeTestNoOtar` is the same test built without OTAR: the keys-only wipe clears the net's fields and the pool's
+  seed there too.
 - `tests/host/keyFillTest.c`: key fill's hook with no session, a listening receiver and a receiver whose store job
   hasn't run: the session zeroed in place, nothing sent after, the port closed, the low power override given back, the
   block freed by the UI task's next tick, nothing stored; the randomness pool as at power on.
@@ -315,4 +368,7 @@ Page 1, appended after `reserved11` (an older record reads no code and the defau
   current content and the mount survive.
 - `tests/host/uiFlowTest.c`: the settings rows, setting and clearing the code, the code on Home and while locked
   with the confirmation on and off, a wrong code, wrong codes while locked, Find and the VFO entry with other digits
-  and with the code, the code with PTT held.
+  and with the code, the code with PTT held; the toast for a wipe the start left unfinished and for one the PIN
+  screen started that failed.
+- `tests/host/otarEngineTest.c`: the engine starts a wipe for a mark of 1 or 2 at its start only, not when the net
+  opens, and not for a counted mark or the clean-up's.

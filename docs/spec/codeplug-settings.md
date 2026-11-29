@@ -137,7 +137,7 @@ write cut short damages one slot and never the way to the next.
 - **Who writes it.** Only OTAR's store (`codeplug_traffic_key_set` from the engine). Key fill, the menu and the
   cable write the area. So the log holds only keys a net manages, and at each start a live slot of the managed
   system that no keyset names (active, next, previous) is retired.
-- **OTAR.** The old key is retired when its overlap ends, at once: the 20 minutes of [otar.md](otar.md) 37 go, and
+- **OTAR.** The old key is retired when its overlap ends, at once: the 30 minutes of [otar.md](otar.md) 37 go, and
   with them the saved mark. The first store after the update goes to the log; the old key still in the area is
   removed by one last rewrite.
 

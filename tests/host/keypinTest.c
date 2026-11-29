@@ -267,13 +267,23 @@ static void test_stored_first(void)
 	now_ms += 16u * 60u * 1000u;
 	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
 	settings_poll(now_ms);
+	// Radio silence on meanwhile: its Off asks for the PIN (spec 6), so the wipe a forgotten PIN ends in ends it,
+	// in the same save as the mark (radio-silence.md 4). A wrong PIN short of the Nth doesn't
+	settings_t *rs = settings_begin();
+	rs->rs_flags = SETTINGS_RS_SILENCE | SETTINGS_RS_KEY_BEEP;
+	settings_end(now_ms);
+	CHECK(settings_flush());
 	for (int i = 0; i < 4; i++) {
 		now_ms += 16u * 60u * 1000u;
 		CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
 	}
+	CHECK(SETTINGS_FIELD(rs_flags) == (SETTINGS_RS_SILENCE | SETTINGS_RS_KEY_BEEP));
 	now_ms += 16u * 60u * 1000u;
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE);
 	restart();
+#if CONFIG_ZEROIZE
+	CHECK(SETTINGS_FIELD(rs_flags) == SETTINGS_RS_KEY_BEEP);	// silence off in the flash, the other bits kept
+#endif
 	// The count stays at N until the wipe has run (zeroize_run starts it again, zeroizeTest): a power cut before the
 	// wipe buys no fresh tries, and a further wrong try says wipe again
 	CHECK(keypin_wrong() == 5 && keypin_is_set() && keypin_wipe_after() == 5);
@@ -283,6 +293,17 @@ static void test_stored_first(void)
 #endif
 	now_ms += 16u * 60u * 1000u;
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE && keypin_wrong() == 6);
+#if CONFIG_ZEROIZE
+	// A mark that counts its failed runs (bits 4-7, zeroize.md 4.6): a whole wipe owed stays one, with its count; the
+	// clean-up alone, or a keys-only wipe whose runs failed, becomes a keys-only wipe owed afresh
+	static const uint8_t was[] = { 0x22, 0x13, 0x31 }, is[] = { 0x22, 1, 1 };
+	for (unsigned i = 0; i < sizeof was; i++) {
+		settings_begin()->otar_wipe_pend = was[i];
+		settings_end(now_ms);
+		now_ms += 16u * 60u * 1000u;
+		CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE && SETTINGS_FIELD(otar_wipe_pend) == is[i]);
+	}
+#endif
 	settings_t *wd = settings_begin();	// the wipe done, as zeroize_run ends: the mark and the count go
 	wd->otar_wipe_pend = 0;
 	wd->kp_flags &= (uint8_t)~(0x0Fu << SETTINGS_KP_WRONG_SHIFT);

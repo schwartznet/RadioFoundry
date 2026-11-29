@@ -43,6 +43,11 @@ enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2 };
 // HELLO flags. A radio from before a flag reads only the bits it knows, and sends the others 0
 #define OTAR_HELLO_NEXT		0x01u	// a next keyset is held (its number is in the message)
 #define OTAR_HELLO_NO_CLOCK	0x02u	// the sender has no clock: its net control sends TIME with the answer (7.4)
+// No next keyset is held, and the next keyset's field carries the check value of the active keyset's key in its
+// three low octets (otar_msg_t.kcv; otar.md 38): a HELLO then names a key, not only a number. Never with NEXT. A
+// radio from before reads that field only with NEXT set, so the length and the version stay
+#define OTAR_HELLO_KCV		0x04u
+#define OTAR_HELLO_CLOCK	0x08u	// the sender's clock is from GPS or a net control's TIME, not set by hand (38)
 // REKEY flags (7.1)
 #define OTAR_RK_CLOCK	0x01u	// change over at the changeover time by the member's clock
 #define OTAR_RK_NOW	0x02u	// the net's active key: change over to it once stored (a member that missed it, 9)
@@ -100,7 +105,8 @@ typedef struct {
 	uint8_t result;
 	uint8_t kcv[3];
 	uint32_t echo;		// the message number of the message it answers (7.2)
-	// HELLO: the active keyset's number in keyset, the next one's here (0 none)
+	// HELLO: the active keyset's number in keyset, the next one's here (0 none); with OTAR_HELLO_KCV the active
+	// key's check value in kcv
 	uint32_t next_keyset;
 	// ZEROIZE, WIPE: the DMR ID of the radio told to wipe its keys (the whole radio)
 	uint32_t target;

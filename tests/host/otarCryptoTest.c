@@ -228,6 +228,25 @@ static void test_msgs(void)
 	n = otar_hello_build(buf, &swapped, kmac, &m);
 	CHECK(n == (int)OTAR_HELLO_LEN && otar_open(buf, n, &swapped, NULL, kmac, &got));
 	CHECK(got.type == OTAR_HELLO && got.keyset == 6 && got.next_keyset == 7 && got.flags == 1);
+	// ... with the active key's check value where no next keyset is named (otar.md 38): the same length; with a
+	// next keyset the place is the number's and the flag counts for nothing
+	memset(&m, 0, sizeof m);
+	m.net_id = 0xE721;
+	m.msgnum = 7;
+	m.keyset = 6;
+	m.flags = OTAR_HELLO_KCV | OTAR_HELLO_CLOCK;
+	m.kcv[0] = 0xA1;
+	m.kcv[1] = 0xB2;
+	m.kcv[2] = 0xC3;
+	n = otar_hello_build(buf, &swapped, kmac, &m);
+	CHECK(n == (int)OTAR_HELLO_LEN && otar_open(buf, n, &swapped, NULL, kmac, &got));
+	CHECK(got.keyset == 6 && got.next_keyset == 0 && got.flags == (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK) &&
+	      got.kcv[0] == 0xA1 && got.kcv[1] == 0xB2 && got.kcv[2] == 0xC3);
+	m.next_keyset = 7;
+	m.flags = OTAR_HELLO_NEXT | OTAR_HELLO_KCV;
+	n = otar_hello_build(buf, &swapped, kmac, &m);
+	CHECK(otar_open(buf, n, &swapped, NULL, kmac, &got) && got.next_keyset == 7 && got.flags == OTAR_HELLO_NEXT &&
+	      (got.kcv[0] | got.kcv[1] | got.kcv[2]) == 0);
 
 	// ROSTER: one entry, from a net control to a member
 	memset(&m, 0, sizeof m);

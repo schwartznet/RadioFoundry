@@ -109,7 +109,8 @@ Settings > Privacy > **PIN wipe after**: Off (the default), 5 wrong or 10 wrong 
 Key PIN, behind the PIN like the rest of Privacy; in a build with the emergency wipe, `CONFIG_ZEROIZE`). With it set,
 the Nth wrong PIN in a row wipes every key and keeps the channels: the keys-only wipe, the one Wipe all keys and the
 wipe code's Wipe after run ([zeroize.md](zeroize.md) 3.2), then the restart. The radio says "Too many wrong PINs:
-wiping the keys" and goes Home. The PIN and this setting stay (the keys-only wipe keeps them, 5). The count stays at
+wiping the keys" and goes Home. The PIN and this setting stay (the keys-only wipe keeps them, 5). Radio silence ends
+with this wipe ([radio-silence.md](radio-silence.md) 4): its Off is behind the PIN that stays. The count stays at
 N until the wipe is done: the wipe's last save sets it to 0 with the mark below. Until 2026-11-29 the Nth try set it
 to 0 itself, so a power cut before the wipe could buy N fresh tries with no wait.
 
@@ -158,7 +159,7 @@ no lock. Now it never drops the PIN silently while keys remain.
 | The settings load | Keys in the codeplug settings area (a system secret or a traffic key, 10) | The radio |
 |---|---|---|
 | A set of ours (`loaded`, `upgraded`) | any | As stored: the PIN that is set, or none |
-| The defaults over a blank ring (a new radio, a ring just claimed: only the ownership mark) | any | No PIN, open. Nothing was lost |
+| The defaults over a blank ring (a new radio: only the ownership mark) | any | No PIN, open. Nothing was lost |
 | The defaults over a ring that holds something: records that aren't ours, records of a layout it can't read, torn slots (`settings.lost`, [settings-store.md](settings-store.md) 2.2) | none | No PIN, open: nothing to guard |
 | The same | some | **Locked** |
 | Another firmware's settings area, or ours damaged until no record is valid (`settings.load=foreign`) | none | No PIN, open |
@@ -170,6 +171,8 @@ set (`keypin_set` refuses). The PIN screen says "Settings lost: hold OK to wipe 
 wipe the keys". OK held runs the keys-only wipe ([zeroize.md](zeroize.md) 3.2): every key goes, the channels stay,
 the radio restarts open with no PIN, and the owner sets a PIN and loads the keys again. The emergency wipe of keys
 and codeplug ends it too. Nothing else does: the firmware has no settings restore that could bring the old PIN back.
+One gate is left open: the Radio silence side key ends silence without the PIN screen (6), since no PIN could be
+typed there, and the wipe from the PIN screen ends radio silence too.
 
 **Stored.** `kp_flags` bit 1 (`SETTINGS_KP_LOST`), set at that start and saved at the next settings poll, so the
 first record written after the loss carries it and every later start is locked by the record. A power cut before
@@ -180,9 +183,22 @@ it (the key PIN's fields are no part of a hold, 4).
 **Another firmware's settings area.** The radio saves nothing there until it is claimed
 ([settings-store.md](settings-store.md) 5), so the mark stays in RAM and each start finds the same again. A wipe
 can't write that storage either. So OK held on the PIN screen claims the area first, then wipes the keys: the owner
-asked for it under "Settings lost", and the claim erases only the settings ring and the journal. `rfoundry_debug.py
-storage claim` reads the ring before it claims, and a locked radio refuses that read (10.3): on such a radio the
-wipe from the PIN screen is the way.
+asked for it under "Settings lost", and the claim erases only the settings ring and the journal. The debug link's
+claim is refused on a locked radio (10.3), as is the read `rfoundry_debug.py storage claim` makes before it: on such
+a radio the wipe from the PIN screen is the way.
+
+The lock holds through that claim and wipe, whenever the power is cut:
+
+| The cut falls | The next start finds | The radio |
+|---|---|---|
+| In the claim | The area still another firmware's, or a ring of ours with one torn slot and no set: the claim writes a slot with only our magic before it erases the ring, so the ring never reads as a new radio's ([settings-store.md](settings-store.md) 5) | Locked again: `settings.lost` with keys stored. OK held starts over |
+| After the claim's save, before the wipe's mark | A set of ours with the mark of lost settings (the live settings are saved into the claimed ring at once) | Locked by the record |
+| In the wipe | The same set with the wipe's mark, saved before the first key goes ([zeroize.md](zeroize.md) 4.6) | Wipes by itself before the UI starts |
+
+Until 2026-11-29 the claim left a blank ring of ours and the wipe saved nothing before the keys went: a cut right
+after the claim gave a radio that started open, with no PIN and its keys still stored, and a cut before that cost
+nothing, so it could be tried again. When the claim fails (a sector that doesn't erase) the wipe reports the keys'
+step and nothing restarts; the radio says "Wipe unfinished: service the radio" and stays locked.
 
 **What can't be told apart, and which way it fails.**
 
@@ -227,7 +243,7 @@ asks for the PIN too (injected key presses meet the same gates):
 | The channel editor on a plain channel | Edited and saved as ever. The AES key and Encrypted only rows ask first; a channel the Mode row made one of a kind asks at the save |
 | The quick menu's Privacy | On at once. Off goes to Settings > Privacy through the PIN screen, whatever the unlock (Home is always locked) |
 | Back on Home ("Changes undone") | Doesn't turn privacy off |
-| The Radio silence side key ([radio-silence.md](radio-silence.md) 4) | On at once, on any screen. Off opens the PIN screen over the screen the key was pressed on: Radio silence is a Privacy row, and ending it makes the radio answer and beacon again. The right PIN ends silence with no second press ("Radio silence off") and goes back to that screen; Back or a wrong PIN leaves silence on. Unlocked (inside the key screens), off at once. Until 2026-11-29 the side key ended silence with no PIN |
+| The Radio silence side key ([radio-silence.md](radio-silence.md) 4) | On at once, on any screen. Off opens the PIN screen over the screen the key was pressed on: Radio silence is a Privacy row, and ending it makes the radio answer and beacon again. The right PIN ends silence with no second press ("Radio silence off") and goes back to that screen; Back or a wrong PIN leaves silence on. Unlocked (inside the key screens), off at once. Until 2026-11-29 the side key ended silence with no PIN. Under "Settings lost" (5.1) off at once: no PIN exists. A forgotten PIN: the wipe after N wrong PINs ends silence (4.1); the other ways out are in [radio-silence.md](radio-silence.md) 4 |
 
 Not reachable, so not gated: the radio has no delete for a channel; a temporary mode change, the VFO copy and the debug
 link's RADIO ops for them are refused by the radio core on a channel of a kind; saving temporary changes keeps the
@@ -387,6 +403,7 @@ with the PIN typed.
 |---|---|
 | CPS shim area 1 (raw flash) | Served only inside the EEPROM image or the flash image and clear of the settings store, the journal, the staging and native areas (the keys in the image read hidden, 10.1); any other read refused (`-`). qdmr's and the open-firmware CPS's reads stay inside the images |
 | Debug link STORAGE READ | `DL_ST_REFUSED` |
+| Debug link STORAGE CLAIM (the erase of another firmware's settings area, [settings-store.md](settings-store.md) 5) | `DL_ST_REFUSED`: the ring holds the PIN and the mark of lost settings (5.1). On a locked radio the owner claims by OK held on the PIN screen. INFO answers |
 | Debug link READ_MEM | `DL_ST_REFUSED`: RAM and the program flash may hold keys |
 | CPS shim area 5 (the MCU's program flash) | Refused (`-`), as READ_MEM |
 | Debug link CPKV SET and REMOVE of a secret or a guarded record (10) | `DL_ST_REFUSED` (GET of a secret is refused always; a guarded record reads) |

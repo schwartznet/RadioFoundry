@@ -144,7 +144,7 @@ class TestTwoSides(ClaimCase):
         os.environ.pop("XDG_RUNTIME_DIR", None)
         asked = []
 
-        def run(args, cwd=None):
+        def run(args, cwd=None, encoding="utf-8"):
             asked.append(args)
             return "C:\\Users\\me\\AppData\\Local"
         try:
@@ -155,26 +155,149 @@ class TestTwoSides(ClaimCase):
             self.assertEqual(portclaim.claim_dir(), want)
             self.assertEqual(portclaim.claim_dir(), want)
             self.assertEqual(len(asked), 1)                 # cmd.exe is asked once a process
-            self.assertEqual(asked[0][1:], ["/c", "echo %LOCALAPPDATA%"])
+            self.assertEqual(asked[0][1:], ["/u", "/c", "echo %LOCALAPPDATA%"])
             portclaim._windows_dir = False                  # the next tool: from the cache file, cmd.exe not run
-            portclaim._run = lambda args, cwd=None: self.fail("cmd.exe was asked again")
+            portclaim._run = lambda args, cwd=None, encoding=None: self.fail("cmd.exe was asked again")
             self.assertEqual(portclaim.claim_dir(), want)
             # interop off and nothing remembered: WSL's own directory, no error
             portclaim._windows_dir = False
             os.environ["HOME"] = os.environ["USERPROFILE"] = os.path.join(self.tmp.name, "home2")
-            portclaim._run = lambda args, cwd=None: None
-            own = portclaim.claim_dir()
-            self.assertIn("rfoundry-ports", own)
-            self.assertNotEqual(own, want)
-            portclaim._windows_dir = False                  # cmd.exe that doesn't expand the variable
-            portclaim._run = lambda args, cwd=None: "%LOCALAPPDATA%"
-            self.assertEqual(portclaim.claim_dir(), own)
+            portclaim._run = lambda args, cwd=None, encoding=None: None
+            with contextlib.redirect_stderr(io.StringIO()):
+                own = portclaim.claim_dir()
+                self.assertIn("rfoundry-ports", own)
+                self.assertNotEqual(own, want)
+                portclaim._windows_dir = False                  # cmd.exe that doesn't expand the variable
+                portclaim._run = lambda args, cwd=None, encoding=None: "%LOCALAPPDATA%"
+                self.assertEqual(portclaim.claim_dir(), own)
         finally:
             for k, v in saved.items():
                 if v is None:
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+    def wsl_home(self, user="me"):
+        """A WSL tool with no claim directory named and nothing remembered: a home of its own, no XDG_RUNTIME_DIR.
+        Returns the Windows user's AppData\\Local as WSL would see it mounted (with its Temp), and its Windows name"""
+        self.as_wsl()
+        saved = {k: os.environ.get(k) for k in ("RFOUNDRY_CLAIM_DIR", "HOME", "USERPROFILE", "XDG_RUNTIME_DIR")}
+        flags = (portclaim._own_noted, portclaim._run_hung)
+
+        def back():
+            portclaim._own_noted, portclaim._run_hung = flags
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.addCleanup(back)
+        del os.environ["RFOUNDRY_CLAIM_DIR"]
+        os.environ["HOME"] = os.environ["USERPROFILE"] = os.path.join(self.tmp.name, "home")
+        os.environ.pop("XDG_RUNTIME_DIR", None)
+        portclaim._windows_dir = False
+        portclaim._own_noted = portclaim._run_hung = False
+        local = os.path.join(self.tmp.name, "mnt-c", "Users", user, "AppData", "Local")
+        os.makedirs(os.path.join(local, "Temp"))
+        return local, "C:\\Users\\%s\\AppData\\Local" % user
+
+    def fake_subprocess(self, answer):
+        """subprocess.run as portclaim._run calls it: answer(args, timeout) gives the output bytes, or raises.
+        Returns the list of calls made, (args, timeout)"""
+        calls = []
+
+        def run(args, **kw):
+            calls.append((list(args), kw.get("timeout")))
+            return subprocess.CompletedProcess(args, 0, stdout=answer(args, kw.get("timeout")), stderr=b"")
+        saved = subprocess.run
+        subprocess.run = run
+        self.addCleanup(setattr, subprocess, "run", saved)
+        return calls
+
+    def test_windows_user_name_outside_ascii(self):
+        # cmd.exe answers in the console's code page unless /u asks for UTF-16: a name with letters outside ASCII,
+        # read as UTF-8, named no directory, and WSL quietly used its own (review 2026-11-29, L12a)
+        local, win = self.wsl_home("J\u00fcrgen \u0160imi\u0107")
+        portclaim._wsl_path = lambda w: local if w == win else None
+
+        def answer(args, timeout):
+            text = win + "\r\n" if "echo %LOCALAPPDATA%" in args else ""
+            return text.encode("utf-16-le") if "/u" in args else text.encode("cp850", "replace")
+        calls = self.fake_subprocess(answer)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(portclaim.claim_dir(), os.path.join(local, "Temp", "rfoundry-ports"))
+        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(len(calls), 1)
+
+    def test_hung_cmd_is_waited_for_once(self):
+        # Interop present, Windows not answering: one wait of a few seconds, not one per name of cmd.exe, not at
+        # every tool start, and a note that the claims are WSL's only (L12c, L12b)
+        local, win = self.wsl_home()
+        portclaim._wsl_path = lambda w: local if w == win else None
+        hang = [True]
+
+        def answer(args, timeout):
+            if hang[0]:
+                raise subprocess.TimeoutExpired(args, timeout)
+            return (win + "\r\n").encode("utf-16-le")
+        calls = self.fake_subprocess(answer)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            own = portclaim.claim_dir()
+            self.assertEqual(portclaim.claim_dir(), own)        # the same process: remembered
+        self.assertNotIn("mnt-c", own)
+        self.assertEqual(len(calls), 1)                         # the full path would hang as long
+        self.assertLessEqual(calls[0][1], 5.0)
+        self.assertEqual(err.getvalue().count("\n"), 1)         # one line, once
+        self.assertIn("using WSL's own, " + own, err.getvalue())
+        self.assertIn("Windows tools do not see", err.getvalue())
+        portclaim._windows_dir = False                          # the next tool start: not asked again so soon
+        portclaim._own_noted = False
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(portclaim.claim_dir(), own)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(err.getvalue().count("\n"), 2)         # but it says where its claims are
+        # ASK_AGAIN later Windows answers: asked again, the shared directory from then on, the mark gone
+        mark = os.path.join(self.tmp.name, "home", ".cache", "rfoundry", "windows-claim-hung")
+        old = time.time() - portclaim.ASK_AGAIN - 1
+        os.utime(mark, (old, old))
+        hang[0] = False
+        portclaim._windows_dir = False
+        portclaim._own_noted = False
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(portclaim.claim_dir(), os.path.join(local, "Temp", "rfoundry-ports"))
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(os.path.exists(mark))
+        self.assertEqual(err.getvalue().count("\n"), 2)
+
+    def test_interop_off_is_not_a_hang(self):
+        # cmd.exe that can't be started fails at once: both names are tried, nothing is remembered, the note goes out
+        self.wsl_home()
+
+        def answer(args, timeout):
+            raise FileNotFoundError(args[0])
+        calls = self.fake_subprocess(answer)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            own = portclaim.claim_dir()
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "home", ".cache", "rfoundry")))
+        self.assertIn("using WSL's own, " + own, err.getvalue())
+
+    def test_list_names_the_directory(self):
+        # A tool run as another Windows user (an elevated shell) has another directory: the listing says which one it
+        # read, with claims and without (L12b)
+        rc, out, _ = TestReservation.run_cli(self, "list")
+        self.assertEqual(rc, 0)
+        self.assertIn("no port is held or reserved\n", out)
+        self.assertIn("claim directory: %s\n" % self.tmp.name, out)
+        self.alive.add(4242)
+        self.other_hold("COM64")
+        rc, out, _ = TestReservation.run_cli(self, "list")
+        self.assertRegex(out, r"COM64 +open ")
+        self.assertTrue(out.endswith("claim directory: %s\n" % self.tmp.name))
+        self.assertIsInstance(json.loads(TestReservation.run_cli(self, "list", "--json")[1]), list)
 
     def test_wsl_hold_stops_a_windows_tool(self):
         self.as_wsl()
@@ -650,6 +773,21 @@ class TestRadioCheck(unittest.TestCase):
             self.assertIn("not checked (--no-id-check)", text)
         _, bad, said = self.verify(args(expect_id=1), None, why_silent="a radio in update mode runs its loader")
         self.assertIn("a radio in update mode runs its loader", said[0])
+
+    def test_only_what_was_asked_for_is_sent(self):
+        # Review L11 (wave 1): the stream may be another firmware, which has to throw every frame away. --expect-id
+        # alone sent INFO_CHIP too (two questions, each with its retry: four frames into a silent radio)
+        def sent(radio):
+            return [cmd for cmd, _, _ in debuglink.parse_frames(bytes(radio.wrote))]
+        for radio in (FakeRadio(), FakeRadio(silent=True)):
+            self.verify(args(expect_id=4678512), radio)
+            self.assertEqual(sent(radio), [radiocheck.CMD_GET_VIEW])
+        for radio in (FakeRadio(), FakeRadio(silent=True)):
+            self.verify(args(expect_uid=self.UID), radio)
+            self.assertEqual(sent(radio), [radiocheck.CMD_INFO_CHIP])
+        radio = FakeRadio()
+        self.assertIsNone(self.verify(args(expect_id=4678512, expect_uid=self.UID), radio)[1])
+        self.assertEqual(sent(radio), [radiocheck.CMD_GET_VIEW, radiocheck.CMD_INFO_CHIP])
 
     def test_bad_uid_argument(self):
         with self.assertRaises(ValueError):

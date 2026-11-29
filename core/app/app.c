@@ -60,8 +60,9 @@
 #define POWER_OFF_STAY_MS	2000	// auto power off: still running this long after the latch dropped = the knob holds it
 
 // knob: the user switched off (or the battery is flat), so the supply is going away whatever happens; otherwise this
-// is the UI's auto power off, and the knob may still hold the supply: then the radio carries on and says so
-static void power_off(bool knob)
+// is the UI's auto power off, and the knob may still hold the supply: then the radio carries on and says so.
+// noinline: its event not in the housekeeping loop's frame, under the loop's jobs
+static __attribute__((noinline)) void power_off(bool knob)
 {
 	radio_req_ptt(false);		// stop any transmission first
 	radio_req_power_off();		// then what has to go out before the supply drops (ARS deregistration)
@@ -113,9 +114,10 @@ static __attribute__((noinline)) bool keys_stored(void)
 }
 #endif
 
-static void startup_task(void *arg)
+// The start-up, before the housekeeping loop. noinline: inlined, the locals of all it sets up stay in the task
+// function's frame for good, under the loop's jobs: codeplug writes, the task's deepest paths (docs/dev/stack-check.md)
+static __attribute__((noinline)) void startup_init(void)
 {
-	(void)arg;
 	board_init();
 	board.display->init();
 	board.display->set_backlight(100);
@@ -177,7 +179,12 @@ static void startup_task(void *arg)
 #endif
 	hostlink_start();
 #endif	// after the settings: the host link personality depends on them
+}
 
+static void startup_task(void *arg)
+{
+	(void)arg;
+	startup_init();
 	for (;;) {
 		hal_delay_ms(HOUSEKEEPING_MS);
 		settings_poll(hal_millis());	// saves here, so no other task waits for the flash

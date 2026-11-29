@@ -48,11 +48,19 @@ COM60 is reserved by otar-2 since 20:30:00 until 22:00:00: OTAR soak, do not fla
   still refuse: a port that a program has open stays that program's on Windows.
 - **The directory** is per user: `%LOCALAPPDATA%\Temp\rfoundry-ports` on Windows, `$XDG_RUNTIME_DIR/rfoundry-ports`
   or `/tmp/rfoundry-ports-UID` elsewhere; `$RFOUNDRY_CLAIM_DIR` names another (the tests use it). When it can't be
-  written the tools warn once and work without claims.
+  written the tools warn once and work without claims. Per user means: a tool run as another Windows user (an
+  elevated shell under an administrator's account, or a WSL session started from one) has another directory and
+  sees none of these claims. `portclaim.py list` ends with the directory it read ("claim directory: ..."): two
+  listings that name two directories are two sets of claims.
 - **Windows and WSL are one namespace.** A tool under WSL (`$WSL_DISTRO_NAME`, or "microsoft" in `/proc/version`)
-  uses the Windows user's directory through `/mnt/c`: it asks `cmd.exe /c echo %LOCALAPPDATA%` once and remembers the
-  answer in `~/.cache/rfoundry/windows-claim-base`. With interop off, or the drive not mounted, it falls back to
-  WSL's own directory, and `portclaim.py list` says that the Windows tools don't see those claims.
+  uses the Windows user's directory through `/mnt/c`: it asks `cmd.exe /u /c echo %LOCALAPPDATA%` once and remembers
+  the answer in `~/.cache/rfoundry/windows-claim-base`. `/u` makes the answer UTF-16; without it it comes in the
+  console's code page, and a user name with a letter outside ASCII named no directory (until 2026-11-29). With
+  interop off, or the drive not mounted, it falls back to WSL's own directory, and every tool that does says so
+  once, in one line on stderr ("note: port claims: ... using WSL's own, DIR; the Windows tools do not see these
+  claims"). A `cmd.exe` that doesn't answer (interop present, Windows hanging) is waited for 5 s, once, and not
+  asked again for 5 minutes by any tool (`~/.cache/rfoundry/windows-claim-hung`); it answers in 0.05 s when it
+  works. Until 2026-11-29 every tool start waited up to 2 x 10 s.
 - **Port names**: `COM60`, `com60` and `\\.\COM60` are one port, and under WSL so is `/dev/ttyS60`; elsewhere a `/dev`
   symlink is its device. `udp:` and `dmrip:` links are not claimed.
 - **A child tool** started by a tool that holds the port shares its parent's hold.
@@ -127,6 +135,11 @@ the same cable: `dmr.own_id` of GET_VIEW's `dmr` section, and the chip UID of IN
 | can't tell, and `--no-id-check` is given | a notice, then the write | |
 
 `--no-id-check` never lets through a radio that answers with another ID.
+
+Only what was asked for is sent: `--expect-id` alone sends GET_VIEW and no INFO_CHIP, `--expect-uid` alone the
+reverse. On the CPS stream each question is sent twice at most (0.7 s each), so a firmware that isn't RadioFoundry
+gets two debug link frames to throw away for one option, four for both, before the tool says "can't tell" (77).
+Open: what another firmware's CPS mode makes of those bytes has not been tried on a radio.
 
 | Tool | When it can ask |
 |---|---|

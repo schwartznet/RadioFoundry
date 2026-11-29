@@ -516,6 +516,9 @@ static void test_chip(void)
 	// SPLIT's variant op takes raw modem register values; its view is text
 	CHECK(dl_keypin_refuses(DL_CMD_SPLIT, one, 3) && DL_SPLIT_OP_VARIANT == 1, "SPLIT VARIANT (register values) refused");
 	CHECK(!dl_keypin_refuses(DL_CMD_SPLIT, two, 1), "SPLIT VIEW passes");
+	// STORAGE's claim erases the settings ring, the PIN and the mark of lost settings in it (key-pin.md 5.1)
+	CHECK(dl_keypin_refuses(DL_CMD_STORAGE, two, 5) && DL_STORAGE_OP_CLAIM == 2, "STORAGE CLAIM refused");
+	CHECK(!dl_keypin_refuses(DL_CMD_STORAGE, zero, 1) && !dl_keypin_refuses(DL_CMD_STORAGE, two, 0), "STORAGE INFO passes");
 	static const uint8_t pass[] = { DL_CMD_PING, DL_CMD_VERSION, DL_CMD_GET_VIEW, DL_CMD_KEY, DL_CMD_PTT, DL_CMD_RADIO,
 					DL_CMD_SCREENSHOT, DL_CMD_CODEPLUG, DL_CMD_CPKV, DL_CMD_STORAGE, DL_CMD_STUB };
 	for (unsigned i = 0; i < sizeof pass; i++) {

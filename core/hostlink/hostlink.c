@@ -58,9 +58,9 @@
 #define HOSTLINK_TASK_STACK	752
 #else
 // words: MMDVM frames are built on the stack. The deepest chain without the debug link is a CPS write through the stub
-// entry's listener into the VFO record, which copies the settings: 1768 bytes on the deepest board with the CI's
+// entry's listener into the VFO record, which copies the settings: 2080 bytes on the deepest board with the CI's
 // toolchain, and stack-check.md's overhead and margin come on top
-#define HOSTLINK_TASK_STACK	544
+#define HOSTLINK_TASK_STACK	616
 #endif
 #define POLL_MS			5	// hotspot housekeeping while nothing arrives
 #define READ_CHUNK		64

@@ -26,6 +26,7 @@ Unresolved calls, recursion (each cycle counted once) and library functions with
 """
 import argparse
 import bisect
+import concurrent.futures
 import os
 import re
 import shlex
@@ -55,6 +56,9 @@ KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof", "do", "else", "c
             "_Static_assert", "__attribute__", "__asm__", "asm", "alignof", "_Alignof", "offsetof", "defined"}
 QUALIFIERS = {"const", "volatile", "struct", "union", "enum", "unsigned", "signed", "register", "restrict", "static",
               "extern", "inline", "__restrict", "__inline", "__volatile__"}
+# Types of values that are numbers: a parameter declared with one (or as a pointer to one) never holds a function
+DATA_TYPES = {"char", "short", "int", "long", "float", "double", "bool", "_Bool", "size_t", "uint8_t", "int8_t",
+              "uint16_t", "int16_t", "uint32_t", "int32_t", "uint64_t", "int64_t"}
 
 DEFAULT_LIB_BYTES = 64
 
@@ -377,9 +381,14 @@ def parse_params(text):
 class FileText:
     """One source file: code without comments, line offsets, top-level function bodies, macros"""
 
-    def __init__(self, path, raw):
+    def __init__(self, path, raw, inactive=None):
         self.path = path
         self.raw_lines = raw.split("\n")
+        if inactive:
+            # what the build's preprocessor left out (inactive_lines): this build has no such code, so nothing in it
+            # stores a pointer or defines a macro. Emptied, not removed: the line numbers stay the compiler's
+            self.raw_lines = ["" if i in inactive else ln for i, ln in enumerate(self.raw_lines)]
+            raw = "\n".join(self.raw_lines)
         # preprocessor lines blanked: an #if inside an initializer would hide the member after it
         self.code = re.sub(r"(?m)^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group(0)),
                            strip_comments(raw))
@@ -463,7 +472,7 @@ class Struct:
 class CModel:
     """What the sources say about function pointers: struct types, and which functions each pointer can hold"""
 
-    def __init__(self, graph, root, files, headers):
+    def __init__(self, graph, root, files, headers, inactive=None):
         self.g = graph
         self.root = root
         self.files = {}		# path -> FileText (sources and headers)
@@ -477,14 +486,16 @@ class CModel:
         for p in list(files) + list(headers):
             raw = self.read(p)
             if raw is not None:
-                self.files[p] = FileText(p, raw)
+                self.files[p] = FileText(p, raw, (inactive or {}).get(p))
         self.params = {}	# function name (param_fn) -> parameter names
+        self.param_types = {}	# function name (param_fn) -> their type words (None: a function pointer)
         self.defined_in = {}	# function name -> files that define it
         self.global_in = {}	# function name -> files that define it without static
         for p, ft in self.files.items():
             self.scan_types(ft)
             for _s, _e, name, params in ft.funcs:
                 self.params.setdefault(self.param_fn(ft, name), [pn for pn, _t in params])
+                self.param_types.setdefault(self.param_fn(ft, name), [pt for _n, pt in params])
                 self.defined_in.setdefault(name, set()).add(p)
                 if name not in ft.statics:
                     self.global_in.setdefault(name, set()).add(p)
@@ -586,7 +597,7 @@ class CModel:
                 self.file_vars.setdefault((ft.path, m.group(1)), "?")
         for m in re.finditer(r"\btypedef\s+(?:struct\s+|union\s+)?(" + IDENT + r")\s+\**\s*(" + IDENT + r")\s*;", t):
             self.alias.setdefault(m.group(2), m.group(1))
-        for m in re.finditer(r"\bextern\s+(?:const\s+)?(?:struct\s+)?(" + IDENT + r")\s+(?:const\s+)?\**\s*"
+        for m in re.finditer(r"\bextern\s+(?:const\s+)?(?:struct\s+)?(" + IDENT + r")(?:\s+|\s*(?=\*))(?:const\s+)?\**\s*"
                              r"(?:const\s+)?(" + IDENT + r")\s*[;\[]", t):
             self.globals.setdefault(m.group(2), m.group(1))
 
@@ -616,10 +627,30 @@ class CModel:
             self.binds.setdefault(key, set()).add(ref)
             if key[0] == "m":		# also reachable by the field name alone, for call sites of unknown type
                 self.binds.setdefault(("f", key[2]), set()).add(ref)
-            elif key[0] == "f":		# stored where the type is unknown: a candidate for every type's field
+            elif key[0] == "f" and not self.is_data(ref):
+                # stored where the type is unknown: a candidate for every type's field of that name. Not a number
+                # or a pointer to bytes, though: xfer->buffer = buffer (a uint8_t *) in one driver would make every
+                # function that ever met a "data" or "buf" a target of another module's io->buffer()
                 self.binds.setdefault(("u", key[1]), set()).add(ref)
             elif key[0] == "v":		# and a file's variable by its name from other files (extern)
                 self.binds.setdefault(("g", key[2]), set()).add(("key", key))
+
+    def is_data(self, ref):
+        """A stored value that is a parameter declared as a number or as a pointer to one (uint8_t *buf, int n), or
+        a variable its file declares only so (uint16_t id; p->marks = BIT(id)): it never holds a function. void *
+        and struct types may, and so may anything whose type isn't in sight"""
+        if ref[0] != "key" or ref[1] is None:
+            return False
+        k = ref[1]
+        if k[0] == "p":
+            types = self.param_types.get(k[1], [])
+            return k[2] < len(types) and types[k[2]] in DATA_TYPES
+        if k[0] != "v" or k[1] not in self.files or (k[1], k[2]) in self.file_vars:
+            return False
+        decls = re.findall(r"\b(" + IDENT + r")(?:\s+|\s*(?=\*))(?:const\s+|volatile\s+)*\**\s*(?:const\s+)?" +
+                           re.escape(k[2]) + r"\s*(?:\[[^\]]*\]\s*)*[;=,)]", self.files[k[1]].code)
+        decls = [d for d in decls if d not in KEYWORDS and d not in QUALIFIERS]
+        return bool(decls) and all(d in DATA_TYPES for d in decls)
 
     def name_ref(self, ft, off, name):
         """A function (by title; a source function the build inlined or folded by its bare name), or the pointer a
@@ -703,7 +734,7 @@ class CModel:
     def scan_values(self, ft):
         t = ft.code
         # initialized declarations of a known struct type, and compound literals
-        for m in re.finditer(r"\b(?:struct\s+|union\s+)?(" + IDENT + r")\s+(?:const\s+|volatile\s+)*\**\s*"
+        for m in re.finditer(r"\b(?:struct\s+|union\s+)?(" + IDENT + r")(?:\s+|\s*(?=\*))(?:const\s+|volatile\s+)*\**\s*"
                              r"(?:const\s+)?(" + IDENT + r")\s*((?:\[[^\]]*\]\s*)*)=\s*\{", t):
             if self.struct(m.group(1)) is None:
                 continue
@@ -781,8 +812,9 @@ class CModel:
                     return pt
         t = ft.code
         lo = f[0] if f is not None else 0
-        pat = re.compile(r"\b(?:struct\s+|union\s+)?(" + IDENT + r")\s+(?:const\s+|volatile\s+)*(?:\*\s*(?:const\s+)?)*" +
-                         re.escape(name) + r"\s*(?:\[[^\]]*\]\s*)*[;=,)]")
+        # the type, then the name: "dev_t *d", "dev_t* d" and "dev_t *const d" alike
+        pat = re.compile(r"\b(?:struct\s+|union\s+)?(" + IDENT + r")(?:\s+|\s*(?=\*))(?:const\s+|volatile\s+)*"
+                         r"(?:\*\s*(?:const\s+)?)*" + re.escape(name) + r"\s*(?:\[[^\]]*\]\s*)*[;=,)]")
         for a, b in ((lo, off), (0, off)):
             best = None
             for m in pat.finditer(t, a, b):
@@ -857,10 +889,13 @@ class CModel:
             name = m.group(2)
             defs = ft.macros.get(name)
             if defs is None:
-                for other in self.files.values():
-                    if name in other.macros:
-                        defs = other.macros[name]
-                        break
+                # a header's, one beside the file first: another source's macro of that name (each module's own
+                # LOCK()) is not this file's
+                near = os.path.dirname(ft.path)
+                for other in sorted((o for o in self.files.values() if o.path.endswith(".h") and name in o.macros),
+                                    key=lambda o: (os.path.dirname(o.path) != near, o.path)):
+                    defs = other.macros[name]
+                    break
             if not defs:
                 return [text]
             outs = []
@@ -1015,10 +1050,67 @@ def eval_c_int(expr, macros, depth=0):
     return int(eval(e.replace("/", "//"), {"__builtins__": {}}, {}))
 
 
-def preprocessor_macros(cc, cflags, root, path):
+def preprocessor_flags(cflags):
     drop = ("-MMD", "-MP", "-MD", "-fstack-usage")
-    flags = [f for f in shlex.split(cflags) if f not in drop and not f.startswith("-fcallgraph-info") and
-             not f.startswith("-flto")]
+    return [f for f in shlex.split(cflags) if f not in drop and not f.startswith("-fcallgraph-info") and
+            not f.startswith("-flto")]
+
+
+def skipped_lines(pp, raw):
+    """Lines of a source (0-based) that the preprocessor skipped: pp is what `cc -E -fdirectives-only` wrote for it,
+    which keeps every line of the file in its place (a line marker where it jumps ahead), comments and macro calls
+    as written, and leaves a line inside a false #if empty. A line continued from a kept one (a macro's body) is kept.
+    The source is the file the first line marker names (the headers' lines carry their own names)"""
+    kept = set()
+    name, here, no = None, False, 0
+    for line in pp.split("\n"):
+        m = re.match(r'^\s*# (\d+) "((?:[^"\\]|\\.)*)"', line)	# indented like the directive it follows
+        if m:
+            if name is None:
+                name = m.group(2)
+            here, no = m.group(2) == name, int(m.group(1))
+            continue
+        if here and line.strip():
+            kept.add(no - 1)
+        no += 1
+    lines = raw.split("\n")
+    out = set()
+    for i, ln in enumerate(lines):
+        if i in kept or not ln.strip():
+            continue
+        if i > 0 and lines[i - 1].endswith("\\") and i - 1 not in out:
+            continue
+        out.add(i)
+    return out
+
+
+def inactive_lines(cc, cflags, root, files):
+    """path -> the lines of each compiled source that this build's preprocessor skipped (skipped_lines). The sources
+    are read as text, so without this the code of a feature that is switched off would still be read: a store into a
+    pointer there, of a type whose header the build never included, became a target of unrelated calls. A source the
+    preprocessor can't read with the application's flags (a third-party file built with its own) is read whole"""
+    if not cc:
+        return {}
+    cmd = shlex.split(cc) + preprocessor_flags(cflags) + ["-E", "-fdirectives-only"]
+
+    def one(path):
+        src = src_path(root, path)
+        try:
+            with open(src, encoding="utf-8", errors="replace") as fh:
+                raw = fh.read()
+            out = subprocess.run(cmd + [src], cwd=root, capture_output=True, text=True, errors="replace")
+        except OSError:
+            return path, None
+        if out.returncode != 0:
+            return path, None
+        return path, skipped_lines(out.stdout, raw)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, os.cpu_count() or 4)) as pool:
+        return {p: s for p, s in pool.map(one, files) if s}
+
+
+def preprocessor_macros(cc, cflags, root, path):
+    flags = preprocessor_flags(cflags)
     out = subprocess.run(shlex.split(cc) + flags + ["-E", "-dM", src_path(root, path)], cwd=root, capture_output=True,
                          text=True)
     if out.returncode != 0:
@@ -1371,7 +1463,7 @@ def run(args):
     if args.edges and os.path.exists(args.edges):
         table.load(args.edges)
     files, headers = compiled_sources(args.build, root)
-    model = CModel(graph, root, files, headers)
+    model = CModel(graph, root, files, headers, inactive_lines(args.cc, args.cflags or "", root, files))
     tasks = find_tasks(graph, root, files, table, args.cc, args.cflags or "", args.word)
     if not tasks:
         print("stack_check: no tasks found", file=sys.stderr)
@@ -1689,6 +1781,47 @@ def self_test():
         check(stored("a == b") == [] and stored("a->x < b->y") == [] and stored("a && b") == [] and stored("!a") == [],
               "a comparison or a logical operator stores a number, not a pointer")
         check(stored("a->go") == ["go"] and stored("(cb_t)a") == ["a"], "a plain chain or a cast is stored as before")
+        # a pointer declared "type* name" has its type, so a store through it is that struct's field and not a
+        # candidate for every struct's field of that name
+        fs = FileText("s.c", "typedef struct { unsigned char *buffer; } xfer_t;\nstatic xfer_t pool[2];\n"
+                      "void q(unsigned char* buffer)\n{\n\txfer_t* x = &pool[0];\n\tx->buffer = buffer;\n}\n")
+        model.scan_types(fs)
+        ks = model.chain_key(fs, fs.code.index("x->buffer"), "x->buffer")
+        check(ks == ("m", model.resolve_type("xfer_t"), "buffer"), "a declaration written type* name is typed: %s" % (ks,))
+        # a number or a pointer to bytes stored where the type is unknown is no candidate for other structs' fields
+        # (one driver's xfer->buffer = buffer once made another module's io->buffer() call every list callback)
+        fd = FileText("d.c", "void put(struct nope *p, uint8_t *buf, void (*cb)(void))\n{\n\tp->go = buf;\n"
+                      "\tp->stop = cb;\n}\n")
+        for _s, _e, name, params in fd.funcs:
+            model.params[name] = [pn for pn, _t in params]
+            model.param_types[name] = [pt for _n, pt in params]
+        model.scan_values(fd)
+        check(("key", ("p", "put", 1)) not in model.binds.get(("u", "go"), ()) and
+              ("key", ("p", "put", 1)) in model.binds.get(("f", "go"), ()) and
+              ("key", ("p", "put", 2)) in model.binds.get(("u", "stop"), ()),
+              "a byte pointer stored into a field of unknown type stays with that field name; a callback does not")
+        fl = FileText("l.c", "#define BIT(n) (1u << (n))\nvoid mark(struct nope *p)\n{\n\tuint16_t id = 3;\n"
+                      "\tvoid *any = 0;\n\tp->seen = BIT(id);\n\tp->ctx = any;\n}\n")
+        model.files["l.c"] = fl
+        model.scan_values(fl)
+        check(("key", ("v", "l.c", "id")) not in model.binds.get(("u", "seen"), ()) and
+              ("key", ("v", "l.c", "any")) in model.binds.get(("u", "ctx"), ()),
+              "a number in a local variable, through a macro, is no candidate either; a void * is")
+        # code the build's preprocessor skipped is not read: an indented line marker, a macro's continuation line
+        raw = "int a;\n#if OFF\np->go = f;\n#endif\n#define M(x) x + \\\n\t1\n" + "\n" * 5 + "int b;\n"
+        pp = '# 0 "s.c"\n# 1 "s.c"\nint a;\n\n\n\n#define M(x) x + 1\n\n    # 12 "s.c"\nint b;\n'
+        sk = skipped_lines(pp, raw)
+        check(sk == {1, 2, 3}, "lines inside a false #if are skipped, a macro's second line is not: %s" % sorted(sk))
+        fk = FileText("k.c", raw, sk)
+        check("go" not in fk.code and "M" in fk.macros and "int b;" in fk.code and
+              fk.offset(12, 1) == fk.code.index("int b;"), "a skipped store is not read and the line numbers hold")
+        # a macro comes from the file, else from a header (one beside it first), never from another source
+        ma = FileText("m/a.c", "void f(void)\n{\n\tLOCK();\n}\n")
+        model.files.update({"b.c": FileText("b.c", "#define LOCK() b_lock()\n"), "m/a.c": ma,
+                            "z/z.h": FileText("z/z.h", "#define LOCK() z_lock()\n"),
+                            "m/a.h": FileText("m/a.h", "#define LOCK() a_lock()\n")})
+        check(model.expand(ma, "LOCK()") == ["a_lock()"], "a macro is the header's beside the file, not another "
+              "source's of that name: %s" % model.expand(ma, "LOCK()"))
         t = Table()
         t.ptr["go"] = ["leaf"]
         an3 = Analysis(g, model, t, DEFAULT_LIB_BYTES)

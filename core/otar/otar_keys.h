@@ -23,7 +23,11 @@
 // prev_mask name them, no call is heard under them any more (OTAR_F_PREV is clear). Erased with the next key's store,
 // or alone OTAR_OWED_MS later, or at the next start. A record from before reads none; a build from before ignores it
 #define OTAR_F_OWED		0x08u
-#define OTAR_OWED_MS		(20u * 60u * 1000u)	// an old key stays at most this long after its overlap
+// An old key stays at most this long after its overlap. As long as the overlap: on a schedule of a key an hour the
+// next key is made 45 minutes after a key switch and switched to on the hour, so the wait covers that whole run, and
+// every member the run reaches before its switch pays one write (otar.md 38; 20 minutes until 2026-11-29: only the
+// members reached in the run's first 5 minutes)
+#define OTAR_OWED_MS		(30u * 60u * 1000u)
 // Bits 5-7: the rank (1-4) of the backup net control whose REKEY gave this radio its next keyset; 0: the authority's,
 // this radio's own, or not known (a record from before). Between two backups' keys under one number the
 // better-ranked one's is the net's (otar.md 10, 36). Gone with the next keyset (otar_clear_next, a changeover)
@@ -37,8 +41,9 @@ enum { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
 // Keyset numbers go round (otar.md 36): after 65535 comes 2. 0 stays "none", and 1 stays the number a radio starts
 // on (otar_start): a net is on keyset 1 only until its first rekey, so a radio on keyset 1 has taken no key since it
 // started and is behind every other number, as it always was. From 2 to 65535 a number is newer than another when
-// it is 1 to 32767 steps further round, so "only go up" holds across the top: a radio that was off sees the net's
-// number as newer as long as it missed fewer than 32768 rekeys. Anything is newer than none
+// it is 1 to 32766 steps further round, so "only go up" holds across the top: a radio that was off sees the net's
+// number as newer as long as it missed fewer than 32767 rekeys. The ring has 65534 numbers: at exactly half way
+// (32767 steps either way) neither is newer, or each would be newer than the other. Anything is newer than none
 #define OTAR_KS_MAX		0xFFFFu
 #define OTAR_KS_FIRST		1u
 static inline uint16_t otar_ks_after(uint16_t ks) { return ks >= OTAR_KS_MAX ? 2u : (uint16_t)(ks + 1u); }
@@ -54,7 +59,7 @@ static inline bool otar_ks_newer(uint16_t a, uint16_t b)
 	if (a == OTAR_KS_FIRST || b == OTAR_KS_FIRST)
 		return a != OTAR_KS_FIRST;
 	uint16_t d = otar_ks_ahead(a, b);
-	return d != 0 && d < 0x8000u;
+	return d != 0 && d < 0x7FFFu;
 }
 
 // With the radio task's reset request (its value: the key ID, the keyset number from bit 8): the next keyset stays when

@@ -45,6 +45,8 @@ void radio_get_view(radio_view_t *v) { *v = fake_view; }
 static settings_t stored, staged;
 static int saves;
 void settings_read(settings_t *out) { *out = stored; }
+const settings_t *settings_peek(void) { return &stored; }
+void settings_peek_end(void) {}
 settings_t *settings_begin(void) { staged = stored; return &staged; }
 void settings_end(uint32_t t) { (void)t; stored = staged; saves++; }
 

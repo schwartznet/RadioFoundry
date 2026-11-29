@@ -795,6 +795,11 @@ msgid "%: charge soon"
 msgstr "%：请尽快充电"
 
 #: core/ui/ui_app.c
+msgctxt "WIPE_TOAST_UNFINISHED"
+msgid "Wipe unfinished: service the radio"
+msgstr "清除未完成：请送修"
+
+#: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
 msgid "Back on "
 msgstr "已回到 "

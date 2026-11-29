@@ -293,8 +293,10 @@ typedef struct {
 	uint8_t otar_cut[2];		// a net control: the last next keyset it withdrew (otar.md 7.9; big-endian), 0 none: a member
 					// still holding it is told at its HELLO, and the next rekey takes a number above it
 	uint8_t otar_cut_kid;		// ... its key ID
-	uint8_t otar_erase[2];		// a withdrawn key still to erase from the codeplug (otar.md 7.9): [0] 1 pending, [1] its key ID;
-					// 0 none (also in a record from before). Erased again after a restart (radio_aes_start)
+	uint8_t otar_erase[2];		// a key still to erase from the codeplug (withdrawn, otar.md 7.9; or forgotten by the keysets
+					// before its erase ran, 38): [0] its system + 2 (1: the managed system's, a mark from before),
+					// [1] its key ID; 0 none (also in a record from before). Erased again after a restart
+					// (radio_aes_start, erase_mark)
 	// OTAR net membership (otar.md 5, 6), appended: an older record reads no key pair and no net
 	otar_net_t otar_net;
 	// OTAR message numbers (otar.md 7), appended: this radio's last sent, and the last taken from net control 1
@@ -319,7 +321,8 @@ typedef struct {
 	uint8_t otar_run[2];
 	// A net control's ZEROIZE or WIPE taken and not yet done (otar.md 7.5; was otar_sil_reserved[0]: an older record
 	// reads none): 0 none, 1 the keys, 2 the whole radio. Saved before the answer goes out; a radio that starts with
-	// it set wipes then. Cleared by the wipe itself
+	// it set wipes then. Cleared by the wipe itself. The mark of every wipe owed since (zeroize.md 4.6): bits 0-1 also
+	// 3, the clean-up alone; bits 4-7 the runs that ended with a flash step failed (bits 2-3 zero, else no mark)
 	uint8_t otar_wipe_pend;
 	// The key PIN (docs/spec/key-pin.md 5), appended: an older record reads no PIN. kp_flags: bit 0 a PIN is set
 	// (SETTINGS_KP_SET), bits 4-7 the consecutive wrong tries (saturating at 15; kept so a restart doesn't reset the
@@ -609,6 +612,11 @@ settings_load_t settings_init(void);
 
 // A consistent copy
 void settings_read(settings_t *out);
+// The settings in force, read in place: for a caller that needs a few fields that belong together and has nowhere to
+// put a whole copy. Under the same short lock as settings_read, held until settings_peek_end: copy the fields out and
+// end at once. Nothing that waits, writes the settings or takes the storage lock goes in between
+const settings_t *settings_peek(void);
+void settings_peek_end(void);
 // One field of the settings in force, zero-extended: size bytes (1, 2 or 4) at byte offset of settings_t, copied under the
 // same lock as settings_read. For a caller deep in a task's stack, where a whole settings_t (a few hundred bytes) doesn't
 // fit; 0 for any other size or a range outside the struct. SETTINGS_FIELD(brightness) says it with the field's name and
@@ -627,8 +635,9 @@ bool settings_u32_is_saved(size_t offset, uint32_t value);
 // Change: begin returns the live copy (under a short lock), end releases it and notes the time if anything changed
 settings_t *settings_begin(void);
 void settings_end(uint32_t now_ms);
-// The same, and the change is saved at the next settings_poll rather than once changes rest: for a reservation that
-// must reach the flash before it is used (OTAR's message numbers), whatever else keeps changing
+// The same, and whatever is unsaved by then (this section's change, and an earlier one still resting) is saved at the
+// next settings_poll rather than once changes rest: for a reservation that must reach the flash before it is used
+// (OTAR's message numbers), whatever else keeps changing
 void settings_end_soon(uint32_t now_ms);
 
 // Save once the changes have rested SETTINGS_SAVE_DELAY_MS (call it every 100 ms or so)

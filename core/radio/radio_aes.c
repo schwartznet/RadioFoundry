@@ -113,14 +113,32 @@ static void erase_job(void *ctx)
 	erase.posted = false;
 }
 
-// The withdrawn key saved as still to erase (settings otar_erase), so a power loss before the erase can't leave it
+// A key saved as still to erase (settings otar_erase), so a power loss before the erase can't leave it: a withdrawn
+// key, or one the keysets are about to forget (forget_keys). [1] its key ID; [0] its system + 2 (erase_sys, set by
+// the erase_later before this), so a start with key updates off, or on for another system, erases it where it is.
+// 1: a mark of a build before 2026-11-29, or system 254: the managed system's, as it was. 0: none
 static void erase_mark(uint8_t kid, bool pending, uint32_t now_ms)
 {
+	uint8_t on = !pending ? 0u : erase_sys <= 253u ? (uint8_t)(erase_sys + 2u) : 1u;
 	settings_t *st = settings_begin();
-	bool change = st->otar_erase[0] != (pending ? 1u : 0u) || (pending && st->otar_erase[1] != kid);
-	st->otar_erase[0] = pending ? 1u : 0u;
+	bool change = st->otar_erase[0] != on || (pending && st->otar_erase[1] != kid);
+	st->otar_erase[0] = on;
 	st->otar_erase[1] = pending ? kid : 0u;
 	settings_end(change ? now_ms : 0);
+}
+
+// Keys the keysets are about to forget while they are still in the codeplug: the previous keyset's at a changeover
+// inside its overlap or before its owed erase ran, the owed ones when key updates are started again, turned off or
+// reset. Queued, and named by the saved erase mark in the settings record that forgets them (otar.md 37, 38): the mark
+// goes when the erase job has run (erase_poll), and a start that finds it erases the key. Until 2026-11-29 only the
+// queue in RAM named them, and a power cut in the second before the job left the key with nothing naming it. The
+// mark holds one key: with more than one CKR in use the others are in the queue alone
+static void forget_keys(const uint8_t *kids, uint8_t n, uint32_t now_ms)
+{
+	for (uint8_t i = 0; i < n; i++)
+		erase_later(kids[i]);
+	if (n != 0)
+		erase_mark(kids[0], true, now_ms);
 }
 
 // The previous keyset ends: no longer heard, and its keys that no keyset still names erased from the codeplug. Through
@@ -133,9 +151,8 @@ static void drop_prev(uint32_t now_ms)
 	prev_live = false;
 	owed_live = owed_wait = false;
 	uint8_t n = otar_drop_prev(&otar, kids);
+	forget_keys(kids, n, now_ms);
 	otar_save(now_ms);
-	for (uint8_t i = 0; i < n; i++)
-		erase_later(kids[i]);
 }
 
 static bool erase_poll(uint32_t now_ms);
@@ -161,6 +178,15 @@ static void owed_now(void)
 	owed_wait = true;
 }
 
+// ... when the keysets are started again, stopped or reset right after: nothing of them will name those keys
+static void owed_out(uint32_t now_ms)
+{
+	uint8_t kids[OTAR_CKRS];
+	uint8_t n = otar_owed(&otar, kids);
+	owed_live = owed_wait = false;
+	forget_keys(kids, n, now_ms);
+}
+
 // The previous keyset's overlap ends: no call is heard under it from now. Its keys are owed an erase, saved as such
 // (otar.md 37). wait: the erase may wait OTAR_OWED_MS for the next key's store, which then removes them in its own
 // rewrite of the sector (owed_ids), one rewrite per rekey on an hourly schedule instead of two; else they go now
@@ -177,6 +203,9 @@ static void retire_prev(uint32_t now_ms, bool wait)
 	}
 	otar_save(now_ms);
 }
+
+_Static_assert(OTAR_CKRS <= CODEPLUG_TRAFFIC_OWED,
+	       "owed_ids: otar_owed writes up to OTAR_CKRS key IDs into the store's list");
 
 // codeplug_traffic_owed: what a store may remove with its own write, from the saved keysets as they are at the store
 // (a wipe or a keyset started again in between leaves nothing owed). Runs on the housekeeping task
@@ -368,12 +397,12 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		if (ch->kind != CODEPLUG_KIND_DMR_AES)
 			return false;
 		prev_live = false;
-		owed_now();	// keys still owed an erase go now: the keysets below forget them
+		owed_out(now_ms);	// keys still owed an erase go now: the keysets below forget them
 		otar_start(&otar, ch->system, (uint8_t)value);
 		break;
 	case RADIO_OTAR_STOP:
 		prev_live = false;
-		owed_now();
+		owed_out(now_ms);
 		otar_stop(&otar);
 		break;
 	case RADIO_OTAR_NEXT: {
@@ -404,8 +433,8 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		if (!(otar.flags & OTAR_F_NEXT) || otar.kid_next[0] != (uint8_t)value)
 			return false;
 		otar_clear_next(&otar);
-		erase_mark((uint8_t)value, true, now_ms);	// kept until erased, over a restart too
 		erase_later((uint8_t)value);	// erased at the next poll, after any erase still running
+		erase_mark((uint8_t)value, true, now_ms);	// kept until erased, over a restart too
 		break;
 	case RADIO_OTAR_NEXT_KS:
 		// The net's keyset number for the next keyset (otar.md 7.1): only above the active one, so a radio never goes
@@ -446,7 +475,7 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 				erase_later(old);
 		uint8_t system = otar_system(&otar);
 		prev_live = false;
-		owed_now();	// (the queue never erases a key a keyset names: not kid)
+		owed_out(now_ms);	// (the queue never erases a key a keyset names: not kid)
 		otar_start(&otar, system, kid);
 		otar.ks_active = ks;
 		if (keep) {
@@ -525,16 +554,34 @@ void radio_aes_start(uint32_t saved)
 #if CONFIG_OTAR
 	settings_t *st = settings_begin();
 	otar = st->otar;
-	bool pend = st->otar_erase[0] != 0;
+	uint8_t pend = st->otar_erase[0];
 	uint8_t pk = st->otar_erase[1];
 	settings_end(0);
 	prev_live = false;	// a previous keyset kept over a restart is dropped at the first poll
 	owed_live = owed_wait = false;	// ... and keys owed an erase go then
 	codeplug_traffic_owed(owed_ids);
-	if (pend)
-		erase_later(pk);	// a withdrawn key whose erase a power loss cut short (radio_aes_poll checks no keyset names it)
+	if (pend != 0) {
+		// A key whose erase a power loss cut short (radio_aes_poll checks no keyset names it), in the system the
+		// mark names (erase_mark)
+		erase_later(pk);
+		if (pend >= 2u)
+			erase_sys = (uint8_t)(pend - 2u);
+	}
 #endif
 }
+
+#if CONFIG_OTAR
+// For the host test alone (nothing in the firmware calls it, so the linker drops it): the erase queue, a posted job's
+// record and the requests held, as a power cut leaves them. radio_aes_start then reads the settings
+void radio_aes_test_reset(void);
+void radio_aes_test_reset(void)
+{
+	memset(&erase, 0, sizeof erase);
+	erase_qn = 0;
+	erase_sys = 0;
+	deferred_n = 0;
+}
+#endif
 
 uint8_t radio_aes_tx_deny(const channel_t *ch)
 {

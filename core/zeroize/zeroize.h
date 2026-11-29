@@ -82,13 +82,25 @@ enum {
 // it. The ZEROIZE_FAIL_* bits of the steps that failed, 0 when all went
 uint8_t zeroize_run(bool keys_only);
 // A wipe owed from before a power cut (settings otar_wipe_pend, saved before the wipe starts: the Nth wrong key PIN,
-// key-pin.md 4.1, or a net control's ZEROIZE / WIPE, otar.md 7.5): 0 none, 1 the keys, 2 the whole radio
+// key-pin.md 4.1, or a net control's ZEROIZE / WIPE, otar.md 7.5), or left by a wipe that ran with a flash step
+// failed: 0 none, else what is owed
+enum {
+	ZEROIZE_OWED_KEYS	= 1,	// the keys (the keys-only wipe, from its first step)
+	ZEROIZE_OWED_ALL	= 2,	// the whole radio
+	ZEROIZE_OWED_CLEANUP	= 3,	// the keys went; old copies may be left (the settings scrub, the purge)
+};
 uint8_t zeroize_owed(void);
+#define ZEROIZE_BOOT_TRIES	3u	// starts that run a wipe owed whose flash step keeps failing (zeroize_boot)
 // At start-up, on the start-up task once the radio core runs and before the UI starts (app.c): runs the wipe owed,
 // then restarts the radio as the wipe's job does. In every build with the wipe, with OTAR or without: by the time the
-// OTAR engine looks for the mark (ui_svc_otar.c zz_follow) the wipe has run and cleared it, so nothing is wiped twice.
-// False: nothing was owed. True: the wipe ran and the restart didn't happen (a step failed, or no reboot hook)
+// OTAR engine looks for the mark (ui_svc_otar.c zz_follow) the wipe has run and cleared or counted it, so nothing is
+// wiped twice. A clean-up owed scrubs and purges and takes no key away. A mark whose runs failed
+// ZEROIZE_BOOT_TRIES times is left alone.
+// False: nothing was owed. True: something was, and the restart didn't happen (a step failed, the tries are used up,
+// or no reboot hook)
 bool zeroize_boot(void);
+// The start found a wipe owed and the radio came up with it still owed (zeroize_boot): the UI says so once
+bool zeroize_unfinished(void);
 
 // A feature that keeps keys in RAM of its own zeroes them here. Weak, empty by default; key fill (CONFIG_KEY_FILL)
 // defines it in core/ui/ui_svc_keyfill.c. Called by zeroize_run on the housekeeping task after the flash steps, with no

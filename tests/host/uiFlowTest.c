@@ -1129,6 +1129,14 @@ static const flow_t flows[] = {
 	  "screen=wipe shows=Wipe_incomplete: shows=settings,", 6, false },
 	{ "Z failed wipe: OK tries again", "wipecode:2468 wipefail:6 2 4 6 8 ctx ok", "ok", "wipes=2 screen=wipe", 1, false },
 	{ "Z failed wipe: BACK leaves", "wipecode:2468 wipefail:6 2 4 6 8 ctx ok", "back", "screen=home", 1, false },
+	// A wipe that didn't finish and has no screen of its own (zeroize.md 4.5, 4.6): one the start owed, and one the
+	// PIN screen started, are said on the next tick (ui_svc_wipe_poll, which also posts a wipe waiting for its slot)
+	{ "Z a wipe the start left unfinished is said", "wipeunfinished", "wait:200",
+	  "screen=home toast=Wipe_unfinished:_service_the_radio", 0, false },
+#if CONFIG_KEY_PIN
+	{ "Z settings lost: a wipe that fails is said", "kplost wipefail:1 ok 7 4", "long:ok wait:200",
+	  "screen=home toast=Wipe_unfinished:_service_the_radio keyclears=1 kpopen=0", 1, false },
+#endif
 	// Settings > Privacy > Clear all keys (zeroize.md 3.2): always asks, no wipe code needed, the keys only whatever
 	// Wipe what says. keyclears = key clears started
 	{ "Z clear all keys asks first", "ok 7 4", "down down down down down down down down ok", "screen=wipe shows=Wipe_every_key keyclears=0", 11, false },
@@ -1335,6 +1343,17 @@ static const flow_t flows[] = {
 	  "screen=home shows=OFF_NET hides=Off_the_net_channel", 0, false },
 	{ "O back on the net channel: the mark goes", NET_JOINED " long:back netawaysaid wait:20000", "netback",
 	  "screen=home hides=OFF_NET", 0, false },
+	// ... or when a scan, dual watch or a roaming zone starts: the engine isn't "away" there (otar.md 36)
+	{ "O off the net channel, then a scan: the mark goes", NET_JOINED " long:back netawaysaid wait:20000", "scankey",
+	  "screen=home scanning=1 hides=OFF_NET", 1, false },
+#if CONFIG_DUAL_WATCH
+	{ "O off the net channel, then dual watch: the mark goes", NET_JOINED " long:back netawaysaid wait:20000",
+	  "dualkey", "screen=home dual=1 hides=OFF_NET", 1, false },
+#endif
+#if CONFIG_DMR_ROAMING
+	{ "O off the net channel, then roaming: the mark goes", NET_JOINED " long:back netawaysaid wait:20000",
+	  "ok 6 6 1 long:back", "screen=home roamzone=1 hides=OFF_NET", 5, false },
+#endif
 	{ "O on the net channel: no mark", NET_JOINED, "long:back", "screen=home hides=OFF_NET", 1, false },
 	{ "O asking for keys on the net channel", NET_JOINED, "nethello",
 	  "shows=Asking_for_the_key hides=The_net_is_on", 0, false },
@@ -1758,6 +1777,19 @@ static const flow_t flows[] = {
 	  "screen=key-pin toast=Hold_OK_to_wipe_the_keys kpopen=0 keyclears=0", 5, false },
 	{ "K settings lost: OK held wipes the keys", "kplost ok 7 4", "long:ok",
 	  "screen=home toast=Wiping_the_keys keyclears=1 kpopen=0", 1, false },
+#if CONFIG_RADIO_SILENCE
+	// Radio silence behind a PIN nobody has (radio-silence.md 4, review 2026-11-29): with the settings lost there
+	// is no PIN, so the side key that turned silence on turns it off too; and the two wipes the PIN screen starts
+	// (settings lost; the Nth wrong PIN, which keeps the PIN) end it
+	{ "K settings lost: the silence side key turns it off again", "kplost silencekey", "silencekey",
+	  "set165=0 screen=home toast=Radio_silence_off hides=SIL kpopen=0", 1, false },
+	{ "K settings lost: the wipe ends radio silence", "kplost silencekey ok 7 4", "long:ok",
+	  "set165=0 screen=home keyclears=1 hides=SIL", 1, false },
+	{ "K PIN wipe after: the wipe ends radio silence", KP_WIPE5 " silencekey" KP_4WRONG, "1 1 1 1 ok",
+	  "set165=0 keyclears=1 screen=home hides=SIL", 5, false },
+	{ "K a wrong PIN short of the wipe leaves radio silence on", KP_WIPE5 " silencekey ok 7 4", "1 1 1 1 ok",
+	  "set165=1 keyclears=0 screen=key-pin", 5, false },
+#endif
 #endif
 #if CONFIG_ZONE_SHARE
 	// A zone offer while locked (zone-share.md 5.6): Import asks for the PIN when the offer has a channel of a kind

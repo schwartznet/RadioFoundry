@@ -610,7 +610,9 @@ RESET_COUNTERS also zeroes the data service's counters. `rfoundry_debug.py data 
 
 The settings ring / journal region (`settings-store.md` 5): its state, a read-only SPI flash window for dumping it,
 and the claim of a foreign region. The window's READ is `DL_ST_REFUSED` while a key PIN is set and the radio is locked
-([key-pin.md](key-pin.md) 10.3): the region holds the privacy keys and copies of the settings area.
+([key-pin.md](key-pin.md) 10.3): the region holds the privacy keys and copies of the settings area. So is CLAIM, with
+the status alone (no reason byte): the claim erases the ring, where the PIN and the mark of lost settings are, and on
+a locked radio its owner starts it on the radio (key-pin.md 5.1).
 
 | Op | Request | Reply after the status |
 |---|---|---|

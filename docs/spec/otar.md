@@ -159,7 +159,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 1 | REKEY | NC to a member | Individual, confirmed | keyset number (4), CKR (1), KID (1), changeover in UTC minutes (4), flags (1), TEK wrapped (40) | the pair's K_mac |
 | 2 | ACK | member to NC; NC to member, answering its HELLO | Individual, confirmed | keyset number (4), CKR (1), result (1), check value (3), the message number of the message it answers (4) | the pair's K_mac |
 | 3 | CHANGEOVER | NC to the talkgroup | Group, 3 copies 2 s apart | keyset number (4), KID (1) | from the next keyset (7.3) |
-| 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1: bit 0 a next keyset is held, bit 1 the sender has no clock, 32) | the pair's K_mac |
+| 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1: bit 0 a next keyset is held, bit 1 the sender has no clock, 32; bit 2 no next keyset is held and the three low octets of the next keyset's field are the check value of the active key, bit 3 the sender's clock is from GPS or a net control's time, 38) | the pair's K_mac |
 | 5 | INVENTORY | NC to a member | Individual, confirmed | none: the member answers an ACK for each TEK it holds | the pair's K_mac |
 | 6 | ROSTER | NC to a member | Individual, confirmed | DMR ID (3), rank (1), flags (1: revoked), public key (32) | the pair's K_mac |
 | 7 | TIME | NC to each member in turn | Individual, confirmed | UTC seconds (4) | the pair's K_mac |
@@ -740,15 +740,18 @@ it used the Net screen's "Switch to key 77?", which switches every member.
 long as the member stays off its net's channel, and no longer once it is back (or the net's channel is this one, or
 the radio has left the net): the banner is said once and goes, and a member that missed it stayed a channel away with
 nothing on the screen. It stands after the mode word where both fit (128x64), else in the mode's place (the strips
-of the DM-1701 and the DM-32UV have room for three letters after the mode), and as `NET?` when the padlock and another
+of the 160x128 displays have room for three letters after the mode), and as `NET?` when the padlock and another
 mark leave no room for that. With the padlock, the envelope and the GPS mark all shown, the larger fonts have no room
 for either: an open point. `OFF NET` comes before `SIL`, which follows where there is room. The UI keeps the mark
-(`ui_state_t.net_away`, set by `UI_EV_NET_AWAY`, dropped when `ui_svc_net_on_chan` says the radio is on the channel).
+(`ui_state_t.net_away`, set by `UI_EV_NET_AWAY`, dropped when `ui_svc_net_on_chan` says the radio is on the channel,
+and when a scan, dual watch or a roaming zone starts: the engine is not "away" there (36) and says so again, banner
+first, if that ends off the channel. Until 2026-11-29 the mark stayed through all three. Open: a member made net
+control while away keeps the mark until it is next on the channel).
 
 **A removed member.** Its screen says "Must join again" under its DMR ID for as long as it is listed, removed by
 Remove or silently: it stays out whatever key the net sends, until it joins again by key fill. The toast after Remove
 keeps its advice ("Removed: send a new key to lock it out"): the removed radio still holds the key in use. The value
-"removed" is on the Remove row alone (beside Remove silently it left "Remove ...lently" on the DM-32UV), and the
+"removed" is on the Remove row alone (beside Remove silently it left "Remove ...lently" on a 160x128 display), and the
 question of Remove silently is "Remove silently for good? It isn't told", whole in the two lines a 128x64 display has
 under the DMR ID.
 
@@ -782,7 +785,7 @@ in the net, radio the thing itself; key is singular where the net's one traffic 
 | Net ID, rank, own public key | Settings record | about 40 B |
 | Roster | Codeplug records (public). Emptied by Leave, Start a net and Join a net, and by every wipe, the keys-only one and a net control's ZEROIZE too ([zeroize.md](zeroize.md) 4.1): it names who may command the radio | 40 B per member, up to 64 |
 | A net control's open rekey run | Settings record (`otar_run`): a flag and the key ID of the next keyset it made | 2 B |
-| A net control's wipe taken and not yet done | Settings record (`otar_wipe_pend`): 1 the keys, 2 the whole radio (7.5, 32) | 1 B |
+| A net control's wipe taken and not yet done | Settings record (`otar_wipe_pend`): 1 the keys, 2 the whole radio (7.5, 32). The start runs it, not the engine when the net opens; what the octet says after a run that failed is in [zeroize.md](zeroize.md) 4.6 | 1 B |
 | Keysets | Traffic key records of the OTAR system, plus a record with keyset numbers, changeover time and state | 32 B per TEK + 16 B |
 | Message numbers | Settings record: own, and the last taken from each NC | 20 B |
 | The net's channel (7.8) | Settings record | 28 B |
@@ -1521,9 +1524,9 @@ that: the keyset number, the key ID, and what a power cut leaves behind after Le
 
 | Found | As built |
 |---|---|
-| The keyset number is 16 bits and ended at 65,535. From there Send new key was refused ("busy"), a scheduled rekey never started and Remove silently was refused: 7.5 years into a key an hour, the net could not change its key any more | The numbers go round: after 65,535 comes 2 (`otar_ks_after`, `otar_keys.h`). 0 stays "none" and 1 stays the number a radio starts on (below). "Newer" is by the way round (`otar_ks_newer`): from 2 to 65,535 a number is newer than another when it is 1 to 32,767 steps further on. Every place that compared two numbers uses it: a REKEY taken or answered "old" (7.1), the active key taken between the active and the next keyset, the step of at most 8, the answer to a HELLO (behind, ahead, up to date), the withdrawn keyset's mark (7.9), the number of the silent removal's throwaway key (7.12), Check all members (30), and the radio task's requests (the next keyset's number, the reset that keeps the next keyset; `radio_aes.c`) |
+| The keyset number is 16 bits and ended at 65,535. From there Send new key was refused ("busy"), a scheduled rekey never started and Remove silently was refused: 7.5 years into a key an hour, the net could not change its key any more | The numbers go round: after 65,535 comes 2 (`otar_ks_after`, `otar_keys.h`). 0 stays "none" and 1 stays the number a radio starts on (below). "Newer" is by the way round (`otar_ks_newer`): from 2 to 65,535 a number is newer than another when it is 1 to 32,766 steps further on (the ring has 65,534 numbers; at exactly half way, 32,767 steps, neither is newer: 38). Every place that compared two numbers uses it: a REKEY taken or answered "old" (7.1), the active key taken between the active and the next keyset, the step of at most 8, the answer to a HELLO (behind, ahead, up to date), the withdrawn keyset's mark (7.9), the number of the silent removal's throwaway key (7.12), Check all members (30), and the radio task's requests (the next keyset's number, the reset that keeps the next keyset; `radio_aes.c`) |
 | A radio that starts managing keys, or joins, counts from keyset 1 whatever the net's number is. By the way round alone, such a radio would look ahead of a net past 32,768, not behind it | Keyset 1 is older than every other number and is never a net's number again after its first rekey (the numbers come round to 2). So a radio on keyset 1 is behind, and takes the authority's active key however far on, as it always did |
-| A member that was off across the top | Its HELLO names the number it holds; the net control sees it behind (65,533 against 3) and sends the active key flagged now; the member sees 3 as newer than 65,533, stores it and changes over. This holds as long as it missed fewer than 32,768 rekeys (3.7 years at a key an hour). Past that it can't tell newer from older and answers "old": it has to leave and join again, and then takes the authority's reset in the 10 minutes after the join (7.12) |
+| A member that was off across the top | Its HELLO names the number it holds; the net control sees it behind (65,533 against 3) and sends the active key flagged now; the member sees 3 as newer than 65,533, stores it and changes over. This holds as long as it missed fewer than 32,767 rekeys (3.7 years at a key an hour). Past that it can't tell newer from older and answers "old": it has to leave and join again, and then takes the authority's reset in the 10 minutes after the join (7.12) |
 | The withdrawn keyset's mark (`otar_cut`) was never cleared: it only stopped counting because the active number had passed it. With numbers that come round, an old mark would count again 32,768 rekeys later | The mark is cleared once the active keyset has reached or passed its number (`cut_live`), whenever it is looked at: a HELLO, Send new key, Remove silently, the start. At the top: keyset 65,535 withdrawn, the next key is numbered 2 |
 | A message carries the keyset number in 32 bits; a REKEY with a number past 65,535 was refused late in the checks | Refused at once: no keyset has such a number. In a HELLO it is neither behind nor ahead |
 | Key IDs are one octet; the net control took "the next free one", and after 255 that is 0 | Key ID 0 is never picked for a new key (`ui_svc_net_rekey`): the IDs go 1 to 255 and round again. What was checked: nothing reads key ID 0 as "none". The codeplug stores a key under ID 0 like any other, a channel names it as reference 1, a call's PI header carries it, and each mark that holds a key ID has a flag or a number of its own beside it (`otar_run[0]`, `otar_erase[0]`, the withdrawn keyset's number). But those marks do hold 0 when there is none, the key screens offer 0 last, and the silent removal's key never takes it. A member still takes a key under ID 0 (from a net control of an older build, or a net whose first key has ID 0) |
@@ -1537,8 +1540,9 @@ older build drops or ignores, and a member that is off when it is sent comes bac
 to tell it which side of the renumbering it is on. Numbers that go round need no message: the format, the version (4)
 and every length stay as they are, and a member that was off works it out from the two numbers alone.
 
-The price is the window: "newer" can only be told for half the way round. A member more than 32,767 rekeys behind, or
-a backup net control more than 32,767 rekeys stale that sends a key of its own, is judged the wrong way. For a net
+The price is the window: "newer" can only be told for half the way round. A member 32,767 rekeys or more behind, or
+a backup net control that stale that sends a key of its own, is not seen as behind (at exactly 32,767 neither number
+is newer; past that it is judged the wrong way). For a net
 control the step of at most 8 (7.1) still refuses its key; for a member the way out is to join again.
 
 The messages already carry 32 bits. Keeping 32 bits in the radio would put the top out of reach, but it changes the
@@ -1561,10 +1565,10 @@ So: every radio of a net is updated before the net reaches keyset 65,535.
 
 Open points:
 
-- A member that missed 32,768 rekeys or more has to join again; nothing on its screen says so, it goes on showing
+- A member that missed 32,767 rekeys or more has to join again; nothing on its screen says so, it goes on showing
   "Asking for the key".
 - The Net keys screen shows the keyset number ("no. 2"): after the top it starts again from 2.
-- Who is "behind" in Check all members is by the way round too: a member more than 32,767 behind is shown as
+- Who is "behind" in Check all members is by the way round too: a member 32,767 or more behind is shown as
   holding another key.
 - The fallbacks "the number after the active one" for a next keyset with no number (`rk_resume`,
   `ui_svc_net_change_over`) can't be reached with a keyset from this build and have no test.
@@ -1573,7 +1577,8 @@ Open points:
 - The scrub's bit is saved with the settings' usual delay after Leave: a power cut before that save leaves the radio
   in the net with its key pair, as before Leave.
 - The engine test's radio double erases a previous key the moment its overlap ends, as `radio_aes.c` does today. The
-  check of the key store allows such a key to stay for up to 20 minutes after the overlap (`PREV_LINGER_MS`).
+  check of the key store allows such a key to stay for up to 30 minutes after the overlap (`PREV_LINGER_MS`). Since
+  2026-11-29 `radioCoreTest` has a soak of its own through `radio_aes.c` (38).
 
 Tests: `otarEngineTest` adds `test_keyset_top` (the net control from 65,533 to 3 with one member off, who then
 catches up by HELLO; a member taking 65,535 and 2, refusing 65,534, 1 and a number past 16 bits; a member off across
@@ -1608,15 +1613,15 @@ Host-tested only (`otarEngineTest`, 1671 checks; `radioCoreTest`, 8361).
 Open points:
 
 - The net control that made a key by the clock and restarted with no clock waits for a clock, or for a member's HELLO
-  that names the new keyset. Members that changed over don't say HELLO for that reason alone, so it may wait until one
-  restarts or asks. A time request would end the wait; it would be a new message.
-- A member's HELLO isn't checked for a newer message number (19): a recorded one naming the keyset works as proof.
-  It can only have been recorded after that member changed over to the keyset, which is what it proves.
-- A forger that sends two forged HELLOs in every 2 s still keeps members not among the four kept from being worked
-  on while it lasts.
+  that names the new keyset and its key (38). Members that changed over don't say HELLO for that reason alone, so it
+  may wait until one restarts or asks. A time request would end the wait; it would be a new message.
+- A member's HELLO isn't checked for a newer message number (19): a recorded one works as proof. Since 38 it names
+  the key: it can only have been recorded after that member changed over to that very key, which is what it proves.
+- (Changed 2026-11-29, 38.) A forger that sent two forged HELLOs in every 2 s kept members not among the four kept
+  from being worked on while it lasted.
 - A net that really is on a channel other than the stored one is found by the HELLO after 5 minutes; nothing learns
   the channel from the traffic heard there.
-- Roaming is not built into the host test: that a roaming zone is not "away" is compiled for the DM-32 and not run.
+- Roaming is not built into the host test: that a roaming zone is not "away" is compiled for the radios that build roaming and not run.
 - The reset that keeps the next keyset (7.1) loses the sender's rank: only the authority's key replaces that next
   key afterwards.
 - A wipe asked while a silence, a LOCATE or an INVENTORY waits for its answer goes up to 20 s later than before.
@@ -1645,8 +1650,8 @@ sectors: 5.7 years to the 100,000 erases a serial NOR flash is rated for ([setti
 | Found | As built |
 |---|---|
 | Two rewrites of the key area per rekey | One. When the previous keyset's overlap ends (30 minutes after the key switch) the radio stops hearing calls under that key, as before, but in a net its erase waits for the next key: the store of that key removes the old one in the same rewrite of the sector (`codeplug_traffic_key_set` asks `radio_aes.c` `owed_ids` what is owed). On the hourly schedule the next key is stored 45 minutes after the key switch, 15 minutes after the overlap's end |
-| How long an old key can stay | At most 20 minutes after its overlap (`OTAR_OWED_MS`): with no store by then it is erased alone, as before. So an old key is gone at most 50 minutes after the key switch. A schedule of 2 hours or more, a rekey by hand, or a member the run reaches more than 5 minutes late pays the second rewrite |
-| A power cut between the overlap's end and the erase | The erase is owed in the settings: `OTAR_F_OWED` in the keyset flags, saved in the same record that ends the overlap, with the old key IDs still named. A radio that starts with it erases those keys at once. The mark goes only when the keys are gone (the store's rewrite done, or the erase job finished with no failure). Until 2026-11-29 the record said "no previous keyset" before the erase had run, and a cut in between left the key with nothing naming it (the fifth review's L2) |
+| How long an old key can stay | At most 30 minutes after its overlap (`OTAR_OWED_MS`; 20 until 38): with no store by then it is erased alone, as before. So an old key is gone at most 60 minutes after the key switch. A schedule of 2 hours or more, a rekey by hand, or a member the run reaches only after its key switch pays the second rewrite |
+| A power cut between the overlap's end and the erase | The erase is owed in the settings: `OTAR_F_OWED` in the keyset flags, saved in the same record that ends the overlap, with the old key IDs still named. A radio that starts with it erases those keys at once. The mark goes only when the keys are gone (the store's rewrite done, or the erase job finished with no failure). Where the keysets have to forget the key before its erase ran (a key switch, key updates turned off, started again or reset), the saved erase mark names it instead (38). Until 2026-11-29 the record said "no previous keyset" before the erase had run, and a cut in between left the key with nothing naming it (the fifth review's L2) |
 | Not in a net, leaving, wipes | A radio in no net (key updates by hand) erases at the overlap's end, as before: no key is coming. A radio that leaves its net with an erase owed erases at the next poll. The keys-only wipe, Wipe all keys and ZEROIZE remove every traffic key at once, the owed one with them. Turn off key updates, a reset of the keysets and a silent removal's "drop the old key" erase what is owed at once |
 | A key stored under the owed key's ID | Written over by that store, not removed. A key loaded by key fill or the cable under an ID that is owed is erased with it, as one loaded during the overlap always was |
 | The radio task held one "change over now" when two were asked with a new next key between them (the second was taken for a repeat) | Only a request equal to the last one held is a repeat |
@@ -1672,19 +1677,81 @@ Wear at one rekey an hour, counted over 600 rekeys by `zeroizeTest` `test_rekey_
 
 The key log ([codeplug-settings.md](codeplug-settings.md) 2.5) is a proposal, not built: keys OTAR delivers in a
 sector of their own, added into erased bytes and destroyed by programming them to 0, the sector erased once in about
-89 rekeys. It also ends the 20 minutes above: the old key would go at the overlap's end.
+89 rekeys. It also ends the 30 minutes above: the old key would go at the overlap's end.
 
 Open points:
 
 - The engine's own tests run against a copy of the radio task's keyset logic (`otarEngineTest`), which erases at the
-  overlap's end; the wait is tested in `radioCoreTest` against the real one.
+  overlap's end; the wait is tested in `radioCoreTest` against the real one, since 38 with a soak of 620 rekeys.
 - An orphan key record when arming is given up after a lost request, and the store-failure retry every 10 s without
   end (35), are as they were.
 
 Tests: `radioCoreTest` (in a net: the old key no longer heard and still stored after the overlap, the mark saved;
-gone with the next key's store in one write, the mark cleared; erased alone after 20 minutes and not before; a
+gone with the next key's store in one write, the mark cleared; erased alone after `OTAR_OWED_MS` and not before; a
 store for another system leaves it; leaving the net erases it; a restart with the mark erases it; change over now
 twice with a new key between; six keys queued behind a held job slot all erased). `zeroizeTest` `test_rekey_wear`
 counts the erases per sector with the old key removed by its own write (2 per rekey) and by the next key's store
 (1), and finds no old key's octets in any sector either way. `codeplugKvTest` `test_zero_secret_dropped`. Each new
 check fails with its fix taken out (eight fixes in four batches, the tree restored and compared after each).
+
+## 38. The seventh review: proof by the key, who pays for a forged HELLO, the erase mark, a soak of the real erase (as built, 2026-11-29)
+
+Host-tested only (`otarEngineTest`, 1756 checks; `radioCoreTest`, 15573; `otarCryptoTest`); nothing here was checked
+on air.
+
+| Found | As built |
+|---|---|
+| M2. The net control that made a key by the clock and restarted with no clock changed over on a member's HELLO naming the new keyset's number (36.3). A number is not a key: a radio joined again that still held a silent removal's throwaway under that number counted, and so did a key of another net control under it | The HELLO names the key. Where the sender holds no next keyset, the next keyset's field carries the check value of its active key in its three low octets (flag bit 2, `OTAR_HELLO_KCV`). The owner changes over only when that check value is the one of the key it made (`run_proof`). No length or version changes: every build reads that field only with bit 0 set, and reads only the flag bits it knows |
+| M2. One member whose clock was set an hour fast by hand changed over early, and its HELLO moved the owner and, by the owner's CHANGEOVER, every member without a clock | The HELLO says where the sender's clock is from (flag bit 3, `OTAR_HELLO_CLOCK`: GPS or a net control's time; not a clock set by hand, not a backed clock whose setting nobody knows). Only such a member's HELLO is proof |
+| M5. Two X25519 per 2 s for HELLOs from members not among the four kept (36.3) were anybody's: two forged HELLOs in every 2 s kept every such member out | Still two per 2 s, but it counts who they are for. An ID under which a HELLO failed its MAC after an X25519 was spent on it is charged: all charged IDs have one of the two between them, so the other stays for a member nobody forged. A member whose last message checked (every member that ACKed a run) has one more when both are gone; a forged HELLO under its ID spends that once and makes the ID charged until a message of its own checks again. A failed MAC under a kept key costs nothing and marks nothing. RAM: 16 octets (`eng.kc_ok`, `eng.kc_bad`: a bit per member, by DMR ID modulo 64) |
+| L1. `otar_ks_newer` was true both ways at exactly 32,767 steps (half of the 65,534 numbers): the net control saw such a member both behind and ahead | Newer is 1 to 32,766 steps further on. At exactly half way neither is newer; such a member answers "old" and has to join again, as one further behind does |
+| L2. The keysets forgot a key still to erase before the erase ran, in four places: a key switch inside the previous keyset's overlap or before its owed erase (`change_over`), and key updates started again, turned off or reset with an erase owed. Only the queue in RAM named the key: a power cut in the second before the erase job left it in the codeplug with nothing naming it | The saved erase mark (`settings_t.otar_erase`, the withdrawn key's of 7.9) names it, written in the settings record that forgets it (`forget_keys`, `radio_aes.c`), and goes when the erase job ran. A start that finds the mark erases the key. The mark holds the key's system too (`otar_erase[0]`: the system + 2), so a start with key updates off, or on for another system, erases it where it is. Not done the way 37 does it (the keysets naming the key until it is gone): at a key switch the record needs that place for the new previous keyset, and key updates turned off must stay off over a power cut |
+| L3. `otar_owed` writes up to `OTAR_CKRS` key IDs into the store's list of `CODEPLUG_TRAFFIC_OWED` | A `_Static_assert` beside `owed_ids` |
+| L4. The engine's 620-rekey soak ran a copy of the keyset logic, not `radio_aes.c` | `radioCoreTest` `otar_soak`: 620 rekeys through the radio task's own keysets, erase queue, marks and the store's coalesced erase, on the hourly schedule |
+| L5. "One write per rekey" held only for members the run reached in its first 5 minutes: the old key waited 20 minutes after its overlap, the next key is made 15 minutes after the overlap's end | The old key waits 30 minutes (`OTAR_OWED_MS`), as long as the overlap. On a key an hour the key switch is 30 minutes after the overlap's end, so every member the run reaches before its key switch pays one write. An old key is gone at most 60 minutes after the key switch (50 before) |
+
+The hourly schedule, in minutes after a key switch: the overlap ends at 30; the next key is made at 45 (15 minutes
+before its switch, a quarter of the interval); the old key is erased alone at 60 if no key was stored; the next switch
+is at 60. Before, the old key was erased alone at 50.
+
+### 38.1 Mixed builds
+
+| Who is of a build before this | What happens |
+|---|---|
+| A member | Its HELLO carries no check value and no clock flag. It is answered as ever, and is no proof: the owner without a clock waits for a clock, as it does when no member asks |
+| The net control that made the key | It reads the flag bits it knows and the next keyset's field only with bit 0: a member's HELLO naming the number is proof to it, as before |
+| A radio taken back to it with an erase mark saved | It reads any mark as "pending" and erases that key ID in the managed system, as before; a mark it writes itself is 1, which this build reads as "the managed system's" |
+
+Open points:
+
+- A net whose clocks are all set by hand gives the owner without a clock no proof: its user sets its clock.
+- One member with a wrong time from GPS or from a net control still decides alone: two members were not required.
+- A forger that sends one forged HELLO under every member's ID makes them all charged; they then have one X25519 per
+  2 s between them and the forger, as all members not kept had before. The member whose own ID is forged waits for
+  the first 2 s the forger leaves it. The marks are in RAM: a restart of the net control clears them.
+- Two members whose DMR IDs are the same modulo 64 share a mark.
+- The erase mark names one key. With more than one CKR in use, with a withdrawn key's mark still pending at that
+  moment, and for the other keys a reset erases (the active, next and previous ones), the queue in RAM alone names
+  the rest, as before.
+- Not changed (the sixth review's L3 b, c): the erase queue has one system for all its keys, and drops a key past
+  eight queued.
+- On a schedule of 2 hours or more the old key is still erased by a write of its own.
+- The flags and the rules are host-tested only.
+
+Tests: `otarEngineTest` `test_nc_asks` (a HELLO naming the number alone, with another key's check value, from a
+member whose clock was set by hand, or with a next keyset named changes nothing; the right key and a clock from GPS
+changes the owner over), `test_member` (the HELLO's check value and flags), `test_hello_forger` (two forged HELLOs
+that both cost an X25519 in every 2 s: a member never heard is answered by the fourth 2 s, one whose last message
+checked in the same 2 s; a forged HELLO under such a member's ID has the one more once; the member forged under
+waits, and is answered in the first 2 s left to it), `test_keyset_top` (32,766 steps taken, 32,767 "old", the
+helper both ways). `otarCryptoTest`: the HELLO with a check value, the same length. `radioCoreTest`: a key switch
+inside the overlap, key updates turned off, started again and reset with an erase owed, each with the job slot
+taken and a power cut before the erase (the start erases the key, in its system, and clears the mark); and
+`otar_soak`: 621 rekeys, the next key stored 45 minutes after a switch and the switch on the hour, of which 368
+with exactly one write of the key area (74 of them reached a minute before the switch), 78 with the key stored early
+and two switches 10 minutes apart while the first old key's erase is owed, 42 with the next key stored under the
+owed key's own ID, 33 with a power cut between the store and the mark's clearing, 22 with a power cut in the
+overlap. After every step each traffic key of the system is named by the saved keysets or the saved erase mark, the
+active key is there and holds its octets, and there are at most three. The key IDs go round twice and the keyset
+number over the top. Each new check fails with its fix taken out (the fixes taken out one at a time with an exact
+replace, the file compared with its saved copy after each).

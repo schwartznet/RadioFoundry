@@ -103,7 +103,9 @@ bool ui_svc_call_alert(uint32_t id)
 	return dmr_signal_call_alert(id);
 }
 
-void ui_svc_poll(void)
+// noinline: inlined into the UI's tick, its event and message copies lie in that frame, under every screen the tick
+// opens and draws: the UI task's deepest paths (docs/dev/stack-check.md)
+__attribute__((noinline)) void ui_svc_poll(void)
 {
 #if CONFIG_DMR_EMERGENCY
 	ui_svc_emergency_poll();

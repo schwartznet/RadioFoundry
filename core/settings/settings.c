@@ -36,7 +36,7 @@ _Static_assert(sizeof(settings_t) == 632,"settings_t changed size: update docs/s
 
 static settings_t live;			// under the quick lock
 static settings_t saved;		// what the newest record holds (or the defaults)
-static settings_t before;		// live at settings_begin
+static uint32_t before;			// live's sum at settings_begin (live_sum)
 static bool have_flash;
 static bool dirty;
 static uint32_t changed_ms;
@@ -361,6 +361,18 @@ void settings_read(settings_t *out)
 	storage_quick_unlock();
 }
 
+const settings_t *settings_peek(void)
+{
+	storage_quick_lock();
+	ensure();
+	return &live;
+}
+
+void settings_peek_end(void)
+{
+	storage_quick_unlock();
+}
+
 uint32_t settings_read_field(size_t offset, size_t size)
 {
 	uint32_t v = 0;
@@ -397,29 +409,59 @@ bool settings_u32_is_saved(size_t offset, uint32_t value)
 	return match;
 }
 
+// "Did this section change anything", for settings_end's timestamp: a sum of live in place of the copy of it that
+// settings_begin kept until 2026-11-29 (a settings_t of main RAM, which is short on some radios). Taken and compared
+// under the quick lock settings_begin holds until settings_end, so live is the caller's alone in between. Each step
+// is one-to-one in its word, so a change inside one aligned word always changes the sum; one across several words can
+// be missed (about 1 in 2^32). Only changed_ms depends on it: a missed change is saved when an earlier one's wait ends
+// or at the next poll, never later than its own would. What is saved never depends on it (dirty is live against
+// saved, in full), and settings_end_soon doesn't use it
+static uint32_t live_sum(void)
+{
+	const uint8_t *p = (const uint8_t *)&live;
+	uint32_t h = 2166136261u;
+
+	for (size_t i = 0; i < sizeof(live); i += sizeof(uint32_t)) {	// (sizeof(settings_t) % 4 == 0, above)
+		uint32_t w;
+		memcpy(&w, p + i, sizeof(w));
+		h = (h ^ w) * 16777619u;
+	}
+	return h;
+}
+
 settings_t *settings_begin(void)
 {
 	storage_quick_lock();
 	ensure();
-	before = live;
+	before = live_sum();
 	return &live;
+}
+
+// The end of a section, under settings_begin's lock (left held)
+static void section_end(uint32_t now_ms)
+{
+	if (live_sum() != before) {
+		changed_ms = now_ms;	// the save waits until changes rest
+	}
+	dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// false when changed back to what is stored
 }
 
 void settings_end(uint32_t now_ms)
 {
-	if (memcmp(&live, &before, sizeof(live)) != 0) {
-		changed_ms = now_ms;	// the save waits until changes rest
-	}
-	dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// false when changed back to what is stored
+	section_end(now_ms);
 	storage_quick_unlock();
 }
 
+// Whatever is unsaved when the section ends is saved at the next poll: asked of dirty, which is exact, not of the sum
+// (a message number's reservation must never wait on a 1 in 2^32). So a change from an earlier section that was
+// still resting goes with it
 void settings_end_soon(uint32_t now_ms)
 {
-	bool changed = memcmp(&live, &before, sizeof(live)) != 0;
-	settings_end(now_ms);
-	if (changed)
+	section_end(now_ms);
+	if (dirty) {
 		changed_ms = now_ms - SETTINGS_SAVE_DELAY_MS;	// the next settings_poll saves, not after changes rest
+	}
+	storage_quick_unlock();
 }
 
 // Where the next record goes: the first free slot after the newest one in its sector, else slot 0 of the next sector
@@ -547,10 +589,15 @@ static bool save_now(void)
 	}
 	storage_lock();		// save_copy; then the quick lock inside it, for the copy alone (the order: see save_copy)
 	storage_quick_lock();
-	save_copy = live;
+	// Asked again now that the storage lock is held: another task may have saved this very set while this one waited
+	// for the lock (both had read "dirty" before either took it), and the set was then written twice
+	need = dirty || retag;
+	if (need) {
+		save_copy = live;
+	}
 	storage_quick_unlock();
-	bool ok = save(&save_copy);
-	if (ok) {
+	bool ok = !need || save(&save_copy);
+	if (ok && need) {
 		storage_quick_lock();
 		saved = save_copy;
 		dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// changed again meanwhile: saved later
@@ -755,7 +802,7 @@ bool settings_scrub(void)
 		ok = stored && ok;
 	}
 	storage_quick_lock();
-	memset(&before, 0, sizeof(before));
+	before = 0;
 	if (stored) {
 		saved = save_copy;
 		dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// changed meanwhile: saved later
@@ -794,7 +841,7 @@ settings_scrub_t settings_scrub_ring(void)
 	if (stored) {
 		saved = save_copy;
 		dirty = memcmp(&live, &saved, sizeof(live)) != 0;
-		memset(&before, 0, sizeof(before));	// live at the last settings_begin: what was scrubbed, still in it
+		before = 0;	// the sum of live at the last settings_begin: of what was scrubbed
 	}
 	storage_quick_unlock();
 	memset(slot_buf, 0, sizeof(slot_buf));

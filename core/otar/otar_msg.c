@@ -122,6 +122,10 @@ int otar_hello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTA
 	uint8_t *p = &out[OTAR_HDR];
 	put32(p, m->keyset);
 	put32(&p[4], m->next_keyset);
+	if ((m->flags & (OTAR_HELLO_NEXT | OTAR_HELLO_KCV)) == OTAR_HELLO_KCV) {
+		p[4] = 0;
+		memcpy(&p[5], m->kcv, 3);
+	}
 	p[8] = m->flags;
 	return seal(out, (int)(OTAR_HELLO_LEN - OTAR_MAC), a, k_mac);
 }
@@ -317,6 +321,14 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		m->keyset = get32(p);
 		m->next_keyset = get32(&p[4]);
 		m->flags = p[8];
+		// The active key's check value in the place of a next keyset's number (OTAR_HELLO_KCV); with NEXT it is a
+		// number and the flag counts for nothing
+		if ((m->flags & (OTAR_HELLO_NEXT | OTAR_HELLO_KCV)) == OTAR_HELLO_KCV) {
+			memcpy(m->kcv, &p[5], 3);
+			m->next_keyset = 0;
+		} else {
+			m->flags &= (uint8_t)~OTAR_HELLO_KCV;
+		}
 		return true;
 	case OTAR_CHANGEOVER:
 	case OTAR_WITHDRAW:

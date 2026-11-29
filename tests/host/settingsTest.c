@@ -15,7 +15,17 @@ static int failures;
 
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
-void storage_lock(void) {}
+// lock_hook: run once inside the next storage_lock(), before it returns: what another task did while this one waited
+// for the lock (test_save_once)
+static void (*lock_hook)(void);
+void storage_lock(void)
+{
+	void (*h)(void) = lock_hook;
+	lock_hook = NULL;
+	if (h != NULL) {
+		h();
+	}
+}
 void storage_unlock(void) {}
 void storage_quick_lock(void) {}
 void storage_quick_unlock(void) {}
@@ -1735,6 +1745,32 @@ static void test_scrub_ring(void)
 }
 #endif
 
+static void other_task_flush(void) { CHECK(settings_flush()); }
+
+// Two tasks save the same change (the UI's flush, the housekeeping task's poll): both read "dirty" before either
+// takes the storage lock. The one that gets the lock second finds the set saved and writes nothing
+static void test_save_once(void)
+{
+	settings_stats_t st;
+
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	settings_begin()->squelch = 4;
+	settings_end(1);
+	uint32_t u0 = sim_flash_units();
+	lock_hook = other_task_flush;		// the other task saves while this one waits for the lock
+	CHECK(settings_flush());
+	uint32_t one = sim_flash_units() - u0;
+	settings_get_stats(&st);
+	CHECK(st.saves == 1 && !st.dirty && lock_hook == NULL);
+	settings_begin()->squelch = 5;		// one save alone costs the same
+	settings_end(2);
+	u0 = sim_flash_units();
+	CHECK(settings_flush() && sim_flash_units() - u0 == one);
+	boot();
+	CHECK(SETTINGS_FIELD(squelch) == 5);
+}
+
 // A flash whose programs fail: settings_poll doesn't try the save again ten times a second
 static void test_poll_backoff(void)
 {
@@ -1845,6 +1881,78 @@ static void test_read_field(void)
 	      settings_zs_accept_of(s.zs_offers) == settings_zs_accept(&s));
 }
 
+// A section's change is noticed by a sum of the live settings, not against a copy of them (settings.c live_sum):
+// a change of any one byte restarts the wait, one that changes nothing doesn't, and settings_end_soon asks what is
+// unsaved, so it never depends on the sum. settings_peek reads the settings in force in place
+static void test_sections(void)
+{
+	settings_stats_t st;
+	uint32_t t = 100000u;
+
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	settings_poll(t);			// the first save, if the start-up left one to do
+	for (size_t i = 0; i < sizeof(settings_t); i++, t += 3u * SETTINGS_SAVE_DELAY_MS) {
+		settings_get_stats(&st);
+		uint32_t saves = st.saves;
+		settings_t *w = settings_begin();
+		((uint8_t *)w)[i] ^= 0x5Au;
+		settings_end(t);
+		w = settings_begin();		// nothing changed: the wait runs from t still
+		settings_end(t + 1u);
+		settings_poll(t + SETTINGS_SAVE_DELAY_MS - 1u);
+		settings_get_stats(&st);
+		if (st.saves != saves || !st.dirty) {
+			CHECK(false);		// byte i's change didn't restart the wait
+			break;
+		}
+		settings_poll(t + SETTINGS_SAVE_DELAY_MS);
+		settings_get_stats(&st);
+		if (st.saves != saves + 1u || st.dirty) {
+			CHECK(false);
+			break;
+		}
+	}
+
+	// In place: what settings_read copies, and a change shows at once
+	settings_t s;
+	settings_read(&s);
+	const settings_t *p = settings_peek();
+	CHECK(memcmp(p, &s, sizeof(s)) == 0);
+	settings_peek_end();
+	settings_t *w = settings_begin();
+	w->squelch = (uint8_t)(s.squelch + 1u);
+	settings_end(t);
+	p = settings_peek();
+	CHECK(p->squelch == (uint8_t)(s.squelch + 1u));
+	settings_peek_end();
+
+	// settings_end_soon: the squelch change above is resting; a section that changes nothing itself still has it
+	// saved at the next poll
+	settings_get_stats(&st);
+	uint32_t saves = st.saves;
+	CHECK(st.dirty);
+	settings_begin();
+	settings_end_soon(t + 1u);
+	settings_poll(t + 2u);
+	settings_get_stats(&st);
+	CHECK(st.saves == saves + 1u && !st.dirty);
+	// ... its own change too, and with nothing unsaved it saves nothing
+	w = settings_begin();
+	w->squelch = s.squelch;
+	settings_end_soon(t + 3u);
+	settings_poll(t + 4u);
+	settings_get_stats(&st);
+	CHECK(st.saves == saves + 2u && !st.dirty);
+	settings_begin();
+	settings_end_soon(t + 5u);
+	settings_poll(t + 6u);
+	settings_poll(t + 6u + SETTINGS_SAVE_DELAY_MS);
+	settings_get_stats(&st);
+	CHECK(st.saves == saves + 2u);
+	CHECK(sim_flash_violations() == 0);
+}
+
 int main(void)
 {
 	test_journal_basic();
@@ -1859,6 +1967,7 @@ int main(void)
 	test_settings_layout();
 	test_crash_bits();
 	test_read_field();
+	test_sections();
 	test_sound_flags();
 	test_map_end();
 	test_map_for();
@@ -1875,6 +1984,7 @@ int main(void)
 	test_scrub_cuts();
 	test_scrub_ring();
 #endif
+	test_save_once();
 	test_poll_backoff();
 	test_utc_clock();
 	sim_flash_free();

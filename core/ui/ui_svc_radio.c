@@ -180,23 +180,29 @@ bool ui_svc_privacy(bool on)
 		radio_req_dmr_privacy(DMR_PRIVACY_OFF, 0);
 		return true;
 	}
-	static settings_t st;	// too big for the UI task's stack
-	settings_read(&st);
-	for (int pass = 0; pass < 2; pass++) {
-		for (uint8_t i = 0; i < SETTINGS_PRIVACY_KEYS; i++) {
-			if (pass == 0 && i + 1u != st.privacy_active) {
+	// The slots are read in place (settings_peek), not from a copy: a settings_t is too big for the UI task's stack,
+	// and the static one this had was a settings_t of main RAM for three fields. The slot is picked under the lock
+	// (RAM only: a range check), the request is sent after it
+	const settings_t *st = settings_peek();
+	uint8_t type = DMR_PRIVACY_OFF;
+	uint16_t key = 0;
+	bool found = false;
+	for (int pass = 0; pass < 2 && !found; pass++) {
+		for (uint8_t i = 0; i < SETTINGS_PRIVACY_KEYS && !found; i++) {
+			if (pass == 0 && i + 1u != st->privacy_active) {
 				continue;
 			}
-			uint8_t type = st.privacy_type[i];
-			uint16_t key = (uint16_t)st.privacy_key[i];
-			if (type != DMR_PRIVACY_OFF && type < DMR_PRIVACY_NUM_TYPES && st.privacy_key[i] <= 0xFFFFu &&
-					dmrPrivacyKeyIsValid((dmrPrivacyType_t)type, key)) {
-				radio_req_dmr_privacy(type, key);
-				return true;
-			}
+			type = st->privacy_type[i];
+			key = (uint16_t)st->privacy_key[i];
+			found = type != DMR_PRIVACY_OFF && type < DMR_PRIVACY_NUM_TYPES && st->privacy_key[i] <= 0xFFFFu &&
+				dmrPrivacyKeyIsValid((dmrPrivacyType_t)type, key);
 		}
 	}
-	return false;
+	settings_peek_end();
+	if (found) {
+		radio_req_dmr_privacy(type, key);
+	}
+	return found;
 }
 #endif
 #endif

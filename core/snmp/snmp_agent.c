@@ -42,7 +42,6 @@ static snmpStats_t stats;
 static snmpMibCtx_t ctx;
 static snmpMib_t mib;
 static snmpEvents_t events;
-static settings_t st;			// the same
 static dmrDataMessage_t msg;
 static uint8_t out[SNMP_USB_MAX];
 static bool started;
@@ -85,12 +84,17 @@ static void fill(uint32_t now)
 	const radio_view_t *v = &hostlink_view;
 
 	radio_get_view(&hostlink_view);
-	settings_read(&st);
 	data.uptimeMs = now;
 	data.dmrId = v->dmr.own_id;
-	if (st.radio_name[0] != '\0') {
-		name_copy(data.name, st.radio_name, SETTINGS_NAME_LEN);
-	} else {
+	// The settings are read in place (settings_peek), not into a static copy (a settings_t of main RAM, for a name
+	// and five numbers): the copies out are RAM only, and the codeplug's name (the storage lock) is read after it
+	const settings_t *st = settings_peek();
+	bool named = st->radio_name[0] != '\0';
+	if (named) {
+		name_copy(data.name, st->radio_name, SETTINGS_NAME_LEN);
+	}
+	settings_peek_end();
+	if (!named) {
 		char cp[CODEPLUG_NAME_LEN + 1];
 
 		codeplug_radio_name(cp);
@@ -186,13 +190,14 @@ static void fill(uint32_t now)
 
 static void load_config(void)
 {
-	settings_read(&st);
-	cfg.readHash = st.snmp_read_hash;
-	cfg.writeHash = st.snmp_write_hash;
-	cfg.rfManager = (uint32_t)st.snmp_rf_manager[0] | ((uint32_t)st.snmp_rf_manager[1] << 8) |
-			((uint32_t)st.snmp_rf_manager[2] << 16);
-	cfg.rfTrapGapS = st.snmp_rf_gap_s;
-	cfg.flags = st.snmp_flags;
+	const settings_t *st = settings_peek();	// (in place: see fill)
+	cfg.readHash = st->snmp_read_hash;
+	cfg.writeHash = st->snmp_write_hash;
+	cfg.rfManager = (uint32_t)st->snmp_rf_manager[0] | ((uint32_t)st->snmp_rf_manager[1] << 8) |
+			((uint32_t)st->snmp_rf_manager[2] << 16);
+	cfg.rfTrapGapS = st->snmp_rf_gap_s;
+	cfg.flags = st->snmp_flags;
+	settings_peek_end();
 }
 
 static void save_config(void)

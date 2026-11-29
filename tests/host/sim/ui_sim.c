@@ -58,6 +58,7 @@
 //   foreign             the codeplug is another firmware's: a channel write asks first (codeplug-foreign)
 //   wipecode:<dddd>     the emergency wipe's code is set to these four digits (CONFIG_ZEROIZE)
 //   wipefail:<bits>     the next emergency wipe fails with these UI_WIPE_FAIL_* bits (0: it works)
+//   wipeunfinished      the start left a wipe owed unfinished (zeroize.md 4.6): the UI's next tick says so
 //   keypin:<digits>     the key PIN is set to these 4 to 8 digits (CONFIG_KEY_PIN); expect keypin, kpopen, kpwrong
 //   kpsavefail          the settings save fails from now on: a PIN try can't be stored first, so it isn't compared
 //   kplost              the settings were lost with keys still stored (key-pin.md 5.1): locked, no PIN opens it
@@ -2677,17 +2678,26 @@ bool ui_svc_wipe_code_check(const char code[4])
 	return ui_svc_setting_get(UI_SET_WIPE_CODE) != 0 && memcmp(code, sim_wipe_code, sizeof sim_wipe_code) == 0;
 }
 static uint32_t sim_key_clears;
+static bool sim_wipe_untold;	// a wipe failed, or wipeunfinished: said once by the UI's tick (ui_svc_wipe_poll)
 bool ui_svc_clear_keys_start(void)
 {
 	sim_key_clears++;
 	sim_wipe_state = sim_wipe_fail != 0 ? UI_WIPE_FAILED : UI_WIPE_DONE;
+	sim_wipe_untold = sim_wipe_fail != 0;
 	return true;
 }
 bool ui_svc_wipe_start(void)
 {
 	sim_wipes++;
 	sim_wipe_state = sim_wipe_fail != 0 ? UI_WIPE_FAILED : UI_WIPE_DONE;
+	sim_wipe_untold = sim_wipe_fail != 0;
 	return true;
+}
+bool ui_svc_wipe_poll(void)
+{
+	bool tell = sim_wipe_untold;
+	sim_wipe_untold = false;
+	return tell;
 }
 uint8_t ui_svc_wipe_state(uint8_t *failed)
 {
@@ -5131,6 +5141,10 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "wipefail") == 0 && arg != NULL) {
 		sim_wipe_fail = (uint8_t)atoi(arg);
+		return true;
+	}
+	if (strcmp(t, "wipeunfinished") == 0) {
+		sim_wipe_untold = true;
 		return true;
 	}
 #if CONFIG_DMR_AES

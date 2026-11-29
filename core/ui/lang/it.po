@@ -793,6 +793,11 @@ msgid "%: charge soon"
 msgstr "%: ricarica presto"
 
 #: core/ui/ui_app.c
+msgctxt "WIPE_TOAST_UNFINISHED"
+msgid "Wipe unfinished: service the radio"
+msgstr "Cancellazione incompleta: ripara la radio"
+
+#: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
 msgid "Back on "
 msgstr "Di nuovo su "

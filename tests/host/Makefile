@@ -1689,19 +1689,26 @@ run-cpedit: codeplugEditTest
 
 # The emergency wipe (core/zeroize, docs/spec/zeroize.md) on a simulated NOR flash with the real storage, settings store
 # and codeplug: the code's hash, the key sequence, whole wipes in both scopes (no copy of a key left, exactly the
-# expected sectors erased, the calibration and the rest byte for byte), failures reported
+# expected sectors erased, the calibration and the rest byte for byte), failures reported; and the wipe as the UI
+# starts it, a storage job (core/ui/ui_svc_zeroize.c)
 ZEROIZE := $(CORE)/zeroize/zeroize.c $(CORE)/support/sha256.c $(CORE)/settings/settings.c $(CPEDIT) \
-           $(CORE)/codeplug/codeplug_records.c
+           $(CORE)/codeplug/codeplug_records.c $(CORE)/ui/ui_svc_zeroize.c
 TESTS   += zeroizeTest
 
 # Built without the __attribute__ override: the test's zeroize_ram_hook takes the weak default's place, as key fill's
 # does (keyFillTest tests that one)
 zeroizeTest: zeroizeTest.c $(ZEROIZE) $(wildcard $(CORE)/zeroize/*.h $(CORE)/codeplug/*.h $(CORE)/storage/*.h $(CORE)/settings/*.h sim/sim_flash.h)
 	$(CC) -std=gnu99 -Wall -Wextra -Wno-unused-parameter -g $(COVFLAGS) $(SANFLAGS) -I$(CORE) -I$(ROOT)/drivers -Iout/gen 		-I$(ROOT)/hal -I. -Wshadow -o $@ zeroizeTest.c $(ZEROIZE)
+# The same without OTAR (CONFIG_OTAR=0): the keys-only wipe still clears the OTAR net's fields and the randomness
+# pool's seed from the settings (zeroize.md 4.1)
+TESTS   += zeroizeTestNoOtar
+zeroizeTestNoOtar: zeroizeTest.c $(ZEROIZE) $(wildcard $(CORE)/zeroize/*.h $(CORE)/codeplug/*.h $(CORE)/storage/*.h $(CORE)/settings/*.h sim/sim_flash.h)
+	$(CC) -std=gnu99 -Wall -Wextra -Wno-unused-parameter -g $(COVFLAGS) $(SANFLAGS) -I$(CORE) -I$(ROOT)/drivers -Iout/gen 		-I$(ROOT)/hal -I. -Wshadow -DCONFIG_OTAR=0 -o $@ zeroizeTest.c $(ZEROIZE)
 
 run: run-zeroize
-run-zeroize: zeroizeTest
+run-zeroize: zeroizeTest zeroizeTestNoOtar
 	./zeroizeTest
+	./zeroizeTestNoOtar
 .PHONY: run-zeroize
 
 # The key PIN (core/keypin, docs/spec/key-pin.md) on a simulated NOR flash with the real storage and settings store:

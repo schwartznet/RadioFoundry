@@ -109,28 +109,46 @@ static uint8_t path_from_codeplug(const codeplug_aprs_t *cp)
 	return APRS_PATH_COUNT;
 }
 
+// What aprs_ax25_identity uses of the settings, read in one go and in place: a settings_t copy (640 bytes) in its
+// frame lay under both codeplug reads down to the flash driver, on the UI task's deepest path
+// (docs/dev/stack-check.md)
+typedef struct {
+	char radio_name[SETTINGS_NAME_LEN];
+	uint8_t cp_path, cp_ssid, cp_freq;	// what was last taken from the codeplug (the settings' markers)
+} ident_settings_t;
+
+static void ident_settings(ident_settings_t *out)
+{
+	const settings_t *st = settings_begin();
+	memcpy(out->radio_name, st->radio_name, sizeof(out->radio_name));
+	out->cp_path = settings_aprs_cp_path(st);
+	out->cp_ssid = settings_aprs_cp_ssid(st);
+	out->cp_freq = st->aprs_cp_freq;
+	settings_end(aprs_s.now);	// nothing changed: nothing to save
+}
+
 // A path or SSID in the codeplug we haven't taken yet (a CPS wrote it) replaces ours: they live in both places and the
 // last one changed wins (aprs.md 11). Outside the lock. noinline: inlined, its frame sits under the codeplug read in
 // aprs_ax25_identity, the start-up task's deepest path
-static void __attribute__((noinline)) take_codeplug(const settings_t *st, const codeplug_aprs_t *cp)
+static void __attribute__((noinline)) take_codeplug(const ident_settings_t *st, const codeplug_aprs_t *cp)
 {
 	uint8_t path = path_from_codeplug(cp);
-	bool new_path = path < APRS_PATH_COUNT && settings_aprs_cp_path(st) != path + 1u;
-	bool new_ssid = cp->ssid <= 15 && settings_aprs_cp_ssid(st) != cp->ssid + 1u;
+	bool new_path = path < APRS_PATH_COUNT && st->cp_path != path + 1u;
+	bool new_ssid = cp->ssid <= 15 && st->cp_ssid != cp->ssid + 1u;
 	// None taken yet (a record from before the marker) and the codeplug says 0: most likely a byte no CPS user ever set,
 	// and taking it would drop our SSID from every packet. Mark it taken and keep ours; a later CPS write of another
 	// SSID is taken as usual, and 0 can still be set on the radio
-	bool keep_ssid = new_ssid && cp->ssid == 0 && settings_aprs_cp_ssid(st) == 0;
+	bool keep_ssid = new_ssid && cp->ssid == 0 && st->cp_ssid == 0;
 	// A frequency becomes the region that has it, else Custom; one outside the ham bands is taken too, and the page
 	// says why nothing is sent
 	uint8_t mark = settings_aprs_freq_mark(cp->tx_hz);
-	bool new_freq = mark != 0 && st->aprs_cp_freq != mark;
+	bool new_freq = mark != 0 && st->cp_freq != mark;
 	// None seen yet (a record from before the marker): the record's frequency may be one no one meant for APRS (a
 	// CPS's revert channel; the radio ignored the field before). The radio keeps its own, the default region too (a
 	// radio left on N America took a stray frequency and went deaf on 144.390), and marks the record's taken. A
 	// record seen without a frequency is marked too, so a frequency a CPS writes there later is taken as a change
-	bool keep_freq = new_freq && st->aprs_cp_freq == 0;
-	bool empty_seen = cp->tx_hz == 0 && st->aprs_cp_freq == 0;
+	bool keep_freq = new_freq && st->cp_freq == 0;
+	bool empty_seen = cp->tx_hz == 0 && st->cp_freq == 0;
 	uint8_t region = APRS_REGION_CUSTOM;
 	for (uint8_t r = 0; r < APRS_REGION_COUNT; r++) {
 		if (r != APRS_REGION_CUSTOM && region_hz[r] == cp->tx_hz) {
@@ -264,9 +282,9 @@ bool aprs_to_codeplug(void)
 void aprs_ax25_identity(void)
 {
 	char name[CODEPLUG_NAME_LEN + 1];
-	settings_t st;
+	ident_settings_t st;
 	codeplug_aprs_t cp;
-	settings_read(&st);
+	ident_settings(&st);
 	bool have_cp = codeplug_aprs(1, &cp);
 	LOCK();
 	memcpy(name, aprs_s.test_call, sizeof(aprs_s.test_call));

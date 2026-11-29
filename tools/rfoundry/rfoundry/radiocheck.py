@@ -64,16 +64,20 @@ def uid_text(reply):
     return "%08X%08X%08X" % (u2, u1, u0)
 
 
-def read_identity(request):
+def read_identity(request, dmr_id=True, uid=True):
     """{"dmr_id": int or None, "uid": text or None} of the radio behind request(cmd, payload), which returns a reply's
-    bytes after an OK status, or None when the radio doesn't answer or refuses."""
+    bytes after an OK status, or None when the radio doesn't answer or refuses. dmr_id / uid False: not asked for
+    (None). Only what the check needs is sent: on a stream that may not carry the debug link at all (another
+    firmware in its CPS mode) every frame is bytes that firmware has to throw away."""
     out = {"dmr_id": None, "uid": None}
-    r = request(CMD_GET_VIEW, bytes([VIEW_DMR]))
-    if r is not None and len(r) >= 5:
-        v = debuglink.parse_kv(r[5:].decode("ascii", "replace")).get("dmr.own_id")
-        if v is not None and v.isdigit():
-            out["dmr_id"] = int(v)
-    out["uid"] = uid_text(request(CMD_INFO_CHIP, b""))
+    if dmr_id:
+        r = request(CMD_GET_VIEW, bytes([VIEW_DMR]))
+        if r is not None and len(r) >= 5:
+            v = debuglink.parse_kv(r[5:].decode("ascii", "replace")).get("dmr.own_id")
+            if v is not None and v.isdigit():
+                out["dmr_id"] = int(v)
+    if uid:
+        out["uid"] = uid_text(request(CMD_INFO_CHIP, b""))
     return out
 
 
@@ -111,7 +115,8 @@ def verify(a, request, port="the radio", why_silent=None, out=None):
     out = out or (lambda text: print(text, file=sys.stderr))
     want_id = a.expect_id
     want_uid = normalize_uid(a.expect_uid) if a.expect_uid else None
-    ident = read_identity(request) if request is not None else {"dmr_id": None, "uid": None}
+    ident = (read_identity(request, want_id is not None, want_uid is not None) if request is not None else
+             {"dmr_id": None, "uid": None})
     wrong = []
     if want_id is not None and ident["dmr_id"] is not None and ident["dmr_id"] != want_id:
         wrong.append("DMR ID %d, not the expected %d" % (ident["dmr_id"], want_id))

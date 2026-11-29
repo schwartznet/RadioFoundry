@@ -16,6 +16,7 @@ _Static_assert(UI_WIPE_FAIL_KEYS == ZEROIZE_FAIL_KEYS && UI_WIPE_FAIL_SETTINGS =
 static volatile uint8_t state;		// UI_WIPE_*: set by the UI task, then by the job
 static volatile uint8_t failed;
 static volatile bool posted;		// the job is in the slot or running
+static volatile bool untold;		// a wipe ended with a step failed and the UI hasn't asked since (ui_svc_wipe_poll)
 static volatile bool keys_req;		// this wipe erases the keys only, whatever the scope setting (Clear all keys)
 static volatile bool all_req;		// ... the keys and the codeplug, whatever the scope setting (a net control's WIPE)
 
@@ -41,16 +42,39 @@ static void wipe_job(void *ctx)
 		}
 	} else {
 		state = UI_WIPE_FAILED;
+		untold = true;
 	}
 	posted = false;
 }
 
-// The job slot may hold another write (a channel save): the wipe goes in as soon as it is free
+// The job slot may hold another write (a channel save): the wipe goes in as soon as it is free. The mark first: the
+// job may have run by the time the post returns
 static void post(void)
 {
-	if (state == UI_WIPE_RUNNING && !posted && storage_job_post(wipe_job, NULL)) {
+	if (state == UI_WIPE_RUNNING && !posted) {
 		posted = true;
+		if (!storage_job_post(wipe_job, NULL)) {
+			posted = false;
+		}
 	}
+}
+
+// Every UI tick (ui_app.c). A wipe waiting for the job slot is posted once the slot is free: until 2026-11-29 only
+// the wipe's own screen and the OTAR engine asked again, and a wipe started elsewhere (the PIN screen's "Settings
+// lost" wipe, the Nth wrong PIN) never ran when the slot was taken at that moment, though the radio said it was
+// wiping. True once when there is something to say: a wipe ended with a step failed, or the start left a wipe owed
+// unfinished (zeroize_unfinished). The wipe's own screen shows the first by itself
+bool ui_svc_wipe_poll(void)
+{
+	static bool start_told;
+	post();
+	bool tell = untold;
+	if (tell) {
+		untold = false;		// (only what was seen: the job may set it again at any moment)
+	}
+	tell = tell || (!start_told && zeroize_unfinished());
+	start_told = true;
+	return tell;
 }
 
 static bool start(bool keys_only, bool all)
