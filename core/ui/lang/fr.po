@@ -5774,13 +5774,13 @@ msgstr " est révoquée définitivement"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEEP"
-msgid " didn't answer: they keep their keys. Sanitize this radio?"
-msgstr " sans réponse : gardent leurs clés. Effacement total de cette radio ?"
+msgid " unconfirmed: they may still hold keys. Sanitize this radio?"
+msgstr " non confirmées : elles ont peut-être encore leurs clés. Effacement total de cette radio ?"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEEP_KEYS"
-msgid " didn't answer: they keep their keys. Zeroize this radio?"
-msgstr " sans réponse : gardent leurs clés. Remettre cette radio à zéro ?"
+msgid " unconfirmed: they may still hold keys. Zeroize this radio?"
+msgstr " non confirmées : elles ont peut-être encore leurs clés. Remettre cette radio à zéro ?"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_ALL"
@@ -5943,9 +5943,14 @@ msgid "Rekey lost: rekey again"
 msgstr "Renouvellement perdu : recommencez"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WN_UNCONFIRMED"
+msgid ", unconfirmed "
+msgstr ", non confirmé "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_WN_NO_ANSWER"
-msgid ": no answer"
-msgstr ": sans réponse"
+msgid ": unconfirmed"
+msgstr ": non confirmé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WAIT_CLOCK"
@@ -6241,6 +6246,11 @@ msgstr "demande en cours"
 msgctxt "NM_LOC_NO_FIX"
 msgid "no fix"
 msgstr "pas de position"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WIPE_UNCONFIRMED"
+msgid "sent, unconfirmed"
+msgstr "envoyé, non confirmé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_REFUSED"

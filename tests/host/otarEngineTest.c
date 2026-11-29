@@ -1245,10 +1245,17 @@ static void test_zeroize_member(void)
 	CHECK(out_n == 1 && out_open(0, &r) && r.type == OTAR_ACK && r.result == OTAR_ACK_WIPED && r.echo == zz_num &&
 	      r.ckr == 0);
 	CHECK(wipes == 0);
-	// The send done: the wipe, after the ACK went (and the INVENTORY still unanswered: the net is gone)
+	// The send done: the same WIPED again a moment on (a radio that has wiped can't answer the net control's tries:
+	// one lost ACK left "no answer", found in the field through a repeater), then the wipe after it went (and the
+	// INVENTORY still unanswered: the net is gone)
 	send_state = OTAR_SEND_SENT;
 	run(2000);
-	CHECK(wipes == 1 && wipe_out_n == 1 && out_n == 1);
+	CHECK(wipes == 0 && out_n == 1);
+	run(1500);
+	CHECK(out_n == 2 && outbox[1].len == outbox[0].len && memcmp(outbox[1].m, outbox[0].m, outbox[0].len) == 0 &&
+	      outbox[1].dst == PEER_ID);
+	run(1000);
+	CHECK(wipes == 1 && wipe_out_n == 2 && out_n == 2);
 
 	// A transport that never finishes: the wipe goes all the same, a minute on
 	setup(0);
@@ -1311,6 +1318,28 @@ static void test_zeroize_nc(void)
 		zz += out_open(i, &r) && r.type == OTAR_ZEROIZE;
 	CHECK(zz == 3 && out_n == 3);
 	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_NO_ANSWER);
+	// ... then the WIPED to the first try comes late (a radio that has wiped can't answer the later tries): wiped.
+	// A REFUSED that late, or a WIPED to no try, changes nothing
+	otar_msg_t first;
+	CHECK(out_open(0, &first) && first.type == OTAR_ZEROIZE);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_REFUSED;
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_NO_ANSWER);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = first.msgnum - 7u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_NO_ANSWER);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_WIPED);
 
 	// Refused (its Remote wipe off): shown as refused
 	CHECK(ui_svc_net_wipe(v_now(), PEER_ID, false) == UI_NET_OK);
@@ -1352,9 +1381,9 @@ static void test_wipe_radio(void)
 	m.target = ENGINE_ID;
 	out_n = 0;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_WIPE, &m, buf));
-	run(2000);
+	run(5000);
 	CHECK(out_open(0, &r) && r.type == OTAR_ACK && r.result == OTAR_ACK_WIPED && r.echo == m.msgnum);
-	CHECK(wipe_alls == 1 && wipes == 0 && wipe_out_n == 1);
+	CHECK(wipe_alls == 1 && wipes == 0 && wipe_out_n == 2);	// the WIPED twice, then the wipe
 
 	// The net control: WIPE sent, not ZEROIZE, and shown as the whole radio's
 	setup(1);
@@ -4559,7 +4588,7 @@ static void test_wipe_kept(void)
 	out_n = 0;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ZEROIZE, &m, buf));
 	run(5000);
-	CHECK(out_n == 1 && last_out(&r) && r.result == OTAR_ACK_WIPED && wipes == 0 && live.otar_wipe_pend == 1);
+	CHECK(out_n == 2 && last_out(&r) && r.result == OTAR_ACK_WIPED && wipes == 0 && live.otar_wipe_pend == 1);
 	wipe_busy = false;
 	run(500);
 	CHECK(wipes == 1 && live.otar_wipe_pend == 0);
@@ -4583,8 +4612,8 @@ static void test_wipe_kept(void)
 	saved = live;
 	run(500);
 	CHECK(out_n == 1 && last_out(&r) && r.result == OTAR_ACK_WIPED);
-	run(1000);
-	CHECK(wipes == 1);
+	run(4000);
+	CHECK(wipes == 1 && out_n == 2);
 	auto_save = true;
 	// Settings that can't be saved: the answer and the wipe all the same, 3 s on
 	setup(0);

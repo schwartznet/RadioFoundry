@@ -5776,13 +5776,13 @@ msgstr " 撤销后无法恢复"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEEP"
-msgid " didn't answer: they keep their keys. Sanitize this radio?"
-msgstr " 台无应答：保留密钥。本机全机擦除？"
+msgid " unconfirmed: they may still hold keys. Sanitize this radio?"
+msgstr " 台未确认：可能仍有密钥。本机全机擦除？"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEEP_KEYS"
-msgid " didn't answer: they keep their keys. Zeroize this radio?"
-msgstr " 台无应答：保留密钥。本机清除密钥？"
+msgid " unconfirmed: they may still hold keys. Zeroize this radio?"
+msgstr " 台未确认：可能仍有密钥。本机清除密钥？"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_ALL"
@@ -5945,9 +5945,14 @@ msgid "Rekey lost: rekey again"
 msgstr "更换未完成：请重新更换密钥"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WN_UNCONFIRMED"
+msgid ", unconfirmed "
+msgstr "，未确认 "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_WN_NO_ANSWER"
-msgid ": no answer"
-msgstr "：无应答"
+msgid ": unconfirmed"
+msgstr "：未确认"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WAIT_CLOCK"
@@ -6243,6 +6248,11 @@ msgstr "查询中"
 msgctxt "NM_LOC_NO_FIX"
 msgid "no fix"
 msgstr "无定位"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WIPE_UNCONFIRMED"
+msgid "sent, unconfirmed"
+msgstr "已发送，未确认"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_REFUSED"

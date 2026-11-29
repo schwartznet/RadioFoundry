@@ -626,6 +626,7 @@ static struct {
 		otar_member_t e;
 	} pend;
 	// A net control: the ZEROIZE asked for (ui_svc_net_wipe), sent up to ZZ_TRIES times until its ACK comes
+#define ZZ_TRIES	3u	// ... then shown as sent, unconfirmed
 	struct {
 		uint32_t id;		// the member (0 none)
 		uint8_t state;		// UI_ZZ_*
@@ -633,11 +634,18 @@ static struct {
 		bool whole;		// WIPE, the whole radio (7.10), not ZEROIZE
 		uint8_t tries;
 		uint32_t sent_num, ack_by;
+		uint32_t nums[ZZ_TRIES];	// every try's message number: a WIPED to an earlier one counts too
 	} zz;
 	// A member: a ZEROIZE (WIPE: zz_whole) taken, its ACK built; the wipe starts once the transport has let the ACK
 	// go, or by this time
 	bool zz_wipe, zz_whole;
 	uint32_t zz_wipe_by;
+	// ... its WIPED sent a second time before the wipe (zz_again 1: once the first has gone, 2: at zz_again_at): a
+	// radio that has wiped can't answer the net control's tries, so one lost ACK left "no answer" (found in the field
+	// through a repeater)
+	uint8_t zz_ack[OTAR_ACK_LEN];
+	uint8_t zz_again;
+	uint32_t zz_again_at, zz_ack_to;
 	bool zz_hold;		// ... its ACK held until the wipe's mark is saved (settings otar_wipe_pend), or zz_hold_by
 	bool zz_run;		// ... the wipe started: followed until it has run (zz_follow)
 	bool zz_boot;		// the settings were looked at for a wipe owed from before a restart (again when the net opens)
@@ -879,7 +887,6 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 }
 
 #define ROS_TRIES	3u	// a roster entry no ACK came for is sent this many times, then counted as failed
-#define ZZ_TRIES	3u	// ... and a ZEROIZE, then shown as no answer
 #define SIL_TRIES	3u	// ... and a SILENCE
 #define SR_TRIES	3u	// ... and a silent revoke's REKEY
 #define OTAR_RESET_MS	600000u	// a radio takes the authority's reset this long after it joined by key fill (7.12)
@@ -887,6 +894,7 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 #define LOC_GAP_MS	10000u	// a member answers one net control's LOCATE at most this often (on_locate)
 #define ZZ_SEND_MS	60000u	// a member wiping: its ACK's send given this long (the transport's own limit is 10 s)
 #define ZZ_SAVE_MS	3000u	// ... and the save of the wipe's mark, before the ACK goes, this long
+#define ZZ_AGAIN_MS	2500u	// ... and its second copy this long after the first (a repeater's hang time between)
 #define OOS_GAP_MS	300000u	// a member says "old message number" to one net control at most this often (7.6)
 #define MSGNUM_SKIP_MAX	65536u	// a net control skips its numbers past a member's at most this far (oos_got)
 #define ROS_SCAN	4u	// roster pairs looked at per tick
@@ -1245,6 +1253,15 @@ static bool fresh_or_tell(const radio_view_t *v, const otar_net_t *n, uint32_t s
 		eng.oos_mask = (uint8_t)(eng.oos_mask | (1u << slot));
 		eng.oos_at[slot] = now;
 	}
+	return false;
+}
+
+// A net control: whether msgnum is one of the ZEROIZE or WIPE tries sent to eng.zz.id
+static bool zz_num(uint32_t msgnum)
+{
+	for (uint8_t i = 0; i < eng.zz.tries && i < ZZ_TRIES; i++)
+		if (eng.zz.nums[i] == msgnum && msgnum != 0)
+			return true;
 	return false;
 }
 
@@ -1766,6 +1783,11 @@ static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const ui
 	eng.zz_hold = true;
 	eng.zz_hold_by = now + ZZ_SAVE_MS;
 	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	if (eng.out_len == OTAR_ACK_LEN) {
+		memcpy(eng.zz_ack, eng.out, OTAR_ACK_LEN);	// the same message again: the net control takes one
+		eng.zz_ack_to = src;
+		eng.zz_again = 1;
+	}
 	crypto_wipe(m, sizeof *m);
 	crypto_wipe(eng.ukek, sizeof eng.ukek);
 	crypto_wipe(eng.kmac, sizeof eng.kmac);
@@ -1853,6 +1875,8 @@ static __attribute__((noinline)) void zz_send(const radio_view_t *v, const otar_
 	out_set(to, false, eng.zz.whole ? otar_wipe_build(eng.out, &a, eng.kmac, m) :
 			   otar_zeroize_build(eng.out, &a, eng.kmac, m));
 	eng.zz.sent_num = m->msgnum;
+	if (eng.zz.tries < ZZ_TRIES)
+		eng.zz.nums[eng.zz.tries] = m->msgnum;
 	eng.zz.waiting = true;
 	eng.zz.tries++;
 	eng.zz.ack_by = now + ACK_WAIT_MS;
@@ -2517,9 +2541,11 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	// before its MAC can be checked, so a stream of forged ones (any member's ID as the source) can't tie up this radio
 	bool want = msg[2] == OTAR_ACK &&
 		    ((rk != NULL && rk->cur != 0xFF && rk->m[rk->cur].id == src) || (eng.ros.waiting && eng.ros.dst == src) ||
-		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || (eng.zz.waiting && eng.zz.id == src) ||
+		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || ((eng.zz.waiting || eng.zz.state == UI_ZZ_NO_ANSWER) && eng.zz.id == src) ||
 		     (eng.sil.waiting && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
 	     (eng.loc.waiting && eng.loc.id == src));	// a LOCATE's "old message number"
+	// (A wipe shown unconfirmed still takes its member's ACK: the WIPED may come late. One ID only, and each forged one
+	// needs a transmission of its own)
 	bool ack = msg[2] == OTAR_ACK;
 	if (ack)
 		otar_note_ack(OTAR_AN_IN, 0);
@@ -2571,7 +2597,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	if (m.type == OTAR_ACK && src == eng.oos_id)
 		eng.oos_id = 0;		// it answers again: rejoined
 	// A ZEROIZE's: wiped, or refused (its Remote wipe off, or this radio not above it)
-	if (m.type == OTAR_ACK && eng.zz.waiting && src == eng.zz.id && m.echo == eng.zz.sent_num) {
+	// The WIPED may answer an earlier try, and come after the last try's wait (a radio that has wiped can't answer
+	// again: found in the field through a repeater, it showed "no answer")
+	if (m.type == OTAR_ACK && src == eng.zz.id && eng.zz.id != 0 &&
+	    (eng.zz.waiting || (eng.zz.state == UI_ZZ_NO_ANSWER && m.result == OTAR_ACK_WIPED)) && zz_num(m.echo)) {
 		eng.zz.waiting = false;
 		eng.zz.state = m.result == OTAR_ACK_WIPED ? UI_ZZ_WIPED : UI_ZZ_REFUSED;
 		// Wiped: it holds no key pair, so it is out of an open rekey run (it was tried every minute until the
@@ -3627,6 +3656,8 @@ static void zz_wipe_start(void)
 {
 	eng.zz_wipe = false;
 	eng.zz_hold = false;
+	crypto_wipe(eng.zz_ack, sizeof eng.zz_ack);
+	eng.zz_again = 0;
 	crypto_wipe(eng.out, sizeof eng.out);
 	eng.out_len = 0;
 #if CONFIG_ZEROIZE
@@ -3865,8 +3896,20 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	// A member wiping (on_zeroize): its ACK handed to the transport and gone (sent or failed), or out of time. Nothing
 	// else runs meanwhile
 	if (eng.zz_wipe) {
-		if ((eng.out_len == 0 && !eng.sending) || (int32_t)(now - eng.zz_wipe_by) >= 0)
+		bool gone = eng.out_len == 0 && !eng.sending;
+		if (gone && eng.zz_again == 1) {
+			eng.zz_again = silenced(&n) ? 0u : 2u;	// under radio silence nothing goes: no second copy to wait for
+			eng.zz_again_at = now + ZZ_AGAIN_MS;
+		} else if (gone && eng.zz_again == 2 && (int32_t)(now - eng.zz_again_at) >= 0 &&
+			   (int32_t)(now - eng.zz_wipe_by) < 0) {
+			memcpy(eng.out, eng.zz_ack, OTAR_ACK_LEN);
+			eng.out_len = OTAR_ACK_LEN;
+			eng.out_dst = eng.zz_ack_to;
+			eng.out_group = false;
+			eng.zz_again = 0;
+		} else if ((gone && eng.zz_again == 0) || (int32_t)(now - eng.zz_wipe_by) >= 0) {
 			zz_wipe_start();
+		}
 		crypto_wipe(&n, sizeof n);
 		return true;
 	}

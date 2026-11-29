@@ -1639,9 +1639,9 @@ static const flow_t flows[] = {
 	{ "O sanitize the net", NET_STARTED " 9 back down down", "ok long:ok", "shows=Sanitizing:_0_of_0_done", 2, false },
 	{ "O sanitizing says so", NET_STARTED " 9 back down down ok long:ok", "ok", "toast=Sanitizing_the_net", 1, false },
 	{ "O who didn't answer, then this radio's own wipe", NET_ADDED " 9 back down down ok long:ok wn:done", "",
-	  "shows=Sanitizing:_0_of_1 shows=no_answer shows=Zeroize_this_radio", 0, false },
-	{ "O this radio's own wipe says who keeps keys", NET_ADDED " 9 back down down ok long:ok wn:done", "ok",
-	  "shows=1_didn't_answer", 1, false },
+	  "shows=Sanitizing:_0_of_1 hides=no_answer shows=Zeroize_this_radio", 0, false },
+	{ "O this radio's own wipe says who may keep keys", NET_ADDED " 9 back down down ok long:ok wn:done", "ok",
+	  "shows=1_unconfirmed shows=they_may", 1, false },
 	{ "O a backup sees no sanitize row", NET_JOINED, "", "hides=Sanitize_the_net", 0, false },
 	// With a key PIN set, Leave the net takes it too, typed fresh (otar.md 40)
 	// (the Net screen unlocked first: the PIN asked again all the same)

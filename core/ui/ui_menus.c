@@ -10367,8 +10367,8 @@ static const char *net_body(void)
 		ui_svc_net_wipe_net_view(&w);
 		if (net_ask_n == 2u) {
 			sb_u32(&b, w.failed, 1);
-			sb_str(&b, w.whole ? TR(NET_WN_KEEP, " didn't answer: they keep their keys. Sanitize this radio?") :
-				   TR(NET_WN_KEEP_KEYS, " didn't answer: they keep their keys. Zeroize this radio?"));
+			sb_str(&b, w.whole ? TR(NET_WN_KEEP, " unconfirmed: they may still hold keys. Sanitize this radio?") :
+				   TR(NET_WN_KEEP_KEYS, " unconfirmed: they may still hold keys. Zeroize this radio?"));
 		} else if (net_ask_n == 1u) {
 			sb_str(&b, TR(NET_WN_ALL, "Sanitize net: every radio's keys, channels and settings. Can't be undone"));
 		} else {
@@ -10483,7 +10483,7 @@ static const char *net_body(void)
 		sb_u32(&b, w.total, 1);
 		sb_str(&b, TR(NET_WN_OF_DONE, " done"));
 		if (w.failed != 0) {
-			sb_str(&b, TR(NET_ROSTER_FAILED, ", no answer "));
+			sb_str(&b, TR(NET_WN_UNCONFIRMED, ", unconfirmed "));
 			sb_u32(&b, w.failed, 1);
 		}
 	}
@@ -10507,7 +10507,7 @@ static const char *net_body(void)
 		for (unsigned j = 0; j < UI_WN_SHOW && j < w.failed; j++) {
 			sb_chr(&b, '\n');
 			sb_u32(&b, w.no_ans[j], 1);
-			sb_str(&b, TR(NET_WN_NO_ANSWER, ": no answer"));
+			sb_str(&b, TR(NET_WN_NO_ANSWER, ": unconfirmed"));
 		}
 	}
 	const radio_otar_view_t *ov = &ui_view()->otar;
@@ -11145,7 +11145,10 @@ static const char *nm_body(void)
 		} else {
 			sb_str(&b, whole ? TR(NM_WIPE_ALL_IS, "Sanitize: ") : TR(NM_WIPE_IS, "Zeroize: "));
 			sb_str(&b, zz == UI_ZZ_SENDING ? TR(NM_WIPE_SENDING, "sending") :
-				   zz == UI_ZZ_REFUSED ? TR(NM_WIPE_REFUSED, "refused") : TR(NM_KEYS_NO_ANSWER, "no answer"));
+				   zz == UI_ZZ_REFUSED ? TR(NM_WIPE_REFUSED, "refused") :
+				   // A radio that wiped can't answer the tries after a lost WIPED: not "no answer" (found
+				   // in the field, a radio sanitized through a repeater showed it)
+				   TR(NM_WIPE_UNCONFIRMED, "sent, unconfirmed"));
 		}
 	}
 	// Radio silence asked (otar.md 7.11): what the radio answered
