@@ -238,6 +238,12 @@ endif
 ifeq ($(CONFIG_OTAR),y)
 CORE_DIRS += core/otar
 APP_SRC += $(filter-out $(APP_SRC),core/otar/otar_keys.c core/otar/otar_crypto.c core/otar/otar_net.c core/otar/otar_msg.c 	core/otar/otar_svc.c core/support/utc_clock.c)
+else
+# Without OTAR its UI service (globbed with core/ui, all of it inside #if CONFIG_OTAR) stays out of the build. As an
+# empty object its source was still read by the stack check (tools/stack_check.py reads every compiled source), which
+# then saw its stores into structs whose headers this build doesn't include, took them for any struct's field of that
+# name, and reported chains through every list callback: the UI and radio tasks over their stacks
+APP_SRC := $(filter-out core/ui/ui_svc_otar.c,$(APP_SRC))
 endif
 # The emergency wipe's code hash (core/support is globbed with SUPPORT_INFO): SHA-256 with its own switch, once
 ifeq ($(CONFIG_ZEROIZE),y)

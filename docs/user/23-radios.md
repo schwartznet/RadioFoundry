@@ -220,17 +220,17 @@ manual are this size.
 
 ### DM-1701 languages
 
-The default image is English and Spanish. Chinese builds beside it: the app region is sectors 3-9, 720 KB, and the
-two languages leave room with the debug link on
-([the feature matrix](../feature-matrix.md#whole-images)). Pick Chinese as the Radio language when you install with the
-web flasher ([Installing](02-installing.md)), or build it:
+The default image is English and Spanish. Chinese builds in place of Spanish and without satellite tracking: the app
+region is sectors 3-9, 720 KB, and with key fill, the key PIN and the emergency wipe in the image it has no room for
+a third language ([the feature matrix](../feature-matrix.md#whole-images)). Pick Chinese as the Radio language when
+you install with the web flasher ([Installing](02-installing.md)), or build it:
 
 ```
-make BOARD=dm1701 CONFIG_LANG_ZH=y CONFIG_LANG_DEFAULT_ZH=y
+make BOARD=dm1701 CONFIG_LANG_ZH=y CONFIG_LANG_DEFAULT_ZH=y CONFIG_LANG_ES=n CONFIG_SATELLITE_TLE=n
 ```
 
 The CI build (`board.toml [ci] extra`) builds the same image. A Chinese line is 16 pixels high, so while the radio is
-in Chinese the screen shows 5 list rows instead of 7 and Home has no zone line; English and Spanish keep the tighter
+in Chinese the screen shows 5 list rows instead of 7 and Home has no zone line; English keeps the tighter
 layout.
 
 ### What the DM-1701 lacks

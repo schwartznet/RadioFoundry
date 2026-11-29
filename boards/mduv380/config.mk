@@ -12,12 +12,31 @@ CONFIG_DISPLAY_INSET_LEFT ?= 2
 # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
 # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
 CONFIG_APRS_IGATE ?= n
-MAXIMAL_VARS := LTO=1
+# The key features (config/features.mk: KEY_CHECK, KEY_FILL, GROUP_KEY_FILL, OTAR, ZEROIZE, KEY_PIN) beside everything
+# else don't fit this radio: with all of them the default image was 67,352 B of flash and 5,220 B of RAM past the regions
+# (boards/mduv380/memory.ld; measured 2026-11-28, docs/feature-matrix.md has each switch's cost). Two switches are off
+# by default for it, the smallest set that fits and keeps key fill:
+#  - OTAR (docs/spec/otar.md), about 55 KB of flash and 3.7 KB of RAM: the largest key feature and the first to go.
+#  - split-duplex hotspot (docs/spec/split-duplex.md), about 19 KB of flash and 4.4 KB of RAM. With OTAR off the image
+#    was still 11,992 B of flash and 1,492 B of RAM over. Group key fill and the key PIN off would give the flash back, but
+#    the RAM only comes back with key fill itself (1.6 KB): this switch frees both and keeps every other key
+#    feature. The simplex hotspot stays, as on the radios whose split glue isn't written.
+# With both off the default image leaves 7,332 B of flash and 2,884 B of RAM. Either builds in a custom image that
+# turns enough else off (OTAR beside the Off Grid variant: make VARIANT=offgrid CONFIG_OTAR=y)
+CONFIG_OTAR ?= n
+BOARD_DEFAULT_OFF += OTAR	# Off by default on this radio: its 720 KB of program memory has no room for it beside the other features. Key fill, group key fill, the key PIN and the emergency wipe stay on.
+CONFIG_HOTSPOT_SPLIT ?= n
+BOARD_DEFAULT_OFF += HOTSPOT_SPLIT	# Off by default on this radio to leave memory for key fill, the key PIN and the emergency wipe: its 128 KB of RAM holds one or the other. The simplex hotspot stays on.
+# The maximal build leaves satellite tracking out (about 28 KB): see MAXIMAL_SKIP below
+MAXIMAL_VARS := LTO=1 CONFIG_SATELLITE_TLE=n
 # Left out of tools/ci.sh's maximal configuration: PPP stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter; the APRS iGate is off by default (above); French, off by
-# default, so that the maximal build keeps satellite tracking and still fits the app region; Chinese stays out too
-# (its glyph table does not fit beside the rest)
-MAXIMAL_SKIP := NET_PPP APRS_IGATE LANG_FR LANG_ZH LANG_DEFAULT_ZH
+# default; Chinese stays out too (its glyph table does not fit beside the rest). OTAR and split-duplex hotspot are
+# off by default for room (above) and the maximal build has no room for them either: with both left out it was
+# still 25 KB over, so Italian (about 26 KB) and satellite tracking (MAXIMAL_VARS) stay out as well, and it keeps
+# 27,280 B free. Other radios' maximal builds on this platform and the other have all four between them; the other key
+# features stay in this one
+MAXIMAL_SKIP := NET_PPP APRS_IGATE LANG_FR LANG_ZH LANG_DEFAULT_ZH OTAR HOTSPOT_SPLIT LANG_IT
 
 # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
 # docs/build-config.md, "Unsupported, not written, unconfirmed"): ci's maximal configuration leaves these off

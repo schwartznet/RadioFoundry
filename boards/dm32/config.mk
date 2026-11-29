@@ -36,6 +36,14 @@ CONFIG_VOX ?= n
 # The platform's three TCP connections; a fourth costs about 1.4 KB of main RAM. ci's maximal configuration has
 # every switch but USB and USB_NETWORK (platform/hrc7000/config.mk), and NAND_STORAGE (below), and keeps about
 # 520 B free
+# Left out of tools/ci.sh's maximal configuration, which no longer fits the 880 KB with the key features in: OTAR
+# (docs/spec/otar.md; about 73 KB there, with its text in every language) and two of the languages, French and
+# Italian (about 22 KB and 25 KB). The maximal build then keeps 22,812 B free, with Chinese, the only radio that
+# builds it per push, and every other key feature in. OTAR stays on in the default image, which is built and
+# stack-checked per push too, and another radio's maximal build on this platform has all three
+MAXIMAL_SKIP := OTAR LANG_FR LANG_IT
+# MAXIMAL_SKIP only keeps ci.sh from turning a switch on, and OTAR is on by default here: MAXIMAL_VARS turns it off
+MAXIMAL_VARS := CONFIG_OTAR=n
 BOARD_UNSUPPORTED += NAND_STORAGE	# the data flash is SPI NOR, GD25Q128 class (docs/spec/hardware-dm32.md 10)
 # What the hardware can do but this radio's driver or glue doesn't yet (docs/build-config.md, "Unsupported, not
 # written, unconfirmed"): off by default, and off in ci's maximal configuration too

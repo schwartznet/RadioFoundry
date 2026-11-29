@@ -57,11 +57,18 @@ BOARD_REQUIRED := FM
 # board record (board.toml [flash.stub], docs/spec/stub-stm32f4.md)
 # Supported, but the maximal configuration leaves PPP off: it stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter. The all-feature image exceeds app FLASH with satellite tracking
-# enabled, so only the maximal build turns it off; the default build keeps it on.
-MAXIMAL_SKIP := NET_PPP LANG_ES LANG_IT LANG_FR LANG_ZH
+# enabled, so only the maximal build turns it off; the default build keeps it on. OTAR is off by default for room
+# (below), and the maximal build leaves it off too.
+MAXIMAL_SKIP := NET_PPP LANG_ES LANG_IT LANG_FR LANG_ZH OTAR
 MAXIMAL_VARS := CONFIG_SATELLITE_TLE=n
 # English only (the owner's choice, 2026-11-03)
 CONFIG_LANG_ES ?= n
 # The maximal configuration leaves the other languages and their fonts (about 110 KB) out of its flash check.
+# OTAR (docs/spec/otar.md) is about 51 KB of flash and 3.7 KB of RAM: with it the default image was 35,660 B past
+# the 720 KB app region (measured 2026-11-28). It is the largest key feature and the first to go; off, the default
+# image leaves 15,612 B of flash, and key fill, group key fill, the key PIN and the emergency wipe stay on. It
+# builds in a custom image that turns enough else off (make VARIANT=offgrid CONFIG_OTAR=y)
+CONFIG_OTAR ?= n
+BOARD_DEFAULT_OFF += OTAR	# Off by default on this radio: its 720 KB of program memory has no room for it beside the other features. Key fill, group key fill, the key PIN and the emergency wipe stay on.
 CONFIG_RX_EXT ?= n
 BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and an IF chain, no single receiver chip)

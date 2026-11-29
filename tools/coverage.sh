@@ -55,6 +55,9 @@ fi
 compat=
 case "$(gcovr --version 2>/dev/null | head -n 1)" in
 "gcovr "[1-7].*) compat=--gcov-ignore-parse-errors=all ;;
+# gcovr 8 stops at a line counted more than 2^32 times ("suspicious hits"). The storage tests run the bitwise CRC
+# loop (core/storage/storage.c) more often than that, and the count is right: warn once a file and go on.
+*) compat=--gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file ;;
 esac
 
 # The same source built into several tests with different switches has different functions at the same lines:

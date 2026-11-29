@@ -63,6 +63,7 @@ is `tools/bringup.py list --radio <id>`.
 | `key_check` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `key_fill` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `group_key_fill` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
+| `otar` | not recorded | off | not recorded | not recorded | not recorded | off | off | not recorded |
 | `zeroize` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off |
 | `key_pin` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off |
 | `dmr_aes` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
@@ -116,7 +117,7 @@ is `tools/bringup.py list --radio <id>`.
 | `usb` | ✕ | pass (seed) | ✕ | ✕ | not recorded | not recorded | not recorded | ✕ |
 | `hostlink` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `hotspot` | pass (seed) | pass (seed) | pass (seed) | pass (seed) | not recorded | not recorded | pass, needs re-run | off |
-| `split_duplex` | pass (seed) | pass (seed) | pass (seed) | not written | not written | not recorded | partial, needs re-run | not written |
+| `split_duplex` | pass (seed) | off | pass (seed) | not written | not written | off | partial, needs re-run | not written |
 | `debuglink` | pass (seed) | pass (seed) | pass (seed) | pass (seed) | pass (seed) | not recorded | pass, needs re-run | partial, needs re-run |
 | `task_stacks` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | pass |
 | `cps_openfw` | not recorded | pass (seed) | not recorded | pass (seed) | pass (seed) | not recorded | pass, needs re-run | pass, needs re-run |
@@ -214,7 +215,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `KEY_CHECK` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `KEY_FILL` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `GROUP_KEY_FILL` | ● | ● | ● | ● | ● | ● | ● | ● |
-| `OTAR` | ● | ● | ● | ● | ● | ● | ● | ● |
+| `OTAR` | ● | ○ | ● | ● | ● | ○ | ○ | ● |
 | `ZEROIZE` | ● | ● | ● | ● | ● | ● | ● | ○ |
 | `KEY_PIN` | ● | ● | ● | ● | ● | ● | ● | ○ |
 | `DMR_TALKER_ALIAS` | ● | ● | ● | ● | ● | ● | ● | ● |
@@ -258,7 +259,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `USB_NETWORK` | ✕ | ● | ✕ | ✕ | ● | ● | ● | ✕ |
 | `NET_PPP` | ● | ○ | ● | ● | ○ | ○ | ○ | ○ |
 | `HOTSPOT` | ● | ● | ● | ● | ● | ● | ● | ○ |
-| `HOTSPOT_SPLIT` | ● | ● | ● | … | … | ● | ● | … |
+| `HOTSPOT_SPLIT` | ● | ○ | ● | … | … | ○ | ● | … |
 | `DEBUGLINK` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `DEBUGLINK_DMRIP` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `CPS_OPENFW` | ● | ● | ● | ● | ● | ● | ● | ● |
@@ -353,7 +354,10 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | Basic privacy, 8-bit and 16-bit keys | `DMR_PRIVACY` | 6,260 | 7,340 |  |
 | Key check values: Settings > Privacy > Key check and Stored keys | `KEY_CHECK` | 2,344 | — | DM-1701: 128 B RAM (switch on versus off). DM-32UV default build: 1,676 B flash, no RAM. Checked on a DM-32UV: Key check shows the vectors of `tests/vectors/key-check.txt`, and Stored keys lists the privacy and AES keys |
 | Key fill between radios over DMR data: Tools > Key fill (Receive a key, Send a key) | `KEY_FILL` | — | — | 9,760 B flash and 160 B static RAM on the DM-32UV default build (2026-11-21, measured on and off), plus about 1.3 KB of RTOS heap while the key fill screen is open; the ARM figures are still to be measured. Needs `DMR` and `KEY_CHECK`; also builds the TX queue. Untested on a radio |
+| Group key fill: one radio sends a stored AES-256 key to every radio listening on the same AES channel (Tools > Key fill: Receive group key, Send a key > Send to group) | `GROUP_KEY_FILL` | 5,944 | — | DM-1701 with `OTAR` off: 120 B RAM (switch on versus off, 2026-11-28). With `OTAR` on, the switch takes OTAR's rekey over the air with it (MD-380: 31,172 B). Needs `KEY_FILL` and `DMR_AES` ([group-key-fill.md](spec/group-key-fill.md)) |
+| OTAR: a net's keysets (the key in use, the next and the previous one), the changeover by clock or by hand, the roster, joining by key fill and rekey over the air (Tools > Key fill: Net keys, Net) | `OTAR` | 55,344 | 55,172 | 3,728 B RAM on both (switch on versus off, 2026-11-28); about 73 KB of flash in the DM-32UV's all-language build. Off by default on the DM-1701, the MD-UV380 and the MD-9600, whose 720 KB app regions have no room for it beside the rest (their `config.mk`). Needs `DMR_AES` and `KEY_FILL` ([otar.md](spec/otar.md)) |
 | Emergency wipe: a wipe code and `#` erase the keys (and the codeplug) from the flash and RAM | `ZEROIZE` | 5,424 | — | DM-1701: 96 B RAM (switch on versus off). DM-32UV default build: 4,480 B flash and 120 B RAM. Needs `UI_SETTINGS`. Checked on a DM-32UV: Wipe all keys, and the Keys+codeplug wipe from Home with a wipe code, left none of the 31 test keys in a readback of the codeplug, settings and journal; so did Keys only with Wipe confirm off (no question, channels and wipe settings kept). Wipe after 3 wrong codes: two wrong codes while locked did nothing, the third wiped without asking |
+| Key PIN: an optional 4-8 digit PIN asked before Settings > Privacy and Tools > Key fill open | `KEY_PIN` | 6,864 | 6,616 | 128 B RAM on both (switch on versus off, 2026-11-28; the DM-1701 figure with `OTAR` and `GROUP_KEY_FILL` off). Needs `UI_SETTINGS` and `DMR_PRIVACY` ([key-pin.md](spec/key-pin.md)) |
 | AES-256 DMR voice, PI header and late-entry signaling | `DMR_AES` | 3,484 | 4,692 | Requires `DMR_PRIVACY`. DM-1701: 480 B RAM. TX to a receiver of another make needs the modem driver's burst F field (`set_burst_f`, [dmr-voice.md](spec/dmr-voice.md) 5.1): only the HR_C7000 driver has it (DM-32UV); on the HR_C6000 and other radios our AES overs reach radios running RadioFoundry only (#864). |
 | Talker alias receive and send | `DMR_TALKER_ALIAS` | 1,088 | 1,068 |  |
 | ETSI GPS Info in the embedded LC | `DMR_GPS` | 992 | 892 |  |
