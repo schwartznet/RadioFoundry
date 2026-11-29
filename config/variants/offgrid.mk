@@ -6,7 +6,7 @@
 ##
 ## A release variant (make VARIANT=offgrid), this fork only: not for an upstream pull request. Variants only turn
 ## features off; the board's own limits still apply. Each switch below carries the reason the site shows next to it.
-## This fork's bench images are built with it. On the DM-32 it frees about 163 KB of flash and 27 KB of RAM.
+## This fork's bench images are built with it. On the bench radio it frees about 163 KB of flash and 27 KB of RAM.
 
 # MMDVM hotspot mode over the host port, and split duplex with it
 CONFIG_HOTSPOT ?= n

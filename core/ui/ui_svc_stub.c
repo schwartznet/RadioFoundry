@@ -243,6 +243,7 @@ WEAK bool ui_svc_zone_offer_pending(void) { return false; }
 WEAK bool ui_svc_zone_offer_channel(uint32_t serial, uint16_t i, ui_zone_offer_ch_t *out) { (void)serial; (void)i; (void)out; return false; }
 WEAK void ui_svc_zone_offer_reject(uint32_t serial) { (void)serial; }
 WEAK bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone) { (void)serial; (void)zone; return false; }
+WEAK bool ui_svc_zone_offer_needs_pin(uint32_t serial) { (void)serial; return false; }
 
 // Safe defaults (P7): no auto-transmit feature on, tones on, hints on
 static int32_t settings[UI_SET_RAM_COUNT] = {

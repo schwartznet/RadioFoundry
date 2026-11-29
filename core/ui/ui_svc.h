@@ -624,9 +624,10 @@ bool ui_svc_keypin_is_set(void);
 // Store a new PIN (4 to 8 digits, '0'..'9') as a salted hash, the wrong count 0; false when not stored
 bool ui_svc_keypin_set(const char *pin, uint8_t len);
 void ui_svc_keypin_clear(void);
-// A PIN typed: UI_KP_RIGHT; UI_KP_WRONG, counted; UI_KP_WAIT, not tried (the back-off's wait isn't over). *wait_ms:
-// the wait before the next try may be made, 0 none
-enum { UI_KP_RIGHT, UI_KP_WRONG, UI_KP_WAIT };
+// A PIN typed: UI_KP_RIGHT; UI_KP_WRONG, counted; UI_KP_WAIT, not tried (the back-off's wait isn't over);
+// UI_KP_UNSAVED, not tried and not counted (a try is stored before it is compared, key-pin.md 4, and the save
+// failed). *wait_ms: the wait before the next try may be made, 0 none
+enum { UI_KP_RIGHT, UI_KP_WRONG, UI_KP_WAIT, UI_KP_UNSAVED };
 uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms);
 uint32_t ui_svc_keypin_wait_ms(void);	// the back-off's wait left now, 0 none
 uint8_t ui_svc_keypin_wrong(void);	// consecutive wrong PINs (kept over a restart)
@@ -689,8 +690,16 @@ typedef struct {
 bool ui_svc_zone_offer_channel(uint32_t serial, uint16_t i, ui_zone_offer_ch_t *out);
 void ui_svc_zone_offer_reject(uint32_t serial);
 // Import it (a storage job): a zone record becomes a zone, or updates the one an earlier send made; a channel record
-// joins zone `zone`. False: a codeplug write is still going on. The end comes as UI_EV_ZONE_IMPORTED
+// joins zone `zone`. False: a codeplug write is still going on. The end comes as UI_EV_ZONE_IMPORTED. The key PIN's
+// guard counts as it is at this call (zone-share.md 5.6): unlocked here, the import is whole though Home locks again
 bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone);
+// Whether the import would leave channels out or keep channels back because the key PIN is locked (the offer has
+// channels of a kind, or the zone it updates has tagged ones): Import asks for the PIN first. False when no PIN is
+// set, unlocked, or nothing of the offer needs it
+bool ui_svc_zone_offer_needs_pin(uint32_t serial);
+// UI_EV_ZONE_IMPORTED's id: an update of an earlier import; the channels the locked key PIN left out or kept
+#define UI_ZONE_IMPORT_UPDATED		0x01u
+#define UI_ZONE_IMPORT_PIN_SHIFT	8
 
 // UI_SET_DUAL_B: 0 none, a codeplug channel number 1..CODEPLUG_CHANNELS_MAX, or a VFO (UI_DUAL_B_VFO + 0 or 1); with
 // UI_DUAL_ON when the watch runs (it comes back at power on), and UI_DUAL_B_SEL when B is selected: the code is then

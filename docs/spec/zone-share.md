@@ -214,7 +214,7 @@ The offer counts the channels that will come in unavailable, and the banner afte
 ### 5.6 While the key PIN is locked
 
 The offer and its Import are not behind the key PIN ([key-pin.md](key-pin.md) 6): whoever holds the radio can accept a
-share. So while a PIN is set and the radio is locked (`KEYPIN_GUARD`, read once when the import starts), the import
+share. So while a PIN is set and the radio is locked (`KEYPIN_GUARD`, taken once, when the user says Import), the import
 follows the rule of a locked cable's write ([key-pin.md](key-pin.md) 10.2): it changes no channel that has a tag and
 writes no tag, system or secret. A sender's DMR ID proves nothing, so this holds for an update "from the original
 sender" too.
@@ -233,8 +233,16 @@ left-out channel is as a rule the new copy of a kept one). With the PIN typed (t
 imports whole. Not covered: a new zone, or a plain channel under another name, that looks like an encrypted one
 ([key-pin.md](key-pin.md) 9).
 
-The UI doesn't say any of this yet: the banner reads as after any import, and `ZI_KEY_PIN` shows the default failure
-text. Two strings and their wiring are open (`ui_svc_zone.c`, `ui_menus.c`): the count on the banner and the refusal.
+**The PIN first.** So that the owner gets the whole share, Import asks for the key PIN before it starts when the
+import would otherwise leave something out or keep something back (`ui_svc_zone_offer_needs_pin`,
+`zone_import_pin_needed`): the offer has a channel of a kind the radio can receive, or the zone it updates has a
+tagged channel. The right PIN starts the import at once, whole; Back leaves the offer waiting. An offer of plain
+channels over plain channels asks nothing, nor does a radio with no PIN set or already unlocked. The guard counts as
+it is when the user says Import (`ui_svc_zone_offer_import` passes it to the job): the import runs after the UI went
+Home, which locks the radio again.
+
+What is left for the rules above is an import that starts locked all the same. Its banner then reads "2 need the key
+PIN" in place of the channel count, and a refusal reads "Zone not imported", "Type the key PIN first".
 
 ## 6. Directory requests
 

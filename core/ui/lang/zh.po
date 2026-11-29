@@ -280,6 +280,16 @@ msgid "Imported "
 msgstr "已导入 "
 
 #: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNEL_PIN"
+msgid " needs the key PIN"
+msgstr " 个信道：先输入密钥密码"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNELS_PIN"
+msgid " need the key PIN"
+msgstr " 个信道：先输入密钥密码"
+
+#: core/ui/ui_app.c
 msgctxt "SHARE_BANNER_SYSTEM_MISSING"
 msgid " trunked: system not set up"
 msgstr " 个集群信道：系统未设置"
@@ -5850,9 +5860,9 @@ msgid "Telling every member"
 msgstr "正在发给全部电台"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_WHY_CANCEL_FIRST"
-msgid "Only net control 1 cancels"
-msgstr "只有主台 1 能取消"
+msgctxt "NET_WHY_SENIOR"
+msgid "Only the senior net control"
+msgstr "仅限级别最高的主台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_TOO_LATE"
@@ -5880,11 +5890,6 @@ msgid "Turn on Key updates first"
 msgstr "请先启用密钥更新"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_WHY_GO_FIRST"
-msgid "Only net control 1 moves the net"
-msgstr "只有主台 1 能迁移网络"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_BUSY"
 msgid "Busy: a key or the member list is going out"
 msgstr "忙: 正在发密钥或名单"
@@ -5893,11 +5898,6 @@ msgstr "忙: 正在发密钥或名单"
 msgctxt "NET_WHY_CHAN_DMR"
 msgid "Needs a DMR channel"
 msgstr "仅限 DMR 信道"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_CHAN_FIRST"
-msgid "Only net control 1 sets it"
-msgstr "只有主台 1 能设"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
@@ -6158,11 +6158,6 @@ msgstr " 不同"
 msgctxt "NM_RANK_SENT"
 msgid "Rank sent to the net"
 msgstr "级别已发送"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WHY_FIRST"
-msgid "Only net control 1 sets ranks"
-msgstr "只有主台 1 能设级别"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_RK"
@@ -7708,6 +7703,11 @@ msgstr "空闲信道不足"
 msgctxt "SHARE_ERR_FREE_CONTACTS"
 msgid "Not enough free contacts"
 msgstr "空闲联系人不足"
+
+#: core/ui/ui_svc_zone.c
+msgctxt "SHARE_ERR_KEY_PIN"
+msgid "Type the key PIN first"
+msgstr "请先输入密钥密码"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_NOT_A_ZONE"

@@ -27,7 +27,8 @@ uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms)
 	uint32_t now = hal_millis();
 	keypin_result_t r = keypin_try(pin, len, now);
 	*wait_ms = keypin_wait_ms(now);
-	return r == KEYPIN_RIGHT ? UI_KP_RIGHT : r == KEYPIN_WAIT ? UI_KP_WAIT : UI_KP_WRONG;
+	return r == KEYPIN_RIGHT ? UI_KP_RIGHT : r == KEYPIN_WAIT ? UI_KP_WAIT :
+	       r == KEYPIN_UNSAVED ? UI_KP_UNSAVED : UI_KP_WRONG;
 }
 
 uint32_t ui_svc_keypin_wait_ms(void)

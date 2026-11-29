@@ -142,13 +142,14 @@ void ui_svc_zone_offer_reject(uint32_t serial)
 static struct {
 	uint32_t serial;
 	uint16_t zone;
+	bool locked;	// the key PIN's guard when the user said Import: the job runs after Home locked it again
 } job;
 // The import list's copy: the settings aren't held while the codeplug is written
 static settings_zs_import_t job_imports[SETTINGS_ZS_IMPORTS];
 
-// ok: name the zone's name here, index the channels written, id 1 when it updated an earlier import, ms the channels
-// of a kind that came in unavailable (their system isn't set up here); else why, a key (TRN): the UI shows it in the
-// language in use
+// ok: name the zone's name here, index the channels written, id bit 0 when it updated an earlier import and bits 8-15
+// the channels left out or kept because the key PIN is locked (zone-share.md 5.6), ms the channels of a kind that
+// came in unavailable (their system isn't set up here); else why, a key (TRN): the UI shows it in the language in use
 static void import_done(bool ok, tr_id_t why, const zone_import_result_t *r)
 {
 	ui_event_t ev;
@@ -158,7 +159,7 @@ static void import_done(bool ok, tr_id_t why, const zone_import_result_t *r)
 	if (r != NULL) {
 		memcpy(ev.name, r->name, sizeof ev.name - 1);
 		ev.index = r->channels;
-		ev.id = r->updated;
+		ev.id = (r->updated ? UI_ZONE_IMPORT_UPDATED : 0u) | ((uint32_t)r->pin_kept << UI_ZONE_IMPORT_PIN_SHIFT);
 		ev.ms = r->unavailable;
 	}
 	ev.why = why;
@@ -174,6 +175,7 @@ static tr_id_t import_failure(zone_import_status_t st)
 	case ZI_NO_CHANNELS: return TRN(SHARE_ERR_FREE_CHANNELS, "Not enough free channels");
 	case ZI_NO_CONTACTS: return TRN(SHARE_ERR_FREE_CONTACTS, "Not enough free contacts");
 	case ZI_FLASH: return TRN(TOAST_SAVE_FAILED, "Couldn't save: try again");
+	case ZI_KEY_PIN: return TRN(SHARE_ERR_KEY_PIN, "Type the key PIN first");
 	default: return TRN(SHARE_ERR_NOT_A_ZONE, "Not a zone this radio reads");
 	}
 }
@@ -192,12 +194,12 @@ static void import_job(void *ctx)
 	// The record's flags octet (zone-share.md 4.1); the import checks the whole record again
 	bool channel = o.length > 7 && (data[7] & ZS_FLAG_CHANNEL);
 	if (channel) {
-		st = zone_import_channel(data, o.length, job.zone, &r);
+		st = zone_import_channel_as(data, o.length, job.zone, job.locked, &r);
 	} else {
 		settings_t *s = settings_begin();	// only the list is copied, not the whole settings (RAM)
 		memcpy(job_imports, s->zs_import, sizeof job_imports);
 		settings_end(hal_millis());		// unchanged: nothing to save
-		st = zone_import_zone(data, o.length, o.src, job_imports, &r);
+		st = zone_import_zone_as(data, o.length, o.src, job_imports, job.locked, &r);
 		if (st == ZI_OK) {
 			s = settings_begin();
 			memcpy(s->zs_import, job_imports, sizeof s->zs_import);
@@ -212,12 +214,34 @@ static void import_job(void *ctx)
 	import_done(true, TR_NONE, &r);
 }
 
+bool ui_svc_zone_offer_needs_pin(uint32_t serial)
+{
+	zone_share_offer_t o;
+	if (!KEYPIN_GUARD() || !offer_record(serial, &o, &rec))
+		return false;
+	char name[CODEPLUG_NAME_LEN + 1] = { 0 };
+	if (!(rec.flags & ZS_FLAG_CHANNEL)) {
+		// The zone an earlier import of this sender's zone made, by the name it got (zone-share.md 5.4)
+		uint32_t key = zone_import_key(o.src, rec.zoneId);
+		settings_t *s = settings_begin();
+		for (unsigned i = 0; i < SETTINGS_ZS_IMPORTS; i++) {
+			if (s->zs_import[i].key == key) {
+				memcpy(name, s->zs_import[i].zone, CODEPLUG_NAME_LEN);
+				break;
+			}
+		}
+		settings_end(hal_millis());	// unchanged: nothing to save
+	}
+	return zone_import_pin_needed(&rec, name[0] != 0 ? name : NULL);
+}
+
 bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone)
 {
 	if (storage_job_busy())
 		return false;
 	job.serial = serial;
 	job.zone = zone;
+	job.locked = KEYPIN_GUARD();	// now: going Home locks the radio again before the job runs
 	zone_share_offer_take(serial);
 	return storage_job_post(import_job, NULL);
 }

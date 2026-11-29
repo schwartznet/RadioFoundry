@@ -1032,6 +1032,15 @@ static void test_key_pin(void)
 	n = tagged_import(record, tag, &tag_len);
 	len = update_record(recbuf);
 	keypin_lock();
+	{
+		// What the offer's Import asks before it starts (zone_import_pin_needed): the update's record is all plain
+		// channels, but the zone the earlier import made ("Club") holds the tagged one; "Home" holds none
+		static zsRecord_t parsed;
+		CHECK(zsParse(recbuf, len, &parsed));
+		CHECK(zone_import_pin_needed(&parsed, "Club"));
+		CHECK(!zone_import_pin_needed(&parsed, "Home") && !zone_import_pin_needed(&parsed, NULL) &&
+		      !zone_import_pin_needed(&parsed, "No such zone"));
+	}
 	CHECK(zone_import_zone(recbuf, len, 9996543, imports, &r) == ZI_OK && r.updated && r.channels == 2 && r.pin_kept == 1);
 	CHECK(codeplug_zone(1, &z) && z.count == 3 && z.channels[2] == n);
 	CHECK(codeplug_channel(z.channels[0], &ch) && strcmp(ch.name, "Rpt FM") == 0);
@@ -1139,7 +1148,23 @@ static void test_key_pin(void)
 	keypin_note(true);
 	keypin_lock();
 	CHECK(zone_import_channel(one, olen, 0, &r) == ZI_KEY_PIN && used_channels() == channels);
+	{
+		// The offer's Import asks for the PIN first for either record, with no earlier import
+		static zsRecord_t parsed;
+		CHECK(zsParse(one, olen, &parsed) && zone_import_pin_needed(&parsed, NULL));
+		CHECK(zsParse(sent, slen, &parsed) && zone_import_pin_needed(&parsed, NULL));
+		// ... not when its channels of a kind are out of this radio's bands: they aren't imported anyway
+		uint32_t hi = bands[1].hi_hz;
+		bands[1].hi_hz = 440000000;
+		CHECK(!zone_import_pin_needed(&parsed, NULL));
+		bands[1].hi_hz = hi;
+	}
+	// The guard counts as it was when the user said Import (the UI's job passes it: by the time the job runs, Home
+	// has locked the radio again): unlocked then, the import is whole though the radio is locked now
+	CHECK(keypin_guard() && zone_import_channel_as(one, olen, 0, false, &r) == ZI_OK && r.pin_kept == 0);
+	CHECK(zone_import_zone_as(sent, slen, 77, imports, false, &r) == ZI_OK && r.channels == 4 && r.pin_kept == 0);
 	keypin_unlock();
+	CHECK(zone_import_channel_as(one, olen, 0, true, &r) == ZI_KEY_PIN);
 	CHECK(zone_import_channel(one, olen, 0, &r) == ZI_OK && r.pin_kept == 0);
 
 	// The zone imported with the PIN typed, then sent again changed while locked: the three channels of a kind stay

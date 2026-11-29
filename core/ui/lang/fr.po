@@ -278,6 +278,16 @@ msgid "Imported "
 msgstr "Importé "
 
 #: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNEL_PIN"
+msgid " needs the key PIN"
+msgstr " exige le PIN des clés"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNELS_PIN"
+msgid " need the key PIN"
+msgstr " exigent le PIN des clés"
+
+#: core/ui/ui_app.c
 msgctxt "SHARE_BANNER_SYSTEM_MISSING"
 msgid " trunked: system not set up"
 msgstr " trunking : système non configuré"
@@ -5848,9 +5858,9 @@ msgid "Telling every member"
 msgstr "Chaque membre est prévenu"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_WHY_CANCEL_FIRST"
-msgid "Only net control 1 cancels"
-msgstr "Seul le contrôle de réseau 1 annule"
+msgctxt "NET_WHY_SENIOR"
+msgid "Only the senior net control"
+msgstr "Seul le contrôle de réseau principal"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_TOO_LATE"
@@ -5878,11 +5888,6 @@ msgid "Turn on Key updates first"
 msgstr "Activez d'abord les changements de clé"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_WHY_GO_FIRST"
-msgid "Only net control 1 moves the net"
-msgstr "Seul le contrôle de réseau 1 déplace le réseau"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_BUSY"
 msgid "Busy: a key or the member list is going out"
 msgstr "Occupé : une clé ou la liste part"
@@ -5891,11 +5896,6 @@ msgstr "Occupé : une clé ou la liste part"
 msgctxt "NET_WHY_CHAN_DMR"
 msgid "Needs a DMR channel"
 msgstr "Il faut un canal DMR"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_CHAN_FIRST"
-msgid "Only net control 1 sets it"
-msgstr "Seul le contrôle de réseau 1 le fixe"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
@@ -6156,11 +6156,6 @@ msgstr " différente"
 msgctxt "NM_RANK_SENT"
 msgid "Rank sent to the net"
 msgstr "Rang envoyé au réseau"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WHY_FIRST"
-msgid "Only net control 1 sets ranks"
-msgstr "Seul le contrôle de réseau 1 donne les rangs"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_RK"
@@ -7706,6 +7701,11 @@ msgstr "Pas assez canaux libr"
 msgctxt "SHARE_ERR_FREE_CONTACTS"
 msgid "Not enough free contacts"
 msgstr "Pas assez contacts"
+
+#: core/ui/ui_svc_zone.c
+msgctxt "SHARE_ERR_KEY_PIN"
+msgid "Type the key PIN first"
+msgstr "Tapez d'abord le PIN des clés"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_NOT_A_ZONE"

@@ -425,7 +425,7 @@ one at a time, each waiting for its ACK (CKR 0, result 0 stored) and tried up to
 **Who sets it.** A member takes NETCHAN only from the authority (10: the best-ranked net control not revoked, net
 control 1 until a take over), with a fresh message number under the pair keys (7.6), and answers a backup net
 control's with result 6 (refused), changing nothing: as with ranks, a backup net control can't move where its members
-think the net is. On the net control's side the row says "Only net control 1 sets it". A member's Net channel row
+think the net is. On the net control's side the row says "Only the senior net control". A member's Net channel row
 shows it and says "Set by the net control".
 
 **On the screen.** Net > Net channel shows its name (its frequency when it has none, "None" before one). Tuned away
@@ -750,6 +750,7 @@ is one word for one thing on every label, question and toast:
 | INVENTORY, the roll call | Check its key, Check members |
 | HELLO by hand | Ask for the key |
 | MOVE (7.13), NETCHAN (7.8) | Move net to channel (every radio goes to another channel); Net channel (which channel is the net's) |
+| the authority (10): net control 1, and after a take over the best-ranked net control left | the senior net control: "Only the senior net control", the one refusal of every row that is the authority's alone (ranks, Net channel, Move net to channel, Cancel new key). It stays true after a take over, when it is no longer net control 1 |
 
 Wipe is the one verb for erasing keys or a radio (Wipe all keys, Wipe keys, "Wipe the keys now?"); member is a radio
 in the net, radio the thing itself; key is singular where the net's one traffic key is meant.

@@ -31,6 +31,7 @@
 #include "codeplug/codeplug.h"
 #include "settings/settings.h"
 #include "dmr/zoneShare.h"
+#include "keypin/keypin.h"
 
 typedef enum
 {
@@ -68,12 +69,34 @@ bool zone_import_in_band(const zsChannel_t *ch);
 // radio doesn't have and the record doesn't bring. For the offer's screens: any task, no codeplug write
 bool zone_import_unavailable(const zsRecord_t *rec, int i);
 
+// Whether importing a parsed record while the key PIN is locked would leave something out or keep something back
+// (zone-share.md 5.6), so the UI asks for the PIN first: a channel of a kind the radio can receive, or, for a zone
+// record, a tagged channel in the zone its earlier import made. earlier: the name that zone got here
+// (settings_t.zs_import's, terminated), NULL when the sender's zone wasn't imported before. Any task, no codeplug
+// write; one zone_t of stack
+bool zone_import_pin_needed(const zsRecord_t *rec, const char *earlier);
+
 // A zone record into the codeplug. imports: settings_t.zs_import (SETTINGS_ZS_IMPORTS entries), updated on success:
-// the caller saves it
-zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_t sender,
-				      settings_zs_import_t imports[SETTINGS_ZS_IMPORTS], zone_import_result_t *res);
+// the caller saves it. locked: the key PIN guards the keys (KEYPIN_GUARD) as it stood when the user said Import. The
+// import is a job that runs after the UI went Home, which locks the radio again, so the job can't ask by then
+zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint32_t sender,
+					 settings_zs_import_t imports[SETTINGS_ZS_IMPORTS], bool locked,
+					 zone_import_result_t *res);
 // A channel record into the codeplug, added to the end of zone `zone` (0..codeplug_zone_count()-1)
-zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint16_t zone, zone_import_result_t *res);
+zone_import_status_t zone_import_channel_as(const uint8_t *record, int length, uint16_t zone, bool locked,
+					    zone_import_result_t *res);
+// The same with the guard as it is at the call
+static inline zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_t sender,
+						    settings_zs_import_t imports[SETTINGS_ZS_IMPORTS],
+						    zone_import_result_t *res)
+{
+	return zone_import_zone_as(record, length, sender, imports, KEYPIN_GUARD(), res);
+}
+static inline zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint16_t zone,
+						       zone_import_result_t *res)
+{
+	return zone_import_channel_as(record, length, zone, KEYPIN_GUARD(), res);
+}
 
 // The share record of zone `zone`: its channels in order while the record has room (ZS_RECORD_MAX), each with its
 // talk contact. The record's length (0: none, or no channel fits); *included, when not NULL, the channels in it

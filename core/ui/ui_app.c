@@ -845,10 +845,17 @@ static void handle_event(const ui_event_t *ev)
 			char text[48];
 			sbuf_t tb;
 			sb_init(&tb, text, sizeof text);
-			sb_str(&b, ev->id ? TR(SHARE_BANNER_UPDATED, "Updated ") :
+			uint32_t kept = ev->id >> UI_ZONE_IMPORT_PIN_SHIFT;
+			sb_str(&b, (ev->id & UI_ZONE_IMPORT_UPDATED) ? TR(SHARE_BANNER_UPDATED, "Updated ") :
 				TR(SHARE_BANNER_IMPORTED, "Imported "));
 			sb_str(&b, ev->name);
-			if (ev->ms != 0) {
+			if (kept != 0) {
+				// Channels left out, or kept as they were, while the key PIN is locked (zone-share.md 5.6)
+				sb_u32(&tb, kept, 1);
+				// Short: one line of the narrowest display's banner
+				sb_str(&tb, kept == 1 ? TR(SHARE_BANNER_CHANNEL_PIN, " needs the key PIN") :
+					TR(SHARE_BANNER_CHANNELS_PIN, " need the key PIN"));
+			} else if (ev->ms != 0) {
 				// Channels whose system isn't set up came in locked out (zone-share.md 5.5)
 				sb_u32(&tb, ev->ms, 1);
 				sb_str(&tb, TR(SHARE_BANNER_SYSTEM_MISSING, " trunked: system not set up"));
@@ -857,7 +864,7 @@ static void handle_event(const ui_event_t *ev)
 				sb_str(&tb, ev->index == 1 ? TR(SHARE_BANNER_CHANNEL_RX_ONLY, " channel, receive only") :
 					TR(SHARE_BANNER_CHANNELS_RX_ONLY, " channels, receive only"));
 			}
-			banner(UI_BANNER_RESULT, ev->ms != 0, 0, title, text);
+			banner(UI_BANNER_RESULT, ev->ms != 0 || kept != 0, 0, title, text);
 		} else {
 			banner(UI_BANNER_RESULT, true, 0, TR(SHARE_BANNER_NOT_IMPORTED, "Zone not imported"),
 				tr(ev->why));

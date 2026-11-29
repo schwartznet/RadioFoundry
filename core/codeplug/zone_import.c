@@ -488,21 +488,58 @@ bool zone_import_unavailable(const zsRecord_t *r, int i)
 	return false;
 }
 
-// Whether the record's channel i (0-based) is a channel of a kind: the modes part has a tag for it
-static bool rec_tagged(int i)
+// Whether record r's channel i (0-based) is a channel of a kind: the modes part has a tag for it
+static bool rec_tagged(const zsRecord_t *r, int i)
 {
 #if CONFIG_ZONE_SHARE_MODES
 	zsTag_t t;
 
-	for (int k = 0; (rec.flags & ZS_FLAG_MODES) && k < rec.tags; k++) {
-		if (zsTagAt(&rec, k, &t) && t.channel == i + 1) {
+	for (int k = 0; (r->flags & ZS_FLAG_MODES) && k < r->tags; k++) {
+		if (zsTagAt(r, k, &t) && t.channel == i + 1) {
 			return true;
 		}
 	}
 #else
+	(void)r;
 	(void)i;
 #endif
 	return false;
+}
+
+// Whether zone index holds a channel with a stored tag. Its own frame: one zone_t on the caller's stack at a time
+__attribute__((noinline)) static bool zone_tagged(uint16_t index)
+{
+	zone_t z;
+	codeplug_tag_t t;
+
+	if (!codeplug_zone(index, &z)) {
+		return false;
+	}
+	for (uint16_t k = 0; k < z.count; k++) {
+		if (codeplug_tag_read(z.channels[k], &t)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static int find_zone(const char *name, int skip);
+
+bool zone_import_pin_needed(const zsRecord_t *r, const char *earlier)
+{
+	zsChannel_t z;
+
+	for (int i = 0; i < r->channels; i++) {
+		if (rec_tagged(r, i) && zsChannelAt(r, i, &z) && zone_import_in_band(&z)) {
+			return true;
+		}
+	}
+	if ((r->flags & ZS_FLAG_CHANNEL) || earlier == NULL || !codeplug_zones_stored()) {
+		return false;
+	}
+	int at = find_zone(earlier, -1);
+
+	return at >= 0 && zone_tagged((uint16_t)at);
 }
 
 static bool replaced[CODEPLUG_ZONE_MAX];	// old_zone.channels[k] is the import's, untouched: the update replaces it
@@ -559,7 +596,7 @@ static zone_import_status_t write_channels(zone_import_result_t *res, bool locke
 			continue;
 		}
 		channel_here(&z, i, &ch);
-		if (locked && (rec_tagged(i) || (update && stands_for_tagged(ch.name)))) {
+		if (locked && (rec_tagged(&rec, i) || (update && stands_for_tagged(ch.name)))) {
 			res->pin_kept++;
 			continue;
 		}
@@ -799,8 +836,9 @@ static void begin(zone_import_result_t *res)
 	memset(&new_zone, 0, sizeof(new_zone));
 }
 
-zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_t sender,
-				      settings_zs_import_t imports[SETTINGS_ZS_IMPORTS], zone_import_result_t *res)
+zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint32_t sender,
+					 settings_zs_import_t imports[SETTINGS_ZS_IMPORTS], bool locked,
+					 zone_import_result_t *res)
 {
 	begin(res);
 	if (!zsParse(record, length, &rec) || (rec.flags & ZS_FLAG_CHANNEL)) {
@@ -835,7 +873,6 @@ zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_
 	} else if (target >= 0 && !codeplug_zone(target, &old_zone)) {
 		return ZI_FLASH;
 	}
-	bool locked = KEYPIN_GUARD();	// once: the PIN typed half way through changes nothing of this import
 	zone_import_status_t st = map_contacts(res);
 
 	if (st == ZI_OK) {
@@ -920,7 +957,8 @@ zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_
 	return ZI_OK;
 }
 
-zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint16_t zone, zone_import_result_t *res)
+zone_import_status_t zone_import_channel_as(const uint8_t *record, int length, uint16_t zone, bool locked,
+					    zone_import_result_t *res)
 {
 	begin(res);
 	if (!zsParse(record, length, &rec) || !(rec.flags & ZS_FLAG_CHANNEL) || rec.channels != 1) {
@@ -938,7 +976,7 @@ zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint
 	zone_import_status_t st = map_contacts(res);
 
 	if (st == ZI_OK) {
-		st = write_channels(res, KEYPIN_GUARD(), false);
+		st = write_channels(res, locked, false);
 	}
 	if (st != ZI_OK) {
 		undo();

@@ -2071,8 +2071,21 @@ static void offer_enter(void)
 		ui_svc_zone_offer_open(offer.serial);	// open: it doesn't expire while the user reads it
 }
 
+#if CONFIG_KEY_PIN
+static void kp_ask_import(uint16_t zone);
+#endif
+
 static void offer_import(uint16_t zone)
 {
+#if CONFIG_KEY_PIN
+	// A key PIN set and the radio locked: the import would leave the offer's channels of a kind out and keep the
+	// tagged channels of the zone it updates (zone-share.md 5.6). The PIN first, then the import whole; an offer of
+	// plain channels over plain channels asks nothing
+	if (ui_svc_keypin_is_set() && !ui_kp_unlocked() && ui_svc_zone_offer_needs_pin(offer.serial)) {
+		kp_ask_import(zone);
+		return;
+	}
+#endif
 	if (!ui_svc_zone_offer_import(offer.serial, zone)) {
 		ui_toast(TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
 		return;
@@ -8239,6 +8252,7 @@ static uint8_t kp_len1;		// KP_NEW: the first entry's length once OK took it, 0 
 static uint8_t kp_to_scr = SCR_COUNT;	// KP_ASK: where the right PIN goes (SCR_COUNT: back to the screen under it)
 static uint16_t kp_to_arg, kp_to_focus;
 static bool kp_to_focused;
+static bool kp_to_import;	// KP_ASK: the right PIN starts a zone offer's import into zone kp_to_arg (kp_ask_import)
 static char kp_text[64];	// the body
 static char kp_toast[48];	// a wrong PIN's toast (its own: the body is built again at every draw)
 
@@ -8279,6 +8293,7 @@ uint16_t ui_kp_target(uint8_t scr, uint16_t arg)
 	kp_to_scr = scr;
 	kp_to_arg = arg;
 	kp_to_focused = false;
+	kp_to_import = false;
 	return KP_ASK;
 }
 
@@ -8286,6 +8301,16 @@ void ui_kp_ask(uint8_t scr, uint16_t arg)
 {
 	ui_push(SCR_KEY_PIN, ui_kp_target(scr, arg));
 }
+
+#if CONFIG_ZONE_SHARE
+// The PIN screen over a zone offer's Import (zone-share.md 5.6): the right PIN goes back to the screen under it and
+// starts the import into zone there, whole
+static void kp_ask_import(uint16_t zone)
+{
+	ui_kp_ask(SCR_COUNT, zone);
+	kp_to_import = true;
+}
+#endif
 
 void ui_kp_open_privacy(void)
 {
@@ -8404,9 +8429,10 @@ static void kp_submit_ask(void)
 	if (r == UI_KP_RIGHT) {
 		uint8_t scr = kp_to_scr;
 		uint16_t arg = kp_to_arg, focus = kp_to_focus;
-		bool focused = kp_to_focused;
+		bool focused = kp_to_focused, import = kp_to_import;
 		kp_to_scr = SCR_COUNT;
 		kp_to_focused = false;
+		kp_to_import = false;
 		ui_kp_unlock();
 		ui_pop();
 		if (scr < SCR_COUNT) {
@@ -8414,11 +8440,21 @@ static void kp_submit_ask(void)
 			if (focused && ui_frame()->scr == scr)
 				ui_frame()->focus = focus;
 		}
+#if CONFIG_ZONE_SHARE
+		else if (import && offer_get()) {
+			offer_import(arg);	// unlocked now: nothing more to ask, and the import takes every channel
+		}
+#else
+		(void)import;
+#endif
 		return;
 	}
 	sbuf_t b;
 	sb_init(&b, kp_toast, sizeof kp_toast);
-	if (r == UI_KP_WAIT) {
+	if (r == UI_KP_UNSAVED) {
+		// The try couldn't be stored first, so the PIN wasn't looked at (key-pin.md 4): not "wrong"
+		sb_str(&b, TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
+	} else if (r == UI_KP_WAIT) {
 		sb_str(&b, TR(KP_TOAST_WAIT, "Wait "));
 		kp_wait_text(&b, wait);
 	} else {
@@ -10199,7 +10235,7 @@ static void net_confirmed(uint8_t row)
 		else if (r == UI_NET_NOT_NC)
 			ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that"));
 		else if (r == UI_NET_NOT_FIRST)
-			ui_toast(TR(NET_WHY_CANCEL_FIRST, "Only net control 1 cancels"));
+			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
 		else if (r == UI_NET_TOO_LATE)
 			ui_toast(TR(NET_WHY_TOO_LATE, "Too close to the key switch"));
 		else
@@ -10209,7 +10245,7 @@ static void net_confirmed(uint8_t row)
 		case UI_NET_OK: ui_toast(TR(NET_GO_SENDING, "Moving the net")); break;
 		case UI_NET_NOT_AES: ui_toast(TR(NET_WHY_GO_AES, "Needs an AES channel on the net's keys")); break;
 		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Turn on Key updates first")); break;
-		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_GO_FIRST, "Only net control 1 moves the net")); break;
+		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control")); break;
 		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a key or the member list is going out")); break;
 		default: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
 		}
@@ -10217,7 +10253,7 @@ static void net_confirmed(uint8_t row)
 		switch (ui_svc_net_set_channel(v)) {
 		case UI_NET_OK: ui_toast(TR(NET_CHAN_SENDING, "Telling every member")); break;
 		case UI_NET_NOT_DMR: ui_toast(TR(NET_WHY_CHAN_DMR, "Needs a DMR channel")); break;
-		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_CHAN_FIRST, "Only net control 1 sets it")); break;
+		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control")); break;
 		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a key or the member list is going out")); break;
 		default: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
 		}
@@ -10739,7 +10775,7 @@ static void nm_do(uint16_t i)
 	case NM_RANK:
 		res = ui_svc_net_set_rank(v, id, nm_rank);
 		ui_toast(res == UI_NET_OK ? TR(NM_RANK_SENT, "Rank sent to the net") :
-			 res == UI_NET_NOT_FIRST ? TR(NM_WHY_FIRST, "Only net control 1 sets ranks") :
+			 res == UI_NET_NOT_FIRST ? TR(NET_WHY_SENIOR, "Only the senior net control") :
 			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	case NM_REVOKE: {
@@ -10805,7 +10841,7 @@ static void nm_select(uint16_t i, bool hold)
 		ui_net_view_t n;
 		ui_svc_net_view(&n);
 		if (n.rank == 0 || ui_svc_net_take_over_who() != 0) {
-			ui_toast(TR(NM_WHY_FIRST, "Only net control 1 sets ranks"));
+			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
 		} else if (nm_member(&id, &r, &f, fp)) {
 			nm_own = n.rank;
 			nm_rank = nm_rank_next(r);

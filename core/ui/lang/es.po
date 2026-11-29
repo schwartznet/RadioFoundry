@@ -278,6 +278,16 @@ msgid "Imported "
 msgstr "Importado "
 
 #: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNEL_PIN"
+msgid " needs the key PIN"
+msgstr " pide el PIN de claves"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNELS_PIN"
+msgid " need the key PIN"
+msgstr " piden el PIN de claves"
+
+#: core/ui/ui_app.c
 msgctxt "SHARE_BANNER_SYSTEM_MISSING"
 msgid " trunked: system not set up"
 msgstr " troncales: sistema sin configurar"
@@ -5848,9 +5858,9 @@ msgid "Telling every member"
 msgstr "Avisando a cada miembro"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_WHY_CANCEL_FIRST"
-msgid "Only net control 1 cancels"
-msgstr "Solo el control de red 1 cancela"
+msgctxt "NET_WHY_SENIOR"
+msgid "Only the senior net control"
+msgstr "Solo el control de red principal"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_TOO_LATE"
@@ -5878,11 +5888,6 @@ msgid "Turn on Key updates first"
 msgstr "Active antes los cambios de clave"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_WHY_GO_FIRST"
-msgid "Only net control 1 moves the net"
-msgstr "Solo el control de red 1 mueve la red"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_BUSY"
 msgid "Busy: a key or the member list is going out"
 msgstr "Ocupado: sale una clave o la lista"
@@ -5891,11 +5896,6 @@ msgstr "Ocupado: sale una clave o la lista"
 msgctxt "NET_WHY_CHAN_DMR"
 msgid "Needs a DMR channel"
 msgstr "Requiere un canal DMR"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_CHAN_FIRST"
-msgid "Only net control 1 sets it"
-msgstr "Solo lo fija el control de red 1"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
@@ -6156,11 +6156,6 @@ msgstr " distinta"
 msgctxt "NM_RANK_SENT"
 msgid "Rank sent to the net"
 msgstr "Rango enviado a la red"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WHY_FIRST"
-msgid "Only net control 1 sets ranks"
-msgstr "Solo el control de red 1 da rangos"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_RK"
@@ -7706,6 +7701,11 @@ msgstr "Faltan canales libres"
 msgctxt "SHARE_ERR_FREE_CONTACTS"
 msgid "Not enough free contacts"
 msgstr "Faltan contactos libres"
+
+#: core/ui/ui_svc_zone.c
+msgctxt "SHARE_ERR_KEY_PIN"
+msgid "Type the key PIN first"
+msgstr "Primero escribe el PIN de claves"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_NOT_A_ZONE"

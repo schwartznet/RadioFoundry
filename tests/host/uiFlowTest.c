@@ -1306,7 +1306,7 @@ static const flow_t flows[] = {
 	// Ranks are set by the best-ranked net control not removed (otar.md 10): net control 2 only after its take over,
 	// and then the ranks below its own (found in review: after a take over nobody could set a rank)
 	{ "O net control 2 doesn't set ranks under net control 1", NET_NC2 " 1 ok", "1",
-	  "toast=Only_net_control_1_sets_ranks hides=Rank:_NC", 1, false },
+	  "toast=Only_the_senior_net_control hides=Rank:_NC hides=control_1_sets", 1, false },
 	{ "O net control 2 sets ranks after its take over", NET_NC2 " 9 long:ok 1 ok", "1",
 	  "toast=none shows=Rank:_NC_3?", 1, false },
 	{ "O ... and never its own rank", NET_NC2 " 9 long:ok 1 ok 1", "up up",
@@ -1669,6 +1669,35 @@ static const flow_t flows[] = {
 	  "1 1 1 1 ok", "kpwrong=4 toast=Wrong_PIN._Wait_60_s", 5, false },
 	{ "K after the wait the right PIN opens", "keypin:1234 ok 7 4 1 1 1 1 ok 1 1 1 1 ok 1 1 1 1 ok wait:31000",
 	  "1 2 3 4 ok", "screen=group kpwrong=0 kpopen=1", 5, false },
+	// A try is stored before it is compared (key-pin.md 4): when that save fails the PIN isn't looked at, the right
+	// one neither, and the radio says the save failed, not "wrong"
+	{ "K a PIN try that can't be stored isn't tried", "keypin:1234 kpsavefail ok 7 4", "1 2 3 4 ok",
+	  "screen=key-pin toast=Couldn't_save:_try_again kpwrong=0 kpopen=0", 5, false },
+	{ "K ... nor counted as wrong", "keypin:1234 kpsavefail ok 7 4", "1 1 1 1 ok",
+	  "screen=key-pin toast=Couldn't_save:_try_again kpwrong=0", 5, false },
+#if CONFIG_ZONE_SHARE
+	// A zone offer while locked (zone-share.md 5.6): Import asks for the PIN when the offer has a channel of a kind
+	// (the simulator's zone has a trunked one), and the right PIN starts the import, whole. An offer of plain channels
+	// asks nothing
+	{ "K a zone offer with a trunked channel: Import asks for the PIN", "keypin:1234 zoneoffer:9991234 ctx", "1",
+	  "screen=key-pin shows=Type_the_key_PIN kpopen=0", 1, false },
+	{ "K the right PIN imports the whole zone", "keypin:1234 zoneoffer:9991234 ctx 1", "1 2 3 4 ok",
+	  "screen=home shows=Imported_Club_net shows=trunked hides=key_PIN", 5, false },
+	{ "K a wrong PIN there imports nothing", "keypin:1234 zoneoffer:9991234 ctx 1", "1 1 1 1 ok",
+	  "screen=key-pin toast=Wrong_PIN hides=Imported", 5, false },
+	{ "K Back from the PIN leaves the offer waiting", "keypin:1234 zoneoffer:9991234 ctx 1", "back",
+	  "shows=Import shows=Zone_Club_net hides=Key_PIN kpopen=0", 1, false },
+	{ "K Back, then Import asks again", "keypin:1234 zoneoffer:9991234 ctx 1 back", "1", "screen=key-pin", 1, false },
+	{ "K a one-channel offer, a plain channel: no PIN asked", "keypin:1234 zoneoffer:9991234,c ctx", "1 ok",
+	  "screen=home shows=Imported kpopen=0", 2, false },
+	{ "K no PIN set: Import at once", "zoneoffer:9991234 ctx", "1", "screen=home shows=Imported_Club_net", 1, false },
+	// What the import kept back for the PIN is on its banner, and an import with nothing else in it says why
+	{ "O label: need the key PIN", "zonekept:2 zoneoffer:9991234 ctx", "1",
+	  "shows=Imported_Club_net shows=2_need_the_key_PIN", 1, false },
+	{ "O label: needs the key PIN", "zonekept:1 zoneoffer:9991234 ctx", "1", "shows=1_needs_the_key_PIN", 1, false },
+	{ "O label: Type the key PIN first", "zonekeypin zoneoffer:9991234 ctx", "1",
+	  "shows=Zone_not_imported shows=Type_the_key_PIN_first", 1, false },
+#endif
 	// Settings > Privacy > Key PIN: Off / On; a new PIN typed twice; Change, Turn off
 	{ "K the Key PIN row says Off", "ok 7 4", KP_ROW, "focus=Key_PIN shows=Off", 2, false },
 	{ "K the Key PIN row says On", KP_IN, KP_ROW, "focus=Key_PIN shows=On", 2, false },

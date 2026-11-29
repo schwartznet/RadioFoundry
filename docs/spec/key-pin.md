@@ -86,7 +86,7 @@ power cut in that tenth of a second leaves one try counted, never one too few.
 
 | Case | What happens |
 |---|---|
-| The save fails on a radio that has a settings area | The PIN isn't compared and the try isn't counted (`KEYPIN_UNSAVED`): the UI shows it as a wrong PIN for now |
+| The save fails on a radio that has a settings area | The PIN isn't compared and the try isn't counted (`KEYPIN_UNSAVED`): the PIN screen says "Couldn't save: try again", not "Wrong PIN" |
 | No settings area (the settings, and the PIN with them, are in RAM until the restart) | Counted in RAM, compared as before |
 | The count is at 15 | Nothing to store: no write |
 | A detour's hold ([debuglink.md](debuglink.md) 7.4), which saves nothing and whose release puts the settings back | The key PIN's fields are no part of it (`settings.c`, `kp_through`): a try is stored during the hold, and the release keeps the fields as they are |
@@ -143,8 +143,9 @@ Not gated:
 
 - **The emergency wipe.** Its code and `#` on Home or while locked ([zeroize.md](zeroize.md) 3) open its own screen,
   which is not a key screen: a wipe never waits for a PIN, and a radio about to be lost is wiped as before.
-- **A zone share's offer.** Its Import isn't behind the PIN; while locked the import itself leaves every tagged
-  channel as it is and brings none ([zone-share.md](zone-share.md) 5.6).
+- **A zone share's offer.** Its screens aren't key screens. Import asks for the PIN only when the offer has channels
+  of a kind or the zone it updates has tagged ones, and then imports whole; an import that starts locked leaves every
+  tagged channel as it is and brings none ([zone-share.md](zone-share.md) 5.6).
 - **Anything arriving over the air.** No incoming key fill, group key or OTAR message opens a screen: receiving a key
   needs the user to open Receive a key or Receive group key first (behind the PIN), and a net control's OTAR messages
   (rekey, roster, wipe, silence, location) are handled by the OTAR service without the UI, under the net's own keys and

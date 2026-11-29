@@ -59,6 +59,9 @@
 //   wipecode:<dddd>     the emergency wipe's code is set to these four digits (CONFIG_ZEROIZE)
 //   wipefail:<bits>     the next emergency wipe fails with these UI_WIPE_FAIL_* bits (0: it works)
 //   keypin:<digits>     the key PIN is set to these 4 to 8 digits (CONFIG_KEY_PIN); expect keypin, kpopen, kpwrong
+//   kpsavefail          the settings save fails from now on: a PIN try can't be stored first, so it isn't compared
+//   zonekept:<n>        the next zone import says n channels were left out or kept for the key PIN (zone-share.md 5.6)
+//   zonekeypin          the next zone import is refused for the key PIN (nothing else in it to import)
 //   aeskeys             system 3 is a DMR AES one holding traffic keys 0 and 7 (the channel editor's AES key row)
 //   datadeny:<d>[,<p>]  why the channel can't send data now: view.data_deny d, packet_deny p (default d), each none,
 //                       aes_key, not_dmr or data_encrypted
@@ -1914,6 +1917,8 @@ static struct {
 	unsigned sends, imports;
 	bool sent_one;			// the last send: one channel, from this zone and position
 	uint16_t sent_zone, sent_pos;
+	uint8_t kept;			// zonekept:<n>: the next import says n channels were kept for the key PIN
+	bool refuse_pin;		// zonekeypin: the next import is refused for the key PIN (ZI_KEY_PIN)
 } zs_sim;
 static const struct { const char *name; uint32_t hz; bool dmr; bool in_band; bool unavailable; } zs_chans[] = {
 	{ "Club rpt", 146760000, false, true, false }, { "Club DMR", 442375000, true, true, false },
@@ -1972,17 +1977,34 @@ bool ui_svc_zone_offer_import(uint32_t which, uint16_t zone)
 	(void)zone;
 	if (!zs_sim.pending || which != zs_sim.serial)
 		return false;
-	zs_sim.pending = false;
-	zs_sim.imports++;
 	ui_event_t ev;
 	memset(&ev, 0, sizeof ev);
 	ev.kind = UI_EV_ZONE_IMPORTED;
+	if (zs_sim.refuse_pin) {	// as ui_svc_zone.c's import_failure(ZI_KEY_PIN): the offer stays
+		zs_sim.refuse_pin = false;
+		ev.why = TRN(SHARE_ERR_KEY_PIN, "Type the key PIN first");
+		ui_notify(&ev);
+		return true;
+	}
+	// The key PIN's guard as it is at this call, as the firmware takes it (zone-share.md 5.6): locked, the zone's
+	// trunked channel (a channel of a kind) is left out and counted
+	uint8_t kept = zs_sim.kept;
+	bool left_out = !zs_sim.channel && ui_svc_zone_offer_needs_pin(which);
+	zs_sim.kept = 0;
+	zs_sim.pending = false;
+	zs_sim.imports++;
 	ev.ok = true;
 	strcpy(ev.name, zs_sim.channel ? "Zone 1" : "Club net");
-	ev.index = zs_sim.channel ? 1 : (uint16_t)(ZS_SIM_CHANNELS - 1);
-	ev.ms = zs_sim.channel ? 0 : 1;
+	ev.index = zs_sim.channel ? 1 : (uint16_t)(ZS_SIM_CHANNELS - 1 - (left_out ? 1 : 0));
+	ev.ms = zs_sim.channel || left_out ? 0 : 1;
+	ev.id = (uint32_t)(kept + (left_out ? 1u : 0u)) << UI_ZONE_IMPORT_PIN_SHIFT;
 	ui_notify(&ev);
 	return true;
+}
+// The zone offer has a channel of a kind (County Fire), the one-channel offer is a plain channel
+bool ui_svc_zone_offer_needs_pin(uint32_t which)
+{
+	return zs_sim.pending && which == zs_sim.serial && !zs_sim.channel && KEYPIN_GUARD();
 }
 bool ui_svc_zone_event(uint8_t kind, uint32_t id, ui_event_t *ev) { (void)kind; (void)id; (void)ev; return false; }
 
@@ -2673,10 +2695,13 @@ uint8_t ui_svc_wipe_state(uint8_t *failed)
 }
 
 // The key PIN (ui_svc.h, docs/spec/key-pin.md): kept as typed (the firmware keeps a salted hash); the back-off by the
-// firmware's own rule (keypin.h) on the simulated clock
+// firmware's own rule (keypin.h) on the simulated clock, and a try in keypin_try's order (core/keypin/keypin.c):
+// counted as wrong and stored before the PIN is compared, not compared when that save fails (kpsavefail)
 static char sim_kp[KEYPIN_MAX];
 static uint8_t sim_kp_len, sim_kp_wrong;	// sim_kp_len 0: no PIN
+static uint8_t sim_kp_stored;			// the wrong count the simulated flash holds
 static uint32_t sim_kp_last;			// the last wrong try
+static bool sim_kp_save_fails;			// kpsavefail: the settings save fails from now on
 bool ui_svc_keypin_is_set(void) { return sim_kp_len != 0; }
 bool ui_svc_keypin_set(const char *pin, uint8_t len)
 {
@@ -2684,7 +2709,7 @@ bool ui_svc_keypin_set(const char *pin, uint8_t len)
 		return false;
 	memcpy(sim_kp, pin, len);
 	sim_kp_len = len;
-	sim_kp_wrong = 0;
+	sim_kp_wrong = sim_kp_stored = 0;
 #if CONFIG_KEY_PIN
 	keypin_note(true);
 #endif
@@ -2693,7 +2718,7 @@ bool ui_svc_keypin_set(const char *pin, uint8_t len)
 void ui_svc_keypin_clear(void)
 {
 	memset(sim_kp, 0, sizeof sim_kp);
-	sim_kp_len = sim_kp_wrong = 0;
+	sim_kp_len = sim_kp_wrong = sim_kp_stored = 0;
 #if CONFIG_KEY_PIN
 	keypin_note(false);
 #endif
@@ -2703,15 +2728,25 @@ uint8_t ui_svc_keypin_wrong(void) { return sim_kp_wrong; }
 uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms)
 {
 	uint8_t r;
+	uint8_t before = sim_kp_wrong;
 	if (ui_svc_keypin_wait_ms() != 0) {
 		r = UI_KP_WAIT;
-	} else if (sim_kp_len != 0 && len == sim_kp_len && memcmp(pin, sim_kp, len) == 0) {
-		sim_kp_wrong = 0;
-		r = UI_KP_RIGHT;
 	} else {
+		// Counted, then stored, then compared
 		sim_kp_wrong = sim_kp_wrong < KEYPIN_WRONG_MAX ? (uint8_t)(sim_kp_wrong + 1u) : sim_kp_wrong;
-		sim_kp_last = now_ms;
-		r = UI_KP_WRONG;
+		if (!sim_kp_save_fails)
+			sim_kp_stored = sim_kp_wrong;
+		if (sim_kp_stored != sim_kp_wrong) {
+			sim_kp_wrong = before;	// not stored: not compared, not counted
+			r = UI_KP_UNSAVED;
+		} else if (sim_kp_len != 0 && len == sim_kp_len && memcmp(pin, sim_kp, len) == 0) {
+			sim_kp_wrong = 0;	// stored at the next settings poll
+			sim_kp_stored = 0;
+			r = UI_KP_RIGHT;
+		} else {
+			sim_kp_last = now_ms;
+			r = UI_KP_WRONG;
+		}
 	}
 	*wait_ms = ui_svc_keypin_wait_ms();
 	return r;
@@ -3769,6 +3804,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	memset(sim_wipe_code, 0, sizeof sim_wipe_code);
 	ui_svc_keypin_clear();
 	sim_kp_last = 0;
+	sim_kp_save_fails = false;
 	sim_wipes = 0;
 	sim_key_clears = 0;
 #if CONFIG_GROUP_KEY_FILL
@@ -4959,6 +4995,18 @@ static bool run_token(char *t, char *err, size_t len)
 	if (strcmp(t, "zoneexpire") == 0) {
 		zs_sim.pending = false;
 		advance(200);
+		return true;
+	}
+	if (strcmp(t, "zonekept") == 0 && arg != NULL) {
+		zs_sim.kept = (uint8_t)atoi(arg);
+		return true;
+	}
+	if (strcmp(t, "zonekeypin") == 0) {
+		zs_sim.refuse_pin = true;
+		return true;
+	}
+	if (strcmp(t, "kpsavefail") == 0) {
+		sim_kp_save_fails = true;
 		return true;
 	}
 	if (strcmp(t, "aprs") == 0 && arg != NULL) {	// aprs:off (not built), aprs:nocall, aprs:nopos, aprs:custom (a custom frequency set)
