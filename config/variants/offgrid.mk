@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
 ## title: Off Grid
-## summary: For use away from the internet and a PC network. Leaves out hotspot mode, the PC network link and its services, the APRS iGate, and Spanish.
+## summary: For use away from the internet and a PC network. Leaves out hotspot mode, the PC network link and its services, and the APRS iGate.
 ## first: yes
 ##
 ## A release variant (make VARIANT=offgrid), this fork only: not for an upstream pull request. Variants only turn
