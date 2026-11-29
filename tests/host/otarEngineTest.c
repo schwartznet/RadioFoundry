@@ -4155,6 +4155,46 @@ static void test_revoke_in_run(void)
 	CHECK(rv.on && rv.members == 1);
 }
 
+// Two revokes in a row with members out of reach: the second isn't refused for the minutes the first's roster run
+// takes (found on the bench). It is stored at once (and out of any run), then told to the net by a run of its own
+// after the first, the radio itself told too
+static void test_revoke_queued(void)
+{
+	uint32_t b, c;
+	uint8_t b_pub[32], b_km[32], c_pub[32], c_km[32];
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, &b, b_pub, b_km);
+	roster_add(b, 0, b_pub);
+	other_member(2, &c, c_pub, c_km);
+	roster_add(c, 0, c_pub);
+	run(3000);
+	out_n = 0;
+	otar_member_t e;
+	CHECK(ui_svc_net_revoke(v_now(), PEER_ID) == UI_NET_OK);
+	CHECK(ui_svc_net_revoke(v_now(), b) == UI_NET_BUSY);	// the first's roster write still going (a moment)
+	run(500);
+	ui_roster_view_t rv;
+	ui_svc_net_roster_view(&rv);
+	CHECK(rv.on);
+	CHECK(ui_svc_net_revoke(v_now(), b) == UI_NET_OK);	// during the first's run: taken
+	run(500);
+	CHECK(otar_roster_find(b, &e) && (e.flags & OTAR_M_REVOKED));	// stored at once
+	CHECK(ui_svc_net_revoke(v_now(), b) == UI_NET_NO_MEMBER);
+	// The first run (nobody answers: 3 tries 20 s apart for each): never to b, which isn't told until its own run
+	run(60000);
+	CHECK(raw_to(b, OTAR_ROSTER) == 0 && raw_to(c, OTAR_ROSTER) >= 1);
+	run(600000);
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.on && rv.done);
+	CHECK(raw_to(b, OTAR_ROSTER) >= 1);	// b's own run: Removed from the net (7.5)
+	int to_c = raw_to(c, OTAR_ROSTER);
+	CHECK(to_c >= 2);			// both revokes told to c
+	run(600000);
+	CHECK(raw_to(c, OTAR_ROSTER) == to_c);	// and nothing more queued
+}
+
 // Joining a net (otar.md 6): the roster is that net's alone, not the last net's with one more
 static void test_join_roster(void)
 {
@@ -7202,6 +7242,7 @@ int main(void)
 	test_nc();
 	test_join_without_key();
 	test_join_plain_makes_net_channel();
+	test_revoke_queued();
 	test_zeroize_member();
 	test_zeroize_nc();
 	test_wipe_radio();

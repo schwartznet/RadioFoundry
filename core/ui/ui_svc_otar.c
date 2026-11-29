@@ -619,6 +619,12 @@ static struct {
 		uint16_t sent, failed, asked;
 		uint32_t sent_num;	// the message number of the ROSTER waiting for its ACK
 	} ros;
+	// Revokes made while a roster run went on: stored at once, each told to the net by a run of its own after it
+	// (ui_svc_net_revoke). Until 2026-11-29 a second revoke was refused for as long as the first's run took, minutes
+	// with members out of reach (found on the bench)
+#define ROS_QUEUE	4u
+	uint32_t rq[ROS_QUEUE];
+	uint8_t rq_n;
 	// A member: a take over to ask the user about (otar.md 10): the lost net control's entry, revoked, and who says so
 	struct {
 		bool on;
@@ -3820,6 +3826,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.oos_id = 0;
 		eng.pair_ok = false;
 		memset(&eng.ros, 0, sizeof eng.ros);
+		eng.rq_n = 0;
 		eng.ros_due = false;
 		eng.pend.on = false;
 		memset(&eng.zz, 0, sizeof eng.zz);
@@ -4153,6 +4160,14 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
+		// A revoke queued behind a run: its own run once that one is over and its entry is stored
+		if (!eng.ros.on && eng.rq_n != 0 && !net.want_put && !net.job_running) {
+			uint32_t id = eng.rq[0];
+			eng.rq_n--;
+			memmove(&eng.rq[0], &eng.rq[1], eng.rq_n * sizeof eng.rq[0]);
+			ros_start(id, true, true);	// the radio is told too: Removed from the net (7.5)
+			changed = true;
+		}
 		changed = ros_step(v, &n, now) || changed;
 		changed = rc_step(v, now) || changed;
 	}
@@ -4661,7 +4676,11 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	// During a rekey run too (it stays open until its changeover, up to a day): the radio is out of the run at once,
 	// so it is sent no REKEY (nor a cancel's WITHDRAW) from here on, and its entry goes to the net between the run's
 	// REKEYs (ros_step). A key it took before the revoke it keeps: Cancel the change or the next rekey answers that
-	if (roster_busy())
+	// A roster run going on (another revoke's, minutes with members out of reach): this one is stored at once and
+	// told after it, in turn. Only the roster write itself (a second or so) and a silent revoke are waited for
+	bool queue = eng.ros.on;
+	if (net.want_put || net.job_running || eng.sr.state == UI_SR_SENDING || eng.sr.revoke_due ||
+	    (queue && eng.rq_n >= ROS_QUEUE))
 		return UI_NET_BUSY;
 	otar_member_t m;
 	if (id == v->dmr.own_id || !otar_roster_find(id, &m) || (m.flags & OTAR_M_REVOKED))
@@ -4670,7 +4689,15 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 		return UI_NET_HIGHER;
 	m.flags |= OTAR_M_REVOKED;
 	rk_drop_id(id);
-	put_and_tell(&m, true);		// the radio is told too: Removed from the net (7.5)
+	if (queue) {
+		net.member = m;
+		net.put_done = false;
+		net.want_put = true;
+		net.page_ok = false;
+		eng.rq[eng.rq_n++] = id;
+	} else {
+		put_and_tell(&m, true);		// the radio is told too: Removed from the net (7.5)
+	}
 	return UI_NET_OK;
 }
 
