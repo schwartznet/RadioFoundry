@@ -5584,8 +5584,8 @@ msgstr "Rinnovo chiave"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_KEY_CHANGE"
-msgid "Changeover"
-msgstr "Commutazione"
+msgid "Changeover delay"
+msgstr "Ritardo commutazione"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS"

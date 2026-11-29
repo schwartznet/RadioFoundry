@@ -1454,10 +1454,10 @@ static const flow_t flows[] = {
 	// Rekeying (otar.md 9): the net control's rows. NET_ADDED: this radio manages the AES channel's keys (key 1), runs
 	// net 1A2B and added 4675810; the simulator's rekey sends key 2, rk:ack is the next member's ACK
 #define NET_ADDED	"aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
-	{ "O the rekey's key change: 5 min first", NET_STARTED, "down down down", "shows=Changeover shows=in_5_min", 3, false },
+	{ "O the rekey's key change: 5 min first", NET_STARTED, "down down down", "shows=Changeover_delay shows=5_min", 3, false },
 	{ "O key change needs a clock", NET_STARTED, "down down down ok", "toast=No_clock", 4,
 	  false },
-	{ "O key change by the clock", "utc:2611231405 " NET_STARTED, "down down down ok", "shows=in_1_h", 4,
+	{ "O key change by the clock", "utc:2611231405 " NET_STARTED, "down down down ok", "shows=Changeover_delay shows=1_h", 4,
 	  false },
 	{ "O rekey: the change over by the clock", "utc:2611231405 " NET_ADDED, "3",
 	  "screen=net-status shows=Changeover_at_14:10", 1, false },
@@ -1666,7 +1666,7 @@ static const flow_t flows[] = {
 	{ "O label: Turn off key updates", NK_NEXT77 " up", "", "shows=Turn_off_OTAR", 0, false },
 	{ "O label: Members, Add a member", NC_AT(" 1 back down"), "", "shows=Roster shows=Add_to_roster", 0, false },
 	{ "O label: Send new key", NC_AT(" 1 back down down"), "", "shows=Rekey", 0, false },
-	{ "O label: Key switch", NC_AT(" 4 4 4"), "", "shows=Changeover shows=in_24_h", 0, false },
+	{ "O label: Key switch", NC_AT(" 4 4 4"), "", "shows=Changeover_delay shows=24_h", 0, false },
 	{ "O label: Key status", NC_AT(" 5 back"), "", "shows=Rekey_status", 0, false },
 	{ "O label: Switch to new key", NC_AT(" 5 back down"), "", "shows=Change_over_now", 0, false },
 	{ "O label: Send member list", NC_AT(" 5 back down down"), "", "shows=Send_roster", 0, false },

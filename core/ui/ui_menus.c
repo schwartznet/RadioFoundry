@@ -9711,20 +9711,27 @@ static const uint16_t nk_mins[5] = { 0, 5, 60, 360, 1440 };
 #define NK_WHENS	(sizeof nk_mins / sizeof nk_mins[0])
 static uint8_t nk_when;		// index into nk_mins
 
-// "by hand", "in 5 min", "in 6 h"
-static void nk_when_text(sbuf_t *b, uint16_t mins)
+// "by hand", "in 5 min", "in 6 h"; without "in " for the Changeover delay row, whose label says it is a delay
+static void nk_when_text_as(sbuf_t *b, uint16_t mins, bool in)
 {
 	if (mins == 0) {
 		sb_str(b, TR(NK_BY_HAND, "by hand"));
-	} else if (mins < 60u) {
+		return;
+	}
+	if (in)
 		sb_str(b, TR(NK_IN, "in "));
+	if (mins < 60u) {
 		sb_u32(b, mins, 1);
 		sb_str(b, TR(NK_MINUTES, " min"));
 	} else {
-		sb_str(b, TR(NK_IN, "in "));
 		sb_u32(b, mins / 60u, 1);
 		sb_str(b, TR(NK_HOURS, " h"));
 	}
+}
+
+static void nk_when_text(sbuf_t *b, uint16_t mins)
+{
+	nk_when_text_as(b, mins, true);
 }
 // A question on a Net screen (P7), answered on the screen that asked it: 1 yes, 0 no, -1 neither. Back says no; a
 // digit (SF_NUMBERED picks rows) or any other key says nothing. A press of OK says yes to a step that can be put
@@ -10222,7 +10229,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[] = { TRN(NET_START, "Start a net"), TRN(NET_JOIN, "Join a net"),
 					 TRN(NET_MEMBERS, "Roster"), TRN(NET_ADD, "Add to roster"),
-					 TRN(NET_REKEY, "Rekey"), TRN(NET_KEY_CHANGE, "Changeover"),
+					 TRN(NET_REKEY, "Rekey"), TRN(NET_KEY_CHANGE, "Changeover delay"),
 					 TRN(NET_STATUS, "Rekey status"), TRN(NET_CHANGE_OVER, "Change over now"),
 					 TRN(NET_ROSTER, "Send roster"), TRN(NET_TAKE_OVER, "Take over"),
 					 TRN(NET_REMOTE_WIPE, "Remote zeroize"), TRN(NET_ACCEPT, "Accept the take over"),
@@ -10253,7 +10260,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 	if (row == NET_RK_WHEN) {
 		sbuf_t b;
 		sb_init(&b, it->value, sizeof it->value);
-		nk_when_text(&b, nk_mins[net_rk_when]);
+		nk_when_text_as(&b, nk_mins[net_rk_when], false);
 	} else if (row == NET_WIPE_OK || row == NET_SHARE_LOC || row == NET_SIL_OK) {
 		ui_net_view_t n;
 		net_view_now(&n);

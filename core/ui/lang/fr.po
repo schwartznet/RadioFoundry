@@ -5584,8 +5584,8 @@ msgstr "Renouveler la clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_KEY_CHANGE"
-msgid "Changeover"
-msgstr "Basculement"
+msgid "Changeover delay"
+msgstr "Délai de basculement"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS"

@@ -5584,8 +5584,8 @@ msgstr "Recambio de clave"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_KEY_CHANGE"
-msgid "Changeover"
-msgstr "Conmutación"
+msgid "Changeover delay"
+msgstr "Retardo de conmutación"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS"
