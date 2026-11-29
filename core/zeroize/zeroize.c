@@ -301,7 +301,9 @@ scrub:
 		if (step == 0) {
 			// Every flash step went: the wipe is done, the mark goes (one more save). The key PIN's count of wrong
 			// tries starts again with it, not before (key-pin.md 4.1)
-			se->otar_wipe_pend = 0;
+			// ... unless a whole wipe was owed and this run was a keys-only one: the codeplug is still owed
+			se->otar_wipe_pend = (mark == ZEROIZE_OWED_ALL && want != ZEROIZE_OWED_ALL) ?
+				(uint8_t)(mark | (fails << OWED_FAILS_SHIFT)) : 0;
 			se->kp_flags &= (uint8_t)~(0x0Fu << SETTINGS_KP_WRONG_SHIFT);
 		} else {
 			// A step failed: the mark stays and says what is still owed. With the keys and the codeplug gone only
