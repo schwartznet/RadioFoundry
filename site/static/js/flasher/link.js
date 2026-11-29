@@ -26,6 +26,17 @@ export const CMD = { PING: 0x01, VERSION: 0x02, GET_VIEW: 0x09, INFO_CHIP: 0x0B,
 // The status a command not built in, or with nothing to act on, answers (debuglink.md 2)
 const DL_UNAVAILABLE = 4;
 
+// GET_VIEW's link section (DL_VIEW_LINK): the key PIN's state is in it
+const VIEW_LINK = 6;
+
+// keypin.set and keypin.unlocked from a view section's key=value text: {set, unlocked}, or null when the lines aren't
+// there (a build without the key PIN)
+export function parseKeyPin(text) {
+	const get = (k) => (new RegExp(`^keypin\\.${k}=(\\d+)\\s*$`, "m").exec(text) || [])[1];
+	const set = get("set"), unlocked = get("unlocked");
+	return set == null || unlocked == null ? null : { set: set !== "0", unlocked: unlocked !== "0" };
+}
+
 export class LinkError extends Error {}
 
 // A fault of the programming cable itself (its USB-serial adapter, its driver, its wiring), told from a radio that
@@ -441,6 +452,17 @@ export class Link {
 		const region = ["none", "ours", "foreign"][r[0]] || String(r[0]);
 		const range = (o) => (r.length >= o + 8 ? { addr: u32le(r, o), size: u32le(r, o + 4) } : null);
 		return { region, pending: !!r[1], settings: range(2), journal: range(10), calibration: range(18) };
+	}
+
+	// The radio's key PIN state, from the link view (debuglink.md 3.7 section 6, key-pin.md 8): {set, unlocked}, or null
+	// when the radio doesn't say (a build without the key PIN, no answer)
+	async keyPin() {
+		try {
+			const r = await this.request(CMD.GET_VIEW, new Uint8Array([VIEW_LINK]));
+			return parseKeyPin(new TextDecoder().decode(r.subarray(5)));	// after the uptime u32 and the next section u8
+		} catch {
+			return null;
+		}
 	}
 
 	// STORAGE CLAIM: the radio erases a foreign region and takes it (some 10 sector erases), then the poll sees it

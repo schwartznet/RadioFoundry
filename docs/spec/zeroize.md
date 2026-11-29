@@ -17,7 +17,7 @@ any other radio still hold the keys. A group whose radio was lost must still cha
 | Item | Where |
 |---|---|
 | The code, the key sequence, the wipe | `core/zeroize/zeroize.c` (`zeroize.h`) |
-| Flash: erase a range, scrub the settings region, purge | `core/storage/storage.c` (`storage_erase`, `storage_scrub`, `storage_purge`) |
+| Flash: erase a range, scrub the settings region, purge | `core/storage/storage.c` (`storage_erase`, `storage_scrub_rest`, `storage_ring_erase`, `storage_scrub`, `storage_purge`) |
 | The settings ring emptied and saved again | `core/settings/settings.c` (`settings_scrub`) |
 | Secrets out of the codeplug settings area | `core/codeplug/codeplug_kv.c` (`codeplug_kv_remove_range`) |
 | The codeplug's regions | `core/codeplug/codeplug.c` (`codeplug_wipe`) |
@@ -128,12 +128,41 @@ Erased with sector erases, read back blank.
 | An OTAR net's roster (0x1E00-0x1E3F; [otar.md](otar.md) 13, 31) | The codeplug settings area, as the traffic keys | Removed in the same rewrite. It holds public keys, no secret, but it names who may command the radio: left behind, a net control of the net wiped away would still be listed in the next net the radio joins | Erased with the area |
 | The OTAR net in the settings: the radio's key pair and net, its keysets, the randomness pool's seed, the net's channel, its net controls' DMR IDs and message numbers, a withdrawn keyset, an open rekey run, the mark of a net control's wipe still owed ([otar.md](otar.md) 7.5) | The settings ring | Zeroed in the live copy, then the scrub. The radio's own message number is kept (it only goes up). The wipe's mark stays when the key erase failed: the next start wipes again | The settings back to their defaults, then the scrub |
 
-**The scrub** (`settings_scrub`, `storage_scrub`). Every old settings record holds the keys of its day, so zeroing the
-live copy and saving isn't enough. Under the storage lock: every sector of the settings ring and both journal sectors
-are erased and read back blank (J1 holds a copy of the last sector the journal rewrote, which may be the settings
-area; J0 a patch transaction's data), the staging area's non-blank sectors are erased (a TFTP or fast CPS image waiting
-there holds a whole codeplug, settings area included; a pending commit there is dropped), the ownership mark is
-written (settings-store.md 5), and the live settings are saved as the first record of the empty ring.
+**The scrub** (`settings_scrub`). Every old settings record holds the keys of its day, so zeroing the live copy and
+saving isn't enough. Under the storage lock, in this order:
+
+1. Both journal sectors are erased and read back blank (J1 holds a copy of the last sector the journal rewrote, which
+   may be the settings area; J0 a patch transaction's data), and the staging area's non-blank sectors (a TFTP or fast
+   CPS image waiting there holds a whole codeplug, settings area included; a pending commit there is dropped)
+   (`storage_scrub_rest`).
+2. One sector of the ring that holds no page of the set in force is erased (`storage_ring_erase`).
+3. The live settings are saved into it from slot 0. Page 0's commit word puts them in force.
+4. The sectors that held the old set are erased, then every other sector but the new set's, each read back blank.
+
+The scrub is power-safe: at every instant the ring holds a whole valid set, the old one until step 3's commit word and
+the new one after it. A power cut never brings the radio up on its defaults (the key PIN off, the wipe code off), and
+the region never looks foreign. After a cut before step 3 completes the radio still has its old settings, the keys in
+them included; after a cut in step 4 it has the new ones and some old sectors still hold old records. Neither is
+finished at the next start by the store itself: the caller runs the scrub again (the emergency wipe is started again
+by its user; Leave is open concern 1 below). When the scrub returns true, no old record is left.
+
+A ring of two sectors with the set in force across both has no free sector: an ordinary save first draws the set
+into one. When a step fails (a sector that doesn't erase or a save that doesn't read back), the scrub falls back on
+what it did before it was power-safe, because the wipe's promise comes first: every sector of the ring erased
+(`storage_scrub`), the ownership mark written (settings-store.md 5), and the live settings saved as the first record
+of the empty ring. Only that path has the window without a settings record.
+
+**The ring alone** (`settings_scrub_ring`): steps 2 to 4 without step 1 and without the fallback, for a scrub at run
+time that is not a wipe (Leave the net, a removal by the net's authority: [otar.md](otar.md) 32). The journal and the
+staging area are not touched, so a codeplug being sent to the radio is not lost. It answers `SETTINGS_SCRUB_BUSY`
+and touches nothing under a settings hold (the debug link's detour: the live settings are the detour's, and saving
+them would lose the state the release returns to) and while a codeplug write is under way (`storage_write_pending`:
+the shared sector buffer taken, or a commit record in the staging area). `SETTINGS_SCRUB_FAILED`: a step failed, a
+valid set is still in force, nothing more was erased, old copies may remain. The caller tries again later.
+
+Open concern 1: a power cut between Leave's save and the end of its scrub leaves the key pair's old copies in the ring
+until the ring comes round, and nothing asks for the scrub again after the restart (`net.want_scrub` is RAM). Closing
+it needs one stored bit ("scrub owed"), set with the Leave and cleared by the scrub.
 
 ### 4.2 Keys in RAM
 
@@ -142,7 +171,7 @@ written (settings-store.md 5), and the live settings are saved as the first reco
 | The radio core's privacy key and type, the call stack's and the data layer's key contexts | `RREQ_ZEROIZE`: privacy off, the copies zeroed, DMR reconfigured |
 | The NXDN engine's scramble keys | The same request (`radio_nxdn_wipe`) |
 | The settings store's copies (`live`, `saved`, `before`), its slot buffers | `settings_scrub` |
-| The storage's shared sector buffer and slot buffers | `storage_scrub` |
+| The storage's shared sector buffer and slot buffers | `storage_scrub_rest` (the scrub's step 1) |
 | A key fill session | `zeroize_ram_hook()` (below) |
 | The OTAR engine's pair keys, a TEK waiting to be stored, an open rekey run's key, the private key's octets the fingerprint is kept by (`CONFIG_OTAR`) | `zeroize_otar_hook()` (below) |
 

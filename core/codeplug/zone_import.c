@@ -16,22 +16,29 @@
 #endif
 
 // The import's working state: static, as the housekeeping task's stack is small. One import or export at a time (the
-// storage job queue runs one job at a time)
-static zone_t old_zone, new_zone;
-static uint16_t added_ch[CODEPLUG_ZONE_MAX];		// channel numbers this import wrote, for the undo
+// storage job queue runs one job at a time).
+// The arrays and records are cold RAM (RFOUNDRY_COLD_RAM, config.h: the board's modem SRAM part where it has one, so
+// they cost no main RAM). That is safe because nothing outside this file can reach them (all static, no pointer to
+// one is returned or kept by a callee), and this file's functions are called only from core/ui/ui_svc_zone.c: on the
+// UI task (the offer's and the channel's descriptions, the export) and on the housekeeping task (the import, a
+// storage job). No interrupt, no audio or modem code and no per-sample path comes here; none has an initial value
+// (the section is zeroed at start-up like .bss); and the flash driver already programs from a buffer there (the
+// storage sector buffer)
+static zone_t old_zone RFOUNDRY_COLD_RAM, new_zone RFOUNDRY_COLD_RAM;
+static uint16_t added_ch[CODEPLUG_ZONE_MAX] RFOUNDRY_COLD_RAM;		// channel numbers this import wrote, for the undo
 static uint8_t added_ch_count;
-static uint16_t contact_index[ZS_CONTACTS_MAX];		// the record's contacts here (1-based codeplug index)
-static uint16_t added_ct[ZS_CONTACTS_MAX];			// contacts this import added
+static uint16_t contact_index[ZS_CONTACTS_MAX] RFOUNDRY_COLD_RAM;	// the record's contacts here (1-based codeplug index)
+static uint16_t added_ct[ZS_CONTACTS_MAX] RFOUNDRY_COLD_RAM;		// contacts this import added
 static uint8_t added_ct_count;
-static zsRecord_t rec;
+static zsRecord_t rec RFOUNDRY_COLD_RAM;
 #if CONFIG_ZONE_SHARE_MODES
 // The modes part (zone-share.md 4.2): systems and entries this import added (keys, for the undo), the record's systems
 // here, and a value read from the settings area
 #define ADDED_KEYS_MAX	(2 * ZS_SYSTEMS_MAX + ZS_ENTRIES_MAX)
-static uint16_t added_key[ADDED_KEYS_MAX];
+static uint16_t added_key[ADDED_KEYS_MAX] RFOUNDRY_COLD_RAM;
 static uint8_t added_key_count;
 static uint8_t sys_here[ZS_SYSTEMS_MAX];				// CODEPLUG_SYSTEM_NONE: not here
-static uint8_t kv_buf[CODEPLUG_SYS_HDR + ZS_BLOCK_MAX];
+static uint8_t kv_buf[CODEPLUG_SYS_HDR + ZS_BLOCK_MAX] RFOUNDRY_COLD_RAM;
 static uint8_t used_bits[32];						// a key family's records in use, one bit each
 #endif
 
@@ -106,7 +113,7 @@ static void undo(void)
 // --- Contacts ---
 
 // The record's contacts that channels the radio can receive talk to (needed[k], 1-based references from 1)
-static bool needed[ZS_CONTACTS_MAX];
+static bool needed[ZS_CONTACTS_MAX] RFOUNDRY_COLD_RAM;	// (cold RAM: see the import's working state)
 
 static int mark_needed(void)
 {
@@ -542,7 +549,7 @@ bool zone_import_pin_needed(const zsRecord_t *r, const char *earlier)
 	return at >= 0 && zone_tagged((uint16_t)at);
 }
 
-static bool replaced[CODEPLUG_ZONE_MAX];	// old_zone.channels[k] is the import's, untouched: the update replaces it
+static bool replaced[CODEPLUG_ZONE_MAX] RFOUNDRY_COLD_RAM;	// old_zone.channels[k] is the import's, untouched: the update replaces it
 
 // An update while the key PIN is locked, before its channels are written: replaced[k] says old_zone.channels[k] has a
 // stored tag (of any kind, live or not, as a locked cable's write keeps them: key-pin.md 10.2). mark_replaced starts
@@ -735,7 +742,7 @@ static uint32_t list_sig(const uint16_t *list, uint16_t n)
 	return sig;
 }
 
-static uint32_t new_hash[CODEPLUG_ZONE_MAX];	// the new channels' content hashes
+static uint32_t new_hash[CODEPLUG_ZONE_MAX] RFOUNDRY_COLD_RAM;	// the new channels' content hashes
 
 // Which of the earlier copy's channels the update replaces. Only the import's channels the user left as they were:
 // - the zone still starts with the channels the import wrote, unchanged (their signature matches): those, and
@@ -1055,10 +1062,11 @@ static uint32_t zone_id_of(const char *name, uint8_t flags)
 }
 
 #if CONFIG_ZONE_SHARE_MODES
-// The export's own buffers: it runs on the UI task, maybe while an import job holds the import's
-static uint8_t ex_buf[CODEPLUG_SYS_HDR + ZS_BLOCK_MAX];
-static uint8_t ex_body[CODEPLUG_SYS_ENTRY_HDR + ZS_BODY_MAX];
-static uint8_t ex_params[CODEPLUG_TAG_HEAD_MAX + ZS_BODY_MAX];
+// The export's own buffers: it runs on the UI task, maybe while an import job holds the import's. Cold RAM as the
+// import's working state, for the same reasons (the UI task alone comes here)
+static uint8_t ex_buf[CODEPLUG_SYS_HDR + ZS_BLOCK_MAX] RFOUNDRY_COLD_RAM;
+static uint8_t ex_body[CODEPLUG_SYS_ENTRY_HDR + ZS_BODY_MAX] RFOUNDRY_COLD_RAM;
+static uint8_t ex_params[CODEPLUG_TAG_HEAD_MAX + ZS_BODY_MAX] RFOUNDRY_COLD_RAM;
 static uint8_t ex_sys[ZS_SYSTEMS_MAX];		// the record's systems: numbers here
 static uint8_t ex_nsys;
 static int ex_entries;						// entries the record's systems carry so far

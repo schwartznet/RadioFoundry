@@ -538,6 +538,21 @@ void storage_buffer_release(void)
 	storage_unlock();
 }
 
+bool storage_write_pending(void)
+{
+	const hal_flash_map_t *m = storage_map();
+	uint8_t h[4];
+
+	storage_lock();
+	bool pending = buffer_taken;
+	if (!pending && storage_ready() && storage_staging_size() != 0 && rd(m->staging_addr, h, sizeof(h))) {
+		uint32_t magic = get32(h);
+		pending = magic == STORAGE_STAGE_MAGIC_TFTP || magic == STORAGE_STAGE_MAGIC_CPSF;
+	}
+	storage_unlock();
+	return pending;
+}
+
 bool storage_write(uint32_t addr, const void *buf, uint32_t len)
 {
 	const hal_flash_map_t *m = storage_map();
@@ -708,6 +723,37 @@ bool storage_erase(uint32_t addr, uint32_t len)
 	return ok;
 }
 
+bool storage_scrub_rest(void)
+{
+	const hal_flash_map_t *m = storage_map();
+	if (!storage_ready()) {
+		return refused();
+	}
+	storage_lock();
+	bool ok = erase_all(m->journal_addr, 2u * STORAGE_SECTOR);
+	ok = erase_all(m->staging_addr, storage_staging_size()) && ok;
+	// RAM: the shared buffer held the last sector merged (the settings area too), the slot buffer a settings record
+	memset(buffer, 0, sizeof(buffer));
+	memset(region_slot, 0, sizeof(region_slot));
+	storage_unlock();
+	return ok;
+}
+
+bool storage_ring_erase(uint16_t sector)
+{
+	const hal_flash_map_t *m = storage_map();
+	if (!storage_ready()) {
+		return refused();
+	}
+	if (sector >= m->settings_size / STORAGE_SECTOR) {
+		return false;
+	}
+	storage_lock();
+	bool ok = erase_all(m->settings_addr + (uint32_t)sector * STORAGE_SECTOR, STORAGE_SECTOR);
+	storage_unlock();
+	return ok;
+}
+
 bool storage_scrub(void)
 {
 	const hal_flash_map_t *m = storage_map();
@@ -716,11 +762,7 @@ bool storage_scrub(void)
 	}
 	storage_lock();
 	bool ok = erase_all(m->settings_addr, m->settings_size - m->settings_size % STORAGE_SECTOR);
-	ok = erase_all(m->journal_addr, 2u * STORAGE_SECTOR) && ok;
-	ok = erase_all(m->staging_addr, storage_staging_size()) && ok;
-	// RAM: the shared buffer held the last sector merged (the settings area too), the slot buffer a settings record
-	memset(buffer, 0, sizeof(buffer));
-	memset(region_slot, 0, sizeof(region_slot));
+	ok = storage_scrub_rest() && ok;
 	mark(m);
 	storage_unlock();
 	return ok;

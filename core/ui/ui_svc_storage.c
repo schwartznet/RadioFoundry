@@ -440,6 +440,11 @@ int32_t ui_svc_setting_get(uint8_t id)
 		return ui_svc_wipe_get(id);
 	}
 #endif
+#if CONFIG_KEY_PIN
+	if (id == UI_SET_KP_WIPE) {
+		return ui_svc_keypin_wipe_get();	// the key PIN's (ui_svc_keypin.c)
+	}
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {	// not under setting_get_flash's frame: key_apply is deep
 		return key_get(id);
@@ -455,6 +460,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 #if CONFIG_ZEROIZE
 	if (id >= UI_SET_WIPE_CODE && id <= UI_SET_WIPE_TRIES) {
 		return ui_svc_wipe_set(id, value);
+	}
+#endif
+#if CONFIG_KEY_PIN
+	if (id == UI_SET_KP_WIPE) {
+		return ui_svc_keypin_wipe_set(value);
 	}
 #endif
 #if CONFIG_KEY_ASSIGN

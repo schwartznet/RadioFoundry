@@ -33,6 +33,18 @@ void utc_clock_set(int64_t unix_s, uint32_t now_ms, uint8_t src)
 	seq++;
 }
 
+// Milliseconds from the base to now. A caller on another task took its `now` before the writer set a base with a
+// later one (a GPS fix every minute, a TIME): the unsigned difference of a now a few ms older than the base reads as
+// 49.7 days, and the time went out that far ahead (a TIME to a member without a clock, which then refused every right
+// one). A now up to UTC_BEHIND_MS before the base is the base's own instant: 0. Anything else is time that passed
+// (utc_clock_keep moves the base up every UTC_KEEP_MS, 24 days, so a real difference stays far below the wrap)
+#define UTC_BEHIND_MS	60000u
+static uint32_t since(uint32_t now_ms, uint32_t base)
+{
+	uint32_t d = now_ms - base;
+	return (uint32_t)(0u - d) <= UTC_BEHIND_MS ? 0u : d;
+}
+
 bool utc_clock_now(uint32_t now_ms, int64_t *unix_s, uint8_t *src)
 {
 	for (int tries = 0; tries < 3; tries++) {
@@ -44,7 +56,7 @@ bool utc_clock_now(uint32_t now_ms, int64_t *unix_s, uint8_t *src)
 			continue;
 		if (from == UTC_SRC_NONE)
 			return false;
-		*unix_s = b + (int64_t)((uint32_t)(now_ms - ms) / 1000u);
+		*unix_s = b + (int64_t)(since(now_ms, ms) / 1000u);
 		if (src != 0)
 			*src = from;
 		return true;
@@ -56,7 +68,7 @@ bool utc_clock_now(uint32_t now_ms, int64_t *unix_s, uint8_t *src)
 // and never again would jump back by that much. The base moves up with the clock, in whole seconds, long before
 void utc_clock_keep(uint32_t now_ms)
 {
-	uint32_t passed = now_ms - base_ms;
+	uint32_t passed = since(now_ms, base_ms);	// (a now just before the base must not move it up by 49.7 days)
 	if (source == UTC_SRC_NONE || passed < UTC_KEEP_MS)
 		return;
 	seq++;

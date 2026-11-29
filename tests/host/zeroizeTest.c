@@ -428,6 +428,159 @@ static void test_erase_guard(void)
 	CHECK(storage_erase(EE + 0x3000u, SECTOR) && sim_flash_erases(EE + 0x3000u) == erases);	// blank: no erase
 }
 
+// --- An OTAR net rekeyed every hour (otar.md 9): what one rekey costs the flash, and that an old key is gone ---
+// The storage calls of one cycle on a member, in the order the engine and the radio core make them (ui_svc_otar.c
+// tek_job, radio_aes.c otar_save / erase_job): TIME and REKEY taken (a settings save each: otar_seen), the new key
+// stored (codeplug_traffic_key_set: one codeplug_kv_set), the next keyset saved, the changeover saved, the previous
+// keyset dropped and saved, the old key removed (codeplug_traffic_key_remove: one codeplug_kv_remove). A net control
+// makes the same two writes of the area and about as many saves. The engine itself is not run here (otarEngineTest)
+
+#define REKEY_CYCLES	600u		// past the 8-bit key ID's wrap twice
+#define REKEY_SAVES	5u		// settings saves per cycle (above)
+#define REKEY_RATED	100000u		// erase cycles per sector a serial NOR flash is rated for (Puya P25Q, GD25Q)
+
+static uint32_t rekey_rng = 0x2545F491u;
+static void rekey_key(uint8_t k[32])
+{
+	for (unsigned i = 0; i < 32; i++) {
+		rekey_rng ^= rekey_rng << 13;
+		rekey_rng ^= rekey_rng >> 17;
+		rekey_rng ^= rekey_rng << 5;
+		k[i] = (uint8_t)(rekey_rng >> 11);
+	}
+}
+
+static bool key_in(uint32_t addr, uint32_t len, const uint8_t k[32])
+{
+	return memmem(&sim_flash_data[addr], len, k, 32) != NULL;
+}
+
+// Anywhere a key or a copy of the area could be: the area's sector and its continuation, the journal, the ring, the
+// staging area
+static bool key_anywhere(const uint8_t k[32])
+{
+	return key_in(EE + 0xE000u, 2u * SECTOR, k) || key_in(JOURNAL, 2u * SECTOR, k) ||
+	       key_in(SETTINGS, SETTINGS_SIZE, k) || key_in(STAGING, STAGING_SIZE, k);
+}
+
+static uint32_t erases_in(uint32_t addr, uint32_t len, uint32_t *most)
+{
+	uint32_t sum = 0;
+	*most = 0;
+	for (uint32_t a = addr; a < addr + len; a += SECTOR) {
+		uint32_t e = sim_flash_erases(a);
+		sum += e;
+		*most = e > *most ? e : *most;
+	}
+	return sum;
+}
+
+static unsigned traffic_records(void)
+{
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	unsigned n = 0;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_ZONE_TAG - 1u);
+	while (codeplug_kv_next(&c, &k, NULL, 0) >= 0) {
+		n++;
+	}
+	return n;
+}
+
+static void rekey_save(void)
+{
+	settings_t *st = settings_begin();
+	st->otar_seen++;
+	settings_end(hal_millis());
+	CHECK(settings_flush());
+}
+
+static void wear_line(const char *what, uint32_t most, uint32_t sum)
+{
+	double per = (double)most / REKEY_CYCLES;
+	printf("WEAR %-34s %6.3f erases per rekey on its most erased sector (%u in all): %7.1f years to %u at one rekey an hour\n",
+	       what, per, (unsigned)sum, per > 0 ? REKEY_RATED / (per * 8760.0) : 0.0, (unsigned)REKEY_RATED);
+}
+
+static void test_rekey_wear(void)
+{
+	static uint8_t keys[REKEY_CYCLES + 1u][32];
+	uint8_t rec[5 + 32] = { 0, 1, 0, 0, 0 };	// system 0, AES-256, the key ID, flags
+	uint32_t m;
+
+	fresh();
+	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 3100999));	// the area holds other settings too
+	// The net's first key, active
+	uint8_t kid = 1, kid_prev;
+	uint16_t slot = 0, slot_prev;
+	rekey_key(keys[0]);
+	rec[2] = kid;
+	memcpy(&rec[5], keys[0], 32);
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + slot, rec, sizeof(rec)));
+	uint32_t kv0 = erases_in(EE + 0xE000u, SECTOR, &m), kvc0 = erases_in(EE + 0xF000u, SECTOR, &m);
+	uint32_t j00 = erases_in(JOURNAL, SECTOR, &m), j10 = erases_in(JOURNAL + SECTOR, SECTOR, &m);
+	uint32_t ring0 = erases_in(SETTINGS, SETTINGS_SIZE, &m), ringmost0 = m;
+	uint32_t units0 = sim_flash_units();
+	int leaks = 0;
+
+	for (unsigned c = 1; c <= REKEY_CYCLES; c++) {
+		rekey_save();						// TIME taken
+		rekey_save();						// REKEY taken
+		// The new key under the next free ID (an 8-bit counter that wraps) in the free record
+		kid_prev = kid;
+		slot_prev = slot;
+		kid = (uint8_t)(kid + 1u);
+		slot ^= 1u;
+		rekey_key(keys[c]);
+		rec[2] = kid;
+		memcpy(&rec[5], keys[c], 32);
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + slot, rec, sizeof(rec)));
+		rekey_save();						// the next keyset
+		CHECK(traffic_records() == 2);				// the active key and the next one
+		rekey_save();						// the changeover: the new key active, the old one kept 30 min
+		CHECK(key_in(EE + 0xE000u, SECTOR, keys[c - 1u]) && key_in(EE + 0xE000u, SECTOR, keys[c]));
+		rekey_save();						// the overlap's end
+		CHECK(codeplug_kv_remove(CODEPLUG_KEY_TRAFFIC + slot_prev));
+		// Only the active key is stored, and the old key's octets are in no sector: not in the area, not in the
+		// journal's copy of it (J1 holds the area as last written: without the key), not in a settings record
+		CHECK(traffic_records() == 1);
+		uint8_t got[5 + 32];
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + slot, got, sizeof(got)) == (int)sizeof(got) && got[2] == kid &&
+		      memcmp(&got[5], keys[c], 32) == 0);
+		if (key_anywhere(keys[c - 1u])) {
+			leaks++;
+		}
+		(void)kid_prev;
+	}
+	CHECK(leaks == 0);
+	// At the end: not one of the 600 old keys anywhere, and the area as long as after the first cycle
+	for (unsigned c = 0; c < REKEY_CYCLES; c++) {
+		if (key_anywhere(keys[c])) {
+			leaks++;
+		}
+	}
+	CHECK(leaks == 0 && key_in(EE + 0xE000u, SECTOR, keys[REKEY_CYCLES]));
+	uint16_t length = 0, entries = 0;
+	CHECK(codeplug_kv_info(&length, &entries) == CODEPLUG_KV_VALID && entries == 2);	// the ARS server and one key
+
+	uint32_t kv = erases_in(EE + 0xE000u, SECTOR, &m) - kv0, kvc = erases_in(EE + 0xF000u, SECTOR, &m) - kvc0;
+	uint32_t j0 = erases_in(JOURNAL, SECTOR, &m) - j00, j1 = erases_in(JOURNAL + SECTOR, SECTOR, &m) - j10;
+	uint32_t ring = erases_in(SETTINGS, SETTINGS_SIZE, &m) - ring0, ringmost = m - ringmost0;
+	uint32_t programmed = sim_flash_units() - units0 - (kv + kvc + j0 + j1 + ring);
+	printf("WEAR %u rekeys, %u settings saves each: %u bytes programmed per rekey\n", (unsigned)REKEY_CYCLES,
+	       (unsigned)REKEY_SAVES, (unsigned)(programmed / REKEY_CYCLES));
+	wear_line("key area sector (EEPROM 0xE000)", kv, kv);
+	wear_line("its continuation (0xF000)", kvc, kvc);
+	wear_line("journal J0 (header)", j0, j0);
+	wear_line("journal J1 (the sector's copy)", j1, j1);
+	wear_line("settings ring (8 sectors)", ringmost, ring);
+	// What the storage layer costs today: each write of the area is one journaled sector rewrite (J1, J0 and the
+	// sector erased once each), and a rekey makes two (the store, the erase). The ring goes round once in 128 slots
+	CHECK(kv == 2u * REKEY_CYCLES && j0 == 2u * REKEY_CYCLES && j1 == 2u * REKEY_CYCLES && kvc == 0);
+	CHECK(ringmost <= REKEY_CYCLES * REKEY_SAVES * SETTINGS_PAGES / 128u + 2u);
+	CHECK(sim_flash_violations() == 0);
+}
+
 int main(void)
 {
 	before = malloc(FLASH_SIZE);
@@ -437,6 +590,7 @@ int main(void)
 	test_wipe_keys_only();
 	test_failures();
 	test_erase_guard();
+	test_rekey_wear();
 	sim_flash_free();
 	free(before);
 	if (failures != 0) {

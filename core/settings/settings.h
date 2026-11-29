@@ -18,7 +18,20 @@
 #include "config.h"
 #include "otar/otar_keys.h"
 
-#define SETTINGS_LAYOUT		1	// bumped only when a field changes meaning or moves (old records then reset)
+#define SETTINGS_LAYOUT		1	// bumped only when a field changes meaning or moves (old records then reset); 1..15
+// Whose record it is (settings-store.md 2.2): every record this firmware writes carries the tag in bits 4-11 of its
+// layout field, and a record without it (tag 0: RadioFoundry before the tag, or another firmware that kept the record
+// format and gave the fields its own meaning) is never read once the ring holds one record with it. A firmware whose
+// settings_t is not this one field for field takes another value here, or none
+#define SETTINGS_OWNER		0x52u
+#define SETTINGS_OWNER_SHIFT	4
+#define SETTINGS_LAYOUT_TAGGED	(SETTINGS_LAYOUT | (SETTINGS_OWNER << SETTINGS_OWNER_SHIFT))	// the field's bits 0-11
+// Records without the tag, when the ring holds none with it: 1 = read once as RadioFoundry's from before the tag (an
+// update keeps the settings) and saved again with the tag at once; 0 = never read (the defaults). Nothing in such a
+// record says who wrote it, so 1 is a grace period for radios updated from an untagged RadioFoundry
+#ifndef SETTINGS_UNTAGGED_READ
+#define SETTINGS_UNTAGGED_READ	1
+#endif
 #define SETTINGS_SAVE_DELAY_MS	2000
 #define SETTINGS_NAME_LEN	16
 #define SETTINGS_PRIVACY_KEYS	4
@@ -313,7 +326,9 @@ typedef struct {
 	// back-off). The PIN itself is never stored: kp_hash is the first 16 octets of
 	// SHA-256("RFKP1" | UID | kp_salt | length | PIN). Cleared by a factory reset and a full wipe, kept by a keys-only one
 	uint8_t kp_flags;
-	uint8_t kp_reserved[3];		// 0
+	uint8_t kp_wipe;		// wipe the keys after this many wrong PINs in a row (key-pin.md 4.1): 0 off, 5 or 10. Was
+					// kp_reserved[0]: an older record reads off
+	uint8_t kp_reserved[2];		// 0
 	uint32_t kp_salt;
 	uint8_t kp_hash[16];
 } settings_t;
@@ -324,7 +339,7 @@ typedef struct {
 #define SETTINGS_PAGE_BYTES	236u
 #define SETTINGS_PAGES_MAX	16u
 #define SETTINGS_PAGES		((sizeof(settings_t) + SETTINGS_PAGE_BYTES - 1u) / SETTINGS_PAGE_BYTES)
-#define SETTINGS_PAGE_SHIFT	12	// a record's layout field: the page in bits 12-15, the layout in bits 0-11
+#define SETTINGS_PAGE_SHIFT	12	// a record's layout field: the page in bits 12-15, the owner tag in bits 4-11, the layout in bits 0-3
 // cp_flags: the owner kept another firmware's codeplug as the radio's own ("Use anyway", docs/spec/codeplug-native.md
 // 2); app.c keeps it equal to codeplug_acceptance(), which a codeplug written by a CPS or TFTP drops
 #define SETTINGS_CP_ACCEPTED		0x01u
@@ -576,6 +591,8 @@ typedef struct {
 	uint16_t sector;	// ring sector holding the newest record (of any page: where the next save follows)
 	uint16_t slot;		// its slot in the sector
 	uint16_t skipped;	// unusable slots seen at load (torn writes)
+	uint16_t untagged;	// valid records without our owner tag seen at load (another firmware's, or ours from before the tag)
+	bool untagged_read;	// the set in force came from such records (no tagged one existed): saved again, tagged, at the next poll
 } settings_stats_t;
 
 void settings_defaults(settings_t *s);
@@ -632,10 +649,19 @@ void settings_get_stats(settings_stats_t *s);
 
 #if CONFIG_ZEROIZE
 // The emergency wipe (docs/spec/zeroize.md 4.1): every old record holds the settings of its day, privacy keys
-// included. Erase the whole ring and the journal (storage_scrub), zero this module's copies and slot buffers, then save
-// the live settings (the caller changed them first) as the ring's first record. False when the region isn't ours, an
-// erase failed or the save did (the live settings are kept and saved later)
+// included. Power-safe: the journal and the staging area erased, the live settings (the caller changed them first)
+// saved into a freshly erased sector of the ring, then every other sector of the ring erased, so the ring holds a
+// whole valid set at every instant and that one set when this returns true. This module's copies and slot buffers
+// are zeroed. False when the region isn't ours, an erase failed or the save did (then the whole ring is erased first
+// and the live settings saved after, as before: no old copy is left either way; the live settings are kept)
 bool settings_scrub(void);
+// The same for the ring alone, at run time (Leave the net, a removal: the key pair's old copies): the journal and the
+// staging area are not touched (a codeplug being sent to the radio stays), nothing is done under a hold or while a
+// codeplug write is pending (BUSY: try again later, nothing was touched), and a step that fails leaves a valid set
+// in force and erases nothing more (FAILED: try again; old copies may remain). DONE: the ring holds the live
+// settings and nothing else
+typedef enum { SETTINGS_SCRUB_DONE, SETTINGS_SCRUB_BUSY, SETTINGS_SCRUB_FAILED } settings_scrub_t;
+settings_scrub_t settings_scrub_ring(void);
 #endif
 
 #endif

@@ -22,8 +22,13 @@ static volatile uint8_t offersMode = ZS_OFFERS_OFF;
 static zone_share_stats_t stats;
 
 // Receiving: one transfer at a time into asm; once whole and valid it is the offer, and nothing else is taken until
-// the user is done with it, so the record the UI and the import read stays as it is
-static zsAssembly_t assembly;
+// the user is done with it, so the record the UI and the import read stays as it is.
+// Cold RAM (RFOUNDRY_COLD_RAM, config.h: 1 KB that costs no main RAM on a board with a modem SRAM part). Safe: only task
+// code touches it. It is written by the radio task when a zone share message has arrived as a whole data packet
+// (dmrDataServiceZoneShareRx, from the data service's handlePacket: a fragment's octets copied once, minutes apart at
+// most), reset by zone_share_init, and read through zone_share_offer's pointer by the UI task and the import's
+// storage job. No interrupt, no audio, no slot engine and no per-sample path reads or writes it; no initial value
+static zsAssembly_t assembly RFOUNDRY_COLD_RAM;
 static zone_share_offer_t offer;
 static uint32_t offerSerial;
 static uint32_t offerTimes[ZS_OFFERS_PER_HOUR];	// when the last offers were made, for the hourly limit

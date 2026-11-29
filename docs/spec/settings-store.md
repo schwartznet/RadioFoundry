@@ -52,7 +52,7 @@ record (little endian):
 |---|---|---|
 | 0 | 4 | magic `0x5445534F` ("OSET") |
 | 4 | 4 | sequence number, +1 per record (compared modulo 2^32) |
-| 8 | 2 | bits 0-11: layout (`SETTINGS_LAYOUT`, now 1); bits 12-15: the page (2.1) |
+| 8 | 2 | bits 0-3: layout (`SETTINGS_LAYOUT`, now 1); bits 4-11: the owner tag (`SETTINGS_OWNER`, 0x52; 2.2); bits 12-15: the page (2.1). A record of ours reads 0x0521, 0x1521, 0x2521 |
 | 10 | 2 | payload length n (at most 236) |
 | 12 | n | payload: the page's bytes of `settings_t` as it is in RAM (fixed-width fields, no padding) |
 | 12 + n | 4 | CRC-32 (IEEE 802.3) of bytes 0 to 11 + n |
@@ -60,7 +60,7 @@ record (little endian):
 
 **Load** (`settings_init`, once at boot, after `storage_init`): every slot is read. A slot is free when all its
 bytes are 0xFF. It is valid when the magic, the length and the CRC match and the commit word is 0. Anything else
-(a torn write) is counted in `settings.skipped` and ignored. The valid page 0 record with the highest sequence
+(a torn write) is counted in `settings.skipped` and ignored. The valid page 0 record of ours (2.2) with the highest sequence
 number is in force (2.1 has the other pages). When its layout is not `SETTINGS_LAYOUT`, or no page 0 record is
 valid, the radio starts from the defaults (`settings.load=defaults`). A shorter or longer payload of the same layout
 fills the fields both firmwares know, and the rest keep their defaults (`upgraded`).
@@ -71,7 +71,7 @@ page 0's commit word leaves the previous set in force. A slot that doesn't read 
 tried, up to 4 slots per record. No save erases a sector that holds a page of the set in force, or a page this save
 already wrote: the walk passes over such a sector to the next one. When every sector is protected that way the save
 fails, and the set in force stays. Erases go round the ring: 8 sectors (every board's ring today) hold 128 records,
-so with two pages a sector is erased once every 64 saves.
+so with three pages a sector is erased once every 42 saves.
 
 ### 2.1 Pages
 
@@ -89,6 +89,53 @@ a record with its own length, so `settings_t` grows by appending fields, and a s
 
 Firmware from before pages reads a page 1 record as an ordinary record of layout 0x1001, which it doesn't know, and
 never sees it as newest: page 0 is always written last.
+
+### 2.2 Whose record it is: the owner tag
+
+Another firmware may keep this record format, magic and layout number and give the fields its own meaning (a
+derivative that appended other fields from some byte on). Its records pass every check above. Read as ours, its
+bytes land in our fields: a radio flashed with such a firmware and back came up with that firmware's settings as its
+own (`load=upgraded`). So a record says whose it is.
+
+**The tag.** Every record this firmware writes has `SETTINGS_OWNER` (0x52) in bits 4-11 of its layout field. A
+record with 0 there is untagged: RadioFoundry's from before the tag, or another firmware's. A firmware whose
+`settings_t` is not this one field for field must take another value, or none. The tag is in the layout field because
+the header has no spare byte and a full page fills its slot, and because every firmware without the tag (an older
+RadioFoundry, a derivative of one) then reads a tagged record as a layout it doesn't know: it starts from its
+defaults and never reads our fields as its own either. The slot stays valid for it, so the region stays "ours" for
+its foreign region guard (5) and it goes on saving after our records.
+
+**Load.**
+
+| The ring holds | The set in force | Why |
+|---|---|---|
+| a tagged page 0 | the newest tagged page 0, with the pages its own save wrote (sequence minus k, tagged); a missing page takes its defaults (`upgraded`). Untagged records are never read, however new | Every save since the first tagged one was tagged, so an untagged record beside a tagged one was written by another firmware. Pages of two tagged sets are never mixed: only another firmware's erases can leave a page 0 without its pages |
+| no tagged record, untagged ones | the newest untagged page 0 and its pages by the rules of 2.1, then saved again, tagged, at the next `settings_poll` though nothing changed (`settings.untagged_read`) | An update from a RadioFoundry without the tag must keep the user's settings. Nothing in such a record says who wrote it (below) |
+| only records with someone else's tag | the defaults | Not ours |
+
+`settings.untagged` counts the valid records without our tag seen at load (the ownership mark, 5, is not one).
+
+**What happens to the other firmware's records.** Nothing: they are not erased, rewritten or reported as an error.
+The radio runs on its own newest set (from before the other firmware ran) or, when the ring holds none of ours, see
+the table. The next save goes after the newest record of anyone, with a sequence number past it, and the other
+firmware's records go as any old record goes, when their sector comes round. Flashed again, the other firmware finds
+its own records as long as they last. The region is not treated as foreign (5): the journal and the slot format are
+the same, so nothing there can be misread, and a foreign region would refuse every codeplug write until a claim.
+
+**The compatibility rule and its limit.** A ring without one tagged record is read as RadioFoundry's own
+(`SETTINGS_UNTAGGED_READ` 1). That is what keeps every user's settings across the update that brings the tag, and it
+is right for every radio that only ever ran RadioFoundry. It is a guess for a radio that ran a format-keeping
+derivative and holds no tagged record: one never updated to a tagged RadioFoundry before the derivative was flashed,
+or one where the derivative ran long enough to erase the whole ring (8 sectors, some 40 of its saves). There its
+records are still read as ours, once. No test on the record can tell them apart: the derivative known today started
+from RadioFoundry's `settings_t` at 400 bytes and grew to 528, and RadioFoundry's own sizes passed through the same
+values. Building with `SETTINGS_UNTAGGED_READ` 0 ends the grace period: untagged records are never read, and a radio
+updated from an untagged RadioFoundry starts from its defaults. That is for a later release, when radios in use have
+saved a tagged set.
+
+**Going back** to a RadioFoundry without the tag: it reads our tagged records as an unknown layout and starts from
+its defaults, then saves untagged records. Updated again, the radio returns to the tagged set from before the
+downgrade, and what was set under the older firmware is not read.
 
 **When**: `settings_begin()` returns the live copy under a short RAM-only lock (`storage_quick_lock`) and
 `settings_end(now)` releases it. If anything changed, it notes the time. No flash operation happens inside, so the
@@ -292,9 +339,36 @@ Wear: J0 and J1 are erased once per sector rewrite. A full qdmr write is about 4
 take 46 erases per write. At 100,000 cycles, that is about 2,000 full codeplug writes. Spreading the journal over a
 ring is possible later. The map has room after 0x01B000.
 
+Wear under an hourly OTAR rekey (`zeroizeTest.c` `test_rekey_wear`, 600 cycles counted on the simulated flash). A
+rekey writes the codeplug settings area twice (the new key stored, the old one removed), each a journaled sector
+rewrite, and saves the settings about 5 times:
+
+| Sector | Erases per rekey | Years to 100,000 erases at one rekey an hour |
+|---|---|---|
+| the codeplug settings area (EEPROM image 0xE000) | 2 | 5.7 |
+| J0 | 2 | 5.7 |
+| J1 | 2 | 5.7 |
+| a settings ring sector (15 of the ring's 128 slots per rekey) | 0.12 | 96 |
+
+The three sectors at 2 per rekey fall short of ten years. Nothing in this layer brings the area's own sector down:
+a sector rewritten in place is erased once per rewrite, and so is the sector holding its copy. What does is fewer
+rewrites (the old key's removal and the next key's store as one `codeplug_kv_write` of two ops: 1 per rekey, 11.4
+years) or key records that are appended into erased space and destroyed by programming their octets to 0, with a
+sector rewrite only when the area is full (about one erase per 80 rekeys); both are changes to the callers and the
+area's format, not made here. An old key leaves no copy: after its removal its octets are in no sector, J1 included
+(J1 holds the area as last written, without the key), checked for all 600.
+
 **Locks**: `storage_lock()` is a recursive FreeRTOS mutex around every flash sequence of the core: the codeplug
 calls, a settings save, a CPS commit. `storage_quick_lock()` guards only RAM: the live settings copy. The radio task
-takes only the quick lock on its own, so it never waits for an erase. A codeplug read from the radio task (a channel
+takes only the quick lock on its own, so it never waits for an erase. The two nest one way only: a save or a scrub
+holds `storage_lock` and takes the quick lock inside it, for the copy of the live settings it writes (`save_copy`,
+static so that it is on no task's stack, in the cold RAM where the board has it). The quick lock is never held
+across a call that takes `storage_lock`: a `settings_begin` .. `settings_end` section touches RAM only. A poll with
+nothing to save takes neither.
+
+A save from `settings_poll` that fails is tried again after 4 s, then 8, 16, 32 and every 64 s, not at every poll (a
+flash whose programs fail took four slots and a sector erase per record ten times a second). A save that works,
+`settings_flush` included, ends the wait. A codeplug read from the radio task (a channel
 change) does take `storage_lock` and may wait out a sector rewrite (about 100 ms) during a CPS write.
 
 A run of writes (a zone import, a CPS commit) takes and gives `storage_lock` once per record, from a task above the
@@ -361,6 +435,10 @@ send it:
 |---|---|
 | `tests/host/settingsTest.c` | load, save, debounce, ring wrap, layout change, older and newer payload sizes; pages (a page 0 alone from an older firmware, a page newer than page 0, a save that passes over a sector holding an old page); power levels stored against another level count reset; a power cut at every flash operation of a save (the previous or the new set is in force, never neither, and never pages of two saves) |
 | the journal part of `settingsTest.c` | a power cut at every one of the 701 flash operations of a sequence of sector rewrites, then a boot: every sector holds either its old or its new content, and the replayed ones the new |
+| `settingsTest.c` `test_settings_owner` | the owner tag (2.2): an untagged set alone is read and saved again tagged at the next poll, once; another firmware's newer untagged set (528 bytes) beside a tagged one is not read, nothing is written at boot, its records stay, the next save numbers past them; someone else's tag alone gives the defaults; a tagged page 0 without its pages takes their defaults, not an older set's |
+| `settingsTest.c` `test_scrub_cuts` | the scrub (`zeroize.md` 4.1) with a power cut at every flash unit (693 to 1386 cut points per run; rings of 8 and 2 sectors, the set inside a sector, at its end, across two): the radio always comes up on its own settings, old or new, never the defaults, the region is ours, and the scrub run again leaves no copy of the secret and exactly one set |
+| `settingsTest.c` `test_scrub_ring`, `test_poll_backoff`, `test_utc_clock` | the ring's scrub leaves the journal and the staging area as they were and answers busy, touching nothing, under a hold and during a codeplug write; a minute of polls on a flash that fails makes 4 tries (581 before); the UTC clock read with a `now` just before its base |
+| `zeroizeTest.c` `test_rekey_wear` | 600 hourly rekeys' storage calls: erases per sector (4), one stored key at the end of each, no old key's octets in the area, the journal, the ring or the staging area |
 | `tests/host/sim/sim_flash.c` | the simulated NOR: program only clears bits (violations counted), erase per 4 KB, a power cut after N operations (a torn program or erase leaves random bits) |
 | `tests/host/radioCoreTest.c` `test_persist` | the radio core saves the zone, the channel and the VFO and comes back to them after a reboot |
 | `tests/hil/test_cps.py` `test_settings_saved` | on the radio: a channel change is saved within 2 s (the debug link's `storage` view section, `debuglink.md` 3.7) |

@@ -10,6 +10,9 @@
 // number. The set in force is the newest valid page 0 record and, for each other page, the newest valid record of that
 // page older than it (the one its save wrote just before). A save goes to the next free slot after the newest record;
 // when its sector is full, the next sector of the ring is erased and used (it only holds older records).
+// Bits 4-11 of the layout field say whose record it is (SETTINGS_OWNER, settings-store.md 2.2): every record written
+// here has the tag, and one without it is another firmware's, or RadioFoundry's from before the tag. Those are read
+// only while the ring holds no tagged record, and never mixed with tagged ones.
 #include <stddef.h>
 #include <string.h>
 #include "config.h"
@@ -40,6 +43,17 @@ static uint32_t changed_ms;
 static settings_stats_t stats;
 static bool inited;			// live holds the defaults or a loaded record
 static uint16_t sectors;		// ring length
+static bool retag;			// the set in force has no owner tag (loaded while the ring held none): saved again at the next poll
+static bool at_start;			// the next record goes to slot 0 of stats.sector, which is erased (settings_scrub)
+// The copy of live a save writes, under the storage lock: static, off the saver's stack (632 bytes on the UI task's,
+// when a key PIN try is flushed, overran it on one board). Lock order: the storage lock, then the quick lock for the
+// copy alone. That nests only this way round: the quick lock is never held across anything that takes the storage
+// lock (storage.h; every settings_begin .. settings_end section in the core was read for it, they only touch RAM),
+// and settings_scrub has always taken them in this order. Cold RAM (config.h): only task code doing a save or a
+// scrub touches it, under the storage lock; no interrupt, no audio or modem path; no initial value
+static settings_t save_copy RFOUNDRY_COLD_RAM;
+static uint8_t poll_fails;		// settings_poll's saves that failed in a row (5 at most), and when it tries again
+static uint32_t poll_retry_ms;
 #if CONFIG_RADIO_DETOUR
 static bool held;			// settings_hold: nothing is saved until settings_release
 #else
@@ -145,7 +159,11 @@ static uint32_t next_seq;		// the next record's sequence number: past every reco
 static uint8_t slot_buf[SLOT_SIZE];
 
 static uint16_t rec_page(const uint8_t *r) { return (uint16_t)((r[8] | (r[9] << 8)) >> SETTINGS_PAGE_SHIFT); }
-static uint16_t rec_layout(const uint8_t *r) { return (uint16_t)((r[8] | (r[9] << 8)) & 0x0FFFu); }
+static uint16_t rec_layout(const uint8_t *r) { return (uint16_t)((r[8] | (r[9] << 8)) & ((1u << SETTINGS_OWNER_SHIFT) - 1u)); }
+// The owner tag: SETTINGS_OWNER in a record of ours, 0 in one from before the tag or from a firmware that never had it
+static uint16_t rec_owner(const uint8_t *r) { return (uint16_t)(((r[8] | (r[9] << 8)) & 0x0FFFu) >> SETTINGS_OWNER_SHIFT); }
+// The ownership mark (storage.c mark): layout 0, no payload, no tag. Nobody's settings
+static bool rec_is_mark(const uint8_t *r) { return (r[8] | (r[9] << 8) | r[10] | (r[11] << 8)) == 0; }
 
 settings_load_t settings_init(void)
 {
@@ -157,6 +175,9 @@ settings_load_t settings_init(void)
 	inited = true;
 	have_newest = false;
 	valid_mask = 0;
+	retag = false;
+	at_start = false;
+	poll_fails = 0;
 	have_flash = storage_ready() && m != NULL && m->settings_size >= 2u * STORAGE_SECTOR;
 	if (!have_flash) {
 		saved = live;
@@ -167,8 +188,11 @@ settings_load_t settings_init(void)
 	if (sectors > SECTORS_MAX) {
 		sectors = SECTORS_MAX;	// the masks' width; a larger area leaves the rest unused
 	}
-	// First pass: the newest record of any page (where the next save follows) and the newest page 0 (the set)
-	bool have0 = false;
+	// First pass: the newest record of any page (where the next save follows) and the newest page 0 (the set): the
+	// newest with our owner tag when the ring holds one, else the newest without a tag. Once a tagged record exists
+	// every save here was tagged, so an untagged record beside it is another firmware's (one that kept the record
+	// format: its fields mean something else) however new it is, and it is never read
+	bool have0 = false, own0 = false;
 	uint32_t seq0 = 0, seq_any = 0;
 	uint16_t sec0 = 0, sl0 = 0;
 	storage_lock();
@@ -189,8 +213,16 @@ settings_load_t settings_init(void)
 				stats.sector = sec;
 				stats.slot = sl;
 			}
-			if (rec_page(r) == 0 && (!have0 || (int32_t)(q - seq0) > 0)) {
+			bool own = rec_owner(r) == SETTINGS_OWNER;
+			if (!own && !rec_is_mark(r) && stats.untagged != UINT16_MAX) {
+				stats.untagged++;
+			}
+			if (rec_page(r) != 0 || (!own && (own0 || rec_owner(r) != 0))) {
+				continue;	// not a page 0; or one without our tag beside a tagged one, or with someone else's tag
+			}
+			if (!have0 || (own && !own0) || (int32_t)(q - seq0) > 0) {
 				have0 = true;
+				own0 = own;
 				seq0 = q;
 				sec0 = sec;
 				sl0 = sl;
@@ -203,12 +235,16 @@ settings_load_t settings_init(void)
 	if (have0) {
 		valid_mask = 1u << sec0;
 	}
-	if (have0 && read_slot(sec0, sl0, r) == SLOT_VALID && rec_layout(r) == SETTINGS_LAYOUT) {
+	if (have0 && (own0 || SETTINGS_UNTAGGED_READ) && read_slot(sec0, sl0, r) == SLOT_VALID &&
+	    rec_layout(r) == SETTINGS_LAYOUT) {
 		uint16_t n = (uint16_t)(r[10] | (r[11] << 8));
 		memcpy(&live, &r[HDR], n < page_len(0) ? n : page_len(0));
 		bool whole = n == page_len(0);
-		// Second pass: each other page, the newest of it older than page 0 (an older firmware's save wrote
-		// page 0 alone: the page from before it, else the defaults)
+		// Second pass: each other page, of the same owner as page 0. Untagged: the newest of it older than page 0 (an
+		// older firmware's save wrote page 0 alone: the page from before it, else the defaults). Tagged: the one this
+		// page 0's save wrote (its sequence number minus the page), never another save's: every tagged save writes
+		// every page, so a page of an older set under a newer page 0 could only be what another firmware's erases
+		// left of two sets
 		for (unsigned k = 1; k < SETTINGS_PAGES; k++) {
 			bool found = false;
 			uint32_t qk = 0;
@@ -216,10 +252,13 @@ settings_load_t settings_init(void)
 			for (uint16_t sec = 0; sec < sectors; sec++) {
 				for (uint16_t sl = 0; sl < SLOTS; sl++) {
 					if (read_slot(sec, sl, r) != SLOT_VALID || rec_page(r) != k ||
-					    rec_layout(r) != SETTINGS_LAYOUT) {
+					    rec_layout(r) != SETTINGS_LAYOUT || rec_owner(r) != (own0 ? SETTINGS_OWNER : 0u)) {
 						continue;
 					}
 					uint32_t q = get32(&r[4]);
+					if (own0 && q != seq0 - k) {
+						continue;
+					}
 					if ((int32_t)(seq0 - q) > 0 && (!found || (int32_t)(q - qk) > 0)) {
 						found = true;
 						qk = q;
@@ -239,6 +278,10 @@ settings_load_t settings_init(void)
 		}
 		stats.load = whole ? SETTINGS_LOADED : SETTINGS_UPGRADED;
 		power_levels_check(&live);
+		// Read without a tag (RadioFoundry's own from before the tag, as far as anything can tell): the next poll
+		// saves the set with the tag, and from then on an untagged record is someone else's
+		retag = !own0;
+		stats.untagged_read = !own0;
 	}
 	storage_unlock();
 	saved = live;
@@ -331,7 +374,7 @@ static bool next_slot(uint16_t *sector, uint16_t *slot, bool *erase)
 {
 	uint8_t *r = slot_buf;
 	uint16_t sec = have_newest ? stats.sector : 0;
-	uint16_t sl = have_newest ? (uint16_t)(stats.slot + 1u) : 0;
+	uint16_t sl = have_newest && !at_start ? (uint16_t)(stats.slot + 1u) : 0;
 
 	for (; sl < SLOTS; sl++) {
 		if (read_slot(sec, sl, r) == SLOT_FREE) {
@@ -359,7 +402,7 @@ static bool put_record(uint16_t page, const uint8_t *payload, uint16_t n)
 {
 	uint8_t *r = put_buf;
 	uint32_t seq = next_seq;
-	uint16_t layout = (uint16_t)(SETTINGS_LAYOUT | (page << SETTINGS_PAGE_SHIFT));
+	uint16_t layout = (uint16_t)(SETTINGS_LAYOUT_TAGGED | (page << SETTINGS_PAGE_SHIFT));	// ours: the owner tag
 
 	memset(r, 0xFF, SLOT_SIZE);
 	put32(&r[0], MAGIC);
@@ -393,6 +436,7 @@ static bool put_record(uint16_t page, const uint8_t *payload, uint16_t n)
 		stats.sector = sec;
 		stats.slot = sl;
 		have_newest = true;
+		at_start = false;
 		if (written) {
 			next_seq = seq + 1u;
 			save_mask |= 1u << sec;
@@ -415,6 +459,8 @@ static bool save(const settings_t *s)
 	if (ok) {
 		valid_mask = save_mask;
 		stats.seq = next_seq - 1u;
+		retag = false;		// the set in force has the owner tag now
+		poll_fails = 0;
 	}
 	save_mask = 0;
 	storage_unlock();
@@ -428,26 +474,28 @@ static bool save(const settings_t *s)
 
 static bool save_now(void)
 {
-	settings_t copy;
-
 	storage_quick_lock();
-	copy = live;
-	bool need = dirty;
+	bool need = dirty || (retag && have_flash);	// an untagged set is saved again as it is, with the tag
 	storage_quick_unlock();
 	if (!need) {
-		return true;
+		return true;	// (the storage lock is not taken: a poll with nothing to save never waits for a flash write)
 	}
 	if (!have_flash) {
 		return false;
 	}
-	if (!save(&copy)) {
-		return false;
-	}
+	storage_lock();		// save_copy; then the quick lock inside it, for the copy alone (the order: see save_copy)
 	storage_quick_lock();
-	saved = copy;
-	dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// changed again meanwhile: saved later
+	save_copy = live;
 	storage_quick_unlock();
-	return true;
+	bool ok = save(&save_copy);
+	if (ok) {
+		storage_quick_lock();
+		saved = save_copy;
+		dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// changed again meanwhile: saved later
+		storage_quick_unlock();
+	}
+	storage_unlock();
+	return ok;
 }
 
 // After a claim (storage.h): the settings area is ours and blank now; what the radio runs with is saved there
@@ -464,12 +512,16 @@ static void attach(uint32_t now_ms)
 		sectors = SECTORS_MAX;
 	}
 	have_newest = false;
+	at_start = false;
+	retag = false;
 	valid_mask = 0;
 	next_seq = 1;
 	stats.seq = 0;
 	stats.sector = 0;
 	stats.slot = 0;
 	stats.skipped = 0;
+	stats.untagged = 0;
+	stats.untagged_read = false;
 	stats.load = SETTINGS_DEFAULTS;
 	// Nothing stored: unlike anything live holds, so the first poll saves. Under a hold, saved is the state the
 	// release goes back to: kept, and the release leaves the blank area to be saved (settings_release)
@@ -487,8 +539,19 @@ void settings_poll(uint32_t now_ms)
 	if (storage_claim_pending() && storage_claim()) {
 		attach(now_ms);
 	}
-	if (dirty && have_flash && !held && (now_ms - changed_ms) >= SETTINGS_SAVE_DELAY_MS) {
-		save_now();
+	// A save that failed is not tried again at every poll: a flash whose programs fail (worn, write-protected) took
+	// up to four slots and a sector erase per record ten times a second, on the housekeeping task, for as long as a
+	// change waited. The wait doubles from 4 s to 64 s; a save that works (settings_flush too) ends it
+	if (poll_fails != 0 && (int32_t)(now_ms - poll_retry_ms) < 0) {
+		return;
+	}
+	// (an untagged set is saved again at once: until then nothing in the ring says the settings are ours)
+	if (have_flash && !held && (retag || (dirty && (now_ms - changed_ms) >= SETTINGS_SAVE_DELAY_MS))) {
+		if (!save_now()) {
+			retag = false;	// the next save of a change has the tag
+			poll_fails = (uint8_t)(poll_fails < 5u ? poll_fails + 1u : 5u);
+			poll_retry_ms = now_ms + ((uint32_t)SETTINGS_SAVE_DELAY_MS << poll_fails);
+		}
 	}
 }
 
@@ -529,20 +592,143 @@ bool settings_flush(void)
 }
 
 #if CONFIG_ZEROIZE
+// The ring's sectors as a mask
+static uint32_t ring_mask(void)
+{
+	return sectors >= SECTORS_MAX ? 0xFFFFFFFFu : (1u << sectors) - 1u;
+}
+
+// Erase every ring sector of `which` (a mask) that isn't blank; every one is tried
+static bool ring_erase(uint32_t which)
+{
+	bool ok = true;
+	for (uint16_t s = 0; s < sectors; s++) {
+		if (which & (1u << s)) {
+			ok = storage_ring_erase(s) && ok;
+		}
+	}
+	return ok;
+}
+
+// The power-safe scrub: at every instant the ring holds a whole, valid set (the one in force before, or the live
+// settings), so a power cut never brings the radio up on the defaults (key PIN off, wipe code off). False when it
+// can't be done that way (a flash error, or no sector free of the set in force after two tries): nothing is lost,
+// and the caller falls back on the erase of the whole ring. True with *clean false: the live settings are in force
+// in a sector of their own, but an old sector didn't erase (tried twice)
+static bool scrub_in_place(const settings_t *copy, bool *clean)
+{
+	for (int pass = 0; pass < 3; pass++) {
+		uint32_t old = valid_mask, free_mask = ring_mask() & ~old;
+		if (free_mask == 0) {
+			// Every sector holds a page of the set (a ring of two with the set across both): an ordinary save puts
+			// the next set after it, in the newest sector alone when it has the room
+			if (!save(copy)) {
+				return false;
+			}
+			continue;
+		}
+		// 1. One erased sector: the first after the newest record that holds no page of the set in force
+		uint16_t f = 0;
+		for (uint16_t i = 0; i < sectors; i++) {
+			f = (uint16_t)(((have_newest ? stats.sector : 0u) + 1u + i) % sectors);
+			if (free_mask & (1u << f)) {
+				break;
+			}
+		}
+		if (!storage_ring_erase(f)) {
+			return false;
+		}
+		// 2. The live settings into it from slot 0: page 0's commit word puts them in force. Until then the old set
+		// is; save() erases no sector that holds a page of either, and one it moves on to (slots that don't read
+		// back) is erased before it is used. So every record in the new set's sectors is the new set's
+		stats.sector = f;
+		have_newest = true;
+		at_start = true;
+		bool ok = save(copy);
+		at_start = false;
+		if (!ok) {
+			return false;
+		}
+		// 3. Everything else: the old set's sectors first (the newest copy of what is scrubbed), then the others
+		bool erased = ring_erase(old & ~valid_mask);
+		erased = ring_erase(ring_mask() & ~valid_mask & ~old) && erased;
+		*clean = erased || ring_erase(ring_mask() & ~valid_mask);
+		return true;
+	}
+	return false;
+}
+
 bool settings_scrub(void)
 {
-	storage_lock();		// one sequence: nothing writes the ring between its erase and the new record
-	bool ok = storage_scrub();
-	memset(slot_buf, 0, sizeof(slot_buf));	// the slot read last held a record, keys in it
-	memset(put_buf, 0, sizeof(put_buf));
+	storage_lock();		// one sequence: nothing else writes the ring from the first erase to the last (and save_copy)
+	storage_quick_lock();
+	ensure();
+	save_copy = live;
+	storage_quick_unlock();
+	// The journal (J1 holds a copy of the last sector rewritten), the staging area and the shared buffers
+	bool ok = storage_scrub_rest(), clean = false;
+	bool stored = have_flash && storage_ready() && scrub_in_place(&save_copy, &clean);
+	if (stored) {
+		ok = clean && ok;
+	} else {
+		// As before the scrub was power-safe: the whole ring erased (the wipe's promise comes first: no old copy
+		// is left when this returns, whatever failed), then the live settings saved as its first record
+		ok = storage_scrub() && ok;
+		storage_quick_lock();
+		memset(&saved, 0, sizeof(saved));
+		storage_quick_unlock();
+		attach(0);
+		stored = have_flash && storage_ready() && save(&save_copy);
+		ok = stored && ok;
+	}
 	storage_quick_lock();
 	memset(&before, 0, sizeof(before));
-	memset(&saved, 0, sizeof(saved));
+	if (stored) {
+		saved = save_copy;
+		dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// changed meanwhile: saved later
+	}
 	storage_quick_unlock();
-	attach(0);
-	ok = save_now() && ok;
+	memset(slot_buf, 0, sizeof(slot_buf));	// the slot read last held a record, keys in it
+	memset(put_buf, 0, sizeof(put_buf));
+	memset(&save_copy, 0, sizeof(save_copy));	// ... and the last save's copy of live, from before the caller's change
 	storage_unlock();
 	return ok;
+}
+
+settings_scrub_t settings_scrub_ring(void)
+{
+	bool clean = false;
+
+	if (!have_flash || !storage_ready()) {
+		return SETTINGS_SCRUB_FAILED;
+	}
+	storage_lock();
+	// Not now: under a hold the live settings are the detour's, and saving them would lose the state the release
+	// goes back to; a codeplug being written (a CPS sector pending, an image staged with its commit record) is not
+	// kept waiting a second for the ring's erases. Nothing was touched: the caller tries again later
+	if (held || storage_write_pending()) {
+		storage_unlock();
+		return SETTINGS_SCRUB_BUSY;
+	}
+	storage_quick_lock();
+	ensure();
+	save_copy = live;
+	storage_quick_unlock();
+	// Only the power-safe way and only the ring: when a step fails the old set (or the new one) stays in force and
+	// nothing else is erased. No fallback on the whole ring's erase: that is the wipe's (settings_scrub)
+	bool stored = scrub_in_place(&save_copy, &clean);
+	storage_quick_lock();
+	if (stored) {
+		saved = save_copy;
+		dirty = memcmp(&live, &saved, sizeof(live)) != 0;
+		memset(&before, 0, sizeof(before));	// live at the last settings_begin: what was scrubbed, still in it
+	}
+	storage_quick_unlock();
+	memset(slot_buf, 0, sizeof(slot_buf));
+	memset(put_buf, 0, sizeof(put_buf));
+	memset(&save_copy, 0, sizeof(save_copy));
+	storage_unlock();
+	return stored && clean ? SETTINGS_SCRUB_DONE : SETTINGS_SCRUB_FAILED;
 }
 #endif
 

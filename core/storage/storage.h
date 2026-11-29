@@ -76,6 +76,10 @@ bool storage_write(uint32_t addr, const void *buf, uint32_t len);
 // The shared sector buffer (STORAGE_SECTOR bytes): NULL while someone else has it
 uint8_t *storage_buffer_acquire(void);
 void storage_buffer_release(void);
+// A codeplug write is under way: the shared buffer is taken (a CPS, fast CPS or TFTP session holds it from its first
+// sector to its end), or the staging area starts with a commit record (an image checked and being copied, or waiting
+// for the next start to be). Slow flash work that can wait (settings_scrub_ring) does
+bool storage_write_pending(void);
 
 // The flash map, NULL without one
 const hal_flash_map_t *storage_map(void);
@@ -113,8 +117,14 @@ bool storage_erase(uint32_t addr, uint32_t len);
 // Erase every sector of the settings ring, both journal sectors (J1 holds a copy of the last sector rewritten) and the
 // staging area's sectors that aren't blank, read each back blank, zero the shared sector buffer and the slot buffers,
 // then write the ownership mark (5). The caller saves the settings again (settings_scrub). False when the region isn't
-// ours or an erase failed (every sector is still tried)
+// ours or an erase failed (every sector is still tried). It leaves the ring without a settings record until the
+// caller's save: settings_scrub only falls back on it (a flash error)
 bool storage_scrub(void);
+// The parts of it a power cut can't hurt, for the power-safe scrub (settings_scrub, zeroize.md 4.1): the journal, the
+// staging area and the buffers, without the ring and the mark; and one sector of the ring (0 = its first), erased
+// unless blank and read back blank. The caller (core/settings) knows which sectors hold the set in force
+bool storage_scrub_rest(void);
+bool storage_ring_erase(uint16_t sector);
 // What a copy on write flash keeps of superseded sectors, erased (hal_flash_t.purge); true on a flash without one
 bool storage_purge(void);
 
