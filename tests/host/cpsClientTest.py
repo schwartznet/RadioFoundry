@@ -217,6 +217,26 @@ def main():
             f.write(back)
         rc = cps_client.main(["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)}", "--quiet", "verify", path])
         check(rc == 0, "cps_client verify")
+
+        # --expect-id (tools/rfoundry/rfoundry/radiocheck.py): the simulator has no GET_VIEW or INFO_CHIP, as a firmware
+        # that can't tell who it is, so the write is refused (status 77) with nothing written; --no-id-check writes
+        edit = bytearray(back)
+        edit[0x3790:0x3796] = b"Checkd"
+        with open(path, "wb") as f:
+            f.write(edit)
+        write = ["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)} --dump {shlex.quote(dump)}", "--quiet",
+                 "write", path, "--no-reboot"]
+        try:
+            rc = cps_client.main(write + ["--expect-id", "4678512"])
+        except SystemExit as e:
+            rc = e.code
+        check(rc == 77, "cps_client write --expect-id: a radio that can't tell its ID is refused")
+        with open(dump, "rb") as f:
+            check(f.read() == flash, "the refused write changed nothing")
+        rc = cps_client.main(write + ["--expect-id", "4678512", "--no-id-check"])
+        check(rc == 0, "cps_client write --expect-id --no-id-check")
+        with open(dump, "rb") as f:
+            check(f.read()[0x3790:0x3796] == b"Checkd", "and wrote")
     test_channels(sim)
     test_power_byte()
     radio = cps_client.REGIONS["radio"]

@@ -65,6 +65,18 @@ def selftest():
     print(f"selftest ok (golden line CRC {crc16(GOLDEN[:-1]):04x})")
 
 
+def claim_port(port):
+    """The port claim (docs/dev/port-claims.md): one tool at a time on a radio's serial port, and nobody's reserved
+    radio. Ends the tool with one line and status 75 when the port is somebody else's; held until the tool ends."""
+    import os
+    import sys
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    from rfoundry import portclaim
+    return portclaim.acquire(port)
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("port", nargs="?")
@@ -79,6 +91,7 @@ def main(argv):
         buf = open(a.file, "rb").read()
     elif a.port:
         import serial
+        claim_port(a.port)
         s = serial.serial_for_url(a.port, 115200, timeout=0.2)
         buf = b""
         end = time.time() + a.seconds

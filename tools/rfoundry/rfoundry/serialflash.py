@@ -134,6 +134,11 @@ def open_port(dev):
         import serial
     except ImportError:
         raise SerialError("pyserial is not installed (pip install pyserial, or use the rfoundry executable)")
+    from . import portclaim
+    try:    # one tool at a time on the port, and nobody's reserved radio (docs/dev/port-claims.md); kept until the end
+        portclaim.acquire(dev, quiet=True)
+    except portclaim.PortBusy as e:
+        raise SerialError(e.message + " (tools/portclaim.py list shows who; RFOUNDRY_FORCE_PORT=1 goes ahead anyway)")
     try:
         s = serial.Serial(dev, BAUD, timeout=0.1)
     except (serial.SerialException, OSError) as e:

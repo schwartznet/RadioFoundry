@@ -85,6 +85,15 @@ except ImportError:          # the module is still importable for its pure helpe
     serial = None
     list_ports = None
 
+_pkg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry")
+sys.path.insert(0, _pkg)
+try:                         # the port claim (docs/dev/port-claims.md); a copy of this file alone works without it
+    from rfoundry import portclaim
+except ImportError:
+    portclaim = None
+finally:
+    sys.path.remove(_pkg)
+
 VID, PID = 0x1FC9, 0x0094
 SOF1, SOF2 = 0xA5, 0x5A
 HDR = 6
@@ -444,6 +453,7 @@ class DebugLink:
         self.buf = bytearray()
         self.packed_shots = None                # packed screenshots: None until the firmware says
         self.air = False
+        self.claim = None
         if s is not None:
             self.port, self.s = str(port or "test"), s
             return
@@ -463,14 +473,25 @@ class DebugLink:
             host, _, udp_port = self.port[4:].partition(":")
             self.s = UdpPort(host, int(udp_port or 3334))
         else:
+            # one tool at a time on a radio's port, and nobody's reserved radio: ends the tool with status 75 otherwise
+            self.claim = portclaim.acquire(self.port) if portclaim else None
             try:
                 self.s = serial.serial_for_url(self.port, 115200, timeout=0.02)	# a device, or a URL such as rfc2217://host:port
             except serial.SerialException as e:
+                self.release_claim()
                 raise DebugLinkError(f"can't open {self.port}: {e}")
             low_latency(self.s)
 
+    def release_claim(self):
+        if self.claim is not None:
+            self.claim.release()
+            self.claim = None
+
     def close(self):
-        self.s.close()
+        try:
+            self.s.close()
+        finally:
+            self.release_claim()
 
     def __enter__(self):
         return self
@@ -3184,6 +3205,8 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=1.0, help="seconds to wait for each answer")
     ap.add_argument("--dmrip-key", help="the key (32 hex digits) for a dmrip: port; default $RFOUNDRY_DMRIP_KEY or "
                     "the key file `dmrip learn` fills")
+    if portclaim:
+        portclaim.add_arguments(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("ping")
     sub.add_parser("version")
@@ -3346,6 +3369,8 @@ def main(argv=None):
 
     if a.cmd == "ptt" and not 0 < a.seconds <= INJECT_MAX_S:
         ap.error(f"--seconds must be > 0 and <= {INJECT_MAX_S:g}")
+    if portclaim:   # a command that only reads may run on a radio somebody else reserved; one that changes it may not
+        portclaim.from_args(a, write=changes_radio(a), tool="rfoundry_debug.py")
     try:
         port = a.port if a.port else pick_port(None, changes_radio(a))
         with DebugLink(port, a.timeout, dmrip_key=a.dmrip_key) as link:

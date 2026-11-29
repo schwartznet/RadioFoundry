@@ -47,6 +47,7 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry"))
 from rfoundry import boards as rfoundryboards  # noqa: E402
 from rfoundry import protect as rfprotect  # noqa: E402
+from rfoundry import portclaim, radiocheck  # noqa: E402  (docs/dev/port-claims.md)
 
 IMAGE_SIZE = 0x120000
 SECTOR = 4096
@@ -82,11 +83,17 @@ def rfoundry_package():
 
 class SerialTransport:
     def __init__(self, port):
+        self.claim = None
         if port.startswith("udp:"):	# a radio in USB network mode: the same byte stream on UDP 3334
             self.s = rfoundry_package().UdpSerial(port[4:])
         else:
             import serial  # pyserial
-            self.s = serial.serial_for_url(port, 115200, timeout=0.05)	# a device, or a URL such as rfc2217://host:port
+            self.claim = portclaim.acquire(port)	# one tool at a time on the port: ends the tool (status 75) otherwise
+            try:
+                self.s = serial.serial_for_url(port, 115200, timeout=0.05)	# a device, or a URL such as rfc2217://host:port
+            except Exception:
+                self.claim.release()
+                raise
         self.s.reset_input_buffer()
         try:    # an FTDI cable passes received bytes on after 1 ms, not 16 (Linux only)
             self.s.set_low_latency_mode(True)
@@ -104,7 +111,11 @@ class SerialTransport:
         return out
 
     def close(self):
-        self.s.close()
+        try:
+            self.s.close()
+        finally:
+            if self.claim is not None:
+                self.claim.release()
 
 
 class ExecTransport:
@@ -591,6 +602,18 @@ def bar(done, total):
         sys.stderr.write("\n")
 
 
+def check_destination(a, transport, port):
+    """--expect-id / --expect-uid before a write (rfoundry/radiocheck.py): the debug link shares the CPS's byte stream.
+    Returns the line that says who the radio is, None with no check asked for; ends the tool (status 76, 77) on
+    another radio or one that can't say."""
+    if not radiocheck.wanted(a):
+        return None
+    time.sleep(0.01)            # past the gap that ends a header-less CPS request
+    said = radiocheck.verify(a, radiocheck.stream_requester(transport.write, transport.read), port or "the radio")
+    time.sleep(0.01)
+    return said
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port")
@@ -601,6 +624,7 @@ def main(argv=None):
                     help="added to flash addresses on the wire (DM-32UV: 0x700000)")
     ap.add_argument("--board", help="the radio's board id, for its protected regions (default: from the radio type)")
     ap.add_argument("--quiet", action="store_true")
+    portclaim.add_arguments(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info")
     r = sub.add_parser("read")
@@ -608,6 +632,7 @@ def main(argv=None):
     w = sub.add_parser("write")
     w.add_argument("image")
     w.add_argument("--no-reboot", action="store_true", help="don't send save-and-reboot at the end")
+    radiocheck.add_arguments(w)
     v = sub.add_parser("verify")
     v.add_argument("image")
     t = sub.add_parser("test-channels", help="edit an image (a new blank one if the file is missing): an FM and a DMR "
@@ -630,6 +655,7 @@ def main(argv=None):
         return 0
     regions = REGIONS[a.regions]
     progress = None if a.quiet else bar
+    portclaim.from_args(a, write=a.cmd == "write", tool="cps_client.py")	# only a write changes the radio
     try:
         cps = open_cps(a.port, a.exec_cmd, offset=a.offset)
     except CpsError as e:
@@ -646,7 +672,10 @@ def main(argv=None):
             print(f"read {sum(e - s for s, e in regions)} bytes into {a.image}")
         elif a.cmd == "write":
             img = load_image(a.image)
-            board = rfoundryboards.get(a.board) if a.board else rfoundryboards.from_debuglink_name(cps.info()["model"])
+            said = check_destination(a, cps.t, a.port)	# --expect-id: the right radio, before any byte
+            if said and not a.quiet:
+                print(said)
+            board =rfoundryboards.get(a.board) if a.board else rfoundryboards.from_debuglink_name(cps.info()["model"])
             cps.write_image(img, regions, reboot=not a.no_reboot, block=a.block, progress=progress, protect=board)
             print(f"wrote {a.image}" + ("" if a.no_reboot else "; the radio restarts"))
         elif a.cmd == "verify":

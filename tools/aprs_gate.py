@@ -52,6 +52,18 @@ def kiss_encode(cmd: int, payload: bytes) -> bytes:
     return bytes(out)
 
 
+def claim_port(port):
+    """The port claim (docs/dev/port-claims.md): one tool at a time on a radio's serial port, and nobody's reserved
+    radio. Ends the tool with one line and status 75 when the port is somebody else's; held until the tool ends."""
+    import os
+    import sys
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    from rfoundry import portclaim
+    return portclaim.acquire(port)
+
+
 class KissDecoder:
     """Bytes in, (type byte, payload) frames out."""
 
@@ -121,6 +133,7 @@ class Radio:
                 import serial
             except ImportError:
                 sys.exit("needs pyserial for a serial port: pip install pyserial")
+            claim_port(port)
             self.ser = serial.Serial(port, 115200, timeout=0)
             try:    # an FTDI cable passes received bytes on after 1 ms, not 16 (Linux only)
                 self.ser.set_low_latency_mode(True)

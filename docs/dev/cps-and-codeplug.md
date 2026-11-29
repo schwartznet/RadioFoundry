@@ -32,6 +32,7 @@ journal). It writes the quick-key slots like the rest: the side key assignment l
 ```
 python3 tools/cps_client.py read backup.bin
 python3 tools/cps_client.py --exec "tests/host/cpsSim --populate" info     # against the simulator
+python3 tools/cps_client.py --port COM60 write codeplug.bin --expect-id 4678512   # only into the radio with this DMR ID
 ```
 
 ## The codeplug

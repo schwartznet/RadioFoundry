@@ -34,6 +34,7 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "rfoundry"))
 from rfoundry import boards as rfoundryboards  # noqa: E402
 from rfoundry import protect  # noqa: E402  (protected flash regions, board.toml [[flash.protect]])
+from rfoundry import portclaim, radiocheck  # noqa: E402  (docs/dev/port-claims.md)
 
 # --- STUB begin (stub/embed.py rewrites everything up to the end marker)
 STUB_SHA256 = "053a6b645d122dc85443616ed622c3a91229d8f949fc5e07aec68d14a8e4cbe1"
@@ -2410,7 +2411,11 @@ WRITE_LIMIT = 5.0    # s for one write to leave the computer: the longest frame 
 
 def open_port(serial, path):
     """A device or a pyserial URL: rfc2217://HOST:PORT reaches a radio on a networked serial server. A write the
-    adapter never takes ends after WRITE_LIMIT (stalled_text) instead of holding the tool for good."""
+    adapter never takes ends after WRITE_LIMIT (stalled_text) instead of holding the tool for good. The port is
+    claimed first (docs/dev/port-claims.md) and stays this process's until it ends: a radio in the stub must not be
+    opened by another tool between two steps. Another tool's port, or somebody else's reserved radio, ends the tool
+    with status 75 before anything is sent."""
+    portclaim.acquire(path)
     return low_latency(serial.serial_for_url(path, 115200, timeout=0.1, write_timeout=WRITE_LIMIT))
 
 
@@ -3205,6 +3210,34 @@ def version_board(radio):
     return None
 
 
+def changes_radio(a):
+    """The run takes the radio out of its firmware, restarts it or writes to it: everything but reads from a stub
+    that is up already (--attach). A radio somebody else reserved is refused for these (docs/dev/port-claims.md)."""
+    writes = (a.write_app or a.write_q128 or a.write_secreg or a.write_test or a.boot or a.led_test or a.led_seq)
+    return bool(writes) or not a.attach
+
+
+def expect_radio(a, radio):
+    """--expect-id / --expect-uid (rfoundry/radiocheck.py): asked over the debug link while RadioFoundry still runs
+    (--rfoundry-enter). At power-on and with --attach the boot ROM or the stub has the port, and neither knows the
+    radio's ID: --no-id-check then. Returns the line that says who the radio is, None with no check asked for; ends
+    the tool with status 76 (another radio) or 77 (can't tell) before anything is sent."""
+    if not radiocheck.wanted(a):
+        return None
+    if not a.rfoundry_enter:
+        return radiocheck.verify(a, None, a.port, "the boot ROM and the stub (power-on load, --attach) have no DMR ID "
+                                 "or UID to give. Check the radio while its firmware runs (--rfoundry-enter does), "
+                                 "or with rfoundry_debug.py view --section dmr before it is restarted")
+
+    def ask(cmd, payload):
+        try:
+            r = radio.dl_request(cmd, payload, retries=1)
+        except DumpError:
+            return None
+        return bytes(r[1:]) if r and r[0] == 0 else None
+    return radiocheck.verify(a, ask, a.port)
+
+
 def find_running_radio():
     """The one radio running RadioFoundry: its serial port (1FC9:0094), else udp:ADDR of the one in USB network mode.
     None when there isn't exactly one."""
@@ -3317,6 +3350,8 @@ def main(argv=None, raise_errors=False):
     ap.add_argument("--backup-dir", metavar="DIR", help="STM32 --write-app: where a sector that also holds codec bytes "
                     "is saved before it is erased (default the home directory, never a git tree)")
     ap.add_argument("--self-test", action="store_true")
+    portclaim.add_arguments(ap)
+    radiocheck.add_arguments(ap)
     a = ap.parse_args(argv)
     if a.self_test:
         import f4stub
@@ -3325,6 +3360,9 @@ def main(argv=None, raise_errors=False):
         a.port = find_running_radio()
     if not a.port:
         ap.error("give PORT")
+    portclaim.from_args(a, write=changes_radio(a), tool="stubtool.py")
+    if not a.rfoundry_enter:
+        expect_radio(a, None)   # --expect-id on a radio in the boot ROM or the stub: refused here, the port not opened
     if a.port.startswith("udp:") and (a.write_app or a.write_q128) and not a.boot:
         a.boot = "reset"	# the radio sits in the stub until reset, and comes back in network mode by itself
     jobs = []                                   # (mem, file, start, end, twice)
@@ -3367,6 +3405,10 @@ def main(argv=None, raise_errors=False):
             import f4stub
             reopen = f4stub.PortFollower(serial, a.port)
         radio = Radio(port, retries=a.retries)
+        if a.rfoundry_enter:
+            said = expect_radio(a, radio)       # --expect-id / --expect-uid: the right radio, before anything is sent
+            if said:
+                print(said)
         # The STM32 radios (DM-1701, MD-380) run their own stub over USB: stub/f4stub.py
         import f4stub
         if a.board is None and a.rfoundry_enter:

@@ -81,6 +81,18 @@ def parse_sfr_status(d: bytes):
     return out
 
 
+def claim_port(port):
+    """The port claim (docs/dev/port-claims.md): one tool at a time on a radio's serial port, and nobody's reserved
+    radio. Ends the tool with one line and status 75 when the port is somebody else's; held until the tool ends."""
+    import os
+    import sys
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rfoundry")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    from rfoundry import portclaim
+    return portclaim.acquire(port)
+
+
 class Transport:
     """One MMDVM link: a serial port or the UDP modem transport. recv() returns whole frames or None."""
 
@@ -96,6 +108,7 @@ class Transport:
             self.ser = None
         else:
             import serial
+            claim_port(port)
             self.ser = serial.serial_for_url(port, 115200, timeout=0.05)    # a device or a URL (rfc2217://)
             try:    # an FTDI cable passes received bytes on after 1 ms, not 16 (Linux only)
                 self.ser.set_low_latency_mode(True)

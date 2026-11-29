@@ -51,6 +51,10 @@ tree: the stock bootloader is proprietary.
 
 The HIL tests use the `DebugLink` class from the same module.
 
+The tool claims the port while it has it open, so two tools never share one, and a radio somebody reserved with
+`tools/portclaim.py` takes only reading commands from others: [Port claims](port-claims.md). `--owner` (or
+`$RFOUNDRY_OWNER`) says who runs it, `--force-port` overrides; exit status 75 when the port is somebody else's.
+
 ## Safety limits
 
 Injected PTT ends after 10 s at most, and the radio's own transmit checks still apply. One injected key at a time,

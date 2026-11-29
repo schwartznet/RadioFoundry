@@ -367,6 +367,7 @@ def main(argv=None):
     ap.add_argument("--exec", dest="exec_cmd", help="command speaking the protocol on stdin / stdout (tests)")
     ap.add_argument("--regions", choices=sorted(cps_client.REGIONS), default="radio")
     ap.add_argument("--quiet", action="store_true")
+    cps_client.portclaim.add_arguments(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info")
     r = sub.add_parser("read")
@@ -375,11 +376,13 @@ def main(argv=None):
     w = sub.add_parser("write")
     w.add_argument("image")
     w.add_argument("--direct", action="store_true", help="write in place through the journal, no staging")
+    cps_client.radiocheck.add_arguments(w)
     v = sub.add_parser("verify")
     v.add_argument("image")
     a = ap.parse_args(argv)
     regions = cps_client.REGIONS[a.regions]
     progress = None if a.quiet else cps_client.bar
+    cps_client.portclaim.from_args(a, write=a.cmd == "write", tool="cps_fast.py")	# only a write changes the radio
     try:
         link = open_link(a.port, a.exec_cmd)
     except (FastError, cps_client.CpsError) as e:
@@ -398,6 +401,10 @@ def main(argv=None):
             print(f"read {a.image}: {link.moved} block(s) moved, {link.wire} bytes on the wire, "
                   f"{time.monotonic() - t0:.1f} s")
         elif a.cmd == "write":
+            said = cps_client.check_destination(a, link.t, a.port)	# --expect-id, before any byte
+            if said and not a.quiet:
+                print(said)
+            t0 = time.monotonic()
             n, sent = link.write_image(cps_client.load_image(a.image), regions, staged=False if a.direct else None,
                                        progress=progress)
             print(f"wrote {a.image}: {n} block(s), {sent} stream bytes, {time.monotonic() - t0:.1f} s")

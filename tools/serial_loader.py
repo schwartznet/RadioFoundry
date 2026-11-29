@@ -33,6 +33,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry"))
 from rfoundry import boards as rfoundryboards  # noqa: E402
 from rfoundry import protect  # noqa: E402  (protected flash regions, board.toml [[flash.protect]])
+from rfoundry import portclaim, radiocheck  # noqa: E402  (docs/dev/port-claims.md)
 
 SLOT_MAGIC = 0x43524444                 # "DDRC", first word of the slot header
 FILE_END = b"END"                       # a vendor firmware file: the loader ID (board.toml [flash.bootloader] id),
@@ -381,10 +382,13 @@ class SerialPort:
             import serial
         except ImportError:
             raise FlashError("pyserial is missing: pip install pyserial")
+        # one tool at a time on the port, and nobody's reserved radio: ends the tool (status 75) otherwise
+        self.claim = portclaim.acquire(device)
         try:
             self.s = serial.Serial(device, BAUD, bytesize=8, parity="N", stopbits=1, timeout=0.05,
                                    write_timeout=5)
         except serial.SerialException as e:
+            self.claim.release()
             raise FlashError("can't open %s: %s (close the CPS, qdmr and any terminal using it)" % (device, e))
         try:    # an FTDI cable passes received bytes on after 1 ms, not 16 (Linux only)
             self.s.set_low_latency_mode(True)
@@ -408,7 +412,10 @@ class SerialPort:
         self.s.reset_input_buffer()
 
     def close(self):
-        self.s.close()
+        try:
+            self.s.close()
+        finally:
+            self.claim.release()
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -756,9 +763,12 @@ def main(argv=None):
     ap.add_argument("--probe", action="store_true", help="only identify the loader (steps 1-3): print what it "
                     "answers, write nothing. For another HR_C7000 radio in its update mode")
     ap.add_argument("--self-test", action="store_true", help="run against a simulated bootloader")
+    portclaim.add_arguments(ap)
+    radiocheck.add_arguments(ap)
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
+    portclaim.from_args(a, write=not a.probe, tool="serial_loader.py")     # a flash is refused on a reserved radio
     try:
         if a.list_ports:
             cables = list_cables()
@@ -789,6 +799,12 @@ def main(argv=None):
                 f.write(wrap(raw, model) if a.wrap else raw)
             print("wrote %s" % (a.wrap or a.unwrap))
             return 0
+        if not a.dry_run:
+            # --expect-id: the update loader can't tell which radio it is, so the caller has to say it was checked
+            radiocheck.verify(a, None, a.port or "the radio on the cable",
+                              "a radio in update mode runs its loader, which has no DMR ID or UID to give. Read them "
+                              "while the firmware runs (rfoundry_debug.py --port PORT view --section dmr, or chip), "
+                              "before the radio goes into update mode")
         run(path, model, a.port, a.dry_run, a.yes, stock=bool(a.stock))
         return 0
     except FlashError as e:

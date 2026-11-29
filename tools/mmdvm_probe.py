@@ -48,9 +48,22 @@ def frame(cmd, payload=b""):
     return bytes([START, len(payload) + 3, cmd]) + bytes(payload)
 
 
+def claim_port(port):
+    """The port claim (docs/dev/port-claims.md): one tool at a time on a radio's serial port, and nobody's reserved
+    radio. Ends the tool with one line and status 75 when the port is somebody else's; held until the tool ends."""
+    import os
+    import sys
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    from rfoundry import portclaim
+    return portclaim.acquire(port)
+
+
 class Link:
     def __init__(self, port, dtr=True):
         # A device or a URL such as rfc2217://host:port (a radio on a network serial hub)
+        claim_port(port)
         self.s = serial.serial_for_url(port, 115200, timeout=0.05, do_not_open=True)
         self.s.dtr = dtr               # applied at open: False opens with DTR cleared, as a Windows host may
         self.s.open()

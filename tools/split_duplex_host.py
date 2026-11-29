@@ -163,6 +163,19 @@ def wrap_diff(a, b):
 
 # ── time sync (split-duplex.md 6) ──
 
+
+def claim_port(port):
+    """The port claim (docs/dev/port-claims.md): one tool at a time on a radio's serial port, and nobody's reserved
+    radio. Ends the tool with one line and status 75 when the port is somebody else's; held until the tool ends."""
+    import os
+    import sys
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rfoundry")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    from rfoundry import portclaim
+    return portclaim.acquire(port)
+
+
 class ClockSync:
     """One radio's modem clock against the host's (split-duplex.md 6): TIME samples (t1, t4 host µs; t_rx, t_tx modem
     µs). NTP's clock filter: of every 4 successive samples the one with the smallest round trip (the least
@@ -373,6 +386,7 @@ class Radio:
         else:
             import serial
             # A device or a URL such as rfc2217://host:port (a radio on a network serial hub)
+            claim_port(port)
             self.ser = serial.serial_for_url(port, 115200, timeout=0.02, do_not_open=True)
             self.ser.dtr = dtr  # False: as a host on Windows; closing then does not end the hotspot session
             self.ser.open()

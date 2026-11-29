@@ -173,6 +173,22 @@ The radio's serial port has whole steps only (its clock divided by 16 times a wh
 are normal, and 230400 or 921600 are not offered as such. On the cables tested so far the fastest that held was about
 260000.
 
+## More than one radio on the computer
+
+- **The right radio**: add `--expect-id DMRID` (or `--expect-uid UID`) to a run with `--rfoundry-enter`. The tool asks
+  the radio for its DMR ID before it loads anything, and writes nothing into another radio. A radio that is switched
+  off or already in loader mode can't say who it is; check it while its firmware runs, then add `--no-id-check`:
+
+  ```
+  python3 stubtool.py PORT --rfoundry-enter --write-app rfoundry_dm1801pro.bin --expect-id 4678512
+  python3 stubtool.py PORT --attach --board dm1801pro --boot reset --expect-id 4678512 --no-id-check
+  ```
+
+- **One program at a time**: the tool claims the port while it runs, and stops with "PORT is in use by ..." when
+  another RadioFoundry tool has it, or "PORT is reserved by ..." when somebody reserved the radio with
+  `tools/portclaim.py`. Nothing was sent. `--owner NAME` says who you are; `--force-port` goes ahead anyway.
+  [docs/dev/port-claims.md](../docs/dev/port-claims.md) has the rules.
+
 ## If something goes wrong
 
 - **"The radio did not respond" / "did not start its serial boot ROM"**: switch the radio off, make sure the cable is in,

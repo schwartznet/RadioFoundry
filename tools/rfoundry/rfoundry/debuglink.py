@@ -211,11 +211,21 @@ def find_network_radios(candidates=None, timeout=0.4):
 
 class Link:
     def __init__(self, port, timeout=1.0):
+        self.claim = None
         if str(port).startswith("udp:"):
             self.s = UdpSerial(port[4:])
         else:
             import serial
-            self.s = serial.Serial(port, 115200, timeout=0.05)
+            from . import portclaim
+            try:    # one tool at a time on the port, and nobody's reserved radio (docs/dev/port-claims.md)
+                self.claim = portclaim.acquire(port, quiet=True)
+            except portclaim.PortBusy as e:
+                raise LinkError(e.message)
+            try:
+                self.s = serial.Serial(port, 115200, timeout=0.05)
+            except Exception:
+                self.claim.release()
+                raise
             try:    # an FTDI cable passes received bytes on after 1 ms, not 16 (Linux only)
                 self.s.set_low_latency_mode(True)
             except (AttributeError, NotImplementedError, OSError, ValueError):
@@ -228,6 +238,9 @@ class Link:
             self.s.close()
         except Exception:
             pass
+        if self.claim is not None:
+            self.claim.release()
+            self.claim = None
 
     def request(self, cmd, payload=b""):
         self.seq = (self.seq + 1) & 0xFF

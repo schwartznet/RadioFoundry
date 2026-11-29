@@ -350,6 +350,11 @@ class PortFollower:
                     self.said = alt.device
                     self.log("%s did not answer; trying %s (same USB device)" % (self.path, alt.device))
                 path = alt.device
+        # The port claim (docs/dev/port-claims.md): a look-alike that another tool holds, or that somebody reserved,
+        # is another radio and is left alone; the stub's own port is this process's already
+        if path != self.path and stubtool.portclaim.check(path) is not None:
+            path = self.path
+        stubtool.portclaim.acquire(path)
         return low_latency(self.serial.serial_for_url(path, self.baud, timeout=0.1))
 
 

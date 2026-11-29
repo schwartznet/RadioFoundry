@@ -94,7 +94,17 @@ def main():
         cps_client.set_channel_name(edit2, 4, "Cli four")
         with open(path, "wb") as f:
             f.write(edit2)
-        rc = cps_fast.main(["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)} --dump {shlex.quote(dump)}", "--quiet", "write", path])
+        # --expect-id (tools/rfoundry/rfoundry/radiocheck.py): the simulator has no GET_VIEW or INFO_CHIP, as a firmware
+        # that can't tell who it is, so the write is refused (status 77) with nothing written; --no-id-check writes
+        write = ["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)} --dump {shlex.quote(dump)}", "--quiet", "write", path]
+        try:
+            rc = cps_fast.main(write + ["--expect-id", "4678512"])
+        except SystemExit as e:
+            rc = e.code
+        check(rc == 77, "cps_fast write --expect-id: a radio that can't tell its ID is refused")
+        rc = cps_fast.main(["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)}", "--quiet", "verify", path])
+        check(rc == 1, "the refused write changed nothing")
+        rc = cps_fast.main(write + ["--expect-id", "4678512", "--no-id-check"])
         check(rc == 0, "cps_fast write")
         out = os.path.join(d, "out.bin")
         rc = cps_fast.main(["--exec", f"{shlex.quote(sim)} --image {shlex.quote(dump)}", "--quiet", "read", out, "--cache", path])
