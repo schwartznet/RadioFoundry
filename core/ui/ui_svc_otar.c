@@ -1599,9 +1599,11 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, &eng.ack));
 }
 
-// Where a MOVE (7.13) takes this radio: a DMR AES channel on the managed system with the net channel's frequencies, color
-// code and timeslot, the one on view first. Never a clear channel or one under other keys: the radio would talk in the
-// clear, or not be heard. 0: none
+// Where a MOVE (7.13) takes this radio: a DMR AES channel on the managed system and on the net's key (CKR 1, the only one
+// the net rekeys) with the net channel's frequencies, color code and timeslot, the one on view first. Never a clear
+// channel, one under other keys, or one whose key reference is another CKR (a key ID 1 to 3: no key there, found on air
+// 2026-11-29, a repeater channel on key ID 1 showed NO KEY on the net control): the radio would talk in the clear, or
+// not be heard. 0: none
 static uint16_t move_find(const radio_view_t *v, const otar_chan_t *c)
 {
 	static channel_t ch;	// large: not on the UI task's stack
@@ -1615,7 +1617,8 @@ static uint16_t move_find(const radio_view_t *v, const otar_chan_t *c)
 		    !codeplug_channel(num, &ch))
 			continue;
 		if (ch.mode == RADIO_MODE_DMR && ch.kind == CODEPLUG_KIND_DMR_AES && ch.system == v->otar.system &&
-		    ch.aes_ref != 0 && ch.rx_hz == c->rx_hz && ch.tx_hz == c->tx_hz && ch.color_code == cc &&
+		    ch.aes_ref != 0 && otar_ckr(ch.aes_ref) == 1u && ch.rx_hz == c->rx_hz && ch.tx_hz == c->tx_hz &&
+		    ch.color_code == cc &&
 		    ch.timeslot == ts)
 			return num;
 	}
@@ -4400,7 +4403,7 @@ uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num)
 	if (!v->otar.on)
 		return UI_NET_NOT_MANAGED;
 	if (!codeplug_channel(num, &ch) || ch.mode != RADIO_MODE_DMR || ch.kind != CODEPLUG_KIND_DMR_AES ||
-	    ch.system != v->otar.system || ch.aes_ref == 0)
+	    ch.system != v->otar.system || ch.aes_ref == 0 || otar_ckr(ch.aes_ref) != 1u)
 		return UI_NET_NOT_AES;	// only to a channel on the net's keys: never the clear
 	if (eng.rk != NULL || eng.ros.on)
 		return UI_NET_BUSY;

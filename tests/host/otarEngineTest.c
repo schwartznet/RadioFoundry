@@ -2668,6 +2668,22 @@ static void test_move_member(void)
 	CHECK(live.otar_chan.cc_ts == 1u);	// it knows where the net is all the same
 	CHECK(ev_n == ev_before + 1 && !ev_last.ok && ev_last.index == 0 && memcmp(ev_last.name, "RPT TS1", 8) == 0);
 
+	// An AES channel there on the net's system but another key reference (key ID 1: CKR 2, which the net never
+	// rekeys): no key there, NO_CHANNEL (found on air 2026-11-29: a repeater channel on key ID 1 showed NO KEY)
+	{
+		uint16_t other_ckr = chan_add("RPT KEY 1", RPT_RX + 25000u, RPT_TX + 25000u, 1, 2, true, 0);
+		chans[other_ckr].aes_ref = 2;	// key ID 1
+		int evs = ev_n;
+		otar_chan_t saved_chan = live.otar_chan;
+		move_msg(&m, RPT_RX + 25000u, RPT_TX + 25000u, 1u | OTAR_CHAN_TS2, "RPT K1");
+		deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+		run(1000);
+		CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && ev_n == evs + 1 && !ev_last.ok);
+		chans[other_ckr].rx_hz = 0;	// gone again
+		live.otar_chan = saved_chan;	// the checks below count from before this one
+		ev_before++;
+	}
+
 	// A backup net control's MOVE: refused, nothing stored, the UI not told
 	otar_msg_t b;
 	move_msg(&b, 446000000u, 446000000u, 1u, "ELSEWHERE");
@@ -2722,6 +2738,9 @@ static void test_move_nc(void)
 	CHECK(ui_svc_net_move_net(v_now(), clear) == UI_NET_NOT_AES);
 	CHECK(ui_svc_net_move_net(v_now(), other) == UI_NET_NOT_AES);
 	CHECK(ui_svc_net_move_net(v_now(), 99) == UI_NET_NOT_AES);
+	chans[rpt].aes_ref = 2;		// key ID 1: CKR 2, not the net's key
+	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_NOT_AES);
+	chans[rpt].aes_ref = 1;
 	CHECK(ui_svc_net_move_net(v_now(), rpt) == UI_NET_OK);
 	CHECK(live.otar_chan.rx_hz == RPT_RX && live.otar_chan.tx_hz == RPT_TX &&
 	      live.otar_chan.cc_ts == (1u | OTAR_CHAN_TS2) && memcmp(live.otar_chan.name, "RPT AES", 8) == 0);

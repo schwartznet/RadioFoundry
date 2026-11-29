@@ -567,7 +567,8 @@ net control's NETCHAN going out on the repeater, where the members still on simp
 radios have the console send them to the new channel. Move net to channel does that.
 
 **The net control.** Net control 1 only (the authority, 10, as for Net channel): Net > **Move net to channel** lists this
-radio's DMR AES channels on the system whose keys it manages, but the net's channel now, the only channels a net can move to (a clear channel
+radio's DMR AES channels on the system whose keys it manages and on the net's key (a key reference that is CKR 1, the
+only one the net rekeys: a key ID 1 to 3 is CKR 2 to 4, with no key there), but the net's channel now, the only channels a net can move to (a clear channel
 would have its members talk in the clear; one under other keys would leave them deaf to each other). OK on one asks
 "Move net to channel to RPT AES? Every member goes, then this radio", and OK again:
 
@@ -585,7 +586,7 @@ older radio would have stored and then never matched (always "away").
 
 **The member.** MOVE is taken from the authority only, under the pair keys with a fresh message number (7.6); a backup
 net control's is refused (REFUSED), changing nothing. Taken, the channel is stored as the net's (7.8), and the radio
-looks for a channel to go to: a DMR AES channel on the managed system with the same receive and transmit
+looks for a channel to go to: a DMR AES channel on the managed system and on the net's key (CKR 1) with the same receive and transmit
 frequencies, color code and timeslot, the one on view first, then in channel number order (its name doesn't matter,
 as for NETCHAN). The ACK says MOVING (14) when there is one, NO_CHANNEL (15) when there isn't (none, or keys not
 managed). Once the ACK has gone (under radio silence at once: nothing goes out), the UI goes to that channel (the zone
@@ -973,11 +974,36 @@ Tests: `otarCryptoTest` (a body's octets aren't in the message, the same body un
 differently, a changed ciphertext octet fails the MAC, opening leaves the message unchanged, version 1 refused);
 `dmrDataServiceTest` (port 4103 goes in the clear, mixed ports don't).
 
-### 23.5 Through a repeater (not tested)
+### 23.5 Through a repeater
 
-Result: not tested. The radios need to be farther apart. Every on-air check above is simplex. The bench tries on
-2026-11-25 (below) gave no result either way. The test is planned for the week of 2026-11-30, with one radio moved
-farther from the others.
+Result: **passed on 2026-11-29**, one radio in a car and the net control at the bench, through the UHF repeater
+451.650 / 456.650 (about 16.6 km from the bench). Net 0E95 on 19f88d72 (Off Grid). The car radio, 4670501, joined at
+the bench on AES TEST (464.5 simplex), then drove off; out of simplex range its user put it on the repeater channel and
+the net control was put on it over the debug link. The other members stayed on AES TEST at the bench (side by side,
+radios overload each other through a repeater, key-fill.md 2.1).
+
+| Check | Result |
+|---|---|
+| Voice, car to bench | Two calls heard by the net control at -89 / -90 dBm, AES-256 under the net's key (PI key 77, then 78 after the change), clean ends |
+| Key inventory (INVENTORY) | "Its key: keyset 1 OK" |
+| Rekey by hand (key 78, changeover by hand) | the car radio "OK" (stored and ACKed); the three bench members "no answer", as they couldn't hear the net control there |
+| Change over now | sent; the car radio's next call came under key 78 |
+| Get location (LOCATE / POSITION) | one answered with a position, two "no answer" while driving (every try failed at the data layer: no link ACK through the repeater) |
+
+Found on the way:
+
+- **Key reference.** The bench codeplug's repeater channel SNT TAC A is on key ID 1 (key reference 2), which OTAR
+  takes as CKR 2 (otar_keys.c `otar_ckr`): the net rekeys CKR 1 only, so the channel had no key on the net control
+  (Home showed NO KEY, `dmr.privacy` 0; it can't transmit there, never in the clear). Its twin 84 AES RPT (same
+  frequencies, key ID 77, so CKR 1) carries the net's key. Move net offered SNT TAC A all the same (it checked the
+  system, not the CKR): fixed, it and a member's MOVE take only channels on CKR 1 (7.13).
+- **A revoke tells the net** (7.5), one member at a time, tries included, and a second revoke waits for it ("Busy: the
+  roster is going out"): with members out of reach, each revoke costs minutes. Not changed yet.
+- **Bench state afterwards:** 4675810 was revoked during the test and joined again (code compared, a new key pair);
+  the bench members took key 78 with Request rekey once the net control was back on AES TEST.
+
+Still to try: a member that hears the net only through the repeater during a timed changeover, and the roster sent
+through it.
 
 Tried from the bench on two repeaters, neither could be used:
 
