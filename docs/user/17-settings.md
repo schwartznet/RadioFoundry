@@ -91,32 +91,36 @@ If the firmware was built without privacy, the Privacy row is dimmed and OK on i
 | Key type | Off, 8-bit (1-255), 16-bit (0-65535) | Off | The kind of basic privacy key ([DMR](09-dmr.md#privacy)). Off removes the key | Works |
 | Key | 8-bit 1 to 255, 16-bit 0 to 65535 | | The key value, typed with the number keys. Dimmed until a type is chosen | Works |
 | Key check | Six hex digits, read only | | The key's check value ([DMR](09-dmr.md#checking-that-two-radios-have-the-same-key)). Two radios with the same key show the same digits. Dimmed until a type is chosen | Works |
-| Stored keys | A list | | Every key the radio holds, with its check value: the privacy key slots, then the traffic keys of the codeplug's systems (NXDN scrambler keys, and others where the build has them). With key fill, **OK** on a key sends it; receiving a key is in **Tools > Key fill** ([DMR](09-dmr.md#loading-a-key-from-another-radio)). Missing from builds with neither | Works |
-| Wipe code | Set, Off | Off | The 4 digits that, with **#**, wipe the radio ([Emergency wipe](#emergency-wipe)). **OK** opens it: type the code twice. When a code is set, Clear code removes it. Dimmed on radios without number keys | Works |
-| Wipe what | Keys+codeplug, Keys only | Keys+codeplug | What the wipe erases. Keys+codeplug also puts every setting back to its default, as a factory reset, the wipe code included | Works |
-| Wipe confirm | On, Off | On | On: after the code, **OK** wipes and any other key goes back. Off: the wipe starts at **#** | Works |
-| Wipe after | Off, 3 wrong, 5 wrong, 10 wrong | Off | Wipe after this many wrong codes typed while the keys are locked, with no confirmation. Unlocking the keys or a restart starts the count again | Works |
-| Wipe all keys | - | - | Erases every key on the radio now (privacy keys, AES and the other modes' keys) and keeps the channels, then restarts. Always asks first: **OK** clears, any other key goes back. Needs no wipe code. Backups and CPS files on a PC still hold the keys | Works |
-| Radio silence | On, Off | Off | The radio transmits only what you start: PTT, a message, a key fill, an emergency. It never answers a radio check or a location request, never acknowledges, never registers, never beacons (APRS), never repeats or relays, and VOX doesn't key it. Your position is left out of your voice calls. Home shows **SIL** while it is on, and it stays on after a restart. A side key can switch it too (Settings > Keys). With a key PIN set, turning it off asks for the PIN first, from the side key too; turning it on never asks. If the PIN is forgotten: with **PIN wipe after** set, the last wrong PIN wipes the keys, keeps the channels and ends radio silence; without it, only a wipe of the whole radio does. If the radio says "Settings lost", the side key turns silence off again, and so does holding **OK** there to wipe the keys. [How it works](../spec/radio-silence.md) | Untested on a radio |
+| Stored keys | A list | | Every key the radio holds, with its check value: the privacy key slots, then the traffic keys of the codeplug's systems (NXDN scrambler keys, and others where the build has them). With key fill, **OK** on a key sends it; receiving a key is in **Tools > Key fill** ([DMR](09-dmr.md#loading-a-key-from-another-radio)). With OTAR, holding **OK** on a traffic key zeroizes that one key after a question ("Zeroize SNT #114?", **OK** held again says yes); a key the net still uses is refused with "Key in use". Missing from builds with neither | Works |
+| Zeroize code | Set, Off | Off | The 4 digits that, with **#**, zeroize or sanitize the radio ([Emergency zeroize](#emergency-zeroize)). **OK** opens it: type the code twice. When a code is set, Clear code removes it. Dimmed on radios without number keys | Works |
+| Zeroize what | Everything, Keys only | Everything | What the code erases. Keys only zeroizes: the keys go, the channels stay. Everything sanitizes: the keys, the codeplug and every setting back to its default, as a factory reset, the zeroize code included | Works |
+| Zeroize confirm | On, Off | On | On: after the code, **OK** goes ahead and any other key goes back. Off: it starts at **#** | Works |
+| Zeroize after | Off, 3 wrong, 5 wrong, 10 wrong | Off | Zeroize (or sanitize, as Zeroize what says) after this many wrong codes typed while the keys are locked, with no confirmation. Unlocking the keys or a restart starts the count again | Works |
+| Zeroize all | - | - | Zeroizes the radio now: every key (privacy keys, AES and the other modes' keys), the channels kept, then restarts. Always asks first: **OK** held says yes, any other key goes back. Needs no zeroize code. Backups and CPS files on a PC still hold the keys | Works |
+| Radio silence | On, Off | Off | The radio transmits only what you start: PTT, a message, a key fill, an emergency. It never answers a radio check or a location request, never acknowledges, never registers, never beacons (APRS), never repeats or relays, and VOX doesn't key it. Your position is left out of your voice calls. Home shows **SIL** while it is on, and it stays on after a restart. A side key can switch it too (Settings > Keys). With a key PIN set, turning it off asks for the PIN first, from the side key too; turning it on never asks. If the PIN is forgotten: with **PIN zeroize after** set, the last wrong PIN zeroizes the radio (the keys go, the channels stay) and ends radio silence; without it, only a sanitize does. If the radio says "Settings lost", the side key turns silence off again, and so does holding **OK** there to zeroize. [How it works](../spec/radio-silence.md) | Untested on a radio |
 
-#### Emergency wipe
+The words are the military ones, the same on every screen: **zeroize** erases the keys alone; **sanitize** erases
+everything (keys, codeplug, settings) and leaves the radio as it came from the factory.
 
-For a radio that is about to be lost or taken. Set a wipe code first (Settings > Privacy > Wipe code). Then, on Home,
-or on any screen while the keys are locked, type the 4 digits and **#**. With Wipe confirm on, **OK** wipes.
+#### Emergency zeroize
+
+For a radio that is about to be lost or taken. Set a zeroize code first (Settings > Privacy > Zeroize code). Then, on
+Home, or on any screen while the keys are locked, type the 4 digits and **#**. The screen is **Emergency zeroize** or,
+with Zeroize what at Everything, **Emergency sanitize**. With Zeroize confirm on, **OK** goes ahead.
 
 The radio erases its keys from its memory: the privacy keys, the traffic keys and system secrets of the codeplug, and
-every old copy the radio kept of them. With Keys+codeplug it also erases the codeplug (channels, zones, contacts, RX
-group lists) and resets the settings. Then it restarts, on the built-in channels after Keys+codeplug. The firmware,
-the calibration, the DMR ID database and the voice prompts stay. If a part couldn't be erased, the screen says which
-and doesn't restart: press **OK** to try again.
+every old copy the radio kept of them. A sanitize also erases the codeplug (channels, zones, contacts, RX group lists)
+and resets the settings. Then it restarts, on the built-in channels after a sanitize. The firmware, the calibration,
+the DMR ID database and the voice prompts stay. If a part couldn't be erased, the screen says "Not finished:" and
+which, and doesn't restart: press **OK** to try again.
 
-Other digits work as before: they open Find, or type a frequency in the VFO. Only the code followed by **#** wipes.
+Other digits work as before: they open Find, or type a frequency in the VFO. Only the code followed by **#** acts.
 While you hold **PTT** on FM the digits are DTMF tones on the air, so the code doesn't work then: release **PTT**
 first.
 
-The wipe only reaches this radio. **Your codeplug files, flash backups, the Codeplug Editor's autosave in your
+A zeroize or sanitize only reaches this radio. **Your codeplug files, flash backups, the Codeplug Editor's autosave in your
 computer's browser and the other radios of your group still hold the keys.** A group whose radio was lost or taken
-must change its keys all the same. The radio keeps only a hash of the wipe code, but someone who reads its flash can
+must change its keys all the same. The radio keeps only a hash of the zeroize code, but someone who reads its flash can
 find a 4-digit code in moments: it only keeps the code from being read at a glance. How it works:
 [zeroize.md](../spec/zeroize.md).
 
@@ -218,7 +222,7 @@ On a radio built with Auto DMR ID, **Tools > Auto DMR ID** (the last tool: open 
 from the radio's own chip ID, with no computer. It shows **This radio** (the ID now) and **Auto ID** (the one the chip
 ID gives), and "Candidate 0" above them. **OK** saves the Auto ID as **DMR ID** above does. **#** shows the next
 candidate, for when two of your radios land on the same ID. **Back** leaves the ID as it was. Each radio always gets
-the same Auto ID, so after an emergency wipe the same steps give it its ID back.
+the same Auto ID, so after an emergency sanitize the same steps give it its ID back.
 
 The IDs come from a range set when the firmware is built (4670000 to 4679999 by default), for your own fleet off the
 networks: they aren't registered with RadioID. Before handing radios out, list every radio's chip ID

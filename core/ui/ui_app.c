@@ -2805,7 +2805,7 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	// A wipe waiting for the job slot is posted from here, and one that didn't finish is said where it has no screen
 	// of its own to say so: started by the PIN screen or a net control, or owed at the start (zeroize.md 4.5, 4.6)
 	if (ui_svc_wipe_poll() && stack[sp].scr != SCR_WIPE) {
-		ui_toast(TR(WIPE_TOAST_UNFINISHED, "Wipe unfinished: service the radio"));
+		ui_toast(TR(WIPE_TOAST_UNFINISHED, "Zeroize unfinished: service the radio"));
 		wake_req = true;
 	}
 	// The first tick after a start: why the keys are gone, said once (4.7). Found on the bench: after the PIN's wipe
@@ -2815,9 +2815,9 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 		why_told = true;
 		uint8_t why = ui_svc_wipe_why();
 		if (why != 0) {
-			ui_toast(why == SETTINGS_WHY_PIN ? TR(WIPE_WHY_PIN, "Keys wiped: too many wrong PINs") :
-				 why == SETTINGS_WHY_NET ? TR(WIPE_WHY_NET, "Keys wiped by the net control") :
-				 TR(WIPE_WHY_WIPE, "Keys wiped"));
+			ui_toast(why == SETTINGS_WHY_PIN ? TR(WIPE_WHY_PIN, "Zeroized: too many wrong PINs") :
+				 why == SETTINGS_WHY_NET ? TR(WIPE_WHY_NET, "Zeroized by net control") :
+				 TR(WIPE_WHY_WIPE, "Zeroized"));
 			wake_req = true;
 		}
 	}

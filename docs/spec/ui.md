@@ -186,9 +186,9 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Freq Trim | `freq-trim` | Settings > Advanced > Freq trim (radio-features.md 6.1): the trim in ppm (-10.0..+10.0) in large type, a slider under it from -10 to +10 (filled from 0 to the value; the -10 / 0 / +10 scale where there's room), then what it moves a carrier by at 440 MHz and at 144 MHz, in Hz ("At 440 MHz" where it fits beside -4400 Hz, else "@ 440 MHz"), and "+ to increase frequency" ("+ to increase freq" where the full line doesn't fit) above the hint where there's room. Up / Right / Down / Left (or the knob, one step a detent) step 0.1 ppm, 0.5 ppm a repeat while held, and are saved at once. A board that applies the trim when it tunes retunes once the value has held still for 400 ms
 (radio-features.md 6.1), so a counter or a hotspot shows each step without a reception dropped at every press. # flips the sign; on 0 it starts a negative entry (a radio without CONTEXT gets a minus by stepping below 0, and typed digits keep it). Digits type the size in tenths as a calculator does (4 5 = 4.5 ppm), keeping the sign; a digit past 10.0 is refused ("Up to 10.0 ppm"); BACK takes the last digit back and with none left drops the entry; OK sets it. OK with nothing typed leaves the page |
 | My Radio | `dmr-id` | Settings > My radio > DMR ID and name: the radio model above the rows DMR ID (`CONFIG_DMR`), Radio name, Boot 1 and Boot 2, from the codeplug. On DMR ID, digits type an ID as the channel editor's Own ID (2.1): the first digit replaces the shown one, a digit that would take it past `CODEPLUG_DMR_ID_MAX` (16776415) is refused, BACK takes the last digit back and with none typed leaves the ID as it was, OK writes it into the codeplug (with nothing typed, leaves it; 0 is refused: "IDs start at 1"). OK on a name row opens Text entry (2.1, `CONFIG_CHANNEL_EDIT`; without it "Typing: not in this build"); OK there writes the radio name (`codeplug_set_radio_name`) or the boot line (`codeplug_set_boot_text`) as a storage job (`ui_svc_name_set`), "Saved" |
-| Wipe Code | `wipe-code` | Settings > Privacy > Wipe code (`CONFIG_ZEROIZE`, [zeroize.md](zeroize.md) 2): digits type four digits, shown as `*`, then the same four again ("Again"); the same twice store the code ("Wipe code set", back to Privacy), different ones start over ("Not the same: type the code again"). BACK takes the last digit back and with none typed leaves. With a code set, Clear code removes it. Dimmed on a radio without digit keys |
+| Zeroize code | `wipe-code` | Settings > Privacy > Zeroize code (`CONFIG_ZEROIZE`, [zeroize.md](zeroize.md) 2): digits type four digits, shown as `*`, then the same four again ("Again"); the same twice store the code ("Zeroize code set", back to Privacy), different ones start over ("Not the same: type the code again"). BACK takes the last digit back and with none typed leaves. With a code set, Clear code removes it. Dimmed on a radio without digit keys |
 | Key PIN | `key-pin` | The key PIN (`CONFIG_KEY_PIN`, [key-pin.md](key-pin.md)): asked before Settings > Privacy, a Privacy setting Find opens, Tools > Key fill, and any key but Back on a key screen once the PIN locked again; digits type 4 to 8 digits shown as `*`, OK tries them ("Wrong PIN", and after 3 wrong "Wait 30 s" doubling to 15 min), the right PIN opens what was asked. Settings > Privacy > Key PIN (Off / On): a new PIN typed twice ("Key PIN set"), or Change PIN / Turn off ("Key PIN off"). BACK takes the last digit back and with none typed leaves. Dimmed on a radio without digit keys |
-| Emergency Wipe | `wipe` | The wipe code and # on Home (Find included, which the first digit opens) or on any screen while locked ([zeroize.md](zeroize.md) 3): with Wipe confirm on, "Wipe the keys and the codeplug now?" (or the keys only) and Wipe now: OK wipes, any other key goes back, the lock as it was. Then "Wiping. Don't switch off" and the restart, or "Wipe incomplete:" and the parts that failed, OK tries again, BACK leaves. Its keys come before the key lock |
+| Emergency zeroize, Emergency sanitize (by Zeroize what) | `wipe` | The zeroize code and # on Home (Find included, which the first digit opens) or on any screen while locked ([zeroize.md](zeroize.md) 3): with Zeroize confirm on, "Sanitize now? Keys and codeplug" and Sanitize now (or "Zeroize now?" and Zeroize now): OK goes ahead, any other key goes back, the lock as it was. Then "Zeroizing. Don't switch off" (or "Sanitizing. ...") and the restart, or "Not finished:" and the parts that failed, OK tries again, BACK leaves. Its keys come before the key lock |
 | Signaling Tone Steps | `sig-chain` | Settings > Signaling tones > Start / End / Idle steps (the title is Start Tone, End Tone or Idle Tone): the event's ten steps, a row each ("Step 1", value "1570 Hz  40 ms", or "-" when its length is 0), above them "Length: n / 900 ms" or "Standard sound" with no step. OK on a step opens its frequency (digits type it, Up / Down / the knob step it by 10, 0 to 3400), OK takes it and opens the length (0 to 900 ms in steps of 10), OK saves both; a value off the steps or out of the range is refused with what fits, BACK leaves the step as it was. A step that was off starts at 40 ms. A length of 0 ends the chain ([radio-features.md](radio-features.md) 4.3) |
 | Data Services | `data-services` | Settings > Connections > Data services (`CONFIG_DMR_ARS` or `CONFIG_DMR_IP_GATEWAY`): the rows ARS server and IP gateway, each a DMR ID or Off, and above them "Saved in the codeplug" and the ARS state (Off, Registering, Registered, Refused, No answer). Digits type an ID as My Radio's DMR ID; 0 is Off. OK sets it as a storage job, "Saved": the key goes into the codeplug's settings area when the area can be written, and the setting is saved as the radio's own ([codeplug-settings.md](codeplug-settings.md) 5.2). It isn't a codeplug write that asks about another firmware's codeplug. Only a key that is present and can't be updated refuses it: "Couldn't write the codeplug: not saved" |
 | Language | `language` | Settings > Display > Language (the last row; its value is the language in use): every language the firmware has a catalog for, each in its own name ("English", "Español"), the one in use marked "In use". OK switches at once and goes back; a language this image was built without is dimmed and OK says "Not in this build" (2.5) |
@@ -437,7 +437,7 @@ reused, so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported until a 
 
 ### 2.6 Questions on the Net screens
 
-Tools > Key fill > Net (`net`), a member's actions (`net-member`) and Key updates (`net-keys`) are numbered menus
+Tools > Key fill > Net (`net`), a member's actions (`net-member`) and OTAR (`net-keys`) are numbered menus
 (`CONFIG_OTAR`, [otar.md](otar.md) 12), so a digit picks a row at once. A row that changes the net or a key asks
 first, on the screen that asked: the body gives the question in place of its other lines, the hint row says how to
 answer, and the rows stay where they were. These screens are often the deepest frame of the stack (2), so the question
@@ -451,36 +451,36 @@ is not a screen of its own as Delete Zone's is.
 | Nothing | a digit and every other key: a row's number never answers, and no row is picked while a question is open |
 
 Held OK outside the Net screens, for the same reason (no run of presses may do what can't be undone): Settings >
-Privacy > Wipe all keys ("Hold OK wipes  Other keys cancel"; the emergency wipe's own confirmation, after its code,
+Privacy > Zeroize all ("Hold OK zeroizes  Others cancel"; the emergency wipe's own confirmation, after its code,
 stays a press) and Key PIN > Turn off. Factory reset asks for the key PIN first when one is set
-([key-pin.md](key-pin.md) 5). Move net to channel is a press: it is put right by moving back.
+([key-pin.md](key-pin.md) 5). Move net is a press: it is put right by moving back.
 
 Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Accept and Refuse
-the take over, and after them Change switch time and Cancel new key while a new key goes out (until 2026-11-29 these
+the take over, and after them Move changeover and Cancel rekey while a new key goes out (until 2026-11-29 these
 two sat in the middle of the list, and every row after them moved by two when a run started or ended). A member
 question (Remove, Wipe, a rank) is answered for the member it named: its DMR ID is kept when the question opens, and
 a member list rewritten meanwhile gets "The member list changed: ask again".
 
 Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
-first row of Net is its last row: Leave the net, or Refuse the take over while one waits, or Cancel new key while a
+first row of Net is its last row: Leave the net, or Refuse the take over while one waits, or Cancel rekey while a
 new key goes out. Each asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
 net: a second OK no longer does; until 2026-11-29 Refuse the take over acted on the first OK). A long press of OK from
 the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Change switch time, Cancel new key, Net channel, New key every, Move net to channel, Refuse the take over | Leave the net, Switch to new key, Take over, Accept the take over | Members, Add a member, Send new key, Key switch, Key status, Send member list, Check members, Send the time, Ask for the key, and the radio's own switches Allow wiping, Allow locating, Allow silencing |
-| A member | Rank | Remove, Wipe its keys, Wipe whole radio, Remove silently | Check its key, Get location, Radio silence |
-| Key updates | Switch to next key, Drop the next key, Turn off key updates | | Turn on key updates, Next key, Key switch, Set the clock |
+| Net | Move changeover, Cancel rekey, Net channel, Rekey every, Move net, Refuse the take over | Leave the net, Change over now, Take over, Accept the take over | Roster, Add to roster, Rekey, Changeover, Rekey status, Send roster, Roll call, Send the time, Request rekey, and the radio's own switches Remote zeroize, Remote locate, Remote silence |
+| A member | Rank | Revoke, Zeroize, Sanitize, Silent revoke | Key inventory, Locate, Radio silence |
+| OTAR | Change over now, Drop the next key, Turn off OTAR | | Turn on OTAR, Next key, Changeover, Set the clock |
 
-Key updates > Switch to next key asks for this radio alone ("Switch this radio to key 77?"); Net > Switch to new key
-asks for the whole net ("Switch to key 77?", with how many members hold it). Refuse the take over is put right by the
+OTAR > Change over now asks for this radio alone ("Change this radio over to key 77?"); Net > Change over now
+asks for the whole net ("Change over to key 77?", with how many members hold it). Refuse the take over is put right by the
 net control asking again, so a press answers it.
 
-What acts at once is harmless, often used, or put right by the same row: Send new key opens Key status, where the run
+What acts at once is harmless, often used, or put right by the same row: Rekey opens Rekey status, where the run
 shows, and its change can be moved or cancelled; Radio silence is turned off by the row that turned it on.
 
-- A row that can't do anything says why at once, with no question: Switch to new key and Switch to next key without a
+- A row that can't do anything says why at once, with no question: Change over now (Net, or OTAR) without a
   next key, Drop the next key without one, Take over with no higher net control, Rank on a radio that isn't net
   control 1.
 - Take over and Accept the take over name the net control they revoke: "Take over? NC 1 is removed for good", "NC 2
@@ -490,15 +490,15 @@ shows, and its change can be moved or cancelled; Radio silence is turned off by 
   rows they moved every row down, and an OK or a 1 meant for Members accepted it. No row moves now.
 - Rank shows the rank OK will send, the one after the radio's own ("Rank: NC 2? Up/Down changes it"): Up, Down or the
   knob steps it through member, NC 2, NC 3, NC 4. Nothing goes to the net before OK.
-- New key every is picked the same way ("New key every: 6 hours? Up/Down changes it"): the choice after the one set, then
+- Rekey every is picked the same way ("Rekey every: 6 hours? Up/Down changes it"): the choice after the one set, then
   Off, 1, 6, 12 hours, 1, 7, 30 days in turn. Nothing is set before OK; without a clock OK says "No clock: set it, or
   wait for GPS" and the schedule stays as it was (Off needs no clock).
 - Accept the take over while the radio is writing its roster does nothing: "Busy saving: try again", and the take over
   still waits.
-- A scheduled rekey that is due and held back by a next key not changed over yet shows "New key due: switch first"
+- A scheduled rekey that is due and held back by a next key not changed over yet shows "Rekey due: change over first"
   in the body, in place of "Next rekey:" and its date ([otar.md](otar.md) 32).
-- Remove says the order: "Remove it for good? If it's lost, wipe it first". A revoked radio is sent no wipe. After a
-  revoke during a rekey the toast is "Removed: cancel the new key, send another": the radio may hold the key being sent
+- Revoke says the order: "Revoke for good? If lost, zeroize first". A revoked radio is sent no wipe. After a
+  revoke during a rekey the toast is "Revoked: cancel the rekey, rekey again": the radio may hold the key being sent
   and is sent no message to drop it, so that key must not come into use.
 
 ## 3. Key meanings

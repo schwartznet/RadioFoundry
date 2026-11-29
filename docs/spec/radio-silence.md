@@ -40,13 +40,13 @@ would send by itself does not. Each source checks the flag itself; a reply is dr
 | APRS beacon that falls due by itself (interval, SmartBeaconing, power on, after PTT), on FM or over DMR | Skipped, as if sent: the timers go on | `aprs.c` tick |
 | APRS: Send now, a status, the user's message and its retries | Sent | |
 | APRS ACK to a received message, digipeating, frames from a host (KISS) or the iGate | Not queued | `aprs_ax25.c` `silenced` |
-| OTAR: a member's POSITION answering a net control's LOCATE (Get location) | Not sent; the LOCATE is dropped unread, and the net control shows "no answer" ([otar.md](otar.md) 7.7) | `on_locate` (`ui_svc_otar.c`) |
+| OTAR: a member's POSITION answering a net control's LOCATE (Locate) | Not sent; the LOCATE is dropped unread, and the net control shows "no answer" ([otar.md](otar.md) 7.7) | `on_locate` (`ui_svc_otar.c`) |
 | OTAR: a member's other answers (the ACK of a REKEY, WITHDRAW, ROSTER, NETCHAN, ZEROIZE or INVENTORY, "old message number") | Not sent. What the message carries is still taken: a REKEY's key is stored, a WITHDRAW drops the keyset, a ZEROIZE wipes. The net control shows "no answer" and tries again later | `silenced` (`ui_svc_otar.c`) |
 | OTAR: a member's answer to a net control's SILENCE (Radio silence, [otar.md](otar.md) 7.11) | On: SILENT goes first, then silence starts. Off: only a silence a net control turned on ends, then SPEAKING; the user's own silence stays and nothing is answered. Already silent: no answer | `on_silence` (`ui_svc_otar.c`) |
-| OTAR: a member's HELLO at start | Waits until silence ends. Net > Ask for the key (the user's own) goes | `engine_tick` |
+| OTAR: a member's HELLO at start | Waits until silence ends. Net > Request rekey (the user's own) goes | `engine_tick` |
 | OTAR: a member's HELLO on the net's voice under a key the radio doesn't hold ([otar.md](otar.md) 30.1) | Not started: a call heard under silence never makes the radio ask, then or later | `auto_req` |
 | OTAR: a net control's answers to a member's HELLO, an ACK or POSITION to a higher net control | Not sent | `hello_answer`, `silenced` |
-| OTAR: what the net control's user starts or scheduled (Send new key and a scheduled rekey (New key every), their retries and the CHANGEOVER at a changeover by the clocks, Switch to new key, Send member list, Send the time, a wipe (of the keys or the whole radio), Radio silence, a silent revoke, Check its key, Check members, Get location, the net's channel, Move or Cancel new key) | Sent: a schedule is the user's own | |
+| OTAR: what the net control's user starts or scheduled (Rekey and a scheduled rekey (Rekey every), their retries and the CHANGEOVER at a changeover by the clocks, Change over now, Send roster, Send the time, a wipe (of the keys or the whole radio), Radio silence, a silent revoke, Key inventory, Roll call, Locate, the net's channel, Move or Cancel rekey) | Sent: a schedule is the user's own | |
 | DMR roaming wake probe | Not sent: the search listens only | `roam_probe` |
 | SFR repeater role (repeating, idle beacon, CW ID) | Waits, as with TX inhibit: the radio is an ordinary channel | `sfr_rpt_wait` |
 | Hotspot (MMDVM) and its CW ID | Not entered; a running hotspot's keying is dropped | `hotspot_enter`, `hotspot_arm` |
@@ -82,11 +82,11 @@ What ends silence when the PIN can't be typed:
 
 | Case | Way out |
 |---|---|
-| The PIN is forgotten, PIN wipe after is 5 or 10 | The Nth wrong PIN wipes the keys ([key-pin.md](key-pin.md) 4.1) and ends radio silence: the silence bit is cleared in the save that stores the wipe's mark (`keypin_try`), so a wipe finished by a restart ends it too, and the PIN screen tells the radio core (`kp_silence_end`). The PIN stays. Until 2026-11-29 that wipe kept the silence, behind the PIN it also kept |
-| The PIN is forgotten, PIN wipe after is Off | The emergency wipe set to wipe everything, or a wipe of the whole radio by a net control ([zeroize.md](zeroize.md)): the settings go back to their defaults, silence off and no PIN. A net control's Radio silence off ends only a silence a net control turned on (3). In a build without the wipe (`CONFIG_ZEROIZE=n`): writing the firmware and the settings again |
+| The PIN is forgotten, PIN zeroize after is 5 or 10 | The Nth wrong PIN wipes the keys ([key-pin.md](key-pin.md) 4.1) and ends radio silence: the silence bit is cleared in the save that stores the wipe's mark (`keypin_try`), so a wipe finished by a restart ends it too, and the PIN screen tells the radio core (`kp_silence_end`). The PIN stays. Until 2026-11-29 that wipe kept the silence, behind the PIN it also kept |
+| The PIN is forgotten, PIN zeroize after is Off | The emergency wipe set to wipe everything, or a wipe of the whole radio by a net control ([zeroize.md](zeroize.md)): the settings go back to their defaults, silence off and no PIN. A net control's Radio silence off ends only a silence a net control turned on (3). In a build without the wipe (`CONFIG_ZEROIZE=n`): writing the firmware and the settings again |
 | "Settings lost" ([key-pin.md](key-pin.md) 5.1): the key screens are shut and no PIN exists | The side key ends silence as it started it, with no PIN screen. OK held on the PIN screen (the wipe of the keys) ends it too. Until 2026-11-29 one press of the side key turned silence on there and only that wipe opened the way back |
 
-The other keys-only wipes (Wipe all keys, the wipe code set to keys only, a net control's wipe of the keys) leave
+The other keys-only wipes (Zeroize all, the wipe code set to keys only, a net control's wipe of the keys) leave
 radio silence as it is: their user is past the PIN or far away, and a radio wiped from afar must not start to
 transmit by itself.
 

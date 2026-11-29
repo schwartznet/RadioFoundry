@@ -801,23 +801,23 @@ msgstr "%：请尽快充电"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_TOAST_UNFINISHED"
-msgid "Wipe unfinished: service the radio"
-msgstr "清除未完成：请送修"
+msgid "Zeroize unfinished: service the radio"
+msgstr "清除密钥未完成：请送修"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_WHY_PIN"
-msgid "Keys wiped: too many wrong PINs"
+msgid "Zeroized: too many wrong PINs"
 msgstr "密码失败过多：已清除密钥"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_WHY_NET"
-msgid "Keys wiped by the net control"
+msgid "Zeroized by net control"
 msgstr "主台已清除密钥"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_WHY_WIPE"
-msgid "Keys wiped"
-msgstr "密钥已清除"
+msgid "Zeroized"
+msgstr "已清除密钥"
 
 #: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
@@ -3836,8 +3836,8 @@ msgstr "粉"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_WIPE_KEYS_CODEPLUG"
-msgid "Keys+codeplug"
-msgstr "密钥+codeplug"
+msgid "Everything"
+msgstr "全部"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_WIPE_KEYS_ONLY"
@@ -4251,28 +4251,28 @@ msgstr "已存密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_CODE"
-msgid "Wipe code"
+msgid "Zeroize code"
 msgstr "清除码"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_WHAT"
-msgid "Wipe what"
-msgstr "清除内容"
+msgid "Zeroize what"
+msgstr "清除密钥内容"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_CONFIRM"
-msgid "Wipe confirm"
-msgstr "清除确认"
+msgid "Zeroize confirm"
+msgstr "清除密钥确认"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_AFTER"
-msgid "Wipe after"
-msgstr "失败后清除"
+msgid "Zeroize after"
+msgstr "失败后清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_CLEAR_KEYS"
-msgid "Wipe all keys"
-msgstr "清除所有密钥"
+msgid "Zeroize all"
+msgstr "全部清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KEY_PIN"
@@ -4281,8 +4281,8 @@ msgstr "密钥密码"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KP_WIPE"
-msgid "PIN wipe after"
-msgstr "密码失败后清除"
+msgid "PIN zeroize after"
+msgstr "密码失败后清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_AUTO_LOCK"
@@ -4736,7 +4736,7 @@ msgstr "再输入"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_BODY_LOST"
-msgid "Settings lost: hold OK to wipe the keys"
+msgid "Settings lost: hold OK to zeroize"
 msgstr "设置已失效。长按 OK 清除密钥"
 
 #: core/ui/ui_menus.c
@@ -4781,7 +4781,7 @@ msgstr "密码为 4 到 8 位数字"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_WIPED"
-msgid "Too many wrong PINs: wiping the keys"
+msgid "Too many wrong PINs: zeroizing"
 msgstr "密码失败过多：正在清除密钥"
 
 #: core/ui/ui_menus.c
@@ -4811,12 +4811,12 @@ msgstr "密钥密码已设"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_LOST_WIPE"
-msgid "Wiping the keys. Don't switch off"
+msgid "Zeroizing. Don't switch off"
 msgstr "正在清除密钥。请保持开机"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_HOLD_WIPE"
-msgid "Hold OK to wipe the keys"
+msgid "Hold OK to zeroize"
 msgstr "长按 OK 清除密钥"
 
 #: core/ui/ui_menus.c
@@ -4945,9 +4945,14 @@ msgid "16-bit"
 msgstr "16 位"
 
 #: core/ui/ui_menus.c
+msgctxt "KEYS_WHY_IN_USE"
+msgid "Key in use"
+msgstr "密钥使用中"
+
+#: core/ui/ui_menus.c
 msgctxt "KEYS_ASK_ERASE"
-msgid "Erase "
-msgstr "清除 "
+msgid "Zeroize "
+msgstr "清除密钥 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO_END"
@@ -4961,13 +4966,8 @@ msgstr "OK 发送  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYS_ERASED"
-msgid "Key erased"
+msgid "Key zeroized"
 msgstr "密钥已清除"
-
-#: core/ui/ui_menus.c
-msgctxt "NK_WHY_SAME"
-msgid "That key is in use now"
-msgstr "此密钥正在使用"
 
 #: core/ui/ui_menus.c
 msgctxt "KF_WHY_KEY_TOO_LONG"
@@ -5031,8 +5031,8 @@ msgstr "新建密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ROW"
-msgid "Key updates"
-msgstr "密钥更新"
+msgid "OTAR"
+msgstr "OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROW"
@@ -5046,8 +5046,8 @@ msgstr "密钥注入：仅限 DMR 信道"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NOT_NC"
-msgid "Only a net control adds members"
-msgstr "只有主台能添加电台"
+msgid "Only a net control adds to the roster"
+msgstr "只有主台能加入名单"
 
 #: core/ui/ui_menus.c
 msgctxt "KF_WHY_NO_DMR_ID"
@@ -5341,8 +5341,8 @@ msgstr "长按 OK 是  返回 否"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_MANAGE"
-msgid "Turn on key updates"
-msgstr "启用密钥更新"
+msgid "Turn on OTAR"
+msgstr "启用 OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEXT"
@@ -5356,13 +5356,13 @@ msgstr "无"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHEN"
-msgid "Key switch: "
-msgstr "更换: "
+msgid "Changeover: "
+msgstr "切换: "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NOW"
-msgid "Switch to next key"
-msgstr "切换到下一密钥"
+msgid "Change over now"
+msgstr "立即切换"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_DROP"
@@ -5376,8 +5376,8 @@ msgstr "设置时间 (UTC)"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STOP"
-msgid "Turn off key updates"
-msgstr "停用密钥更新"
+msgid "Turn off OTAR"
+msgstr "停用 OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TYPE_KEY"
@@ -5391,17 +5391,17 @@ msgstr "UTC YYMMDDhhmm:"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_OFF"
-msgid "Key updates off"
-msgstr "未启用密钥更新"
+msgid "OTAR off"
+msgstr "未启用 OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_STOP"
-msgid "Turn off key updates?"
-msgstr "停用密钥更新？"
+msgid "Turn off OTAR?"
+msgstr "停用 OTAR？"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_NOW"
-msgid "Switch this radio to key "
+msgid "Change this radio over to key "
 msgstr "本机切换到密钥 "
 
 #: core/ui/ui_menus.c
@@ -5416,8 +5416,8 @@ msgstr "使用中: 密钥 "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_KEYSET"
-msgid ", no. "
-msgstr ", 第 "
+msgid ", keyset "
+msgstr ", 密钥组 "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEXT_KEY"
@@ -5461,8 +5461,13 @@ msgstr "0-9  OK 设置  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STARTED"
-msgid "Key updates on"
-msgstr "已启用密钥更新"
+msgid "OTAR on"
+msgstr "已启用 OTAR"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_WHY_CH_NO_KEY"
+msgid "Channel has no key: load or generate one"
+msgstr "信道无密钥：请加载密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEEDS_AES"
@@ -5481,18 +5486,23 @@ msgstr "无下一密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STOPPED"
-msgid "Key updates off"
-msgstr "已停用密钥更新"
+msgid "OTAR off"
+msgstr "已停用 OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_CHANGED"
-msgid "Key switched"
-msgstr "已更换"
+msgid "Changed over"
+msgstr "已切换"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_ID"
 msgid "Key IDs go up to 255"
 msgstr "密钥 ID 最大为 255"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_WHY_SAME"
+msgid "That key is in use now"
+msgstr "此密钥正在使用"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_NO_KEY"
@@ -5516,8 +5526,8 @@ msgstr "已退出网络"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_BUSY"
-msgid "A new key is going out"
-msgstr "正在发送新密钥"
+msgid "Rekey in progress"
+msgstr "正在更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN_NONE"
@@ -5561,37 +5571,37 @@ msgstr "加入网络"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MEMBERS"
-msgid "Members"
-msgstr "网络电台"
+msgid "Roster"
+msgstr "名单"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ADD"
-msgid "Add a member"
-msgstr "添加电台"
+msgid "Add to roster"
+msgstr "加入名单"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY"
-msgid "Send new key"
-msgstr "发送新密钥"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_KEY_CHANGE"
-msgid "Key switch"
+msgid "Rekey"
 msgstr "更换密钥"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_KEY_CHANGE"
+msgid "Changeover"
+msgstr "切换"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_STATUS"
-msgid "Key status"
-msgstr "密钥状态"
+msgid "Rekey status"
+msgstr "更换状态"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGE_OVER"
-msgid "Switch to new key"
-msgstr "全网切换新密钥"
+msgid "Change over now"
+msgstr "立即切换"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER"
-msgid "Send member list"
+msgid "Send roster"
 msgstr "发送名单"
 
 #: core/ui/ui_menus.c
@@ -5601,8 +5611,8 @@ msgstr "接任主台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOTE_WIPE"
-msgid "Allow wiping"
-msgstr "允许主台擦除"
+msgid "Remote zeroize"
+msgstr "主台清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ACCEPT"
@@ -5621,7 +5631,7 @@ msgstr "退出网络"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED"
-msgid "New key every"
+msgid "Rekey every"
 msgstr "定期更换密钥"
 
 #: core/ui/ui_menus.c
@@ -5631,13 +5641,13 @@ msgstr "发送时间"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REQUEST"
-msgid "Ask for the key"
-msgstr "请求密钥"
+msgid "Request rekey"
+msgstr "请求更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SHARE_LOC"
-msgid "Allow locating"
-msgstr "允许主台定位"
+msgid "Remote locate"
+msgstr "主台定位"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN"
@@ -5646,27 +5656,27 @@ msgstr "网络信道"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MOVE"
-msgid "Change switch time"
+msgid "Move changeover"
 msgstr "更改切换时间"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CANCEL"
-msgid "Cancel new key"
-msgstr "取消新密钥"
+msgid "Cancel rekey"
+msgstr "取消更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHECK"
-msgid "Check members"
-msgstr "检查所有电台"
+msgid "Roll call"
+msgstr "点名"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOTE_SILENCE"
-msgid "Allow silencing"
-msgstr "允许主台静默"
+msgid "Remote silence"
+msgstr "主台静默"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO"
-msgid "Move net to channel"
+msgid "Move net"
 msgstr "网络迁移信道"
 
 #: core/ui/ui_menus.c
@@ -5676,8 +5686,13 @@ msgstr "清除全网"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_SELF"
-msgid "Wipe this radio now"
-msgstr "立即清除本机"
+msgid "Sanitize this radio"
+msgstr "本机全机擦除"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_SELF_KEYS"
+msgid "Zeroize this radio"
+msgstr "本机清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ON"
@@ -5686,7 +5701,7 @@ msgstr "开"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO"
-msgid "Switch to key "
+msgid "Change over to key "
 msgstr "切换到密钥 "
 
 #: core/ui/ui_menus.c
@@ -5706,8 +5721,8 @@ msgstr "其他电台听不到网络"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO_UNSURE"
-msgid "Members' keys not checked"
-msgstr "未检查电台密钥"
+msgid "Keys not checked: no roll call"
+msgstr "未点名：密钥未检查"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_LEAVE"
@@ -5731,23 +5746,28 @@ msgstr " 接任？ "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_REVOKED"
-msgid " is removed for good"
-msgstr " 移出后无法恢复"
+msgid " is revoked for good"
+msgstr " 撤销后无法恢复"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEEP"
-msgid " didn't answer: they keep their keys. Wipe this radio?"
-msgstr " 台无应答：保留密钥。清除本机？"
+msgid " didn't answer: they keep their keys. Sanitize this radio?"
+msgstr " 台无应答：保留密钥。本机全机擦除？"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_KEEP_KEYS"
+msgid " didn't answer: they keep their keys. Zeroize this radio?"
+msgstr " 台无应答：保留密钥。本机清除密钥？"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_ALL"
-msgid "Everything: erase every radio: keys, channels, settings. Can't be undone"
-msgstr "全部：清除全部电台的密钥、信道、设置。无法撤销"
+msgid "Sanitize net: every radio's keys, channels and settings. Can't be undone"
+msgstr "全网擦除：全部电台的密钥、信道、设置。无法撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEYS"
-msgid "Keys only: every radio's keys erased. Can't be undone"
-msgstr "仅密钥：清除全部电台的密钥。无法撤销"
+msgid "Zeroize net: every radio's keys. Can't be undone"
+msgstr "全网清除密钥：全部电台的密钥。无法撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_PICK"
@@ -5766,8 +5786,8 @@ msgstr "密钥 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_MOVE"
-msgid ": switch "
-msgstr "：改为 "
+msgid ": changeover "
+msgstr "：切换 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_MOVE_END"
@@ -5831,13 +5851,13 @@ msgstr ": 电台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOVED"
-msgid "Removed from the net"
-msgstr "已移出网络"
+msgid "Revoked"
+msgstr "已撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NO_TRAFFIC_KEY"
-msgid "No key: ask for it"
-msgstr "无密钥：请索取"
+msgid "No key: request rekey"
+msgstr "无密钥：请求更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REJOIN"
@@ -5846,7 +5866,7 @@ msgstr "请重新加入网络"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HELLO_ASKING"
-msgid "Asking for the key"
+msgid "Requesting rekey"
 msgstr "正在请求密钥"
 
 #: core/ui/ui_menus.c
@@ -5891,13 +5911,13 @@ msgstr "尚无密钥对"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RUN_WAIT"
-msgid "New key waits: go to the net channel"
-msgstr "新密钥等待中：请回到网络信道"
+msgid "Rekey waits: go to the net channel"
+msgstr "更换等待中：请回到网络信道"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RUN_LOST"
-msgid "New key lost: send a new key"
-msgstr "新密钥未发出：请重新发送"
+msgid "Rekey lost: rekey again"
+msgstr "更换未完成：请重新更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_NO_ANSWER"
@@ -5911,12 +5931,12 @@ msgstr "等待时钟"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
-msgid "New key due: switch first"
-msgstr "更换已到期: 请先全网更换密钥"
+msgid "Rekey due: change over first"
+msgstr "更换已到期: 请先切换"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_NEXT"
-msgid "Next new key: "
+msgid "Next rekey: "
 msgstr "下次更换: "
 
 #: core/ui/ui_menus.c
@@ -5941,12 +5961,12 @@ msgstr "信道: "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ON"
-msgid "List: sending, "
+msgid "Roster: sending, "
 msgstr "名单: 发送中, "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_DONE"
-msgid "List: "
+msgid "Roster: "
 msgstr "名单: "
 
 #: core/ui/ui_menus.c
@@ -5971,7 +5991,7 @@ msgstr "，无信道 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGING"
-msgid "Switching to the new key"
+msgid "Changing over"
 msgstr "正在全网切换"
 
 #: core/ui/ui_menus.c
@@ -5986,13 +6006,13 @@ msgstr "目标须为群组"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_NEXT"
-msgid "No new key to switch to"
+msgid "No new key to change over to"
 msgstr "无新密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TOOK_OVER"
-msgid "Take over sent: send a new key"
-msgstr "接任已发送: 请发送新密钥"
+msgid "Take over sent: rekey now"
+msgstr "接任已发送: 请更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_LOST"
@@ -6021,13 +6041,13 @@ msgstr "仅限级别最高的主台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_TOO_LATE"
-msgid "Too close to the key switch"
+msgid "Too close to the changeover"
 msgstr "离切换太近"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NO_REKEY"
-msgid "No new key going out"
-msgstr "未在发送新密钥"
+msgid "No rekey in progress"
+msgstr "未在更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_SENDING"
@@ -6041,13 +6061,13 @@ msgstr "只能用网络密钥的 AES 信道"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_MANAGE"
-msgid "Turn on Key updates first"
-msgstr "请先启用密钥更新"
+msgid "Turn on OTAR first"
+msgstr "请先启用 OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_BUSY"
-msgid "Busy: a key or the member list is going out"
-msgstr "忙: 正在发密钥或名单"
+msgid "Busy: a rekey or the roster is going out"
+msgstr "忙: 正在更换密钥或发名单"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_DMR"
@@ -6091,7 +6111,7 @@ msgstr "无本机时间可发送"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_SENDING"
-msgid "Sending the member list"
+msgid "Sending the roster"
 msgstr "正在发送名单"
 
 #: core/ui/ui_menus.c
@@ -6126,8 +6146,8 @@ msgstr " 主台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_M_REVOKED"
-msgid " removed"
-msgstr " 已移出"
+msgid " revoked"
+msgstr " 已撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_RANK"
@@ -6136,28 +6156,28 @@ msgstr "级别"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKE"
-msgid "Remove"
-msgstr "移出网络"
+msgid "Revoke"
+msgstr "撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE"
-msgid "Wipe its keys"
-msgstr "擦除其密钥"
+msgid "Zeroize"
+msgstr "清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_INV"
-msgid "Check its key"
-msgstr "查询其密钥"
+msgid "Key inventory"
+msgstr "密钥清点"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_LOC"
-msgid "Get location"
-msgstr "查询位置"
+msgid "Locate"
+msgstr "定位"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_ALL"
-msgid "Wipe whole radio"
-msgstr "擦除电台"
+msgid "Sanitize"
+msgstr "全机擦除"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SILENCE"
@@ -6166,8 +6186,8 @@ msgstr "无线电静默"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SREVOKE"
-msgid "Remove silently"
-msgstr "静默移出"
+msgid "Silent revoke"
+msgstr "静默撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_MEMBER"
@@ -6181,8 +6201,8 @@ msgstr "主台 "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED"
-msgid "removed"
-msgstr "已移出"
+msgid "revoked"
+msgstr "已撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_LOC_IS"
@@ -6221,23 +6241,23 @@ msgstr "级别: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"
-msgid "Remove it for good? If it's lost, wipe it first"
-msgstr "移出？无法恢复。电台失联请先擦除"
+msgid "Revoke for good? If lost, zeroize first"
+msgstr "撤销？无法恢复。失联请先清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
-msgid "Remove silently for good? It isn't told"
-msgstr "静默移出？对方不会收到。无法撤消"
+msgid "Silent revoke for good? It isn't told"
+msgstr "静默撤销？对方不会收到。无法撤消"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_WIPE_ALL"
-msgid "Wipe the whole radio? Keys and channels"
-msgstr "擦除电台的密钥和信道？"
+msgid "Sanitize it? Keys, channels, settings"
+msgstr "全机擦除？密钥、信道、设置"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_WIPE"
-msgid "Wipe its keys? It leaves the net"
-msgstr "擦除其密钥？其会退出网络"
+msgid "Zeroize its keys? It leaves the net"
+msgstr "清除其密钥？其会退出网络"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REJOIN"
@@ -6250,24 +6270,29 @@ msgid "Out of sync: rejoin"
 msgstr "不同步: 需重新加入"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_WIPE_ALL_DONE"
+msgid "Sanitized"
+msgstr "已全机擦除"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WIPE_DONE"
+msgid "Zeroized"
+msgstr "已清除密钥"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_WIPE_ALL_IS"
-msgid "Radio wipe: "
-msgstr "电台擦除: "
+msgid "Sanitize: "
+msgstr "全机擦除: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_IS"
-msgid "Wipe: "
-msgstr "擦除: "
+msgid "Zeroize: "
+msgstr "清除密钥: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENDING"
 msgid "sending"
 msgstr "发送中"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WIPE_DONE"
-msgid "wiped"
-msgstr "已完成"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SIL_IS"
@@ -6276,18 +6301,18 @@ msgstr "静默: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENDING"
-msgid "Removing silently"
-msgstr "静默移出：正在发送"
+msgid "Revoking silently"
+msgstr "静默撤销：正在发送"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_DONE"
-msgid "Removed silently"
-msgstr "静默移出：已完成"
+msgid "Revoked silently"
+msgstr "静默撤销：已完成"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_UNSURE"
-msgid "Removed, no key taken: send a new key"
-msgstr "已移出，未收到新密钥：请发送新密钥"
+msgid "Revoked, no key taken: rekey"
+msgstr "已撤销，未收到新密钥：请更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYS"
@@ -6301,8 +6326,8 @@ msgstr "无"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYSET"
-msgid "no. "
-msgstr "第 "
+msgid "keyset "
+msgstr "密钥组 "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEY_SAME"
@@ -6321,13 +6346,13 @@ msgstr "级别已发送"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_RK"
-msgid "Removed: cancel the new key, send another"
-msgstr "已移出: 请取消新密钥后发送新密钥"
+msgid "Revoked: cancel the rekey, rekey again"
+msgstr "已撤销: 请取消更换后重新更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_T"
-msgid "Removed: send a new key to lock it out"
-msgstr "已移出: 请发送新密钥"
+msgid "Revoked: rekey to lock it out"
+msgstr "已撤销: 请更换密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_HIGHER"
@@ -6336,7 +6361,7 @@ msgstr "更高的主台: 请用接任主台"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_ROSTER_BUSY"
-msgid "Busy: the member list is going out"
+msgid "Busy: the roster is going out"
 msgstr "忙: 正在发名单"
 
 #: core/ui/ui_menus.c
@@ -6351,22 +6376,27 @@ msgstr "已发送关闭静默"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENT"
-msgid "Removing it silently"
-msgstr "正在静默移出"
+msgid "Revoking it silently"
+msgstr "正在静默撤销"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_NO_KEYS"
-msgid "Key updates are off on this radio"
-msgstr "本电台未启用密钥更新"
+msgid "OTAR is off on this radio"
+msgstr "本电台未启用 OTAR"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WIPE_ALL_SENT"
+msgid "Sanitize sent"
+msgstr "全机擦除已发送"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENT"
-msgid "Wipe sent: done if it allows wiping"
-msgstr "擦除已发送: 需其允许擦除"
+msgid "Zeroize sent"
+msgstr "清除密钥已发送"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_CHANGED"
-msgid "The member list changed: ask again"
+msgid "The roster changed: ask again"
 msgstr "名单已变：请重新确认"
 
 #: core/ui/ui_menus.c
@@ -6431,18 +6461,18 @@ msgstr ": "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_AT"
-msgid "Key switch at "
-msgstr "更换时间 "
+msgid "Changeover at "
+msgstr "切换时间 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_BY_HAND"
-msgid "Key switch by hand"
-msgstr "人工更换"
+msgid "Changeover by hand"
+msgstr "人工切换"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS_TITLE"
-msgid "Key status"
-msgstr "密钥状态"
+msgid "Rekey status"
+msgstr "更换状态"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_OK_NEXT"
@@ -6486,8 +6516,8 @@ msgstr ", 检查中"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_TITLE"
-msgid "Check members"
-msgstr "检查电台"
+msgid "Roll call"
+msgstr "点名"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_NONE"
@@ -6496,13 +6526,13 @@ msgstr "尚未检查"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MEMBERS_TITLE"
-msgid "Members"
-msgstr "网络电台"
+msgid "Roster"
+msgstr "名单"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TITLE"
-msgid "Key updates"
-msgstr "密钥更新"
+msgid "OTAR"
+msgstr "OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR"
@@ -6521,8 +6551,8 @@ msgstr "再输入"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_TYPE"
-msgid "Type 4 digits. Then on Home, or while locked, they and # wipe the radio"
-msgstr "输入4位数字。在主屏或按键锁定时，输入这4位数字和 # 即清除电台"
+msgid "Type 4 digits. Then on Home, or while locked, they and # zeroize the radio"
+msgstr "输入4位数字。在主屏或按键锁定时，输入这4位数字和 # 即清除电台密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_AGAIN"
@@ -6531,7 +6561,7 @@ msgstr "再输入一次4位数字"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TOAST_CLEARED"
-msgid "Wipe code cleared"
+msgid "Zeroize code cleared"
 msgstr "清除码已删除"
 
 #: core/ui/ui_menus.c
@@ -6541,12 +6571,12 @@ msgstr "不一致：请重新输入"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TOAST_SET"
-msgid "Wipe code set"
+msgid "Zeroize code set"
 msgstr "清除码已设"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TITLE_CODE"
-msgid "Wipe Code"
+msgid "Zeroize code"
 msgstr "清除码"
 
 #: core/ui/ui_menus.c
@@ -6561,28 +6591,33 @@ msgstr "重试"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR_KEYS"
-msgid "Wipe keys"
+msgid "Zeroize"
 msgstr "清除密钥"
 
 #: core/ui/ui_menus.c
+msgctxt "WIPE_ROW_NOW_KEYS"
+msgid "Zeroize now"
+msgstr "立即清除密钥"
+
+#: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_NOW"
-msgid "Wipe now"
-msgstr "立即清除"
+msgid "Sanitize now"
+msgstr "立即全机擦除"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_CLEAR_KEYS"
-msgid "Wipe every key now? Channels stay"
-msgstr "清除所有密钥？信道保留"
+msgid "Zeroize every key now? Channels stay"
+msgstr "全部密钥清除？信道保留"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_KEYS"
-msgid "Wipe the keys now?"
+msgid "Zeroize now?"
 msgstr "立即清除密钥？"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_ALL"
-msgid "Wipe the keys and the codeplug now?"
-msgstr "立即清除密钥和 codeplug？"
+msgid "Sanitize now? Keys and codeplug"
+msgstr "立即全机擦除？密钥和 codeplug"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_PART_KEYS"
@@ -6616,33 +6651,43 @@ msgstr "电台 RAM"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_INCOMPLETE"
-msgid "Wipe incomplete:"
-msgstr "清除未完成:"
+msgid "Not finished:"
+msgstr "未完成:"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_KEYS_DONE"
-msgid "Keys wiped. Restarting"
-msgstr "密钥已清除。重启中"
+msgid "Zeroized. Restarting"
+msgstr "已清除密钥。重启中"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_DONE"
-msgid "Wiped. Restarting"
-msgstr "已清除。重启中"
+msgid "Sanitized. Restarting"
+msgstr "已全机擦除。重启中"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_RUNNING"
-msgid "Wiping. Don't switch off"
-msgstr "清除中。请保持开机"
+msgid "Zeroizing. Don't switch off"
+msgstr "清除密钥中。请保持开机"
+
+#: core/ui/ui_menus.c
+msgctxt "WIPE_BODY_RUNNING_ALL"
+msgid "Sanitizing. Don't switch off"
+msgstr "全机擦除中。请保持开机"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CLEAR"
-msgid "Hold OK wipes  Other keys cancel"
-msgstr "长按 OK 清除  其他键取消"
+msgid "Hold OK zeroizes  Others cancel"
+msgstr "长按 OK 清除密钥  其他键取消"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CONFIRM"
-msgid "OK wipes  Other keys cancel"
-msgstr "OK 清除  其他键取消"
+msgid "OK zeroizes  Others cancel"
+msgstr "OK 清除密钥  其他键取消"
+
+#: core/ui/ui_menus.c
+msgctxt "WIPE_HINT_CONFIRM_ALL"
+msgid "OK sanitizes  Others cancel"
+msgstr "OK 全机擦除  其他键取消"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_FAILED"
@@ -6650,9 +6695,14 @@ msgid "OK again  Back"
 msgstr "OK 重试  返回"
 
 #: core/ui/ui_menus.c
+msgctxt "WIPE_TITLE_KEYS"
+msgid "Emergency zeroize"
+msgstr "紧急清除密钥"
+
+#: core/ui/ui_menus.c
 msgctxt "WIPE_TITLE"
-msgid "Emergency Wipe"
-msgstr "紧急清除"
+msgid "Emergency sanitize"
+msgstr "紧急全机擦除"
 
 #: core/ui/ui_menus.c
 msgctxt "LANG_VALUE_IN_USE"

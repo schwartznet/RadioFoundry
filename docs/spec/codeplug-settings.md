@@ -150,7 +150,7 @@ write cut short damages one slot and never the way to the next.
 | qdmr | Never reaches 0xF000 (it stops at 0xB000) |
 | The cable (CPS shim to 0x10000, fast protocol, TFTP) | The log's sector reads erased, locked or not, and a write to it is acknowledged and dropped, as a kept area is (6). `codeplug_kv_redact`, `codeplug_kv_commit` and the merge (`keep_hidden`, `keep_secrets`, `keep_tagged`) work on the area and do not change. A backup holds no key of the net: after a restore the radio asks for the key |
 | Start new, the full wipe | Erase both sectors already (`codeplug.c`) |
-| The keys-only wipe, Wipe all keys, ZEROIZE | Every slot programmed to 0, then the sector erased, with the area's secrets ([zeroize.md](zeroize.md) 4.1) |
+| The keys-only wipe, Zeroize all, ZEROIZE | Every slot programmed to 0, then the sector erased, with the area's secrets ([zeroize.md](zeroize.md) 4.1) |
 | A raw flash backup and restore | Brings the log back as it was, retired slots as zeros |
 
 **Cost.** A program-in-place call in the storage layer (under the storage lock, refused on a region that isn't

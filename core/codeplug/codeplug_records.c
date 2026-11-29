@@ -235,9 +235,11 @@ bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, cons
 		}
 		// A key owed an erase goes in this rewrite; so does one OTAR stored that its keysets don't name, but the one
 		// stored last (its keyset may not name it yet: a request held over an over), otar.md 39
+		// Only a key OTAR stored: one loaded by hand (keyset 1's, the channel's own key a join started on) is the
+		// user's, kept when its overlap ends
 		bool gone = false;
 		for (uint8_t i = 0; i < drop; i++)
-			gone |= id == owed[i];
+			gone |= id == owed[i] && (v[4] & CODEPLUG_TRAFFIC_F_OTAR);
 		bool sweep = nkeep != 0xFFu && (v[4] & CODEPLUG_TRAFFIC_F_OTAR) && !(system == last_sys && id == last_id);
 		for (uint8_t i = 0; sweep && i < nkeep && i < CODEPLUG_TRAFFIC_KEEP; i++)
 			sweep = keep[i] != id;
@@ -306,6 +308,19 @@ int codeplug_traffic_sweep(uint8_t system, uint8_t alg, const uint8_t *keep, uin
 		n++;
 	}
 	return n == 0 ? 0 : codeplug_kv_write(ops, n) ? (int)n : -1;
+}
+
+bool codeplug_traffic_key_otar(uint8_t system, uint8_t alg, uint16_t key_id)
+{
+	uint8_t v[CODEPLUG_TRAFFIC_HDR];
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	int len;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, (uint16_t)(CODEPLUG_KEY_TRAFFIC + TRAFFIC_MAX - 1u));
+	while ((len = codeplug_kv_next(&c, &k, v, sizeof v)) >= 0)
+		if (len >= (int)CODEPLUG_TRAFFIC_HDR && v[0] == system && v[1] == alg && rec_rd16(&v[2]) == key_id)
+			return (v[4] & CODEPLUG_TRAFFIC_F_OTAR) != 0;
+	return false;
 }
 
 bool codeplug_traffic_key_remove(uint8_t system, uint8_t alg, uint16_t key_id)

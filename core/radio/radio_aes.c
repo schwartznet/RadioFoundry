@@ -178,6 +178,18 @@ static void forget_keys(const uint8_t *kids, uint8_t n, uint32_t now_ms)
 		erase_mark(kids[0], true, now_ms);
 }
 
+// Of the previous keyset's keys, those OTAR stored (CODEPLUG_TRAFFIC_F_OTAR), kept in kids; their count. Its overlap
+// ending erases no other: keyset 1's key is the channel's own a join started on, loaded by hand, and stays the user's
+// (otar.md 39). Until 2026-11-29 joining a net on a channel erased that key an hour after the first catch-up
+static uint8_t otar_stored(uint8_t *kids, uint8_t n)
+{
+	uint8_t m = 0;
+	for (uint8_t i = 0; i < n; i++)
+		if (codeplug_traffic_key_otar(otar_system(&otar), DMR_AES_ALG_AES256, kids[i]))
+			kids[m++] = kids[i];
+	return m;
+}
+
 // The previous keyset ends: no longer heard, and its keys that no keyset still names erased from the codeplug. Through
 // the queue (erase_later), as a withdrawn key: erased at a later poll, after an erase still running, and asked again
 // while the job slot is taken. Until 2026-11-28 the keys stayed for good when the slot was taken at that moment, and a
@@ -187,7 +199,7 @@ static void drop_prev(uint32_t now_ms)
 	uint8_t kids[OTAR_CKRS];
 	prev_live = false;
 	owed_live = owed_wait = false;
-	uint8_t n = otar_drop_prev(&otar, kids);
+	uint8_t n = otar_stored(kids, otar_drop_prev(&otar, kids));
 	forget_keys(kids, n, now_ms);
 	otar_save(now_ms);
 }
@@ -208,7 +220,7 @@ static void owed_clear(uint32_t now_ms)
 static void owed_now(void)
 {
 	uint8_t kids[OTAR_CKRS];
-	uint8_t n = otar_owed(&otar, kids);
+	uint8_t n = otar_stored(kids, otar_owed(&otar, kids));
 	for (uint8_t i = 0; i < n; i++)
 		erase_later(kids[i]);
 	owed_live = false;
@@ -219,7 +231,7 @@ static void owed_now(void)
 static void owed_out(uint32_t now_ms)
 {
 	uint8_t kids[OTAR_CKRS];
-	uint8_t n = otar_owed(&otar, kids);
+	uint8_t n = otar_stored(kids, otar_owed(&otar, kids));
 	owed_live = owed_wait = false;
 	forget_keys(kids, n, now_ms);
 }

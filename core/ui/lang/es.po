@@ -799,23 +799,23 @@ msgstr "%: cargar pronto"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_TOAST_UNFINISHED"
-msgid "Wipe unfinished: service the radio"
-msgstr "Borrado incompleto: repara la radio"
+msgid "Zeroize unfinished: service the radio"
+msgstr "Puesta a cero incompleta: repara la radio"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_WHY_PIN"
-msgid "Keys wiped: too many wrong PINs"
-msgstr "Claves borradas: demasiados PIN erróneos"
+msgid "Zeroized: too many wrong PINs"
+msgstr "Puesta a cero: demasiados PIN erróneos"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_WHY_NET"
-msgid "Keys wiped by the net control"
-msgstr "Claves borradas por el control de red"
+msgid "Zeroized by net control"
+msgstr "Puesta a cero por el control de red"
 
 #: core/ui/ui_app.c
 msgctxt "WIPE_WHY_WIPE"
-msgid "Keys wiped"
-msgstr "Claves borradas"
+msgid "Zeroized"
+msgstr "Puesta a cero"
 
 #: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
@@ -3834,8 +3834,8 @@ msgstr "Rosa"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_WIPE_KEYS_CODEPLUG"
-msgid "Keys+codeplug"
-msgstr "Claves+codeplug"
+msgid "Everything"
+msgstr "Todo"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_WIPE_KEYS_ONLY"
@@ -4249,28 +4249,28 @@ msgstr "Claves guardadas"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_CODE"
-msgid "Wipe code"
-msgstr "Código borrado"
+msgid "Zeroize code"
+msgstr "Código cero"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_WHAT"
-msgid "Wipe what"
-msgstr "Qué borrar"
+msgid "Zeroize what"
+msgstr "Qué poner a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_CONFIRM"
-msgid "Wipe confirm"
-msgstr "Confirmar borrado"
+msgid "Zeroize confirm"
+msgstr "Confirmar cero"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_WIPE_AFTER"
-msgid "Wipe after"
-msgstr "Borrar tras"
+msgid "Zeroize after"
+msgstr "A cero tras"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_CLEAR_KEYS"
-msgid "Wipe all keys"
-msgstr "Borrar claves"
+msgid "Zeroize all"
+msgstr "Todo a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KEY_PIN"
@@ -4279,8 +4279,8 @@ msgstr "PIN de claves"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KP_WIPE"
-msgid "PIN wipe after"
-msgstr "PIN: borrar tras"
+msgid "PIN zeroize after"
+msgstr "PIN: a cero tras"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_AUTO_LOCK"
@@ -4734,8 +4734,8 @@ msgstr "Otra vez"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_BODY_LOST"
-msgid "Settings lost: hold OK to wipe the keys"
-msgstr "Sin ajustes: mantenga OK para borrar claves"
+msgid "Settings lost: hold OK to zeroize"
+msgstr "Sin ajustes: mantenga OK para poner a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_BODY_WAIT"
@@ -4779,8 +4779,8 @@ msgstr "El PIN tiene de 4 a 8 cifras"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_WIPED"
-msgid "Too many wrong PINs: wiping the keys"
-msgstr "Demasiados PIN erróneos: borrando claves"
+msgid "Too many wrong PINs: zeroizing"
+msgstr "Demasiados PIN erróneos: puesta a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_WAIT"
@@ -4809,13 +4809,13 @@ msgstr "PIN de claves fijado"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_LOST_WIPE"
-msgid "Wiping the keys. Don't switch off"
-msgstr "Borrando claves. No apagues"
+msgid "Zeroizing. Don't switch off"
+msgstr "Puesta a cero. No apagues"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_HOLD_WIPE"
-msgid "Hold OK to wipe the keys"
-msgstr "Mantenga OK para borrar las claves"
+msgid "Hold OK to zeroize"
+msgstr "Mantenga OK para poner a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_HOLD_OFF"
@@ -4943,9 +4943,14 @@ msgid "16-bit"
 msgstr "16 bits"
 
 #: core/ui/ui_menus.c
+msgctxt "KEYS_WHY_IN_USE"
+msgid "Key in use"
+msgstr "Clave en uso"
+
+#: core/ui/ui_menus.c
 msgctxt "KEYS_ASK_ERASE"
-msgid "Erase "
-msgstr "¿Borrar "
+msgid "Zeroize "
+msgstr "¿Poner a cero "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO_END"
@@ -4959,13 +4964,8 @@ msgstr "OK enviar  Atrás"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYS_ERASED"
-msgid "Key erased"
-msgstr "Clave borrada"
-
-#: core/ui/ui_menus.c
-msgctxt "NK_WHY_SAME"
-msgid "That key is in use now"
-msgstr "Esa clave ya está en uso"
+msgid "Key zeroized"
+msgstr "Clave puesta a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "KF_WHY_KEY_TOO_LONG"
@@ -5029,8 +5029,8 @@ msgstr "Generar una clave"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ROW"
-msgid "Key updates"
-msgstr "Cambios de clave"
+msgid "OTAR"
+msgstr "OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROW"
@@ -5044,8 +5044,8 @@ msgstr "Carga de claves: solo canales DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NOT_NC"
-msgid "Only a net control adds members"
-msgstr "Solo un control de red añade miembros"
+msgid "Only a net control adds to the roster"
+msgstr "Solo un control de red añade a la lista"
 
 #: core/ui/ui_menus.c
 msgctxt "KF_WHY_NO_DMR_ID"
@@ -5339,8 +5339,8 @@ msgstr "Mant OK sí  Atrás no"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_MANAGE"
-msgid "Turn on key updates"
-msgstr "Activar cambios de clave"
+msgid "Turn on OTAR"
+msgstr "Activar OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEXT"
@@ -5354,13 +5354,13 @@ msgstr "ninguna"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHEN"
-msgid "Key switch: "
-msgstr "Cambio: "
+msgid "Changeover: "
+msgstr "Conmutación: "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NOW"
-msgid "Switch to next key"
-msgstr "Cambiar a la siguiente"
+msgid "Change over now"
+msgstr "Conmutar ya"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_DROP"
@@ -5374,8 +5374,8 @@ msgstr "Poner la hora (UTC)"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STOP"
-msgid "Turn off key updates"
-msgstr "Desactivar cambios de clave"
+msgid "Turn off OTAR"
+msgstr "Desactivar OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TYPE_KEY"
@@ -5389,18 +5389,18 @@ msgstr "UTC como AAMMDDhhmm:"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_OFF"
-msgid "Key updates off"
-msgstr "Cambios de clave desactivados"
+msgid "OTAR off"
+msgstr "OTAR desactivado"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_STOP"
-msgid "Turn off key updates?"
-msgstr "¿Desactivar los cambios de clave?"
+msgid "Turn off OTAR?"
+msgstr "¿Desactivar OTAR?"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_NOW"
-msgid "Switch this radio to key "
-msgstr "¿Cambiar esta radio a la clave "
+msgid "Change this radio over to key "
+msgstr "¿Conmutar esta radio a la clave "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_DROP"
@@ -5414,8 +5414,8 @@ msgstr "En uso: clave "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_KEYSET"
-msgid ", no. "
-msgstr ", n.º "
+msgid ", keyset "
+msgstr ", juego "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEXT_KEY"
@@ -5459,8 +5459,13 @@ msgstr "0-9  OK fija  Atrás"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STARTED"
-msgid "Key updates on"
-msgstr "Cambios de clave activados"
+msgid "OTAR on"
+msgstr "OTAR activado"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_WHY_CH_NO_KEY"
+msgid "Channel has no key: load or generate one"
+msgstr "El canal no tiene clave: cárguela o genérela"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEEDS_AES"
@@ -5479,18 +5484,23 @@ msgstr "Sin siguiente clave"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STOPPED"
-msgid "Key updates off"
-msgstr "Cambios de clave desactivados"
+msgid "OTAR off"
+msgstr "OTAR desactivado"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_CHANGED"
-msgid "Key switched"
-msgstr "Cambiada"
+msgid "Changed over"
+msgstr "Conmutada"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_ID"
 msgid "Key IDs go up to 255"
 msgstr "Los ID llegan a 255"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_WHY_SAME"
+msgid "That key is in use now"
+msgstr "Esa clave ya está en uso"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_NO_KEY"
@@ -5514,8 +5524,8 @@ msgstr "Ha salido de la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_BUSY"
-msgid "A new key is going out"
-msgstr "Ya se está enviando una clave"
+msgid "Rekey in progress"
+msgstr "Recambio de clave en curso"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN_NONE"
@@ -5559,37 +5569,37 @@ msgstr "Unirse a una red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MEMBERS"
-msgid "Members"
-msgstr "Miembros"
+msgid "Roster"
+msgstr "Lista de red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ADD"
-msgid "Add a member"
-msgstr "Añadir un miembro"
+msgid "Add to roster"
+msgstr "Añadir a la lista"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY"
-msgid "Send new key"
-msgstr "Enviar clave nueva"
+msgid "Rekey"
+msgstr "Recambio de clave"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_KEY_CHANGE"
-msgid "Key switch"
-msgstr "Cambio de clave"
+msgid "Changeover"
+msgstr "Conmutación"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS"
-msgid "Key status"
-msgstr "Estado de la clave"
+msgid "Rekey status"
+msgstr "Estado del recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGE_OVER"
-msgid "Switch to new key"
-msgstr "Cambiar a la clave nueva"
+msgid "Change over now"
+msgstr "Conmutar ya"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER"
-msgid "Send member list"
+msgid "Send roster"
 msgstr "Enviar la lista"
 
 #: core/ui/ui_menus.c
@@ -5599,8 +5609,8 @@ msgstr "Tomar el control"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOTE_WIPE"
-msgid "Allow wiping"
-msgstr "Permitir borrado"
+msgid "Remote zeroize"
+msgstr "Cero remoto"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ACCEPT"
@@ -5619,8 +5629,8 @@ msgstr "Salir de la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED"
-msgid "New key every"
-msgstr "Clave nueva cada"
+msgid "Rekey every"
+msgstr "Recambio cada"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TIME"
@@ -5629,13 +5639,13 @@ msgstr "Enviar la hora"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REQUEST"
-msgid "Ask for the key"
-msgstr "Pedir la clave"
+msgid "Request rekey"
+msgstr "Pedir recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SHARE_LOC"
-msgid "Allow locating"
-msgstr "Permitir localizar"
+msgid "Remote locate"
+msgstr "Localizar remoto"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN"
@@ -5644,28 +5654,28 @@ msgstr "Canal de la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MOVE"
-msgid "Change switch time"
-msgstr "Cambiar la hora del cambio"
+msgid "Move changeover"
+msgstr "Mover conmutación"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CANCEL"
-msgid "Cancel new key"
-msgstr "Cancelar la clave nueva"
+msgid "Cancel rekey"
+msgstr "Cancelar recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHECK"
-msgid "Check members"
-msgstr "Comprobar miembros"
+msgid "Roll call"
+msgstr "Pase de lista"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOTE_SILENCE"
-msgid "Allow silencing"
-msgstr "Permitir silenciar"
+msgid "Remote silence"
+msgstr "Silencio remoto"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO"
-msgid "Move net to channel"
-msgstr "Mover la red de canal"
+msgid "Move net"
+msgstr "Mover la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WIPE_NET"
@@ -5674,8 +5684,13 @@ msgstr "Sanear la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_SELF"
-msgid "Wipe this radio now"
-msgstr "Borrar esta radio ya"
+msgid "Sanitize this radio"
+msgstr "Sanear esta radio"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_SELF_KEYS"
+msgid "Zeroize this radio"
+msgstr "Poner a cero esta radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ON"
@@ -5684,8 +5699,8 @@ msgstr "Sí"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO"
-msgid "Switch to key "
-msgstr "¿Cambiar a la clave "
+msgid "Change over to key "
+msgstr "¿Conmutar a la clave "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
@@ -5704,8 +5719,8 @@ msgstr "Los demás no oirán la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO_UNSURE"
-msgid "Members' keys not checked"
-msgstr "Claves de miembros sin comprobar"
+msgid "Keys not checked: no roll call"
+msgstr "Claves sin comprobar: sin pase de lista"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_LEAVE"
@@ -5729,23 +5744,28 @@ msgstr " ¿toma el control? "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_REVOKED"
-msgid " is removed for good"
-msgstr " se retira para siempre"
+msgid " is revoked for good"
+msgstr " se revoca para siempre"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEEP"
-msgid " didn't answer: they keep their keys. Wipe this radio?"
-msgstr " no respondieron: conservan sus claves. ¿Borrar esta radio?"
+msgid " didn't answer: they keep their keys. Sanitize this radio?"
+msgstr " no respondieron: conservan sus claves. ¿Sanear esta radio?"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_KEEP_KEYS"
+msgid " didn't answer: they keep their keys. Zeroize this radio?"
+msgstr " no respondieron: conservan sus claves. ¿Poner a cero esta radio?"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_ALL"
-msgid "Everything: erase every radio: keys, channels, settings. Can't be undone"
-msgstr "Todo: borra cada radio: claves, canales, ajustes. No se puede deshacer"
+msgid "Sanitize net: every radio's keys, channels and settings. Can't be undone"
+msgstr "Sanear la red: claves, canales y ajustes de cada radio. No se puede deshacer"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_KEYS"
-msgid "Keys only: every radio's keys erased. Can't be undone"
-msgstr "Solo claves: se borran las claves de cada radio. No se puede deshacer"
+msgid "Zeroize net: every radio's keys. Can't be undone"
+msgstr "Red a cero: las claves de cada radio. No se puede deshacer"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_PICK"
@@ -5764,8 +5784,8 @@ msgstr "Clave "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_MOVE"
-msgid ": switch "
-msgstr ": cambiar "
+msgid ": changeover "
+msgstr ": conmutación "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_MOVE_END"
@@ -5829,13 +5849,13 @@ msgstr ": miembro"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOVED"
-msgid "Removed from the net"
-msgstr "Retirado de la red"
+msgid "Revoked"
+msgstr "Revocada"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NO_TRAFFIC_KEY"
-msgid "No key: ask for it"
-msgstr "Sin clave: pídela"
+msgid "No key: request rekey"
+msgstr "Sin clave: pida recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REJOIN"
@@ -5844,8 +5864,8 @@ msgstr "Vuelve a unirte a la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HELLO_ASKING"
-msgid "Asking for the key"
-msgstr "Pidiendo la clave"
+msgid "Requesting rekey"
+msgstr "Pidiendo recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HELLO_CURRENT"
@@ -5889,13 +5909,13 @@ msgstr "Aún sin par de claves"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RUN_WAIT"
-msgid "New key waits: go to the net channel"
-msgstr "Clave nueva en espera: vaya al canal de la red"
+msgid "Rekey waits: go to the net channel"
+msgstr "Recambio en espera: vaya al canal de la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RUN_LOST"
-msgid "New key lost: send a new key"
-msgstr "Clave nueva perdida: envíe otra"
+msgid "Rekey lost: rekey again"
+msgstr "Recambio perdido: repítalo"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_NO_ANSWER"
@@ -5909,13 +5929,13 @@ msgstr "Esperando un reloj"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
-msgid "New key due: switch first"
-msgstr "Clave nueva pendiente: cambie la red antes"
+msgid "Rekey due: change over first"
+msgstr "Recambio pendiente: conmute antes"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_NEXT"
-msgid "Next new key: "
-msgstr "Próxima clave: "
+msgid "Next rekey: "
+msgstr "Próximo recambio: "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_ON"
@@ -5939,12 +5959,12 @@ msgstr "Canal: "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ON"
-msgid "List: sending, "
+msgid "Roster: sending, "
 msgstr "Lista: enviando, "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_DONE"
-msgid "List: "
+msgid "Roster: "
 msgstr "Lista: "
 
 #: core/ui/ui_menus.c
@@ -5969,8 +5989,8 @@ msgstr ", sin canal allí "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGING"
-msgid "Switching to the new key"
-msgstr "Cambiando a la clave nueva"
+msgid "Changing over"
+msgstr "Conmutando"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NC_ONLY"
@@ -5984,13 +6004,13 @@ msgstr "Necesita un grupo como destino"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_NEXT"
-msgid "No new key to switch to"
+msgid "No new key to change over to"
 msgstr "No hay clave nueva"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TOOK_OVER"
-msgid "Take over sent: send a new key"
-msgstr "Toma enviada: envíe una clave nueva"
+msgid "Take over sent: rekey now"
+msgstr "Toma enviada: haga un recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_LOST"
@@ -6019,13 +6039,13 @@ msgstr "Solo el control de red principal"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_TOO_LATE"
-msgid "Too close to the key switch"
-msgstr "Demasiado cerca del cambio"
+msgid "Too close to the changeover"
+msgstr "Demasiado cerca de la conmutación"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NO_REKEY"
-msgid "No new key going out"
-msgstr "No se está enviando ninguna clave"
+msgid "No rekey in progress"
+msgstr "Ningún recambio en curso"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_SENDING"
@@ -6039,13 +6059,13 @@ msgstr "Requiere un canal AES con las claves de la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_MANAGE"
-msgid "Turn on Key updates first"
-msgstr "Active antes los cambios de clave"
+msgid "Turn on OTAR first"
+msgstr "Active antes OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_BUSY"
-msgid "Busy: a key or the member list is going out"
-msgstr "Ocupado: sale una clave o la lista"
+msgid "Busy: a rekey or the roster is going out"
+msgstr "Ocupado: sale un recambio o la lista"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_DMR"
@@ -6089,7 +6109,7 @@ msgstr "Sin hora propia que enviar"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_SENDING"
-msgid "Sending the member list"
+msgid "Sending the roster"
 msgstr "Enviando la lista"
 
 #: core/ui/ui_menus.c
@@ -6124,8 +6144,8 @@ msgstr " CR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_M_REVOKED"
-msgid " removed"
-msgstr " retirada"
+msgid " revoked"
+msgstr " revocada"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_RANK"
@@ -6134,28 +6154,28 @@ msgstr "Rango"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKE"
-msgid "Remove"
-msgstr "Retirar"
+msgid "Revoke"
+msgstr "Revocar"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE"
-msgid "Wipe its keys"
-msgstr "Borrar sus claves"
+msgid "Zeroize"
+msgstr "Poner a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_INV"
-msgid "Check its key"
-msgstr "Comprobar su clave"
+msgid "Key inventory"
+msgstr "Inventario de claves"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_LOC"
-msgid "Get location"
-msgstr "Pedir ubicación"
+msgid "Locate"
+msgstr "Localizar"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_ALL"
-msgid "Wipe whole radio"
-msgstr "Borrar toda la radio"
+msgid "Sanitize"
+msgstr "Sanear"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SILENCE"
@@ -6164,8 +6184,8 @@ msgstr "Silencio de radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SREVOKE"
-msgid "Remove silently"
-msgstr "Retirar en silencio"
+msgid "Silent revoke"
+msgstr "Revocar en silencio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_MEMBER"
@@ -6179,8 +6199,8 @@ msgstr "CR "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED"
-msgid "removed"
-msgstr "retirada"
+msgid "revoked"
+msgstr "revocada"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_LOC_IS"
@@ -6219,23 +6239,23 @@ msgstr "¿Rango: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"
-msgid "Remove it for good? If it's lost, wipe it first"
-msgstr "¿Retirarla para siempre? Si se perdió, bórrela antes"
+msgid "Revoke for good? If lost, zeroize first"
+msgstr "¿Revocar para siempre? Si se perdió, póngala a cero antes"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
-msgid "Remove silently for good? It isn't told"
-msgstr "¿Retirar en silencio? No se avisa. Sin vuelta atrás"
+msgid "Silent revoke for good? It isn't told"
+msgstr "¿Revocar en silencio? No se avisa. Sin vuelta atrás"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_WIPE_ALL"
-msgid "Wipe the whole radio? Keys and channels"
-msgstr "¿Borrar toda la radio? Claves y canales"
+msgid "Sanitize it? Keys, channels, settings"
+msgstr "¿Sanearla? Claves, canales, ajustes"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_WIPE"
-msgid "Wipe its keys? It leaves the net"
-msgstr "¿Borrar sus claves? Sale de la red"
+msgid "Zeroize its keys? It leaves the net"
+msgstr "¿Poner sus claves a cero? Sale de la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REJOIN"
@@ -6248,24 +6268,29 @@ msgid "Out of sync: rejoin"
 msgstr "Desincronizada: volver a unir"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_WIPE_ALL_DONE"
+msgid "Sanitized"
+msgstr "Saneada"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WIPE_DONE"
+msgid "Zeroized"
+msgstr "Puesta a cero"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_WIPE_ALL_IS"
-msgid "Radio wipe: "
-msgstr "Borrado de radio: "
+msgid "Sanitize: "
+msgstr "Saneado: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_IS"
-msgid "Wipe: "
-msgstr "Borrado: "
+msgid "Zeroize: "
+msgstr "Puesta a cero: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENDING"
 msgid "sending"
 msgstr "enviando"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WIPE_DONE"
-msgid "wiped"
-msgstr "hecho"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SIL_IS"
@@ -6274,18 +6299,18 @@ msgstr "Silencio: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENDING"
-msgid "Removing silently"
-msgstr "Retirando en silencio"
+msgid "Revoking silently"
+msgstr "Revocando en silencio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_DONE"
-msgid "Removed silently"
-msgstr "Retirada en silencio"
+msgid "Revoked silently"
+msgstr "Revocada en silencio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_UNSURE"
-msgid "Removed, no key taken: send a new key"
-msgstr "Retirada sin clave nueva: envíe una clave"
+msgid "Revoked, no key taken: rekey"
+msgstr "Revocada sin clave nueva: haga un recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYS"
@@ -6299,8 +6324,8 @@ msgstr "ninguna"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYSET"
-msgid "no. "
-msgstr "n.º "
+msgid "keyset "
+msgstr "juego "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEY_SAME"
@@ -6319,13 +6344,13 @@ msgstr "Rango enviado a la red"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_RK"
-msgid "Removed: cancel the new key, send another"
-msgstr "Retirada: cancele la clave nueva y envíe otra"
+msgid "Revoked: cancel the rekey, rekey again"
+msgstr "Revocada: cancele el recambio y haga otro"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_T"
-msgid "Removed: send a new key to lock it out"
-msgstr "Retirada: envíe una clave nueva"
+msgid "Revoked: rekey to lock it out"
+msgstr "Revocada: haga un recambio para excluirla"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_HIGHER"
@@ -6334,8 +6359,8 @@ msgstr "Control superior: use Tomar el control"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_ROSTER_BUSY"
-msgid "Busy: the member list is going out"
-msgstr "Ocupado: sale la lista de miembros"
+msgid "Busy: the roster is going out"
+msgstr "Ocupado: sale la lista de red"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SIL_ON_SENT"
@@ -6349,22 +6374,27 @@ msgstr "Silencio desactivado enviado"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENT"
-msgid "Removing it silently"
-msgstr "Retirándola en silencio"
+msgid "Revoking it silently"
+msgstr "Revocándola en silencio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_NO_KEYS"
-msgid "Key updates are off on this radio"
-msgstr "Cambios de clave desactivados en esta radio"
+msgid "OTAR is off on this radio"
+msgstr "OTAR desactivado en esta radio"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WIPE_ALL_SENT"
+msgid "Sanitize sent"
+msgstr "Saneado enviado"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENT"
-msgid "Wipe sent: done if it allows wiping"
-msgstr "Borrado enviado: si permite el borrado"
+msgid "Zeroize sent"
+msgstr "Puesta a cero enviada"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_CHANGED"
-msgid "The member list changed: ask again"
+msgid "The roster changed: ask again"
 msgstr "La lista cambió: pregunte de nuevo"
 
 #: core/ui/ui_menus.c
@@ -6429,18 +6459,18 @@ msgstr ": "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_AT"
-msgid "Key switch at "
-msgstr "Cambio a las "
+msgid "Changeover at "
+msgstr "Conmutación a las "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_BY_HAND"
-msgid "Key switch by hand"
-msgstr "Cambio a mano"
+msgid "Changeover by hand"
+msgstr "Conmutación a mano"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS_TITLE"
-msgid "Key status"
-msgstr "Estado de la clave"
+msgid "Rekey status"
+msgstr "Estado del recambio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_OK_NEXT"
@@ -6484,8 +6514,8 @@ msgstr ", comprobando"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_TITLE"
-msgid "Check members"
-msgstr "Comprobar miembros"
+msgid "Roll call"
+msgstr "Pase de lista"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_NONE"
@@ -6494,13 +6524,13 @@ msgstr "Nada comprobado aún"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MEMBERS_TITLE"
-msgid "Members"
-msgstr "Miembros"
+msgid "Roster"
+msgstr "Lista de red"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TITLE"
-msgid "Key updates"
-msgstr "Cambios de clave"
+msgid "OTAR"
+msgstr "OTAR"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR"
@@ -6519,8 +6549,8 @@ msgstr "Otra vez"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_TYPE"
-msgid "Type 4 digits. Then on Home, or while locked, they and # wipe the radio"
-msgstr "Escribe 4 dígitos. Luego en Inicio, o con las teclas bloqueadas, ellos y # borran la radio"
+msgid "Type 4 digits. Then on Home, or while locked, they and # zeroize the radio"
+msgstr "Escribe 4 dígitos. Luego en Inicio, o con las teclas bloqueadas, ellos y # ponen la radio a cero"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_AGAIN"
@@ -6529,8 +6559,8 @@ msgstr "Escribe los 4 dígitos otra vez"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TOAST_CLEARED"
-msgid "Wipe code cleared"
-msgstr "Código de borrado quitado"
+msgid "Zeroize code cleared"
+msgstr "Código cero quitado"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TOAST_DIFFER"
@@ -6539,13 +6569,13 @@ msgstr "No coinciden: escribe el código otra vez"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TOAST_SET"
-msgid "Wipe code set"
-msgstr "Código de borrado fijado"
+msgid "Zeroize code set"
+msgstr "Código cero fijado"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_TITLE_CODE"
-msgid "Wipe Code"
-msgstr "Código de Borrado"
+msgid "Zeroize code"
+msgstr "Código cero"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CODE"
@@ -6559,28 +6589,33 @@ msgstr "Reintentar"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR_KEYS"
-msgid "Wipe keys"
-msgstr "Borrar claves"
+msgid "Zeroize"
+msgstr "Poner a cero"
+
+#: core/ui/ui_menus.c
+msgctxt "WIPE_ROW_NOW_KEYS"
+msgid "Zeroize now"
+msgstr "A cero ya"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_NOW"
-msgid "Wipe now"
-msgstr "Borrar ahora"
+msgid "Sanitize now"
+msgstr "Sanear ya"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_CLEAR_KEYS"
-msgid "Wipe every key now? Channels stay"
-msgstr "¿Borrar todas las claves? Los canales quedan"
+msgid "Zeroize every key now? Channels stay"
+msgstr "¿Poner todas las claves a cero? Los canales quedan"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_KEYS"
-msgid "Wipe the keys now?"
-msgstr "¿Borrar las claves ahora?"
+msgid "Zeroize now?"
+msgstr "¿Poner a cero ahora?"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_ALL"
-msgid "Wipe the keys and the codeplug now?"
-msgstr "¿Borrar las claves y el codeplug ahora?"
+msgid "Sanitize now? Keys and codeplug"
+msgstr "¿Sanear ahora? Claves y codeplug"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_PART_KEYS"
@@ -6614,33 +6649,43 @@ msgstr "RAM de la radio"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_INCOMPLETE"
-msgid "Wipe incomplete:"
-msgstr "Borrado incompleto:"
+msgid "Not finished:"
+msgstr "Sin terminar:"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_KEYS_DONE"
-msgid "Keys wiped. Restarting"
-msgstr "Claves borradas. Reiniciando"
+msgid "Zeroized. Restarting"
+msgstr "Puesta a cero. Reiniciando"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_DONE"
-msgid "Wiped. Restarting"
-msgstr "Borrada. Reiniciando"
+msgid "Sanitized. Restarting"
+msgstr "Saneada. Reiniciando"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_RUNNING"
-msgid "Wiping. Don't switch off"
-msgstr "Borrando. No apagues"
+msgid "Zeroizing. Don't switch off"
+msgstr "Poniendo a cero. No apagues"
+
+#: core/ui/ui_menus.c
+msgctxt "WIPE_BODY_RUNNING_ALL"
+msgid "Sanitizing. Don't switch off"
+msgstr "Saneando. No apagues"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CLEAR"
-msgid "Hold OK wipes  Other keys cancel"
-msgstr "Mantenga OK: borra  Otras cancelan"
+msgid "Hold OK zeroizes  Others cancel"
+msgstr "Mantenga OK: a cero  Otras cancelan"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CONFIRM"
-msgid "OK wipes  Other keys cancel"
-msgstr "OK borra  Otras teclas cancelan"
+msgid "OK zeroizes  Others cancel"
+msgstr "OK a cero  Otras cancelan"
+
+#: core/ui/ui_menus.c
+msgctxt "WIPE_HINT_CONFIRM_ALL"
+msgid "OK sanitizes  Others cancel"
+msgstr "OK sanea  Otras cancelan"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_FAILED"
@@ -6648,9 +6693,14 @@ msgid "OK again  Back"
 msgstr "OK reintentar  Atrás"
 
 #: core/ui/ui_menus.c
+msgctxt "WIPE_TITLE_KEYS"
+msgid "Emergency zeroize"
+msgstr "Puesta a cero de emergencia"
+
+#: core/ui/ui_menus.c
 msgctxt "WIPE_TITLE"
-msgid "Emergency Wipe"
-msgstr "Borrado de Emergencia"
+msgid "Emergency sanitize"
+msgstr "Saneado de emergencia"
 
 #: core/ui/ui_menus.c
 msgctxt "LANG_VALUE_IN_USE"

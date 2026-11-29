@@ -29,7 +29,7 @@ any other radio still hold the keys. A group whose radio was lost must still cha
 
 ## 2. The wipe code
 
-Four digits, set in Settings > Privacy > Wipe code: typed twice, the same both times. The radio keeps a salted hash,
+Four digits, set in Settings > Privacy > Zeroize code: typed twice, the same both times. The radio keeps a salted hash,
 never the code:
 
 ```
@@ -57,7 +57,7 @@ copy, share and load into other radios: a wipe code in it would travel with ever
 radio loaded with a group's codeplug would take a code its owner never chose. The settings store stays with the radio.
 For the same reason the Codeplug Editor has no wipe code field: the editor writes codeplugs.
 
-Settings > Privacy > Wipe code clears the code when it is set (the code screen's first choice). A factory reset clears
+Settings > Privacy > Zeroize code clears the code when it is set (the code screen's first choice). A factory reset clears
 it, and so does a wipe of keys and codeplug.
 
 ## 3. The key sequence
@@ -86,15 +86,15 @@ While the keys are locked the digits show the lock's toast as before; `#` after 
 
 | Setting | Values | Default | Stored |
 |---|---|---|---|
-| Wipe code | Set, Off | Off | `zz_flags` bit 0, `zz_salt`, `zz_hash` |
-| Wipe what | Keys + codeplug, Keys only | Keys + codeplug | `zz_flags` bit 1 set: keys only |
-| Wipe confirm | On, Off | On | `zz_flags` bit 2 set: off |
-| Wipe after | Off, 3, 5, 10 wrong codes | Off | `zz_flags` bits 4-7 |
+| Zeroize code | Set, Off | Off | `zz_flags` bit 0, `zz_salt`, `zz_hash` |
+| Zeroize what | Everything, Keys only | Everything | `zz_flags` bit 1 set: keys only |
+| Zeroize confirm | On, Off | On | `zz_flags` bit 2 set: off |
+| Zeroize after | Off, 3, 5, 10 wrong codes | Off | `zz_flags` bits 4-7 |
 
 **Confirm On.** After the code, the wipe screen asks once: **OK** wipes, any other key cancels and goes back (still
 locked if it was). One extra press. **Off**: the wipe starts at `#`.
 
-**Wipe after n wrong codes.** Counted only while the keys are locked: four digits and `#` that aren't the code. On the
+**Zeroize after n wrong codes.** Counted only while the keys are locked: four digits and `#` that aren't the code. On the
 nth the wipe starts at once, with no confirmation. Unlocking the keys, or a restart, starts the count again. Not
 counted on Home with the keys unlocked, where four digits and `#` are an ordinary frequency entry (`1462#` tunes
 146.2 MHz) and counting them would wipe a radio in normal use. It guards a locked radio against someone trying codes;
@@ -102,13 +102,13 @@ someone who unlocks it first is not counted.
 
 ### 3.2 Clear all keys
 
-Settings > Privacy > **Wipe all keys** erases every key on the radio and keeps the channels, zones and contacts: the
+Settings > Privacy > **Zeroize all** erases every key on the radio and keeps the channels, zones and contacts: the
 privacy slots, the traffic keys (AES and the other modes' keys), their copies in RAM and a running key fill session.
 An OTAR net goes with them: the radio's key pair, its keysets and the net's roster (4.1), in a build without OTAR
 too. Such a build has no Net screen to leave a net by, so this is how a radio that joined a net under a build with
 OTAR is taken out of it there; better, leave the net before installing an image without OTAR.
-It runs the same steps as a wipe with Wipe what at Keys only (4.1, 4.2, 4.5), whatever Wipe what is set to, and the
-radio restarts. It needs no wipe code and always asks first, whatever Wipe confirm says: **OK** clears, any other key
+It runs the same steps as a wipe with Zeroize what at Keys only (4.1, 4.2, 4.5), whatever Zeroize what is set to, and the
+radio restarts. It needs no wipe code and always asks first, whatever Zeroize confirm says: **OK** clears, any other key
 goes back. A failure shows as for the wipe (4.5), and **OK** tries the keys again.
 
 It is for handing a radio on, or loading a new key set over a test one: the keys go with real sector erases, not by
@@ -238,7 +238,7 @@ All steps done: the radio restarts (`hal_system_t.reboot`) and comes up on the b
 its codeplug without keys (Keys only).
 
 A step that fails doesn't stop the others: every step runs, RAM is cleared, and the wipe screen lists what failed
-("Wipe incomplete: keys area, settings, codeplug, purge") and stays, with no restart, so the radio is never left half
+("Not finished: keys area, settings, codeplug, purge") and stays, with no restart, so the radio is never left half
 wiped without saying so. OK on that screen runs the wipe again.
 
 | Storage | The wipe |
@@ -251,13 +251,13 @@ A wipe started from another screen than its own (the PIN screen's "Settings lost
 job slot may hold another write at that moment. The UI's tick posts it once the slot is free (`ui_svc_wipe_poll`).
 Until 2026-11-29 only the wipe's own screen and the OTAR engine asked again, so such a wipe could wait for good while
 the radio said it was wiping. When a wipe of that kind ends with a step failed, the same tick says so with a toast,
-"Wipe unfinished: service the radio": there is no screen to list what failed.
+"Zeroize unfinished: service the radio": there is no screen to list what failed.
 
 ### 4.6 A wipe owed at the start
 
 A wipe must not be lost to a power cut, so a mark is saved before anything is erased (`settings_t.otar_wipe_pend`).
 The Nth wrong key PIN ([key-pin.md](key-pin.md) 4.1; in every build with the wipe) and a net control's wipe
-([otar.md](otar.md) 7.5, 32) save it before they answer. Every other wipe (the wipe code, Wipe all keys) saves it as
+([otar.md](otar.md) 7.5, 32) save it before they answer. Every other wipe (the wipe code, Zeroize all) saves it as
 its first step (`zeroize_run`). A whole wipe owed stays a whole one.
 
 | Bits of `otar_wipe_pend` | Meaning |
@@ -297,8 +297,8 @@ only the OTAR engine looked for the mark, so a build without OTAR never ran a wi
 | Case | What happens |
 |---|---|
 | A build with OTAR | The start has run the wipe and cleared or counted the mark before the OTAR engine looks for it (`zz_follow`: a mark of 1 or 2 with no count, at the engine's start only), so nothing is wiped twice. Until 2026-11-29 the engine looked again whenever the net opened: a mark left by a failed run wiped the keys of a join made after it |
-| A flash step failed | No restart: the radio comes up and says "Wipe unfinished: service the radio" (a toast at the UI's first tick). The mark stays, counted. The radio core not answering in time (4.2) is not such a step |
-| It failed at 3 runs (`ZEROIZE_BOOT_TRIES`) | The start leaves the mark alone: nothing is erased or written, the radio comes up as it is and says the same at every start. A flash that fails the same step every time is not worn further, and nothing more is wiped behind the user's back. The owner's own wipe (the wipe code, Wipe all keys) still runs, and ends it when it goes through. The Nth wrong key PIN makes a keys-only mark afresh (a whole wipe owed stays one, with its count) |
+| A flash step failed | No restart: the radio comes up and says "Zeroize unfinished: service the radio" (a toast at the UI's first tick). The mark stays, counted. The radio core not answering in time (4.2) is not such a step |
+| It failed at 3 runs (`ZEROIZE_BOOT_TRIES`) | The start leaves the mark alone: nothing is erased or written, the radio comes up as it is and says the same at every start. A flash that fails the same step every time is not worn further, and nothing more is wiped behind the user's back. The owner's own wipe (the wipe code, Zeroize all) still runs, and ends it when it goes through. The Nth wrong key PIN makes a keys-only mark afresh (a whole wipe owed stays one, with its count) |
 | The power is cut during this wipe | The mark is still there, and the run isn't counted (only a run that came to its end is): the next start runs it again, from its first step. Cutting the power never uses up a try |
 | The power is cut during the save that clears the mark | The set before it is in force, with the mark: one more run on a radio that holds no key |
 | The count can't be saved (the ring takes no save at all) | The mark in the flash is as it was: every start runs it and says "unfinished". Nothing bounds that; such a radio can't save a setting either |
@@ -326,8 +326,8 @@ an older record reads 0, nothing to say), set with the wipe's mark and kept thro
 
 | `zz_why` | Set by | Said at the next start |
 |---|---|---|
-| 2 `SETTINGS_WHY_PIN` | the Nth wrong key PIN (`keypin_try`) | "Keys wiped: too many wrong PINs" |
-| 3 `SETTINGS_WHY_NET` | a net control's ZEROIZE or WIPE taken ([otar.md](otar.md) 7.5) | "Keys wiped by the net control" |
+| 2 `SETTINGS_WHY_PIN` | the Nth wrong key PIN (`keypin_try`) | "Zeroized: too many wrong PINs" |
+| 3 `SETTINGS_WHY_NET` | a net control's ZEROIZE or WIPE taken ([otar.md](otar.md) 7.5) | "Zeroized by net control" |
 | 1 `SETTINGS_WHY_WIPE` | the emergency wipe (the wipe code, the Nth wrong code while locked, the wipe screen) | "Keys wiped" |
 
 Clear all keys from the menu sets nothing: the owner asked for it there. At the UI's first tick after a start, with

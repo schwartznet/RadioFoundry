@@ -221,7 +221,7 @@ manual are this size.
 ### DM-1701 languages
 
 The default image is English and Spanish. Chinese builds in place of Spanish and without satellite tracking: the app
-region is sectors 3-9, 720 KB, and with key fill, the key PIN and the emergency wipe in the image it has no room for
+region is sectors 3-9, 720 KB, and with key fill, the key PIN and the emergency zeroize in the image it has no room for
 a third language ([the feature matrix](../feature-matrix.md#whole-images)). Pick Chinese as the Radio language when
 you install with the web flasher ([Installing](02-installing.md)), or build it:
 

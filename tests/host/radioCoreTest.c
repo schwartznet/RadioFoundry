@@ -4183,18 +4183,28 @@ static void test_dmr_voice_features(void)
 		settings_read(&sv);
 		CHECK(sv.otar.system == 3 && sv.otar.ks_active == 2 && sv.otar.kid_active[0] == 5 &&
 		      (sv.otar.flags & OTAR_F_PREV));
-		// The overlap ends: key 0 dropped and erased from the codeplug (a storage job), key 5 kept
+		// The overlap ends: key 0 dropped, key 5 kept. Key 0 is keyset 1's, the channel's own key loaded by hand (no
+		// OTAR mark): it stays the user's (otar.md 39). Until 2026-11-29 it was erased here, an hour after a join's
+		// first catch-up
+		CHECK(traffic[4] == 0);
 		poll_for(OTAR_GRACE_MS + 1000u);
 		CHECK(!sm.view.otar.has_prev);
-		storage_job_poll();
+		for (int i = 0; i < 4; i++) {
+			storage_job_poll();
+			poll_for(200);
+		}
 		bool k0 = false, k5 = false;
 		for (uint8_t i = 0; i < kv_t3_n; i++) {
 			k0 = k0 || (kv_t3[i].key >= CODEPLUG_KEY_TRAFFIC && kv_t3[i].v[2] == 0 && kv_t3[i].key < 0x1D00u);
 			k5 = k5 || (kv_t3[i].key >= CODEPLUG_KEY_TRAFFIC && kv_t3[i].v[2] == 5 && kv_t3[i].key < 0x1D00u);
 		}
-		CHECK(!k0 && k5);
+		CHECK(k0 && k5);
 		settings_read(&sv);
-		CHECK(!(sv.otar.flags & OTAR_F_PREV));
+		CHECK(!(sv.otar.flags & (OTAR_F_PREV | OTAR_F_OWED)) && sv.otar_erase[0] == 0);
+		// From here every key is OTAR's (marked), as a net's keys after the first: erased once no keyset names it
+		traffic[4] = CODEPLUG_TRAFFIC_F_OTAR;
+		traffic5[4] = CODEPLUG_TRAFFIC_F_OTAR;
+		kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, traffic5, sizeof traffic5);
 		// By the clock: key 0 again next, due a minute from a hand-set time; not before, then at it
 		kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);
 		o.arg = RADIO_OTAR_CLOCK;
@@ -4221,7 +4231,6 @@ static void test_dmr_voice_features(void)
 			traffic8[2] = 8;
 			traffic8[CODEPLUG_TRAFFIC_HDR] ^= 0x88;
 			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 2, traffic7, sizeof traffic7);
-			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 3, traffic8, sizeof traffic8);
 			o.arg = RADIO_OTAR_NEXT;
 			o.arg2 = 7;
 			radio_sm_request(&sm, &o, now);
@@ -4258,6 +4267,8 @@ static void test_dmr_voice_features(void)
 			o.arg2 = 7;
 			radio_sm_request(&sm, &o, now);
 			run(50);
+			// (key 8 stored as it is named: an OTAR key no keyset names is swept, otar.md 39)
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 3, traffic8, sizeof traffic8);
 			o.arg = RADIO_OTAR_NEXT_AT;
 			o.arg2 = 8;
 			radio_sm_request(&sm, &o, now);

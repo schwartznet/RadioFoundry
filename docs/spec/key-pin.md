@@ -4,8 +4,8 @@
 # Key PIN
 
 The key PIN is an optional 4 to 8 digit PIN the radio asks for before it opens its key management: Settings > Privacy
-(the stored keys, the key's settings, Wipe all keys, the wipe code's settings) and Tools > Key fill (sending and
-receiving a key, Generate, the group key, Key updates, Net and everything a net control does from it). Commercial radios
+(the stored keys, the key's settings, Zeroize all, the wipe code's settings) and Tools > Key fill (sending and
+receiving a key, Generate, the group key, OTAR, Net and everything a net control does from it). Commercial radios
 guard key management with a password in the same way. Someone holding a radio without the PIN can still use it (talk,
 listen, change channel) but can't send the net's keys to another radio, look at the stored keys or manage the net.
 Status: built and host-tested (`keypinTest`, the UI flow tests); untested on a radio. Switch: `CONFIG_KEY_PIN`.
@@ -72,7 +72,7 @@ screen stayed and only its keys asked for the PIN).
 
 The unlock is in RAM only (`keypin_state.c`), never stored. It is one byte, and so is the RAM copy of "a PIN is set":
 each is written whole, which is atomic on every MCU built for, so the host paths on other tasks read them without a
-lock (10). A Wipe all keys confirmation left open when the PIN locks again stays (a wipe is followed to its end on its
+lock (10). A Zeroize all confirmation left open when the PIN locks again stays (a wipe is followed to its end on its
 screen) and asks for the PIN at the next key (6), Back still cancelling.
 
 ## 4. The back-off
@@ -103,13 +103,13 @@ power cut in that tenth of a second leaves one try counted, never one too few.
 Flash wear: one settings save for a wrong try, two for the right PIN (the count, then its reset). The back-off limits
 the first; the second is once per unlock.
 
-### 4.1 Wipe after N wrong PINs
+### 4.1 Zeroize after N wrong PINs
 
-Settings > Privacy > **PIN wipe after**: Off (the default), 5 wrong or 10 wrong (`settings_t.kp_wipe`; the row after
+Settings > Privacy > **PIN zeroize after**: Off (the default), 5 wrong or 10 wrong (`settings_t.kp_wipe`; the row after
 Key PIN, behind the PIN like the rest of Privacy; in a build with the emergency wipe, `CONFIG_ZEROIZE`). With it set,
-the Nth wrong PIN in a row wipes every key and keeps the channels: the keys-only wipe, the one Wipe all keys and the
-wipe code's Wipe after run ([zeroize.md](zeroize.md) 3.2), then the restart. The radio says "Too many wrong PINs:
-wiping the keys" and goes Home. The PIN and this setting stay (the keys-only wipe keeps them, 5). Radio silence ends
+the Nth wrong PIN in a row wipes every key and keeps the channels: the keys-only wipe, the one Zeroize all and the
+wipe code's Zeroize after run ([zeroize.md](zeroize.md) 3.2), then the restart. The radio says "Too many wrong PINs:
+zeroizing" and goes Home. The PIN and this setting stay (the keys-only wipe keeps them, 5). Radio silence ends
 with this wipe ([radio-silence.md](radio-silence.md) 4): its Off is behind the PIN that stays. The count stays at
 N until the wipe is done: the wipe's last save sets it to 0 with the mark below. Until 2026-11-29 the Nth try set it
 to 0 itself, so a power cut before the wipe could buy N fresh tries with no wait.
@@ -137,7 +137,7 @@ Injected key presses (the debug link) meet the same rule: with it set, guessing 
 | `kp_hash` | 16 | The hash (2) |
 
 Appended at offsets 608-631 ([settings-store.md](settings-store.md) 3): a record from before reads 0, no PIN. The emergency
-wipe of keys and codeplug clears it (`settings_defaults`). The keys-only wipe and Wipe all keys keep it: the radio's
+wipe of keys and codeplug clears it (`settings_defaults`). The keys-only wipe and Zeroize all keep it: the radio's
 owner still chose it.
 
 **Factory reset.** It resets the settings, the PIN with them, and never touches the codeplug, so the keys stay: a
@@ -167,7 +167,7 @@ no lock. Now it never drops the PIN silently while keys remain.
 
 **Locked** means what a set PIN means while it isn't typed: the key screens ask (6), the cable is guarded
 (`keypin_guard`, 10), Factory reset asks for the PIN (5). But no PIN opens it: there is none, and a new one can't be
-set (`keypin_set` refuses). The PIN screen says "Settings lost: hold OK to wipe the keys". A press says "Hold OK to
+set (`keypin_set` refuses). The PIN screen says "Settings lost: hold OK to zeroize". A press says "Hold OK to
 wipe the keys". OK held runs the keys-only wipe ([zeroize.md](zeroize.md) 3.2): every key goes, the channels stay,
 the radio restarts open with no PIN, and the owner sets a PIN and loads the keys again. The emergency wipe of keys
 and codeplug ends it too. Nothing else does: the firmware has no settings restore that could bring the old PIN back.
@@ -198,7 +198,7 @@ The lock holds through that claim and wipe, whenever the power is cut:
 Until 2026-11-29 the claim left a blank ring of ours and the wipe saved nothing before the keys went: a cut right
 after the claim gave a radio that started open, with no PIN and its keys still stored, and a cut before that cost
 nothing, so it could be tried again. When the claim fails (a sector that doesn't erase) the wipe reports the keys'
-step and nothing restarts; the radio says "Wipe unfinished: service the radio" and stays locked.
+step and nothing restarts; the radio says "Zeroize unfinished: service the radio" and stays locked.
 
 **What can't be told apart, and which way it fails.**
 
@@ -224,15 +224,15 @@ While a PIN is set and the radio is locked:
 | Settings > Privacy (the Settings list, the Privacy row or its digit) | The PIN screen, then Privacy |
 | Find, a Privacy setting by name (`ui_open_setting`) | The PIN screen, then Privacy on that setting's row |
 | Tools > Key fill | The PIN screen, then Key fill |
-| A key screen already open when the PIN locked again (5 minutes, the key lock) | The radio goes Home (3). The Wipe all keys question stays: Back works as ever, any other key asks for the PIN first, does nothing else, and the right PIN goes back to it |
+| A key screen already open when the PIN locked again (5 minutes, the key lock) | The radio goes Home (3). The Zeroize all question stays: Back works as ever, any other key asks for the PIN first, does nothing else, and the right PIN goes back to it |
 | Settings > Advanced > Factory reset | The PIN screen, also while unlocked, then the question (5) |
-| Net > Leave the net, Sanitize the net and its Wipe this radio now ([otar.md](otar.md) 40) | The question and its held OK, then the PIN screen, also while unlocked; the right PIN does it, back on the Net screen (`ui_kp_ask_then`) |
+| Net > Leave the net, Sanitize the net and its Sanitize this radio ([otar.md](otar.md) 40) | The question and its held OK, then the PIN screen, also while unlocked; the right PIN does it, back on the Net screen (`ui_kp_ask_then`) |
 
 One central check does it, in `ui_push`: a push of a guarded screen from a screen that isn't one opens the PIN screen
 instead, and the screen asked for follows the right PIN with its argument (and, for Find, its focused row). The guarded
 screens (`ui_kp_guarded`) are Settings > Privacy and every screen it or Key fill opens: Stored keys, Send this key, the
-key fill session, the group key and Generate, Key updates, Net, Members, Key status, a member and its location, Check members,
-the Wipe Code screen, Wipe all keys and the Key PIN screen when it sets or changes the PIN. A push from one guarded
+key fill session, the group key and Generate, OTAR, Net, Roster, Rekey status, a member and its location, Roll call,
+the Zeroize code screen, Zeroize all and the Key PIN screen when it sets or changes the PIN. A push from one guarded
 screen to another isn't asked again: inside them every key but Back already went through the PIN (the last row above).
 
 **Weakening a channel.** Outside the key screens, what would make a channel talk in the clear or under another key

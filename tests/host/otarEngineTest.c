@@ -6350,7 +6350,7 @@ static void test_away_bounds(void)
 	run(wait + 3000);
 	CHECK(out_n == 0 && away_seen() == 0);
 #if CONFIG_DMR_ROAMING
-	// ... nor a roaming zone's (the review of 2026-11-29, L11: compiled for the DM-32 and never run here)
+	// ... nor a roaming zone's (the review of 2026-11-29, L11: compiled for the radios with roaming and never run here)
 	view.roam.zone_on = true;
 	dmr_channel("OTHER", 464700000u, 1, 1);
 	run(30000);

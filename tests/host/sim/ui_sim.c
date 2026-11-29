@@ -2137,6 +2137,9 @@ uint16_t ui_svc_keys_count(void)
 {
 	return ui_svc_setting_get(UI_SET_PRIVACY_TYPE) != 0 ? 2 : 1;
 }
+#if CONFIG_OTAR
+static bool sim_key_otar;	// "otarkey": the traffic key below is OTAR's key in use
+#endif
 bool ui_svc_key(uint16_t i, struct key_entry_s *e)
 {
 	static const uint8_t seed[2] = { 0x34, 0x12 };
@@ -2159,6 +2162,13 @@ bool ui_svc_key(uint16_t i, struct key_entry_s *e)
 	e->len = sizeof seed;
 	strcpy(e->name, "NXDN Ops");
 	e->kcv_ok = kcv_traffic(4, 1, seed, sizeof seed, e->kcv);
+	e->record = 1;
+#if CONFIG_OTAR
+	if (sim_key_otar) {
+		e->system = view.otar.system;
+		e->key_id = view.otar.kid;
+	}
+#endif
 	return true;
 }
 bool ui_svc_vox(bool on)
@@ -4044,6 +4054,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #endif
 #if CONFIG_OTAR
 	memset(&net_sim, 0, sizeof net_sim);
+	sim_key_otar = false;
 	memset(&wn_sim, 0, sizeof wn_sim);
 	wn_self = 0;
 	memset(&rk_sim, 0, sizeof rk_sim);
@@ -4992,6 +5003,11 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "otarkey") == 0) {	// Stored keys' traffic key is the one OTAR's active keyset names
+		sim_key_otar = true;
+		changed();
+		return true;
+	}
 	if (strcmp(t, "netaway") == 0) {	// the radio tuned away from the net's channel (otar.md 7.8)
 		net_sim.away = true;
 		changed();
@@ -5203,6 +5219,16 @@ static bool run_token(char *t, char *err, size_t len)
 		view.ch.mode = RADIO_MODE_DMR;
 		view.ch.kind = CODEPLUG_KIND_DMR_AES;
 		view.ch.aes_ref = 0;
+		view.dmr.privacy = false;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aeschanlost") == 0) {	// bound to key 2, which the store doesn't hold (ui_svc_aes_key_there)
+		view.ch.mode = RADIO_MODE_DMR;
+		view.ch.kind = CODEPLUG_KIND_DMR_AES;
+		view.ch.system = 2;
+		view.ch.aes_ref = 3;
 		view.dmr.privacy = false;
 		changed();
 		advance(200);
