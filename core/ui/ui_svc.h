@@ -894,6 +894,8 @@ typedef enum {
 				// channel index (an AES channel on the net's keys), else this radio has none and stays
 	UI_EV_NET_AWAY,		// a member is tuned away from its net's channel (otar.md 35), said once per leaving: name =
 				// the net channel's name
+	UI_EV_NET_CHAN_MADE,	// a member joined with nowhere to keep the net's key: ok = an AES channel for it saved at
+				// index (go there), else none could be
 } ui_event_kind_t;
 
 typedef struct {

@@ -12,6 +12,7 @@
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_records.h"
+#include "codeplug/codeplug_tag.h"
 #include "otar/otar_api.h"
 #include "otar/otar_crypto.h"
 #include "otar/otar_keys.h"
@@ -452,6 +453,31 @@ static uint16_t chan_add(const char *name, uint32_t rx, uint32_t tx, uint8_t cc,
 	c->system = aes ? sys : 0xFFu;
 	c->aes_ref = aes ? 1u : 0u;
 	return chans_n;
+}
+// A member joining with nowhere to keep the net's key (manage_joined): the system Generate a key makes, and channels
+// saved after the test's own
+static uint8_t sys_make = 2;	// the system made (CODEPLUG_SYSTEM_NONE: none could be)
+static int sys_makes;
+uint8_t ui_svc_aes_system_make(void)
+{
+	sys_makes++;
+	return sys_make;
+}
+uint16_t codeplug_free_channel(void)
+{
+	for (uint16_t n = 1; n <= CHANS_MAX; n++)
+		if (chans[n].rx_hz == 0)
+			return n;
+	return 0;
+}
+bool codeplug_set_channel(uint16_t n, const channel_t *c)
+{
+	if (n < 1 || n > CHANS_MAX)
+		return false;
+	chans[n] = *c;
+	if (n > chans_n)
+		chans_n = n;
+	return true;
 }
 // The UI's events: the last one and how many
 static ui_event_t ev_last;
@@ -1037,6 +1063,103 @@ static void test_msgnum(void)
 	run(1000);
 	otar_msg_t r;
 	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO && r.msgnum > 1000);
+}
+
+// A new or sanitized radio joins on a plain DMR channel or the VFO (found on air 2026-11-29: a radio sanitized over the
+// air joined again in a car on the VFO and had nowhere to keep the net's key). It saves an AES channel "NET 0E95"-style on
+// the same frequencies, color code and timeslot, on key ID OTAR_CKRS (the net's CKR 1), leaves the channel it joined on
+// as it was, goes there (the UI event), and starts key updates on it once it is there
+static void test_join_plain_makes_net_channel(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_stop(&keys);
+	memset(chans, 0, sizeof chans);
+	chans_n = 0;
+	uint16_t rpt = chan_add("Repeater", 451650000u, 456650000u, 1, 1, false, 0);
+	channel_t was = chans[rpt];
+	sys_make = 2;
+	sys_makes = 0;
+	memset(&view.ch, 0, sizeof view.ch);
+	view.vfo = false;
+	view.channel_number = rpt;
+	view.ch = chans[rpt];
+	int ev0 = ev_n;
+	ui_svc_net_joined();
+	run(1000);
+	CHECK(sys_makes == 1 && chans_n == 2 && !otar_on(&keys));
+	const channel_t *nc = &chans[2];
+	CHECK(nc->kind == CODEPLUG_KIND_DMR_AES && nc->system == 2 && otar_ckr(nc->aes_ref) == 1u &&
+	      nc->aes_ref == OTAR_CKRS + 1u && nc->rx_hz == 451650000u && nc->tx_hz == 456650000u &&
+	      nc->color_code == 1 && nc->timeslot == 1 && strcmp(nc->name, "NET 8B16") == 0);
+	CHECK(memcmp(&chans[rpt], &was, sizeof was) == 0);	// the channel it joined on: as it was
+	CHECK(ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && ev_last.ok && ev_last.index == 2);
+	// Said once while the radio goes there
+	run(2000);
+	CHECK(ev_n == ev0 + 1 && sys_makes == 1);
+	// There: key updates start on its key ID, and HELLO asks the net control for the net's key
+	view.channel_number = 2;
+	view.ch = chans[2];
+	out_n = 0;
+	run(25000);
+	CHECK(otar_on(&keys) && keys.kid_active[0] == OTAR_CKRS);
+	otar_msg_t r;
+	CHECK(out_n >= 1 && outbox[0].dst == PEER_ID && last_out(&r) && r.type == OTAR_HELLO);
+
+	// On the VFO: the same from its settings, the name taken from the net's number
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_stop(&keys);
+	memset(chans, 0, sizeof chans);
+	chans_n = 0;
+	memset(&view.ch, 0, sizeof view.ch);
+	view.vfo = true;
+	view.channel_number = 0;
+	view.ch.mode = RADIO_MODE_DMR;
+	view.ch.rx_hz = 451650000u;
+	view.ch.tx_hz = 456650000u;
+	view.ch.color_code = 3;
+	view.ch.timeslot = 2;
+	ev0 = ev_n;
+	ui_svc_net_joined();
+	run(1000);
+	char want[9];
+	snprintf(want, sizeof want, "NET %04X", (unsigned)NET_ID);
+	CHECK(chans_n == 1 && chans[1].kind == CODEPLUG_KIND_DMR_AES && chans[1].rx_hz == 451650000u &&
+	      chans[1].color_code == 3 && chans[1].timeslot == 2 && strcmp(chans[1].name, want) == 0);
+	CHECK(ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && ev_last.ok && ev_last.index == 1);
+	// Never tuned there (in no zone, or the user went elsewhere): given up after a while, key updates off
+	run(20000);
+	CHECK(!otar_on(&keys));
+	view.vfo = false;
+	view.channel_number = 1;
+	view.ch = chans[1];
+	run(2000);
+	CHECK(!otar_on(&keys));		// a join later starts it again (manage_joined is for the join)
+
+	// No system number free: nothing saved, said once, the radio stays unmanaged
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_stop(&keys);
+	memset(chans, 0, sizeof chans);
+	chans_n = 0;
+	rpt = chan_add("Repeater", 451650000u, 456650000u, 1, 1, false, 0);
+	view.vfo = false;
+	view.channel_number = rpt;
+	view.ch = chans[rpt];
+	sys_make = CODEPLUG_SYSTEM_NONE;
+	ev0 = ev_n;
+	ui_svc_net_joined();
+	run(20000);
+	CHECK(chans_n == 1 && ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && !ev_last.ok && !otar_on(&keys));
+	sys_make = 2;
+	memset(&view.ch, 0, sizeof view.ch);
+	view.channel_number = 0;
+	memset(chans, 0, sizeof chans);
+	chans_n = 0;
 }
 
 // A radio whose keys were all cleared joins on its AES channel: it manages the channel's keys though it holds none,
@@ -7049,6 +7172,7 @@ int main(void)
 	test_ranks();
 	test_nc();
 	test_join_without_key();
+	test_join_plain_makes_net_channel();
 	test_zeroize_member();
 	test_zeroize_nc();
 	test_wipe_radio();

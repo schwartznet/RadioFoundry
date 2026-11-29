@@ -806,6 +806,19 @@ __attribute__((noinline)) static int handle_event(const ui_event_t *ev)
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+	case UI_EV_NET_CHAN_MADE: {
+		// Joined on a plain channel or the VFO (a new or sanitized radio): the net's key needs an AES channel, saved
+		// as "NET" and the net's number on the same frequencies; this radio goes there and key updates start on it
+		bool went = ev->ok && ui_tune_channel(ev->index);
+		banner(UI_BANNER_INFO, false, 0,
+		       ev->ok ? TR(NET_CHAN_MADE, "Net channel saved") : TR(NET_CHAN_NOT_MADE, "No room for a net channel"),
+		       went ? TR(NET_CHAN_MADE_ON, "On it now: the net's key comes next") :
+		       ev->ok ? TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one") :
+		       TR(NET_CHAN_NOT_MADE_WHY, "Free a channel, then join again"));
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
 	case UI_EV_NET_AWAY:
 		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
 		// the Net screen says where the net is all along

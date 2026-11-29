@@ -11,6 +11,7 @@
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_records.h"
+#include "codeplug/codeplug_tag.h"
 #include "dmr/dmrAes.h"
 #include "otar/otar_api.h"
 #include "otar/otar_crypto.h"
@@ -716,6 +717,17 @@ static struct {
 	} lans[4];
 	bool inv_next;		// a member: the next keyset's ACK of an INVENTORY still to send
 	bool manage_due;	// a member just joined: manage the channel's keys if it doesn't yet (ui_svc_net_joined)
+#if CONFIG_DMR_AES
+	// A member that joined on a plain DMR channel or the VFO (a new or sanitized radio): the net channel it saves to
+	// keep the net's key on (manage_joined). state JC_*; from the channel number, 0 the VFO with these settings
+	struct {
+		uint32_t rx_hz, tx_hz, at;
+		uint16_t from, num;
+		uint16_t net_id;
+		uint8_t cc, ts, power;
+		volatile uint8_t state;
+	} jc;
+#endif
 	// A member told to move (MOVE, 7.13): once its ACK is out, the UI goes to channel num (0: none here) and says so
 	struct {
 		bool due;
@@ -3173,8 +3185,98 @@ void ui_svc_net_joined(void)
 // A member just joined that doesn't manage keys: it starts on the AES channel it is on, with that channel's key as
 // its active one, as Net keys > Manage keys does. Its HELLO then tells the net control which key it holds, and the net
 // control sends the net's active key if that isn't it (9). On another channel it stays unmanaged
+#if CONFIG_DMR_AES
+enum { JC_NONE, JC_SAVING, JC_SAVED, JC_FAILED, JC_WAIT };
+#define JC_WAIT_MS	15000u	// a saved net channel not tuned to by then (in no zone, or the user went elsewhere): given up
+
+// The storage task: a copy of the channel the radio joined on (or the VFO's settings) saved as an AES channel on the
+// system Generate a key makes, under key ID OTAR_CKRS (CKR 1, the net's: key IDs 1 to 3 are other CKRs, otar.md 23.5),
+// named "NET" and the net's number. The channel it joined on is left as it was (a public repeater's stays clear)
+static void jc_job(void *ctx)
+{
+	(void)ctx;
+	static channel_t ch;	// large: not on the task's stack
+	uint8_t system = ui_svc_aes_system_make();
+	uint16_t num = codeplug_free_channel();
+	bool ok = system != CODEPLUG_SYSTEM_NONE && num != 0;
+	if (ok && eng.jc.from != 0) {
+		ok = codeplug_channel(eng.jc.from, &ch) && ch.mode == RADIO_MODE_DMR;
+	} else if (ok) {
+		memset(&ch, 0, sizeof ch);
+		ch.mode = RADIO_MODE_DMR;
+		ch.bw = RADIO_BW_12K5;
+		ch.rx_hz = eng.jc.rx_hz;
+		ch.tx_hz = eng.jc.tx_hz;
+		ch.color_code = eng.jc.cc;
+		ch.timeslot = eng.jc.ts;
+		ch.power = eng.jc.power;
+	}
+	if (ok) {
+		static const char hex[] = "0123456789ABCDEF";
+		memset(ch.name, 0, sizeof ch.name);
+		memcpy(ch.name, "NET ", 4);
+		for (unsigned i = 0; i < 4; i++)
+			ch.name[4 + i] = hex[(eng.jc.net_id >> (12u - 4u * i)) & 0x0Fu];
+		ch.kind = CODEPLUG_KIND_DMR_AES;
+		ch.system = system;
+		ch.aes_ref = (uint16_t)(OTAR_CKRS + 1u);
+		ch.aes_opts = 0;
+		ok = codeplug_set_channel(num, &ch);
+	}
+	eng.jc.num = ok ? num : 0u;
+	eng.jc.state = ok ? JC_SAVED : JC_FAILED;
+}
+#endif
+
 static void manage_joined(const radio_view_t *v)
 {
+#if CONFIG_DMR_AES
+	// Nowhere to keep the net's key (a plain DMR channel or the VFO, no key updates yet): an AES channel is made for it,
+	// then this radio goes there, and the next tick starts key updates on it (below)
+	if (!v->otar.on && v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_NONE) {
+		uint32_t now = hal_millis();
+		switch (eng.jc.state) {
+		case JC_NONE: {
+			settings_t *st = settings_begin();
+			eng.jc.net_id = st->otar_net.net_id;
+			settings_end(0);
+			eng.jc.from = v->vfo ? 0u : v->channel_number;
+			eng.jc.rx_hz = v->ch.rx_hz;
+			eng.jc.tx_hz = v->ch.tx_hz;
+			eng.jc.cc = v->ch.color_code;
+			eng.jc.ts = v->ch.timeslot;
+			eng.jc.power = v->ch.power;
+			eng.jc.state = JC_SAVING;
+			if (!storage_job_post(jc_job, NULL))
+				eng.jc.state = JC_NONE;		// another job is running: the next tick tries again
+			return;
+		}
+		case JC_SAVED:
+		case JC_FAILED: {
+			// Said once: the UI goes to the channel saved, or says why none was (every system number or channel
+			// taken, or the write failed)
+			ui_event_t ev;
+			memset(&ev, 0, sizeof ev);
+			ev.kind = UI_EV_NET_CHAN_MADE;
+			ev.ok = eng.jc.state == JC_SAVED;
+			ev.index = eng.jc.num;
+			if (ui_notify(&ev)) {
+				eng.jc.state = JC_WAIT;
+				eng.jc.at = now != 0 ? now : 1u;
+			}
+			return;
+		}
+		case JC_WAIT:
+			if ((uint32_t)(now - eng.jc.at) < JC_WAIT_MS)
+				return;
+			break;
+		default:
+			return;		// saving
+		}
+	}
+	eng.jc.state = JC_NONE;
+	eng.jc.at = 0;
+#endif
 	eng.manage_due = false;
 	// Whether or not the radio holds the channel's key: one whose keys were cleared (or never loaded) manages them
 	// all the same, says HELLO and gets the net's active key as a REKEY flagged now (9), all in the clear (dmr-data.md

@@ -233,6 +233,26 @@ msgid "Its channel is in no zone: add it to one"
 msgstr "Son canal n'est dans aucune zone : ajoutez-le à une"
 
 #: core/ui/ui_app.c
+msgctxt "NET_CHAN_MADE"
+msgid "Net channel saved"
+msgstr "Canal du réseau enregistré"
+
+#: core/ui/ui_app.c
+msgctxt "NET_CHAN_NOT_MADE"
+msgid "No room for a net channel"
+msgstr "Pas de place pour un canal du réseau"
+
+#: core/ui/ui_app.c
+msgctxt "NET_CHAN_MADE_ON"
+msgid "On it now: the net's key comes next"
+msgstr "Dessus maintenant : la clé du réseau arrive ensuite"
+
+#: core/ui/ui_app.c
+msgctxt "NET_CHAN_NOT_MADE_WHY"
+msgid "Free a channel, then join again"
+msgstr "Libérez un canal, puis rejoignez à nouveau"
+
+#: core/ui/ui_app.c
 msgctxt "NET_AWAY_BANNER"
 msgid "Off the net channel"
 msgstr "Hors du canal du réseau"
@@ -5071,6 +5091,11 @@ msgstr "Aucun système correspondant sur le récepteur"
 msgctxt "KF_RES_AMBIGUOUS"
 msgid "More than one system matches on the receiver"
 msgstr "Plusieurs systèmes correspondent sur le récepteur"
+
+#: core/ui/ui_menus.c
+msgctxt "KF_RES_NOT_JOINING"
+msgid "The other radio isn't joining: pick Net > Join a net on it"
+msgstr "L'autre radio ne rejoint pas : choisissez Réseau > Rejoindre un réseau dessus"
 
 #: core/ui/ui_menus.c
 msgctxt "KF_RES_UNSUPPORTED"

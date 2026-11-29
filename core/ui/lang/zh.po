@@ -235,6 +235,26 @@ msgid "Its channel is in no zone: add it to one"
 msgstr "其信道不在任何区域中：请加入区域"
 
 #: core/ui/ui_app.c
+msgctxt "NET_CHAN_MADE"
+msgid "Net channel saved"
+msgstr "网络信道已保存"
+
+#: core/ui/ui_app.c
+msgctxt "NET_CHAN_NOT_MADE"
+msgid "No room for a net channel"
+msgstr "没有空间保存网络信道"
+
+#: core/ui/ui_app.c
+msgctxt "NET_CHAN_MADE_ON"
+msgid "On it now: the net's key comes next"
+msgstr "已切换到该信道：接下来接收网络密钥"
+
+#: core/ui/ui_app.c
+msgctxt "NET_CHAN_NOT_MADE_WHY"
+msgid "Free a channel, then join again"
+msgstr "请释放一个信道，然后重新加入"
+
+#: core/ui/ui_app.c
 msgctxt "NET_AWAY_BANNER"
 msgid "Off the net channel"
 msgstr "不在网络信道上"
@@ -5073,6 +5093,11 @@ msgstr "接收方无匹配系统"
 msgctxt "KF_RES_AMBIGUOUS"
 msgid "More than one system matches on the receiver"
 msgstr "接收方有多个系统匹配"
+
+#: core/ui/ui_menus.c
+msgctxt "KF_RES_NOT_JOINING"
+msgid "The other radio isn't joining: pick Net > Join a net on it"
+msgstr "另一台电台没有在加入：请在它上面选择 网络 > 加入网络"
 
 #: core/ui/ui_menus.c
 msgctxt "KF_RES_UNSUPPORTED"

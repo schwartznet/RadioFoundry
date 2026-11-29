@@ -9341,6 +9341,9 @@ static const ui_scr_def_t key_fill_menu_screen = {
 
 // Any DMR channel; only a direct mode one (radio to radio, not through a repeater) holds the lowest power for the
 // session (2.1): through a repeater the radios must reach it, and it sends on at its own power anyway
+#if CONFIG_OTAR
+static int32_t kf_opened;	// what the session open was started as (UI_KF_ADD: Add to roster)
+#endif
 void ui_kf_open(int32_t key, uint32_t dst)
 {
 	const radio_view_t *v = ui_view();
@@ -9353,6 +9356,9 @@ void ui_kf_open(int32_t key, uint32_t dst)
 	uint32_t own = v->dmr.own_id != 0 ? v->dmr.own_id : (uint32_t)ui_svc_setting_get(UI_SET_DMR_ID);
 	switch (ui_svc_kf_start(key, own, dst, direct)) {
 	case UI_KF_OK:
+#if CONFIG_OTAR
+		kf_opened = key;
+#endif
 		if (ui_frame()->scr == SCR_KEY_SEND)
 			ui_pop();	// the session in its place: Back goes to Stored keys
 		ui_push(SCR_KEY_FILL, !(key == -1 || key == UI_KF_JOIN));	// arg 1: the sender
@@ -9384,7 +9390,14 @@ static const char *kf_why_text(const ui_kf_view_t *k)
 		switch (k->result) {
 		case KF_RES_NO_SYSTEM: return TR(KF_RES_NO_SYSTEM, "No matching system on the receiver");
 		case KF_RES_AMBIGUOUS: return TR(KF_RES_AMBIGUOUS, "More than one system matches on the receiver");
-		case KF_RES_UNSUPPORTED: return TR(KF_RES_UNSUPPORTED, "The receiver can't store that kind of key");
+		case KF_RES_UNSUPPORTED:
+#if CONFIG_OTAR
+			// Add to roster answered so: the other radio was on Receive a key, which takes no join (found in the
+			// field: a sanitized radio's user picked the Key fill menu's first row)
+			if (kf_opened == UI_KF_ADD)
+				return TR(KF_RES_NOT_JOINING, "The other radio isn't joining: pick Net > Join a net on it");
+#endif
+			return TR(KF_RES_UNSUPPORTED, "The receiver can't store that kind of key");
 		case KF_RES_BAD_PAYLOAD: return TR(KF_RES_BAD_PAYLOAD, "The key didn't arrive whole");
 		default: return TR(KF_RES_WRITE_FAILED, "The receiver couldn't save the key");
 		}
