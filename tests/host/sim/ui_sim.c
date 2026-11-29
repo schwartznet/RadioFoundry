@@ -2938,6 +2938,7 @@ void ui_svc_net_view(ui_net_view_t *v)
 	v->pend = net_sim.in && net_sim.pend;
 	v->pend_from = 2;
 	v->pend_lost = 1;
+	v->senior = net_sim.in && net_sim.rank == 1;
 	if (net_sim.in)
 		v->chan = net_sim.chan;
 }
@@ -3107,6 +3108,30 @@ uint8_t ui_svc_net_accept(bool yes)
 	return UI_NET_OK;
 }
 void ui_svc_net_set_remote_wipe(bool on) { net_sim.wipe = on; }
+// In a net the net decides (otar.md 40): the three permissions are the net's
+bool ui_svc_net_decides(void) { return net_sim.in; }
+// Sanitize the net: running until wn:done (every member asked; wn:done keeps the last as no answer, wn:all wiped all)
+static ui_wn_view_t wn_sim;
+static int wn_self;		// this radio's own wipe asked
+uint8_t ui_svc_net_wipe_net(const radio_view_t *v, bool whole)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	memset(&wn_sim, 0, sizeof wn_sim);
+	wn_sim.on = true;
+	wn_sim.whole = whole;
+	wn_sim.total = (uint8_t)(net_sim.n > 0 ? net_sim.n - 1u : 0u);
+	return UI_NET_OK;
+}
+void ui_svc_net_wipe_net_view(ui_wn_view_t *r) { *r = wn_sim; }
+uint8_t ui_svc_net_wipe_net_self(void)
+{
+	if (!wn_sim.tried)
+		return UI_NET_BUSY;
+	wn_self++;
+	return UI_NET_OK;
+}
 void ui_svc_net_set_share_location(bool on) { net_sim.share = on; }
 // Get location: asking, then what the token says (sim_loc_token): a position 1.2 km north-east, its fix 40 s old
 uint8_t ui_svc_net_locate(const radio_view_t *v, uint32_t id)
@@ -3294,7 +3319,7 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	for (uint8_t i = 0; i < net_sim.n; i++)
 		if (net_sim.ids[i] != v->dmr.own_id)
 			rk_sim.ids[rk_sim.n++] = net_sim.ids[i];
-	radio_req_otar(RADIO_OTAR_NEXT, 2);
+	radio_req_otar(RADIO_OTAR_NEXT, 2u | ((uint32_t)(rk_sim.changeover != 0 ? mins : 0u) << 8));
 	return UI_NET_OK;
 }
 uint8_t ui_svc_net_change_over(const radio_view_t *v)
@@ -4019,6 +4044,8 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #endif
 #if CONFIG_OTAR
 	memset(&net_sim, 0, sizeof net_sim);
+	memset(&wn_sim, 0, sizeof wn_sim);
+	wn_self = 0;
 	memset(&rk_sim, 0, sizeof rk_sim);
 	memset(&ros_sim, 0, sizeof ros_sim);
 	memset(&rc_sim, 0, sizeof rc_sim);
@@ -4924,6 +4951,20 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "wn") == 0 && arg != NULL && wn_sim.on) {	// wn:all, wn:done: Sanitize the net asked everyone
+		wn_sim.on = false;
+		wn_sim.tried = true;
+		bool all = strcmp(arg, "all") == 0;
+		wn_sim.wiped = (uint8_t)(all || wn_sim.total == 0 ? wn_sim.total : wn_sim.total - 1u);
+		wn_sim.failed = (uint8_t)(wn_sim.total - wn_sim.wiped);
+		if (wn_sim.failed != 0)
+			wn_sim.no_ans[0] = net_sim.ids[net_sim.n - 1u];
+		if (all)
+			wn_self++;	// as the engine: every member wiped, this radio's own wipe follows
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "rk") == 0 && arg != NULL) {	// rk:ack, rk:fail: the rekey run's next member
 		if (!rk_sim_token(arg)) {
 			snprintf(err, len, "rk:%s: not now", arg);
@@ -5181,6 +5222,13 @@ static bool run_token(char *t, char *err, size_t len)
 		return true;
 	}
 #if CONFIG_OTAR
+	if (strcmp(t, "noutc") == 0) {	// noutc: the clock gone (a restart without GPS)
+		view.otar.clock_ok = false;
+		view.otar.now_min = 0;
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "utc") == 0 && arg != NULL && strlen(arg) == 10) {	// utc:YYMMDDhhmm: the clock, as from GPS
 #define U2(i) ((uint8_t)((arg[i] - '0') * 10 + (arg[(i) + 1] - '0')))
 		uint32_t m = otar_from_civil((uint16_t)(2000u + U2(0)), U2(2), U2(4), U2(6), U2(8));

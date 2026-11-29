@@ -266,7 +266,7 @@ void entropy_stir(const void *d, size_t n, unsigned bits) { (void)d; (void)n; (v
 
 // --- the radio core: the engine's requests applied to a keyset state, as radio_aes.c does
 static otar_keys_t keys;
-static int req_time, req_now, req_drop_prev;
+static int req_time, req_now, req_drop_prev, req_forget;
 static int drop_mode;		// DROP_NEXT: 0 made, 1 the next one lost, 2 held until drop_release, 3 never made
 static int drop_asks;
 static uint32_t drop_held = 0xFFFFu;
@@ -327,6 +327,11 @@ void radio_req_otar(uint8_t op, uint32_t value)
 	}
 	switch (op) {
 	case RADIO_OTAR_START: otar_start(&keys, 0, (uint8_t)value); break;
+	case RADIO_OTAR_FORGET:
+		// As radio_aes.c (otar.md 39): the keys go (radioCoreTest tests which), key updates off
+		req_forget++;
+		otar_stop(&keys);
+		break;
 	case RADIO_OTAR_NEXT_AT: {
 		// As radio_aes.c (radio_sim): the next keyset's old key, named by no keyset now, is erased
 		uint8_t old;
@@ -1086,7 +1091,9 @@ static void test_zeroize_member(void)
 	uint8_t buf[OTAR_MSG_MAX];
 	otar_msg_t m, r;
 
-	// Remote wipe off: REFUSED, under the pair's keys, echoing the ZEROIZE; nothing wiped
+	// Remote wipe off: REFUSED, under the pair's keys, echoing the ZEROIZE; nothing wiped. (Off in a net only as a
+	// build before 2026-11-29 left it, until the next start: otar.md 40)
+	live.otar_wipe = 0;
 	wipes = 0;
 	memset(&m, 0, sizeof m);
 	m.rank = 1;
@@ -1203,7 +1210,8 @@ static void test_wipe_radio(void)
 	run(25000);
 	uint8_t buf[OTAR_MSG_MAX];
 	otar_msg_t m, r;
-	// Remote wipe off: REFUSED, nothing wiped
+	// Remote wipe off (as an older build left it, otar.md 40): REFUSED, nothing wiped
+	live.otar_wipe = 0;
 	wipes = wipe_alls = 0;
 	memset(&m, 0, sizeof m);
 	m.rank = 1;
@@ -1302,8 +1310,12 @@ static void test_silence_remote_member(void)
 	run(1000);
 	CHECK(radio_silence_flag);
 	radio_silence_flag = false;
-	// Remote silence off: REFUSED, nothing changes
+	// Remote silence off (as an older build left it; in a net it can't be turned off now, otar.md 40): REFUSED,
+	// nothing changes
 	ui_svc_net_set_remote_silence(false);
+	ui_svc_net_view(&nv);
+	CHECK(nv.remote_silence);
+	live.otar_sil |= SETTINGS_OSIL_OFF;
 	ui_svc_net_view(&nv);
 	CHECK(!nv.remote_silence);
 	int before = out_n;
@@ -1312,7 +1324,7 @@ static void test_silence_remote_member(void)
 	CHECK(out_n == before + 1 && last_out(&r) && r.result == OTAR_ACK_REFUSED && !radio_silence_flag);
 	ui_svc_net_set_remote_silence(true);
 	// A join sets it on again
-	ui_svc_net_set_remote_silence(false);
+	live.otar_sil |= SETTINGS_OSIL_OFF;
 	ui_svc_net_joined();
 	ui_svc_net_view(&nv);
 	CHECK(nv.remote_silence);
@@ -1812,6 +1824,198 @@ static void test_hello_member(void)
 	before = out_n;
 	run(3600000u);
 	CHECK(out_n == before);
+}
+
+// ===================== a member whose key store was emptied (found on the bench, 2026-11-29): another firmware ran, and
+// the radio came back in its net with key updates off and no key. Ask for the key went nowhere and said nothing
+static void test_key_lost(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_stop(&keys);
+	memset(tek, 0, sizeof tek);
+	memset(&view.ch, 0, sizeof view.ch);
+	run(25000);
+	out_n = 0;
+	// Off an AES channel: said so, nothing started
+	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_NOT_AES && !otar_on(&keys));
+	view.ch.mode = RADIO_MODE_DMR;
+	view.ch.kind = CODEPLUG_KIND_DMR_AES;
+	view.ch.aes_ref = 78;
+	// On the net's AES channel: key updates start on its key reference, and the HELLO names no keyset
+	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_OK && otar_on(&keys) && keys.ks_active == 1);
+	run(500);
+	otar_msg_t r;
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO && r.keyset == 0);
+	// The net control's catch-up, the net's active key flagged now: stored, taken, asked no more
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	rekey_msg(&m, 51, 127, 0x27, OTAR_RK_NOW);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(2000);
+	ui_net_view_t nv;
+	ui_svc_net_view(&nv);
+	CHECK(otar_on(&keys) && keys.ks_active == 51 && keys.kid_active[0] == 127 && tek[127].used && tek[127].k[0] == 0x27);
+	CHECK(nv.hello == UI_HELLO_GOT && last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STORED);
+	// Key updates on, the key's record gone (a codeplug restored): its HELLO names keyset 51, the net control says
+	// "up to date" with its key's check value, which this radio can't match: it asks again naming none, and takes
+	// the catch-up under the same number
+	tek[127].used = false;
+	run(15000);
+	out_n = 0;
+	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_OK);
+	run(500);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO && r.keyset == 51);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_CURRENT;
+	m.echo = r.msgnum;
+	m.keyset = 51;
+	kcv_of(0x27, m.kcv);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(3000);
+	CHECK(out_n == 2 && last_out(&r) && r.type == OTAR_HELLO && r.keyset == 0);
+	rekey_msg(&m, 51, 127, 0x27, OTAR_RK_NOW);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(2000);
+	CHECK(keys.ks_active == 51 && keys.kid_active[0] == 127 && tek[127].used);
+	// No net control on the roster (the codeplug erased since the join), or no key pair: only a join helps, and it
+	// says so
+	otar_stop(&keys);
+	run(15000);
+	kv_n = 0;
+	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_REJOIN && !otar_on(&keys));
+	roster_add(PEER_ID, 1, peer_pub);
+	memset(live.otar_net.priv, 0, sizeof live.otar_net.priv);
+	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_REJOIN);
+	memset(&view.ch, 0, sizeof view.ch);
+}
+
+// ===================== Leave and removed take the net's keys with them (otar.md 39)
+static void test_leave_forgets(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_start(&keys, 0, 77);
+	keys.ks_active = 9;
+	run(1000);
+	int f = req_forget;
+	ui_svc_net_leave();
+	run(1000);
+	CHECK(req_forget == f + 1 && !otar_on(&keys));
+	// Removed by its net control: the same, with its ACK
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_start(&keys, 0, 77);
+	keys.ks_active = 9;
+	run(1000);
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	otar_member_t e;
+	memset(&e, 0, sizeof e);
+	e.id = ENGINE_ID;
+	e.flags = OTAR_M_REVOKED;
+	memcpy(e.pub, eng_pub, 32);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	otar_member_pack(&e, m.rec);
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ROSTER, &m, buf));
+	run(2000);
+	CHECK(req_forget == f + 2 && !otar_on(&keys) && (live.otar_net.flags & OTAR_NET_REMOVED));
+}
+
+// ===================== Sanitize the net (otar.md 40): the authority wipes every member in turn, then itself
+static void test_sanitize_net(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	uint8_t other_pub[32];
+	memset(other_pub, 0x44, sizeof other_pub);
+	// Not a backup net control's: net control 2 under net control 1 is refused
+	setup(2);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 2, eng_pub);
+	run(3000);
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_NOT_FIRST);
+	ui_net_view_t nv;
+	ui_svc_net_view(&nv);
+	CHECK(!nv.senior);
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	roster_add(4677777u, 0, other_pub);	// a member that never answers (off, or its key pair gone)
+	run(3000);
+	ui_svc_net_view(&nv);
+	CHECK(nv.senior);
+	out_n = 0;
+	int w0 = wipes, wa0 = wipe_alls;
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_OK);
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_BUSY && ui_svc_net_wipe(v_now(), PEER_ID, false) == UI_NET_BUSY);
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_ZEROIZE && r.target == PEER_ID);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	// The next member, its tries, no answer: this radio waits, keys kept, and says who
+	ui_wn_view_t w;
+	run(90000);
+	ui_svc_net_wipe_net_view(&w);
+	CHECK(!w.on && w.tried && w.total == 2 && w.wiped == 1 && w.failed == 1 && w.no_ans[0] == 4677777u);
+	CHECK(wipes == w0 && live.otar_net.flags & OTAR_NET_IN);
+	CHECK(ui_svc_net_wipe_net_self() == UI_NET_OK && wipes == w0 + 1);
+	// Everything, every member answering: the whole-radio WIPE to each, then this radio's own whole wipe by itself
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_wipe_net_self() == UI_NET_BUSY);	// not before every member was asked
+	CHECK(ui_svc_net_wipe_net(v_now(), true) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_WIPE && r.target == PEER_ID && wipe_alls == wa0);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(2000);
+	CHECK(wipe_alls == wa0 + 1 && !(live.otar_net.flags & OTAR_NET_IN));	// (its wipe ends the net, and the view)
+}
+
+// ===================== In a net the net decides (otar.md 40): the permissions stay on, a member's turned off by an older
+// build is on again at the start, and the net control's radio silence is its to end
+static void test_net_decides(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	// As an older build left it: all three off
+	live.otar_net.flags = 0;
+	run(500);
+	live.otar_wipe = 0;
+	live.otar_loc_off = 1;
+	live.otar_sil = SETTINGS_OSIL_OFF;
+	live.otar_net.flags = OTAR_NET_IN;
+	run(500);
+	CHECK(live.otar_wipe == 1 && live.otar_loc_off == 0 && !(live.otar_sil & SETTINGS_OSIL_OFF) && saved.otar_wipe == 1);
+	ui_svc_net_set_remote_wipe(false);
+	ui_svc_net_set_share_location(false);
+	ui_svc_net_set_remote_silence(false);
+	CHECK(ui_svc_net_decides() && live.otar_wipe == 1 && live.otar_loc_off == 0 && !(live.otar_sil & SETTINGS_OSIL_OFF));
+	live.otar_sil |= SETTINGS_OSIL_BY_NC;
+	CHECK(ui_svc_net_silence_held());
+	live.otar_sil &= (uint8_t)~SETTINGS_OSIL_BY_NC;
+	CHECK(!ui_svc_net_silence_held());
+	// Removed, or out of the net: the user's again
+	live.otar_net.flags |= OTAR_NET_REMOVED;
+	ui_svc_net_set_remote_wipe(false);
+	CHECK(!ui_svc_net_decides() && live.otar_wipe == 0);
+	live.otar_net.flags &= (uint8_t)~OTAR_NET_REMOVED;
 }
 
 // The engine's "old message number" ACKs to the test's radio so far
@@ -3826,7 +4030,9 @@ static void restart(void)
 	// What wasn't saved is lost, as at a power cut; the engine's RAM is zeroed (until 2026-11-29 this only took the
 	// radio out of the net for 200 ms and back, which kept the message numbers' reservation, the schedule's look,
 	// what was being sent and all of the Net screen's state)
-	saved = live;
+	// (until 2026-11-29 this kept the unsaved settings: saved = live, against what it says; review L12)
+	live = saved;
+	keys = saved.otar;	// the radio task's keysets read from the settings at its start (radio_aes_start)
 	ui_svc_net_test_reset();
 	in_n = 0;
 	next_heard_n = 0;		// the radio task's counts start again too
@@ -6143,6 +6349,18 @@ static void test_away_bounds(void)
 	view.scan = 0;
 	run(wait + 3000);
 	CHECK(out_n == 0 && away_seen() == 0);
+#if CONFIG_DMR_ROAMING
+	// ... nor a roaming zone's (the review of 2026-11-29, L11: compiled for the DM-32 and never run here)
+	view.roam.zone_on = true;
+	dmr_channel("OTHER", 464700000u, 1, 1);
+	run(30000);
+	CHECK(away_seen() == 0);
+	dmr_channel("REAL NET", 464600000u, 1, 1);
+	view.ch.kind = CODEPLUG_KIND_DMR_AES;
+	view.roam.zone_on = false;
+	run(wait + 3000);
+	CHECK(out_n == 0 && away_seen() == 0);
+#endif
 	// ... without a scan the same 30 s are said, and asked about at the return
 	dmr_channel("OTHER", 464700000u, 1, 1);
 	run(30000);
@@ -6823,6 +7041,10 @@ int main(void)
 	test_rejoin_reset_nc();
 	test_hello_nc();
 	test_hello_member();
+	test_key_lost();
+	test_leave_forgets();
+	test_sanitize_net();
+	test_net_decides();
 	test_oos_member();
 	test_oos_nc();
 	test_locate_member();

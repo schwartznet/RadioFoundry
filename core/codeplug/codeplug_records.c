@@ -193,6 +193,8 @@ int codeplug_traffic_keys(uint8_t system, uint8_t alg, codeplug_traffic_fn fn, v
 // Keys owed an erase: asked of their owner at each store (codeplug_traffic_owed) and removed in its sector rewrite
 static codeplug_traffic_owed_fn owed_fn;
 static volatile uint8_t owed_done;
+static uint8_t last_sys = 0xFFu;	// the key codeplug_traffic_key_set stored last (codeplug_traffic_sweep keeps it)
+static uint16_t last_id = 0xFFFFu;
 
 void codeplug_traffic_owed(codeplug_traffic_owed_fn fn)
 {
@@ -212,11 +214,11 @@ bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, cons
 	codeplug_kv_cursor_t c;
 	uint16_t k, hit = 0, top = 0;
 	int n;
-	codeplug_kv_op_t ops[CODEPLUG_TRAFFIC_OWED + 1u];
-	uint8_t nops = 0, owed[CODEPLUG_TRAFFIC_OWED];
+	codeplug_kv_op_t ops[CODEPLUG_TRAFFIC_OWED + CODEPLUG_TRAFFIC_SWEEP + 1u];
+	uint8_t nops = 0, owed[CODEPLUG_TRAFFIC_OWED], keep[CODEPLUG_TRAFFIC_KEEP], nkeep = 0xFFu;
 	if (len == 0 || len > 64u)
 		return false;
-	uint8_t drop = owed_fn != NULL ? owed_fn(system, alg, owed) : 0;
+	uint8_t drop = owed_fn != NULL ? owed_fn(system, alg, owed, keep, &nkeep) : 0;
 	drop = drop > CODEPLUG_TRAFFIC_OWED ? CODEPLUG_TRAFFIC_OWED : drop;
 	// The record of this key if there is one, and the highest record in use. The area keeps its entries in the order
 	// they were written, not sorted (codeplug-settings.md 5), so a jump in the keys walked is no gap: a new key goes
@@ -224,18 +226,26 @@ bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, cons
 	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, (uint16_t)(CODEPLUG_KEY_TRAFFIC + TRAFFIC_MAX - 1u));
 	while ((n = codeplug_kv_next(&c, &k, v, CODEPLUG_TRAFFIC_HDR)) >= 0) {
 		top = k > top ? k : top;
-		if (hit == 0 && n >= (int)CODEPLUG_TRAFFIC_HDR && v[0] == system && v[1] == alg && rec_rd16(&v[2]) == key_id)
-			hit = k;
-		// A key owed an erase goes in this rewrite (the one under key_id is written over)
-		for (uint8_t i = 0; i < drop; i++) {
-			if (n >= (int)CODEPLUG_TRAFFIC_HDR && v[0] == system && v[1] == alg && rec_rd16(&v[2]) == owed[i] &&
-			    owed[i] != key_id && nops < CODEPLUG_TRAFFIC_OWED) {
-				ops[nops].key = k;
-				ops[nops].len = CODEPLUG_KV_REMOVE;
-				ops[nops].value = NULL;
-				nops++;
-				break;
-			}
+		if (n < (int)CODEPLUG_TRAFFIC_HDR || v[0] != system || v[1] != alg)
+			continue;
+		uint16_t id = rec_rd16(&v[2]);
+		if (id == key_id) {
+			hit = hit == 0 ? k : hit;
+			continue;	// written over
+		}
+		// A key owed an erase goes in this rewrite; so does one OTAR stored that its keysets don't name, but the one
+		// stored last (its keyset may not name it yet: a request held over an over), otar.md 39
+		bool gone = false;
+		for (uint8_t i = 0; i < drop; i++)
+			gone |= id == owed[i];
+		bool sweep = nkeep != 0xFFu && (v[4] & CODEPLUG_TRAFFIC_F_OTAR) && !(system == last_sys && id == last_id);
+		for (uint8_t i = 0; sweep && i < nkeep && i < CODEPLUG_TRAFFIC_KEEP; i++)
+			sweep = keep[i] != id;
+		if ((gone && nops < CODEPLUG_TRAFFIC_OWED) || (sweep && nops < CODEPLUG_TRAFFIC_OWED + CODEPLUG_TRAFFIC_SWEEP)) {
+			ops[nops].key = k;
+			ops[nops].len = CODEPLUG_KV_REMOVE;
+			ops[nops].value = NULL;
+			nops++;
 		}
 	}
 	uint16_t at = hit;
@@ -256,16 +266,46 @@ bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, cons
 	v[1] = alg;
 	v[2] = (uint8_t)key_id;
 	v[3] = (uint8_t)(key_id >> 8);
-	v[4] = 0;	// flags
+	v[4] = CODEPLUG_TRAFFIC_F_OTAR;	// flags: OTAR's (its only caller), erased by it once no keyset names it
 	memcpy(&v[CODEPLUG_TRAFFIC_HDR], key, len);
 	ops[nops].key = at;
 	ops[nops].len = (uint16_t)(CODEPLUG_TRAFFIC_HDR + len);
 	ops[nops].value = v;
 	bool ok = codeplug_kv_write(ops, (uint8_t)(nops + 1u));
 	memset(v, 0, sizeof v);
+	if (ok) {
+		last_sys = system;
+		last_id = key_id;
+	}
 	if (ok && drop != 0)
 		owed_done = 1;	// erased (or not there): their owner clears its mark
 	return ok;
+}
+
+int codeplug_traffic_sweep(uint8_t system, uint8_t alg, const uint8_t *keep, uint8_t nkeep)
+{
+	uint8_t v[CODEPLUG_TRAFFIC_HDR];
+	codeplug_kv_cursor_t c;
+	codeplug_kv_op_t ops[CODEPLUG_TRAFFIC_SWEEP];
+	uint8_t n = 0;
+	uint16_t k;
+	int len;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, (uint16_t)(CODEPLUG_KEY_TRAFFIC + TRAFFIC_MAX - 1u));
+	while (n < CODEPLUG_TRAFFIC_SWEEP && (len = codeplug_kv_next(&c, &k, v, sizeof v)) >= 0) {
+		if (len < (int)CODEPLUG_TRAFFIC_HDR || v[0] != system || v[1] != alg || !(v[4] & CODEPLUG_TRAFFIC_F_OTAR))
+			continue;
+		uint16_t id = rec_rd16(&v[2]);
+		bool kept = keep != NULL && system == last_sys && id == last_id;
+		for (uint8_t i = 0; keep != NULL && i < nkeep; i++)
+			kept |= keep[i] == id;
+		if (kept)
+			continue;
+		ops[n].key = k;
+		ops[n].len = CODEPLUG_KV_REMOVE;
+		ops[n].value = NULL;
+		n++;
+	}
+	return n == 0 ? 0 : codeplug_kv_write(ops, n) ? (int)n : -1;
 }
 
 bool codeplug_traffic_key_remove(uint8_t system, uint8_t alg, uint16_t key_id)

@@ -467,6 +467,13 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return ui_svc_keypin_wipe_set(value);
 	}
 #endif
+#if CONFIG_OTAR
+	// Radio silence a net control turned on is its to end, while the radio is in its net (otar.md 40): its SILENCE off
+	// clears the mark first (sil_set). The user's own silence stays the user's
+	if (id == UI_SET_SILENCE && value == 0 && ui_svc_net_silence_held()) {
+		return false;
+	}
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {
 		return key_set(id, value);

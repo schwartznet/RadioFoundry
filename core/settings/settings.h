@@ -278,7 +278,9 @@ typedef struct {
 	// zz_flags: SETTINGS_ZZ_*, bits 4-7 the wrong codes typed while locked before a wipe (0 off). The code itself is
 	// never stored: zz_hash is the first 16 octets of SHA-256("RFZZ1" | UID | zz_salt | code)
 	uint8_t zz_flags;
-	uint8_t zz_reserved[3];		// 0
+	uint8_t zz_why;			// why the keys were wiped, said once at the next start (zeroize.md 4.7): SETTINGS_WHY_*;
+					// 0 nothing to say (was zz_reserved[0]: an older record reads 0)
+	uint8_t zz_reserved[2];		// 0
 	uint32_t zz_salt;
 	uint8_t zz_hash[16];
 	// OTAR keysets (docs/spec/otar.md 8), appended: an older record reads OTAR off. The radio's own progress through
@@ -355,6 +357,9 @@ typedef struct {
 #define SETTINGS_ZZ_KEYS_ONLY		0x02u	// ... a wipe erases the keys only (clear: keys and codeplug)
 #define SETTINGS_ZZ_NO_CONFIRM		0x04u	// ... no confirmation press (clear: OK confirms)
 #define SETTINGS_ZZ_TRIES_SHIFT		4	// ... bits 4-7: wrong codes while locked before a wipe, 0 = off
+#define SETTINGS_WHY_WIPE		1u	// zz_why: the emergency wipe (its code, wrong codes, the wipe screen)
+#define SETTINGS_WHY_PIN		2u	// ... wrong PINs (key-pin.md 4.1)
+#define SETTINGS_WHY_NET		3u	// ... a net control's ZEROIZE or WIPE (otar.md 7.5)
 #define SETTINGS_KP_SET			0x01u	// kp_flags: a key PIN is set
 #define SETTINGS_KP_LOST		0x02u	// ... the settings were lost with keys still stored: locked until they are wiped
 #define SETTINGS_KP_WRONG_SHIFT		4	// ... bits 4-7: consecutive wrong PINs (the back-off, key-pin.md 4)

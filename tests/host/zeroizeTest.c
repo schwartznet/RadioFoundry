@@ -271,8 +271,12 @@ static void test_wipe_all(void)
 {
 	fresh();
 	populate();
+	settings_begin()->zz_why = SETTINGS_WHY_NET;
+	settings_end(0);
 	uint8_t f = zeroize_run(false);
 	CHECK(f == 0);
+	// The settings are the defaults but for why the wipe ran, said at the next start (4.7)
+	CHECK(SETTINGS_FIELD(zz_why) == SETTINGS_WHY_NET);
 	// No copy of a key anywhere
 	CHECK(!found(traffic_key, sizeof(traffic_key)) && !found(sys_secret, sizeof(sys_secret)));
 	CHECK(records_with_key() == 0);
@@ -942,8 +946,11 @@ static void wear_line(const char *what, uint32_t most, uint32_t sum)
 // The key owed an erase, as the radio task names it to a store (radio_aes.c owed_ids, otar.md 37)
 static bool wear_owed_on;
 static uint8_t wear_owed_id;
-static uint8_t wear_owed(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED])
+static uint8_t wear_owed(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED], uint8_t keep[CODEPLUG_TRAFFIC_KEEP],
+			 uint8_t *nkeep)
 {
+	(void)keep;
+	(void)nkeep;	// no sweep of OTAR's keys here (radioCoreTest has it)
 	if (!wear_owed_on || system != 0 || alg != 1) {
 		return 0;
 	}

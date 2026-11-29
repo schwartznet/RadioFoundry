@@ -1755,3 +1755,85 @@ overlap. After every step each traffic key of the system is named by the saved k
 active key is there and holds its octets, and there are at most three. The key IDs go round twice and the keyset
 number over the top. Each new check fails with its fix taken out (the fixes taken out one at a time with an exact
 replace, the file compared with its saved copy after each).
+
+## 39. Old net keys that nothing names, and a member without its key (as built, 2026-11-29)
+
+Found on the bench (all four radios on 34fa630de, net A9DC at keyset 51 / key 127): the net control still held key
+86 from 11-25, two members held 114 and 115 from the night's soak. Every erase so far was of a key a dropped keyset
+named (7.9, 37, 38); a key whose keyset record went away by other means stayed for good: a Leave and a join, a
+codeplug restored from a backup taken while the key was live, another firmware run in between. And a member that came
+back from another firmware still in its net but with key updates off and no key showed nothing, and Ask for the key
+did nothing.
+
+| Found | As built |
+|---|---|
+| A key OTAR stored can't be told from one loaded by hand: a system may hold both (the bench's SNT: keys 1-32 and 77 by hand) | A traffic key record's flags octet ([channel-modes.md](channel-modes.md) 5.4), bit 0 `CODEPLUG_TRAFFIC_F_OTAR`: set by every key OTAR stores (`codeplug_traffic_key_set`, its only caller: a REKEY's key, a catch-up, a net control's own new key). Never set by key fill (`key_store_put` clears it from the payload's flags) or by hand. A codeplug written back by the editor keeps the bit as it was read |
+| Old OTAR keys stay | A sweep removes every record of the managed system with the bit set that no keyset names (active, next, previous, of every CKR) and that isn't owed an erase (37), nor the key stored last (its keyset may not name it yet: a request held over an over). It runs in the rewrite every store makes anyway (`codeplug_traffic_key_set`, with the owed erase: no extra write on the hourly schedule), with every erase job, and in a job of its own at each start (no write when nothing is found). At most 8 records a call |
+| Leave and removal kept the keysets and their keys (a member that left kept the net's key and could still listen) | `RADIO_OTAR_FORGET`: key updates off; the active keyset's key (not keyset 1's: that is the channel's own key the radio started on, the user's) and the next keyset's are erased whether marked or not, the active one named by the saved erase mark over a power cut; then every marked key of the system. Sent by Leave the net and by "Removed from the net". Rejoining: the radio starts on the channel's key as any joining radio (`manage_joined`) and catches up |
+| OTAR keys stored before the mark (86, 114, 115 on the bench) | Nothing tells them from keys loaded by hand: they are not erased by themselves. Settings > Privacy > Stored keys: a held OK on a traffic key asks "Erase SNT #114?", a held OK erases that record (a storage job). Refused for a key a keyset names ("That key is in use now"). The user knows which keys are theirs |
+| A member in its net with key updates off and no key: Ask for the key answered "Turn on Key updates first", which needs the key it lacks; the HELLO never went | Ask for the key (and Turn on key updates, when the key isn't stored) on the net's AES channel starts key updates on the channel's key reference and says HELLO naming no keyset: the net control answers with the net's active key flagged now (9), which the member stores and switches to. Off the net's AES channel: "Needs an AES channel on the net's keys". No key pair, or no net control left on the roster (a codeplug restored or erased since the join): "Join the net again", the only thing that helps. With key updates on and the key's record gone, the HELLO names the keyset, the net control's "up to date" carries its key's check value, the member can't match it and asks again naming none (10), and takes the key under the same number |
+| The Net screen said nothing | A member without its net's key (key updates off, or the channel's key not stored, on the net's channel) reads "No key: ask for it", or "Join the net again" without a key pair, in place of the request's state |
+
+Open points:
+
+- A power cut between Leave's save and its erase job leaves the next keyset's key and the unmarked ones; the marked
+  ones go at the next store or start with key updates on for that system, or by hand.
+- Keyset 1's key (the channel's own) is erased by the existing rule when the radio's first catch-up makes it the
+  previous keyset and its overlap ends (37). If that key was loaded by hand for other channels too, joining a net on
+  that channel erases it: unchanged here.
+- The sweep keeps the key stored last. A key stored and never named keeps one place until the next store.
+
+Tests: `radioCoreTest` (two orphaned marked keys: the next store removes the older in its own rewrite, one write;
+after a key switch the next store removes the other; unmarked 77 and 86 stay; a marked key restored into the codeplug
+goes at the start, a second start writes nothing; FORGET erases the active, the next and a key stored last, keeps 77
+and 86 and clears the mark), `keyStoreTest` (key fill never stores the bit), `otarEngineTest` `test_key_lost` (key
+updates off and the store emptied: not on an AES channel, then the HELLO naming none, the catch-up taken; the key's
+record gone with key updates on: the check value differs, the second HELLO, the key taken under the same number; no
+net control on the roster, no key pair: "join again") and `test_leave_forgets` (Leave and Removed send FORGET). Each
+fails with its fix taken out.
+
+## 40. In a net the net decides; Sanitize the net (as built, 2026-11-29)
+
+The owner's rules: a radio in a net is controlled by the net, and the senior net control can destroy every key (or
+everything) on every radio of the net at once.
+
+### 40.1 The net decides
+
+While a radio is in a net and not removed, its three permissions (Allow wiping 7.5, Allow locating 7.7, Allow
+silencing 7.11) are on and stay on: the rows read "On", dimmed, and OK says "Set by the net"
+(`ui_svc_net_decides`); the setters keep them on. A radio that turned one off under an earlier build has it on again
+when its net opens at the next start (`engine_tick`, saved). Radio silence a net control turned on
+(`SETTINGS_OSIL_BY_NC`) can't be ended by the user while in the net (side key and Settings: "Set by the net"); the
+net control's SILENCE off ends it, and so does leaving the net. The user's own radio silence stays the user's. Leave
+the net is the only way out of all of it: a held OK and, with a key PIN set, the PIN typed fresh (also on a radio
+unlocked a moment ago). Removed from the net, the rows are the user's again.
+
+Not done: a "left the net" notice to the net control (not checked how a build of 743be97f treats an unknown message
+type, so not sent).
+
+### 40.2 Sanitize the net
+
+Threat: radios lost or captured, or the net believed compromised; the senior net control (the authority, 10) ends
+the net's secrets on every radio it can reach. The row "Sanitize the net" is the authority's alone (a backup net
+control sees no row). Up/Down picks before the held OK (and a fresh key PIN when one is set):
+
+| Choice | Each other radio gets | It ends as |
+|---|---|---|
+| Keys only | the keys-only ZEROIZE of 7.5 ("Wipe its keys") | every traffic key, the key pair and the net gone; channels and settings kept |
+| Everything | the whole-radio WIPE of 7.10 ("Wipe whole radio") | keys, the codeplug (channels, zones, contacts, systems), every setting to its default; it restarts in its factory state (zeroize.md 4.3) |
+
+The messages are the existing per-member ones, each under that member's own pair keys and MAC: never a group
+message, which any holder of the traffic key could forge. The member list is walked in turn (removed members
+included: one removed silently still holds its pair keys), one member at a time through the single wipe's machinery
+and its tries (3, 20 s apart). The Net screen says "Sanitizing: 2 of 3 done, no answer 1" and the first three
+members that didn't answer. No member is added and no new key goes out meanwhile. When every member answered
+"wiped", the net control wipes itself the same way, which ends the net. Otherwise the row becomes "Wipe this radio
+now", whose question says how many radios didn't answer and keep their keys. A radio that is off or out of range
+can't be reached: it keeps everything until it is.
+
+Tests: `otarEngineTest` `test_sanitize_net` (a backup refused; keys only with one member answering and one never:
+the ZEROIZE to each, the count, the net control waits and wipes itself when told; everything: the WIPE, then its own
+whole wipe by itself), `test_net_decides` (the three permissions forced on at the start and kept on, the net
+control's silence held, a removed radio's own again); `uiFlowTest` (the fixed rows and their toast; Sanitize the
+net: its question, the choice, a press of OK says nothing, the progress, who didn't answer, the last step; Leave with
+a key PIN asks it, a wrong PIN leaves nothing). Each fails with its fix taken out.

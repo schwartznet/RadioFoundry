@@ -118,7 +118,7 @@ static key_put_t traffic(uint8_t type, const uint8_t *identity, uint8_t id_len, 
 	p.type = type;
 	p.alg = ALG;
 	p.key_id = key_id;
-	p.flags = 0x01;
+	p.flags = 0x11;		// 0x01 is CODEPLUG_TRAFFIC_F_OTAR: never stored from a key filled (otar.md 39)
 	p.id_len = id_len;
 	if (id_len != 0)
 		memcpy(p.identity, identity, id_len);
@@ -246,7 +246,7 @@ static void test_traffic(void)
 	uint8_t key[KEY_STORE_MAX_LEN];
 	CHECK(codeplug_traffic_key(3, ALG, 0x0001, key, sizeof key) == 16 && memcmp(key, k1, 16) == 0);
 	key_entry_t e;
-	CHECK(entry_of(CODEPLUG_KEY_TRAFFIC + 1, &e, key) && e.system == 3 && e.key_id == 1 && e.flags == 0x01 &&
+	CHECK(entry_of(CODEPLUG_KEY_TRAFFIC + 1, &e, key) && e.system == 3 && e.key_id == 1 && e.flags == 0x10 &&
 	      e.kcv_ok && memcmp(e.kcv, kcv, KCV_LEN) == 0 && strcmp(e.name, "Wide") == 0);
 	CHECK(traffic_count() == 2);
 

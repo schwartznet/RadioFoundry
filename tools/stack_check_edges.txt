@@ -41,3 +41,8 @@ lib two_way_long_needle 0
 # Floating point conversions (%e %f %g) only: RadioFoundry formats with %d and %s (snprintf in core/dmr). Without them the
 # C-SKY newlib's snprintf needs about 0.6 KB, with them 2 KB
 lib _dtoa_r 0
+
+# Calls through a table the sources fill positionally or in another file (the review of 2026-11-29, T1): until then
+# both were counted as nothing. A screen's leave() as the UI pops it (ui_app.c left), and a privacy scheme's keystream
+file core/ui/ui_app.c core/ui/ui_satellite.c:satellite_leave core/ui/ui_menus.c:bt_leave
+file core/dmr/dmrPrivacy.c core/dmr/dmrPrivacy.c:motorolaVoiceFrame core/dmr/dmrPrivacy.c:anytoneVoiceFrame

@@ -8281,6 +8281,7 @@ static uint16_t kp_to_arg, kp_to_focus;
 static bool kp_to_focused;
 static bool kp_to_import;	// KP_ASK: the right PIN starts a zone offer's import into zone kp_to_arg (kp_ask_import)
 static bool kp_to_silence;	// KP_ASK: the right PIN ends radio silence (ui_kp_ask_silence)
+static void (*kp_to_do)(void);	// KP_ASK: the right PIN does this, back on the screen under it (ui_kp_ask_then)
 static char kp_text[64];	// the body
 static char kp_toast[48];	// a wrong PIN's toast (its own: the body is built again at every draw)
 
@@ -8324,7 +8325,14 @@ uint16_t ui_kp_target(uint8_t scr, uint16_t arg)
 	kp_to_focused = false;
 	kp_to_import = false;
 	kp_to_silence = false;
+	kp_to_do = NULL;
 	return KP_ASK;
+}
+
+void ui_kp_ask_then(void (*fn)(void))
+{
+	ui_kp_ask(SCR_COUNT, 0);
+	kp_to_do = fn;
 }
 
 void ui_kp_ask(uint8_t scr, uint16_t arg)
@@ -8486,12 +8494,16 @@ static void kp_submit_ask(void)
 		uint8_t scr = kp_to_scr;
 		uint16_t arg = kp_to_arg, focus = kp_to_focus;
 		bool focused = kp_to_focused, import = kp_to_import, silence = kp_to_silence;
+		void (*then)(void) = kp_to_do;
 		kp_to_scr = SCR_COUNT;
 		kp_to_focused = false;
 		kp_to_import = false;
 		kp_to_silence = false;
+		kp_to_do = NULL;
 		ui_kp_unlock();
 		ui_pop();
+		if (then != NULL)
+			then();
 		if (scr < SCR_COUNT) {
 			ui_push(scr, arg);
 			if (focused && ui_frame()->scr == scr)
@@ -9056,9 +9068,72 @@ static void keys_item(uint16_t i, ui_item_t *it)
 		str_copy(it->value, sizeof it->value, "-");
 }
 
+#if CONFIG_OTAR
+// Erase a traffic key (otar.md 39): a held OK on its row asks, a held OK says yes. For an old net key OTAR stored before
+// its keys were marked as OTAR's, which nothing tells from a key loaded by hand: the user knows which are theirs. Not a
+// key a keyset names
+static key_entry_t keys_del;	// record 0: no question
+static int otar_ask_key(const input_event_t *ev, bool hard);
+static const char *otar_ask_hint(bool hard);
+
+static const char *keys_body(void)
+{
+	if (keys_del.record == 0)
+		return NULL;
+	sbuf_t b;
+	sb_init(&b, id_body, sizeof id_body);
+	sb_str(&b, TR(KEYS_ASK_ERASE, "Erase "));
+	sb_str(&b, keys_del.name);
+	sb_str(&b, " #");
+	sb_u32(&b, keys_del.key_id, 1);
+	sb_str(&b, TR(NET_ASK_CO_END, "?"));
+	return id_body;
+}
+
+static const char *keys_hint(void)
+{
+	return keys_del.record != 0 ? otar_ask_hint(true) :
+#if CONFIG_KEY_FILL
+	       TR(HINT_OK_SEND_BACK, "OK send  Back");
+#else
+	       TR(HINT_BACK, "Back");
+#endif
+}
+
+static bool keys_key(const input_event_t *ev)
+{
+	if (keys_del.record == 0)
+		return false;
+	int yes = otar_ask_key(ev, true);
+	if (yes >= 0) {
+		if (yes)
+			ui_toast(ui_svc_key_erase(keys_del.record) ? TR(KEYS_ERASED, "Key erased") :
+				 TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+		keys_del.record = 0;
+		ui_dirty();
+	}
+	return true;
+}
+#endif
+
 static void keys_select(uint16_t i, bool hold)
 {
 	(void)hold;
+#if CONFIG_OTAR
+	if (hold) {
+		const radio_otar_view_t *o = &ui_view()->otar;
+		if (!ui_svc_key(i, &keys_del) || keys_del.cls != KCV_CLASS_TRAFFIC) {
+			keys_del.record = 0;
+		} else if (o->on && keys_del.system == o->system &&
+			   ((o->has_kid && keys_del.key_id == o->kid) || (o->has_next && keys_del.key_id == o->next_kid) ||
+			    (o->has_prev && keys_del.key_id == o->prev_kid))) {
+			ui_toast(TR(NK_WHY_SAME, "That key is in use now"));
+			keys_del.record = 0;
+		}
+		ui_dirty();
+		return;
+	}
+#endif
 #if CONFIG_KEY_FILL
 	key_entry_t e;
 	if (!ui_svc_key(i, &e))
@@ -9075,8 +9150,14 @@ static void keys_select(uint16_t i, bool hold)
 }
 
 static const ui_scr_def_t keys_screen = {
-	.name = "keys", .flags = SF_LIST, .prefix = TRN(SET_LABEL_PRIVACY_KEYS, "Stored keys"),
-#if CONFIG_KEY_FILL
+	.name = "keys", .prefix = TRN(SET_LABEL_PRIVACY_KEYS, "Stored keys"),
+#if CONFIG_OTAR
+	.flags = SF_LIST | SF_HINT_FN, .hint_fn = keys_hint, .body = keys_body, .key = keys_key,
+#else
+	.flags = SF_LIST,
+#endif
+#if CONFIG_OTAR
+#elif CONFIG_KEY_FILL
 	.hint = TRN(HINT_OK_SEND_BACK, "OK send  Back"),
 #else
 	.hint = TRN(HINT_BACK, "Back"),
@@ -9797,6 +9878,8 @@ static uint32_t nk_next_value(uint8_t kid)
 	return kid | ((uint32_t)nk_mins[nk_when] << 8);
 }
 
+static void net_ask_key(const radio_view_t *v);
+
 static void nk_select(uint16_t i, bool hold)
 {
 	(void)hold;
@@ -9808,6 +9891,8 @@ static void nk_select(uint16_t i, bool hold)
 		    ui_svc_aes_key_there(v->ch.system, (uint8_t)(v->ch.aes_ref - 1u))) {
 			radio_req_otar(RADIO_OTAR_START, (uint8_t)(v->ch.aes_ref - 1u));
 			ui_toast(TR(NK_STARTED, "Key updates on"));
+		} else if (nk_member()) {
+			net_ask_key(v);		// a member without the key: its net control has it (otar.md 9)
 		} else {
 			ui_toast(TR(NK_NEEDS_AES, "Needs an AES channel with its key"));
 		}
@@ -9947,7 +10032,7 @@ static void nk_enter(void)
 // The fingerprint is the radio's public key's, which another radio's Members list shows for it
 enum { NET_START, NET_JOIN, NET_MEMBERS, NET_ADD, NET_REKEY, NET_RK_WHEN, NET_STATUS, NET_CHANGE_OVER, NET_ROSTER,
        NET_TAKE_OVER, NET_WIPE_OK, NET_ACCEPT, NET_REFUSE, NET_LEAVE, NET_SCHED, NET_TIME, NET_REQUEST, NET_SHARE_LOC,
-       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_ROWS };
+       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ROWS };
 static const uint8_t net_sched_days[] = { 0, OTAR_SCHED_HOURS | 1u, OTAR_SCHED_HOURS | 6u, OTAR_SCHED_HOURS | 12u, 1, 7,
 					   30 };	// Rekey every (otar.md 9)
 static uint8_t net_rk_when = 1;	// Key change: index into nk_mins, 5 min each time Net opens
@@ -9974,6 +10059,41 @@ static bool net_ask_hard(void)
 }
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
+
+static bool wn_running(void)
+{
+	ui_wn_view_t w;
+	ui_svc_net_wipe_net_view(&w);
+	return w.on;
+}
+
+// Leave the net, Sanitize the net and this radio's own wipe after it (otar.md 40): with a key PIN set, the PIN typed
+// first, also on a radio unlocked a moment ago (as a factory reset, key-pin.md 5), then done
+static void net_do_leave(void)
+{
+	ui_svc_net_leave();
+	ui_toast(TR(NET_LEFT, "Left the net"));
+}
+static bool wn_whole;	// Sanitize the net: everything (the choice the question showed)
+static void net_do_wn(void)
+{
+	if (ui_svc_net_wipe_net(ui_view(), wn_whole) != UI_NET_OK)
+		ui_toast(TR(NET_WHY_BUSY, "A new key is going out"));
+}
+static void net_do_wn_self(void)
+{
+	(void)ui_svc_net_wipe_net_self();
+}
+static void net_after_pin(void (*fn)(void))
+{
+#if CONFIG_KEY_PIN
+	if (ui_svc_keypin_is_set()) {
+		ui_kp_ask_then(fn);
+		return;
+	}
+#endif
+	fn();
+}
 // The rows (otar.md 9, 10, 20): not in a net, Start and Join. In one: Members, the net control's rows (Take over on
 // net control 2-4), Remote wipe, Share location, Leave, and last a take over to accept or refuse: after every other
 // row, so none moves under a finger when it comes (first, an OK or a 1 meant for Members accepted it)
@@ -10004,6 +10124,8 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 			out[k++] = NET_TAKE_OVER;
 		out[k++] = NET_SCHED;
 		out[k++] = NET_TIME;
+		if (n.senior)
+			out[k++] = NET_WIPE_NET;	// the authority alone (otar.md 40)
 	}
 	out[k++] = NET_WIPE_OK;
 	out[k++] = NET_SHARE_LOC;	// a net control may ask where this radio is (LOCATE, otar.md 7.7)
@@ -10079,7 +10201,8 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_REQUEST, "Ask for the key"), TRN(NET_SHARE_LOC, "Allow locating"),
 					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Change switch time"),
 					 TRN(NET_CANCEL, "Cancel new key"), TRN(NET_CHECK, "Check members"),
-					 TRN(NET_REMOTE_SILENCE, "Allow silencing"), TRN(NET_GO, "Move net to channel") };
+					 TRN(NET_REMOTE_SILENCE, "Allow silencing"), TRN(NET_GO, "Move net to channel"),
+					 TRN(NET_WIPE_NET, "Sanitize the net") };
 	uint8_t row = net_row(i);
 	if (row == NET_MOVE || row == NET_CANCEL) {	// listed while a new key goes out; dimmed in the moment the run ends
 		ui_rekey_view_t rk;
@@ -10088,22 +10211,24 @@ static void net_item(uint16_t i, ui_item_t *it)
 			it->flags |= UI_ITEM_DIM;
 	}
 	str_copy(it->label, sizeof it->label, tr(names[row]));
+	if ((row == NET_WIPE_OK || row == NET_SHARE_LOC || row == NET_SIL_OK) && ui_svc_net_decides())
+		it->flags |= UI_ITEM_DIM;	// on, set by the net (otar.md 40): OK says so
+	if (row == NET_WIPE_NET) {
+		ui_wn_view_t w;
+		ui_svc_net_wipe_net_view(&w);
+		if (w.tried && w.failed != 0)
+			str_copy(it->label, sizeof it->label, TR(NET_WN_SELF, "Wipe this radio now"));
+	}
 	if (row == NET_RK_WHEN) {
 		sbuf_t b;
 		sb_init(&b, it->value, sizeof it->value);
 		nk_when_text(&b, nk_mins[net_rk_when]);
-	} else if (row == NET_WIPE_OK) {
+	} else if (row == NET_WIPE_OK || row == NET_SHARE_LOC || row == NET_SIL_OK) {
 		ui_net_view_t n;
 		net_view_now(&n);
-		str_copy(it->value, sizeof it->value, n.remote_wipe ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
-	} else if (row == NET_SHARE_LOC) {
-		ui_net_view_t n;
-		net_view_now(&n);
-		str_copy(it->value, sizeof it->value, n.share_location ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
-	} else if (row == NET_SIL_OK) {
-		ui_net_view_t n;
-		net_view_now(&n);
-		str_copy(it->value, sizeof it->value, n.remote_silence ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
+		bool on = ui_svc_net_decides() || (row == NET_WIPE_OK ? n.remote_wipe : row == NET_SHARE_LOC ? n.share_location :
+						   n.remote_silence);
+		str_copy(it->value, sizeof it->value, on ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 	} else if (row == NET_CHAN) {
 		ui_net_view_t n;
 		net_view_now(&n);
@@ -10184,6 +10309,23 @@ static const char *net_body(void)
 		sb_str(&b, TR(NET_ASK_REVOKED, " is removed for good"));
 		return id_body;
 	}
+	if (net_ask == NET_WIPE_NET) {
+		// Sanitize the net (otar.md 40): what goes, said plainly; Up/Down picks. Then this radio's own wipe, with who
+		// keeps their keys
+		ui_wn_view_t w;
+		ui_svc_net_wipe_net_view(&w);
+		if (net_ask_n == 2u) {
+			sb_u32(&b, w.failed, 1);
+			sb_str(&b, TR(NET_WN_KEEP, " didn't answer: they keep their keys. Wipe this radio?"));
+		} else if (net_ask_n == 1u) {
+			sb_str(&b, TR(NET_WN_ALL, "Everything: erase every radio: keys, channels, settings. Can't be undone"));
+		} else {
+			sb_str(&b, TR(NET_WN_KEYS, "Keys only: every radio's keys erased. Can't be undone"));
+		}
+		if (net_ask_n < 2u)
+			sb_str(&b, TR(NET_WN_PICK, " (Up/Down)"));
+		return id_body;
+	}
 	if (net_ask == NET_SCHED) {	// "New key every: 6 hours? Up/Down changes it"
 		sb_str(&b, TR(NET_SCHED, "New key every"));
 		sb_str(&b, ": ");
@@ -10258,7 +10400,16 @@ static const char *net_body(void)
 				sb_str(&b, TR(NET_AWAY, "The net is on "));
 				net_chan_name(&b, &n.chan);
 			}
-			if (n.rank == 0 && n.hello != UI_HELLO_NONE) {	// its request for keys (otar.md 9)
+			// A member without its net's key (key updates off, or the key not stored, on the net's channel): said,
+			// with what helps. Found on the bench: a radio whose key store another firmware emptied showed nothing
+			const radio_view_t *rv = ui_view();
+			bool no_key = n.rank == 0 && n.hello != UI_HELLO_ASKING && n.hello != UI_HELLO_CURRENT &&
+				      (!rv->otar.on || (ui_home_no_key(rv) && rv->ch.system == rv->otar.system &&
+							ui_svc_net_on_chan(rv)));
+			if (no_key) {
+				sb_chr(&b, '\n');
+				sb_str(&b, n.has_key ? TR(NET_NO_TRAFFIC_KEY, "No key: ask for it") : TR(NET_REJOIN, "Join the net again"));
+			} else if (n.rank == 0 && n.hello != UI_HELLO_NONE) {	// its request for keys (otar.md 9)
 				sb_chr(&b, '\n');
 				sb_str(&b, n.hello == UI_HELLO_ASKING ? TR(NET_HELLO_ASKING, "Asking for the key") :
 					   n.hello == UI_HELLO_CURRENT ? TR(NET_HELLO_CURRENT, "Key up to date") :
@@ -10267,6 +10418,22 @@ static const char *net_body(void)
 		}
 	} else {
 		sb_str(&b, TR(NET_NOT_IN, "Not in a net"));
+	}
+	// Sanitize the net's progress (otar.md 40), second: "Sanitizing: 2 of 3 done" (a small screen shows two lines)
+	ui_wn_view_t w;
+	ui_svc_net_wipe_net_view(&w);
+	bool wn_shown = n.in_net && n.rank != 0 && (w.on || w.tried);
+	if (wn_shown) {
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NET_WN_DONE, "Sanitizing: "));
+		sb_u32(&b, w.wiped, 1);
+		sb_str(&b, TR(NET_REKEY_OF, " of "));
+		sb_u32(&b, w.total, 1);
+		sb_str(&b, TR(NET_WN_OF_DONE, " done"));
+		if (w.failed != 0) {
+			sb_str(&b, TR(NET_ROSTER_FAILED, ", no answer "));
+			sb_u32(&b, w.failed, 1);
+		}
 	}
 	sb_chr(&b, '\n');
 	if (n.has_key) {
@@ -10280,6 +10447,21 @@ static const char *net_body(void)
 		sb_chr(&b, '\n');
 		sb_str(&b, n.run_wait == 1 ? TR(NET_RUN_WAIT, "New key waits: go to the net channel") :
 			   TR(NET_RUN_LOST, "New key lost: send a new key"));
+	}
+	// A key switch by the clock and no clock (a restart without GPS): it waits for one, or for a member's proof (38),
+	// or for Switch to new key; until 2026-11-29 nothing said so (the review's O1)
+	// ... then who didn't answer (otar.md 40)
+	if (wn_shown) {
+		for (unsigned j = 0; j < UI_WN_SHOW && j < w.failed; j++) {
+			sb_chr(&b, '\n');
+			sb_u32(&b, w.no_ans[j], 1);
+			sb_str(&b, TR(NET_WN_NO_ANSWER, ": no answer"));
+		}
+	}
+	const radio_otar_view_t *ov = &ui_view()->otar;
+	if (n.in_net && n.rank != 0 && ov->has_next && ov->by_clock && !ov->clock_ok) {
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NET_WAIT_CLOCK, "Waiting for a clock"));
 	}
 	if (n.in_net && n.rank != 0 && n.sched_held) {
 		// Due, and held back by a next key not changed over yet (otar.md 32): the schedule stood still, nothing said
@@ -10337,8 +10519,10 @@ static void net_confirmed(uint8_t row)
 		default: ui_toast(TR(NET_WHY_NO_NEXT, "No new key to switch to")); break;
 		}
 	} else if (row == NET_LEAVE) {
-		ui_svc_net_leave();
-		ui_toast(TR(NET_LEFT, "Left the net"));
+		net_after_pin(net_do_leave);
+	} else if (row == NET_WIPE_NET) {
+		wn_whole = net_ask_n == 1u;
+		net_after_pin(net_ask_n == 2u ? net_do_wn_self : net_do_wn);
 	} else if (row == NET_TAKE_OVER) {
 		uint8_t lost = 0;
 		uint8_t r = ui_svc_net_take_over(v, &lost);
@@ -10396,6 +10580,19 @@ static void net_confirmed(uint8_t row)
 	}
 }
 
+// Ask for the key (otar.md 9), from the Net screen and from Key updates' Turn on key updates when the key isn't stored:
+// what came of it said every time
+static void net_ask_key(const radio_view_t *v)
+{
+	switch (ui_svc_net_request_keys(v)) {
+	case UI_NET_OK: ui_toast(TR(NET_HELLO_ASKING, "Asking for the key")); break;
+	case UI_NET_NOT_AES: ui_toast(TR(NET_WHY_GO_AES, "Needs an AES channel on the net's keys")); break;
+	case UI_NET_REJOIN: ui_toast(TR(NET_REJOIN, "Join the net again")); break;
+	case UI_NET_BUSY: ui_toast(TR(NM_INV_BUSY, "Still asking")); break;
+	default: ui_toast(TR(NM_WHY_MEMBER, "Not for this radio")); break;
+	}
+}
+
 static void net_select(uint16_t i, bool hold)
 {
 	(void)hold;
@@ -10411,7 +10608,22 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_JOIN: ui_kf_open(UI_KF_JOIN, 0); break;
 	case NET_MEMBERS: ui_push(SCR_NET_MEMBERS, 0); break;
+	case NET_WIPE_NET: {
+		ui_wn_view_t w;
+		ui_svc_net_wipe_net_view(&w);
+		if (w.on) {
+			ui_toast(TR(NET_WN_ON, "Sanitizing the net"));
+		} else {
+			net_ask = NET_WIPE_NET;
+			net_ask_n = w.tried && w.failed != 0 ? 2u : 0u;	// 2: this radio's own wipe, the members done
+		}
+		break;
+	}
 	case NET_ADD:
+		if (wn_running()) {
+			ui_toast(TR(NET_WN_ON, "Sanitizing the net"));	// nobody joins a net being sanitized (otar.md 40)
+			break;
+		}
 		net_typing = true;
 		net_typed = 0;
 		net_typed_n = 0;
@@ -10442,22 +10654,23 @@ static void net_select(uint16_t i, bool hold)
 			net_ask = NET_TAKE_OVER;
 		break;
 	}
-	case NET_WIPE_OK: {
-		ui_net_view_t n;
-		net_view_now(&n);
-		ui_svc_net_set_remote_wipe(!n.remote_wipe);
-		break;
-	}
-	case NET_SHARE_LOC: {
-		ui_net_view_t n;
-		net_view_now(&n);
-		ui_svc_net_set_share_location(!n.share_location);
-		break;
-	}
+	case NET_WIPE_OK:
+	case NET_SHARE_LOC:
 	case NET_SIL_OK: {
+		// In a net the net decides (otar.md 40): on, and only Leave the net ends them
+		if (ui_svc_net_decides()) {
+			ui_toast(TR(NET_SET_BY_NET, "Set by the net"));
+			break;
+		}
 		ui_net_view_t n;
 		net_view_now(&n);
-		ui_svc_net_set_remote_silence(!n.remote_silence);
+		uint8_t r = net_row(i);
+		if (r == NET_WIPE_OK)
+			ui_svc_net_set_remote_wipe(!n.remote_wipe);
+		else if (r == NET_SHARE_LOC)
+			ui_svc_net_set_share_location(!n.share_location);
+		else
+			ui_svc_net_set_remote_silence(!n.remote_silence);
 		break;
 	}
 	case NET_ACCEPT: net_ask = NET_ACCEPT; break;
@@ -10535,12 +10748,7 @@ static void net_select(uint16_t i, bool hold)
 			ui_push(SCR_NET_GO, 0);
 		break;
 	case NET_REQUEST:
-		switch (ui_svc_net_request_keys(v)) {
-		case UI_NET_OK: ui_toast(TR(NET_HELLO_ASKING, "Asking for the key")); break;
-		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Turn on Key updates first")); break;
-		case UI_NET_BUSY: ui_toast(TR(NM_INV_BUSY, "Still asking")); break;
-		default: ui_toast(TR(NM_WHY_MEMBER, "Not for this radio")); break;
-		}
+		net_ask_key(v);
 		break;
 	default: break;
 	}
@@ -10564,6 +10772,15 @@ static bool net_key(const input_event_t *ev)
 		    (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
 			if (ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP) {
 				net_ask_n = (uint8_t)((net_ask_n + 1u) % sizeof net_sched_days);
+				ui_dirty();
+			}
+			return true;
+		}
+		// Sanitize the net: Up/Down picks keys only or everything, before the held OK (otar.md 40)
+		if (net_ask == NET_WIPE_NET && net_ask_n < 2u &&
+		    (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
+			if (ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP) {
+				net_ask_n ^= 1u;
 				ui_dirty();
 			}
 			return true;

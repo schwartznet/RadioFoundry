@@ -6,6 +6,8 @@
 #if CONFIG_ZEROIZE
 #include "ui/ui_svc.h"
 #include "board.h"
+#include "hal_time.h"
+#include "settings/settings.h"
 #include "storage/storage.h"
 #include "zeroize/zeroize.h"
 
@@ -91,7 +93,22 @@ static bool start(bool keys_only, bool all)
 
 bool ui_svc_wipe_start(void)
 {
+	settings_t *st = settings_begin();
+	st->zz_why = SETTINGS_WHY_WIPE;		// said at the next start (zeroize.md 4.7)
+	settings_end(0);
 	return start(false, false);
+}
+
+// Why the keys were wiped, once (zeroize.md 4.7): SETTINGS_WHY_*, cleared as it is read; 0 nothing to say, and nothing
+// while a wipe is still owed (the start runs it again)
+uint8_t ui_svc_wipe_why(void)
+{
+	settings_t *st = settings_begin();
+	uint8_t why = zeroize_owed() == 0 ? st->zz_why : 0u;
+	if (why != 0)
+		st->zz_why = 0;
+	settings_end(why != 0 ? hal_millis() : 0);
+	return why;
 }
 
 bool ui_svc_clear_keys_start(void)

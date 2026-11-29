@@ -747,6 +747,11 @@ msgctxt "HOME_TOAST_TG_NUMBER_FIRST"
 msgid "Talkgroup number first"
 msgstr "Numéro du TG d'abord"
 
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "NET_SET_BY_NET"
+msgid "Set by the net"
+msgstr "Fixé par le réseau"
+
 #: core/ui/ui_app.c
 msgctxt "SILENCE_TOAST_ON"
 msgid "Radio silence: only PTT transmits"
@@ -796,6 +801,21 @@ msgstr "% : recharger vite"
 msgctxt "WIPE_TOAST_UNFINISHED"
 msgid "Wipe unfinished: service the radio"
 msgstr "Effacement incomplet : radio à réparer"
+
+#: core/ui/ui_app.c
+msgctxt "WIPE_WHY_PIN"
+msgid "Keys wiped: too many wrong PINs"
+msgstr "Clés effacées : trop de PIN faux"
+
+#: core/ui/ui_app.c
+msgctxt "WIPE_WHY_NET"
+msgid "Keys wiped by the net control"
+msgstr "Clés effacées par le contrôle du réseau"
+
+#: core/ui/ui_app.c
+msgctxt "WIPE_WHY_WIPE"
+msgid "Keys wiped"
+msgstr "Clés effacées"
 
 #: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
@@ -4923,14 +4943,34 @@ msgid "16-bit"
 msgstr "16 bits"
 
 #: core/ui/ui_menus.c
-msgctxt "KF_WHY_KEY_TOO_LONG"
-msgid "This key is too long to send"
-msgstr "Cette clé est trop longue pour l'envoi"
+msgctxt "KEYS_ASK_ERASE"
+msgid "Erase "
+msgstr "Effacer "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO_END"
+msgid "?"
+msgstr "?"
 
 #: core/ui/ui_menus.c
 msgctxt "HINT_OK_SEND_BACK"
 msgid "OK send  Back"
 msgstr "OK envoyer  Retour"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYS_ERASED"
+msgid "Key erased"
+msgstr "Clé effacée"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_WHY_SAME"
+msgid "That key is in use now"
+msgstr "Cette clé est déjà utilisée"
+
+#: core/ui/ui_menus.c
+msgctxt "KF_WHY_KEY_TOO_LONG"
+msgid "This key is too long to send"
+msgstr "Cette clé est trop longue pour l'envoi"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYS_EMPTY"
@@ -5368,11 +5408,6 @@ msgid "Drop next key "
 msgstr "Retirer la clé suivante "
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO_END"
-msgid "?"
-msgstr "?"
-
-#: core/ui/ui_menus.c
 msgctxt "NK_KEY"
 msgid "In use: key "
 msgstr "En service : clé "
@@ -5458,11 +5493,6 @@ msgid "Key IDs go up to 255"
 msgstr "Les ID vont jusqu'à 255"
 
 #: core/ui/ui_menus.c
-msgctxt "NK_WHY_SAME"
-msgid "That key is in use now"
-msgstr "Cette clé est déjà utilisée"
-
-#: core/ui/ui_menus.c
 msgctxt "NK_WHY_NO_KEY"
 msgid "No key with that ID: load or generate it first"
 msgstr "Pas de clé de cet ID : chargez-la ou générez-la d'abord"
@@ -5476,6 +5506,16 @@ msgstr "Pas une heure : AAMMJJhhmm, UTC"
 msgctxt "NK_CLOCK_SET"
 msgid "Clock set"
 msgstr "Heure réglée"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_LEFT"
+msgid "Left the net"
+msgstr "Réseau quitté"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_BUSY"
+msgid "A new key is going out"
+msgstr "Une clé est en cours d'envoi"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN_NONE"
@@ -5628,6 +5668,16 @@ msgid "Move net to channel"
 msgstr "Changer le réseau de canal"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WIPE_NET"
+msgid "Sanitize the net"
+msgstr "Assainir le réseau"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_SELF"
+msgid "Wipe this radio now"
+msgstr "Effacer cette radio"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_ON"
 msgid "On"
 msgstr "Oui"
@@ -5681,6 +5731,26 @@ msgstr " prend le contrôle ? "
 msgctxt "NET_ASK_REVOKED"
 msgid " is removed for good"
 msgstr " est retiré définitivement"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_KEEP"
+msgid " didn't answer: they keep their keys. Wipe this radio?"
+msgstr " sans réponse : gardent leurs clés. Effacer cette radio ?"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_ALL"
+msgid "Everything: erase every radio: keys, channels, settings. Can't be undone"
+msgstr "Tout : efface chaque radio : clés, canaux, réglages. Irréversible"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_KEYS"
+msgid "Keys only: every radio's keys erased. Can't be undone"
+msgstr "Clés seules : les clés de chaque radio effacées. Irréversible"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_PICK"
+msgid " (Up/Down)"
+msgstr " (Haut/Bas)"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_RANK_END"
@@ -5763,6 +5833,16 @@ msgid "Removed from the net"
 msgstr "Retiré du réseau"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_NO_TRAFFIC_KEY"
+msgid "No key: ask for it"
+msgstr "Pas de clé : demandez-la"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_REJOIN"
+msgid "Join the net again"
+msgstr "Rejoignez le réseau"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_HELLO_ASKING"
 msgid "Asking for the key"
 msgstr "Demande de la clé"
@@ -5783,6 +5863,21 @@ msgid "Not in a net"
 msgstr "Hors réseau"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WN_DONE"
+msgid "Sanitizing: "
+msgstr "Assainissement : "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_OF_DONE"
+msgid " done"
+msgstr " faites"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ROSTER_FAILED"
+msgid ", no answer "
+msgstr ", sans réponse "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_THIS_RADIO"
 msgid "This radio: "
 msgstr "Cette radio : "
@@ -5801,6 +5896,16 @@ msgstr "Nouvelle clé en attente : allez sur le canal du réseau"
 msgctxt "NET_RUN_LOST"
 msgid "New key lost: send a new key"
 msgstr "Nouvelle clé perdue : envoyez-en une autre"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_NO_ANSWER"
+msgid ": no answer"
+msgstr ": sans réponse"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WAIT_CLOCK"
+msgid "Waiting for a clock"
+msgstr "En attente d'une horloge"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
@@ -5853,11 +5958,6 @@ msgid " sent"
 msgstr " envoyées"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ROSTER_FAILED"
-msgid ", no answer "
-msgstr ", sans réponse "
-
-#: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ASKED"
 msgid ", asked "
 msgstr ", demandé "
@@ -5888,19 +5988,9 @@ msgid "No new key to switch to"
 msgstr "Pas de nouvelle clé"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_LEFT"
-msgid "Left the net"
-msgstr "Réseau quitté"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_TOOK_OVER"
 msgid "Take over sent: send a new key"
 msgstr "Prise envoyée : envoyez une nouvelle clé"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_BUSY"
-msgid "A new key is going out"
-msgstr "Une clé est en cours d'envoi"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_LOST"
@@ -5963,6 +6053,21 @@ msgid "Needs a DMR channel"
 msgstr "Il faut un canal DMR"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_INV_BUSY"
+msgid "Still asking"
+msgstr "Demande toujours en cours"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WHY_MEMBER"
+msgid "Not for this radio"
+msgstr "Pas pour cette radio"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_ON"
+msgid "Sanitizing the net"
+msgstr "Assainissement en cours"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "Aucun ID de clé libre"
@@ -5996,16 +6101,6 @@ msgstr "Aucun membre"
 msgctxt "NET_CHAN_BY_NC"
 msgid "Set by the net control"
 msgstr "Fixé par le contrôle de réseau"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_INV_BUSY"
-msgid "Still asking"
-msgstr "Demande toujours en cours"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WHY_MEMBER"
-msgid "Not for this radio"
-msgstr "Pas pour cette radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_TITLE"

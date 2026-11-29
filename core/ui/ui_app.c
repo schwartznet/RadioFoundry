@@ -26,6 +26,7 @@
 #include "config.h"
 #include "codeplug/codeplug_modes.h"	// CODEPLUG_KIND_NONE
 #include "zeroize/zeroize.h"		// the wipe's key sequence (header only)
+#include "settings/settings.h"		// SETTINGS_WHY_* (header only)
 #include "keypin/keypin.h"		// the key PIN's unlocked state (CONFIG_KEY_PIN)
 #if CONFIG_HOTSPOT || (CONFIG_USB_NETWORK && CONFIG_HOSTLINK)
 #include "hostlink/hostlink.h"
@@ -2525,6 +2526,13 @@ void ui_app_key(const input_event_t *ev)
 			// Radio silence (radio-silence.md): saved like Settings > Privacy > Radio silence, so it holds over a
 			// restart (nothing registers at power-on while it is on)
 			bool on = ui_svc_setting_get(UI_SET_SILENCE) == 0;
+#if CONFIG_OTAR
+			// The net control's silence is its own to end while in its net (otar.md 40)
+			if (!on && ui_svc_net_silence_held()) {
+				ui_toast(TR(NET_SET_BY_NET, "Set by the net"));
+				return;
+			}
+#endif
 #if CONFIG_KEY_PIN
 			// Off is the weaker way, and the setting is a Privacy row: with a key PIN set and locked the PIN comes
 			// first, then silence ends without a second press (key-pin.md 6). On stays one key away. Not once the
@@ -2799,6 +2807,19 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	if (ui_svc_wipe_poll() && stack[sp].scr != SCR_WIPE) {
 		ui_toast(TR(WIPE_TOAST_UNFINISHED, "Wipe unfinished: service the radio"));
 		wake_req = true;
+	}
+	// The first tick after a start: why the keys are gone, said once (4.7). Found on the bench: after the PIN's wipe
+	// the radio came up with NO KEY and nothing said why
+	static bool why_told;
+	if (!why_told) {
+		why_told = true;
+		uint8_t why = ui_svc_wipe_why();
+		if (why != 0) {
+			ui_toast(why == SETTINGS_WHY_PIN ? TR(WIPE_WHY_PIN, "Keys wiped: too many wrong PINs") :
+				 why == SETTINGS_WHY_NET ? TR(WIPE_WHY_NET, "Keys wiped by the net control") :
+				 TR(WIPE_WHY_WIPE, "Keys wiped"));
+			wake_req = true;
+		}
 	}
 #endif
 #if CONFIG_KEY_FILL

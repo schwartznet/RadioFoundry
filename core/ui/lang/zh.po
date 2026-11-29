@@ -749,6 +749,11 @@ msgctxt "HOME_TOAST_TG_NUMBER_FIRST"
 msgid "Talkgroup number first"
 msgstr "通话组号码在前"
 
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "NET_SET_BY_NET"
+msgid "Set by the net"
+msgstr "由主台设定"
+
 #: core/ui/ui_app.c
 msgctxt "SILENCE_TOAST_ON"
 msgid "Radio silence: only PTT transmits"
@@ -798,6 +803,21 @@ msgstr "%：请尽快充电"
 msgctxt "WIPE_TOAST_UNFINISHED"
 msgid "Wipe unfinished: service the radio"
 msgstr "清除未完成：请送修"
+
+#: core/ui/ui_app.c
+msgctxt "WIPE_WHY_PIN"
+msgid "Keys wiped: too many wrong PINs"
+msgstr "密码失败过多：已清除密钥"
+
+#: core/ui/ui_app.c
+msgctxt "WIPE_WHY_NET"
+msgid "Keys wiped by the net control"
+msgstr "主台已清除密钥"
+
+#: core/ui/ui_app.c
+msgctxt "WIPE_WHY_WIPE"
+msgid "Keys wiped"
+msgstr "密钥已清除"
 
 #: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
@@ -4925,14 +4945,34 @@ msgid "16-bit"
 msgstr "16 位"
 
 #: core/ui/ui_menus.c
-msgctxt "KF_WHY_KEY_TOO_LONG"
-msgid "This key is too long to send"
-msgstr "此密钥过长，无法发送"
+msgctxt "KEYS_ASK_ERASE"
+msgid "Erase "
+msgstr "清除 "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO_END"
+msgid "?"
+msgstr "？"
 
 #: core/ui/ui_menus.c
 msgctxt "HINT_OK_SEND_BACK"
 msgid "OK send  Back"
 msgstr "OK 发送  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYS_ERASED"
+msgid "Key erased"
+msgstr "密钥已清除"
+
+#: core/ui/ui_menus.c
+msgctxt "NK_WHY_SAME"
+msgid "That key is in use now"
+msgstr "此密钥正在使用"
+
+#: core/ui/ui_menus.c
+msgctxt "KF_WHY_KEY_TOO_LONG"
+msgid "This key is too long to send"
+msgstr "此密钥过长，无法发送"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYS_EMPTY"
@@ -5370,11 +5410,6 @@ msgid "Drop next key "
 msgstr "删除下一密钥 "
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO_END"
-msgid "?"
-msgstr "？"
-
-#: core/ui/ui_menus.c
 msgctxt "NK_KEY"
 msgid "In use: key "
 msgstr "使用中: 密钥 "
@@ -5460,11 +5495,6 @@ msgid "Key IDs go up to 255"
 msgstr "密钥 ID 最大为 255"
 
 #: core/ui/ui_menus.c
-msgctxt "NK_WHY_SAME"
-msgid "That key is in use now"
-msgstr "此密钥正在使用"
-
-#: core/ui/ui_menus.c
 msgctxt "NK_WHY_NO_KEY"
 msgid "No key with that ID: load or generate it first"
 msgstr "无此 ID 的密钥: 请先载入或新建"
@@ -5478,6 +5508,16 @@ msgstr "时间无效: YYMMDDhhmm, UTC"
 msgctxt "NK_CLOCK_SET"
 msgid "Clock set"
 msgstr "时间已设置"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_LEFT"
+msgid "Left the net"
+msgstr "已退出网络"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WHY_BUSY"
+msgid "A new key is going out"
+msgstr "正在发送新密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN_NONE"
@@ -5630,6 +5670,16 @@ msgid "Move net to channel"
 msgstr "网络迁移信道"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WIPE_NET"
+msgid "Sanitize the net"
+msgstr "清除全网"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_SELF"
+msgid "Wipe this radio now"
+msgstr "立即清除本机"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_ON"
 msgid "On"
 msgstr "开"
@@ -5683,6 +5733,26 @@ msgstr " 接任？ "
 msgctxt "NET_ASK_REVOKED"
 msgid " is removed for good"
 msgstr " 移出后无法恢复"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_KEEP"
+msgid " didn't answer: they keep their keys. Wipe this radio?"
+msgstr " 台无应答：保留密钥。清除本机？"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_ALL"
+msgid "Everything: erase every radio: keys, channels, settings. Can't be undone"
+msgstr "全部：清除全部电台的密钥、信道、设置。无法撤销"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_KEYS"
+msgid "Keys only: every radio's keys erased. Can't be undone"
+msgstr "仅密钥：清除全部电台的密钥。无法撤销"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_PICK"
+msgid " (Up/Down)"
+msgstr " (上/下)"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_RANK_END"
@@ -5765,6 +5835,16 @@ msgid "Removed from the net"
 msgstr "已移出网络"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_NO_TRAFFIC_KEY"
+msgid "No key: ask for it"
+msgstr "无密钥：请索取"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_REJOIN"
+msgid "Join the net again"
+msgstr "请重新加入网络"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_HELLO_ASKING"
 msgid "Asking for the key"
 msgstr "正在请求密钥"
@@ -5785,6 +5865,21 @@ msgid "Not in a net"
 msgstr "未加入网络"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WN_DONE"
+msgid "Sanitizing: "
+msgstr "正在清除： "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_OF_DONE"
+msgid " done"
+msgstr " 台完成"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ROSTER_FAILED"
+msgid ", no answer "
+msgstr ", 无回应 "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_THIS_RADIO"
 msgid "This radio: "
 msgstr "本机: "
@@ -5803,6 +5898,16 @@ msgstr "新密钥等待中：请回到网络信道"
 msgctxt "NET_RUN_LOST"
 msgid "New key lost: send a new key"
 msgstr "新密钥未发出：请重新发送"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_NO_ANSWER"
+msgid ": no answer"
+msgstr "：无应答"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WAIT_CLOCK"
+msgid "Waiting for a clock"
+msgstr "等待时钟"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
@@ -5855,11 +5960,6 @@ msgid " sent"
 msgstr " 已发送"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ROSTER_FAILED"
-msgid ", no answer "
-msgstr ", 无回应 "
-
-#: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ASKED"
 msgid ", asked "
 msgstr ", 已询问 "
@@ -5890,19 +5990,9 @@ msgid "No new key to switch to"
 msgstr "无新密钥"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_LEFT"
-msgid "Left the net"
-msgstr "已退出网络"
-
-#: core/ui/ui_menus.c
 msgctxt "NET_TOOK_OVER"
 msgid "Take over sent: send a new key"
 msgstr "接任已发送: 请发送新密钥"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WHY_BUSY"
-msgid "A new key is going out"
-msgstr "正在发送新密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_LOST"
@@ -5965,6 +6055,21 @@ msgid "Needs a DMR channel"
 msgstr "仅限 DMR 信道"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_INV_BUSY"
+msgid "Still asking"
+msgstr "仍在查询"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WHY_MEMBER"
+msgid "Not for this radio"
+msgstr "本机不可用"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_WN_ON"
+msgid "Sanitizing the net"
+msgstr "正在清除全网"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "无空闲密钥 ID"
@@ -5998,16 +6103,6 @@ msgstr "无电台"
 msgctxt "NET_CHAN_BY_NC"
 msgid "Set by the net control"
 msgstr "由主台设定"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_INV_BUSY"
-msgid "Still asking"
-msgstr "仍在查询"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WHY_MEMBER"
-msgid "Not for this radio"
-msgstr "本机不可用"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_TITLE"

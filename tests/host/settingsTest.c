@@ -982,7 +982,8 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, reserved11), 406 },
 		{ offsetof(settings_t, aes_mi_res), 408 },	// DMR AES (dmr-voice.md 5.1), appended
 		{ offsetof(settings_t, zz_flags), 412 },	// the emergency wipe (zeroize.md 5), appended
-		{ offsetof(settings_t, zz_reserved), 413 },
+		{ offsetof(settings_t, zz_why), 413 },
+		{ offsetof(settings_t, zz_reserved), 414 },
 		{ offsetof(settings_t, zz_salt), 416 },
 		{ offsetof(settings_t, zz_hash), 420 },
 		{ offsetof(settings_t, otar), 436 },	// OTAR keysets (otar.md 17), appended

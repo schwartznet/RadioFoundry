@@ -228,6 +228,10 @@ WEAK void ui_svc_gk_zeroize(void) {}
 #endif
 WEAK uint8_t ui_svc_wipe_state(uint8_t *failed) { *failed = 0; return UI_WIPE_IDLE; }
 WEAK bool ui_svc_wipe_poll(void) { return false; }
+WEAK uint8_t ui_svc_wipe_why(void) { return 0; }
+WEAK bool ui_svc_key_erase(uint16_t record) { (void)record; return false; }
+WEAK bool ui_svc_net_decides(void) { return false; }
+WEAK bool ui_svc_net_silence_held(void) { return false; }
 WEAK bool ui_svc_codeplug_answer(uint8_t answer) { (void)answer; return false; }
 
 WEAK bool ui_svc_crash_get(ui_crash_t *out) { (void)out; return false; }

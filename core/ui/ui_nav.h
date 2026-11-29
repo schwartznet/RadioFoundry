@@ -171,6 +171,8 @@ static inline bool ui_kf_busy(void) { return false; }
 #endif
 // The PIN screen, then scr with arg once the PIN is right (scr SCR_COUNT: back to the screen under it)
 void ui_kp_ask(uint8_t scr, uint16_t arg);
+// The PIN screen, then fn back on the screen under it once the PIN is right (Leave the net, Sanitize the net)
+void ui_kp_ask_then(void (*fn)(void));
 // Settings > Privacy, through the PIN screen while locked: where a quick way to weaken privacy sends the user instead
 void ui_kp_open_privacy(void);
 #if CONFIG_RADIO_SILENCE

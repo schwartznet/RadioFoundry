@@ -335,7 +335,7 @@ static uint8_t put_traffic(const key_put_t *p, uint8_t kcv[KCV_LEN])
 	v[1] = p->alg;
 	v[2] = (uint8_t)p->key_id;
 	v[3] = (uint8_t)(p->key_id >> 8);
-	v[4] = p->flags;
+	v[4] = (uint8_t)(p->flags & ~CODEPLUG_TRAFFIC_F_OTAR);	// a key filled is the user's, never OTAR's to erase
 	memcpy(&v[CODEPLUG_TRAFFIC_HDR], p->key, p->key_len);
 	bool ok = codeplug_kv_set(at, v, (uint16_t)(CODEPLUG_TRAFFIC_HDR + p->key_len));
 	// A check value this build can't compute (AES without AES) goes back as zeros: the key is stored all the same

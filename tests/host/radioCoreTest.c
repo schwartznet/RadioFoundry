@@ -59,6 +59,10 @@ static int failures;
 static int checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
+// The OTAR engine's (ui_svc_otar.c, not linked here): no net, so no radio silence of a net control's to hold
+bool ui_svc_net_silence_held(void);
+bool ui_svc_net_silence_held(void) { return false; }
+
 // ---- fake radio ----
 static struct {
 	int set_mode_calls;
@@ -578,7 +582,7 @@ static uint32_t kv_ars;
 static int16_t kv_tone[CODEPLUG_KEY_TX_DENY_TONE - CODEPLUG_KEY_CALL_END_TONE + 1] = { -1, -1, -1, -1 };
 static bool kv_held;	// a CPS session holds the flash, or another firmware's codeplug: no key can be written
 // Record keys (0x0100 up: systems, system entries, secrets, channel tags, Tier III's own), kept in key order
-#define KV_T3_MAX	24
+#define KV_T3_MAX	32
 static struct {
 	uint16_t key;
 	uint8_t len;
@@ -4774,6 +4778,96 @@ static void test_dmr_voice_features(void)
 			settings_t *stn = settings_begin();
 			stn->otar_net.flags = 0;
 			settings_end(0);
+		}
+		{
+			// otar.md 39: keys OTAR stored are marked, and one that no keyset names any more goes at the next key
+			// switch, at a start, and with the rest when the radio leaves its net. Keys loaded by hand in the same
+			// system (77) and OTAR keys stored before the mark (86: nothing tells them from a hand-loaded one) stay
+			// Found on the bench: old net keys left by a rejoin, a codeplug restore and a Leave stayed for good
+			const uint8_t osys = traffic[0];
+			uint8_t hand[CODEPLUG_TRAFFIC_HDR + 32] = { osys, DMR_AES_ALG_AES256, 77, 0, 0, 7, 7 };
+			uint8_t kb[32];
+			memset(kb, 0x5A, sizeof kb);
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 60u, hand, sizeof hand);
+			hand[2] = 86;
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 61u, hand, sizeof hand);
+			o.arg = RADIO_OTAR_START;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			// Two keys stored that no keyset took up (a rejoin, a run given up): each store removes those of OTAR's
+			// that nothing names in its own rewrite, but the one stored last (a keyset may not name it yet)
+			CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 114, kb, 32));
+			CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 115, kb, 32));
+			unsigned w = kv_writes;
+			CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 120, kb, 32));
+			CHECK(kv_writes == w + 1u && !otar_key_there(114) && otar_key_there(115) && otar_key_there(120));
+			bool marked = false;
+			for (uint8_t i = 0; i < kv_t3_n; i++)
+				marked = marked || (kv_t3[i].key >= CODEPLUG_KEY_TRAFFIC && kv_t3[i].v[2] == 120 &&
+						    (kv_t3[i].v[4] & CODEPLUG_TRAFFIC_F_OTAR));
+			CHECK(marked);
+			// The switch to 120, then the next run's key 122: 115 goes in 122's rewrite; 0 (keyset 1's, the channel's
+			// own and now the previous keyset's), 120 and the unmarked 77 and 86 stay
+			o.arg = RADIO_OTAR_NEXT;
+			o.arg2 = 120;
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_NOW;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			w = kv_writes;
+			CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 122, kb, 32));
+			CHECK(sm.view.otar.kid == 120 && !otar_key_there(115) && otar_key_there(120) && otar_key_there(122) &&
+			      otar_key_there(0) && otar_key_there(77) && otar_key_there(86) && kv_writes == w + 1u);
+			o.arg = RADIO_OTAR_NEXT;
+			o.arg2 = 122;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			// A codeplug restored from a backup taken while 117 was a net key: the start erases it
+			hand[2] = 117;
+			hand[4] = CODEPLUG_TRAFFIC_F_OTAR;
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 62u, hand, sizeof hand);
+			settings_t sv2;
+			settings_read(&sv2);
+			radio_aes_test_reset();
+			radio_aes_start(sv2.aes_mi_res);
+			for (int i = 0; i < 4; i++) {
+				poll_for(200);
+				storage_job_poll();
+				CHECK(settings_flush());	// (the MI positions reserved again for the overs after this)
+			}
+			CHECK(!otar_key_there(117) && otar_key_there(120) && otar_key_there(122) && otar_key_there(77) &&
+			      otar_key_there(86));
+			w = kv_writes;
+			settings_read(&sv2);
+			radio_aes_start(sv2.aes_mi_res);
+			for (int i = 0; i < 4; i++) {
+				poll_for(200);
+				storage_job_poll();
+				CHECK(settings_flush());
+			}
+			CHECK(kv_writes == w);	// nothing to erase: nothing written
+			// Out of the net: key updates off, the active key and every key OTAR stored erased; the hand-loaded ones
+			// and the channel's own key 0 stay
+			CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 121, kb, 32));	// a key no keyset took up yet
+			o.arg = RADIO_OTAR_FORGET;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			for (int i = 0; i < 6; i++) {
+				poll_for(200);
+				storage_job_poll();
+			}
+			CHECK(!sm.view.otar.on && !otar_key_there(120) && !otar_key_there(121) && !otar_key_there(122) &&
+			      otar_key_there(77) &&
+			      otar_key_there(86));
+			settings_read(&sv2);
+			CHECK(sv2.otar_erase[0] == 0);
+			CHECK(codeplug_traffic_key_remove(osys, DMR_AES_ALG_AES256, 77) &&
+			      codeplug_traffic_key_remove(osys, DMR_AES_ALG_AES256, 86));
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);	// as it was: key 0 (the restart erased it as
+										// the previous keyset's)
 		}
 		kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, traffic5, 0 + CODEPLUG_TRAFFIC_HDR);	// a short record: gone for the rest
 		// TIME (otar.md 7.4): a radio with no clock takes the net's, then moves it at most 48 hours; a time set by

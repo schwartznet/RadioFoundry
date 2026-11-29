@@ -65,7 +65,13 @@ static struct {
 	uint8_t kids[OTAR_CKRS];
 	uint8_t failed[OTAR_CKRS], nfailed;
 	volatile bool done;	// a job ran (posted went false): poll looks at failed and the saved pending key
+	uint8_t sweep;		// ... and OTAR's leftovers in system after the kids (otar.md 39): SWEEP_*
 } erase;
+// The sweep of keys OTAR stored that nothing names (codeplug_traffic_sweep), with every erase job and every store
+// (SWEEP_UNNAMED: the keysets' and the owed keys stay); a job of its own at the start, and out of the net (SWEEP_ALL:
+// every one of the system)
+enum { SWEEP_NONE, SWEEP_UNNAMED, SWEEP_ALL };
+static uint8_t sweep_due;
 
 static uint16_t next_heard;		// calls heard under the next keyset's key (radio_otar_view_t.next_heard)
 static uint32_t next_heard_mi;		// ... the last one's MI: a call counts once
@@ -96,6 +102,23 @@ static void erase_later(uint8_t kid)
 		erase_q[erase_qn++] = kid;
 }
 
+_Static_assert(4u * OTAR_CKRS <= CODEPLUG_TRAFFIC_KEEP, "otar_named: the owed keys and three keysets' of every CKR");
+
+// The key IDs the keysets k name, and the keys owed an erase, when k manages system: what a sweep of OTAR's keys leaves
+// (codeplug_traffic_sweep, otar.md 39). False when k doesn't manage it
+static bool otar_named(const otar_keys_t *k, uint8_t system, uint8_t keep[CODEPLUG_TRAFFIC_KEEP], uint8_t *n)
+{
+	if (!otar_on(k) || otar_system(k) != system)
+		return false;
+	static const uint8_t which[] = { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
+	uint8_t nk = otar_owed(k, keep);
+	for (unsigned w = 0; w < sizeof which; w++)
+		for (uint8_t ckr = 1; ckr <= OTAR_CKRS; ckr++)
+			nk = (uint8_t)(nk + otar_kid(k, which[w], ckr, &keep[nk]));
+	*n = nk;
+	return true;
+}
+
 static void erase_job(void *ctx)
 {
 	(void)ctx;
@@ -108,6 +131,20 @@ static void erase_job(void *ctx)
 			erase.failed[erase.nfailed++] = erase.kids[j];
 	}
 	memset(probe, 0, sizeof probe);
+	// ... and with them the keys OTAR stored that nothing names (otar.md 39): what the saved keysets name and the keys
+	// owed stay (their erase folds into the next store, 37); out of the net none does. None goes when key updates
+	// went off or moved to another system meanwhile
+	{
+		settings_t *st = settings_begin();
+		const otar_keys_t k = st->otar;
+		settings_end(0);
+		uint8_t keep[CODEPLUG_TRAFFIC_KEEP], nk = 0;
+		bool all = erase.sweep == SWEEP_ALL;
+		if ((all || otar_named(&k, erase.system, keep, &nk)) &&
+		    codeplug_traffic_sweep(erase.system, DMR_AES_ALG_AES256, all ? NULL : keep, nk) < 0 && all)
+			sweep_due = SWEEP_ALL;	// a flash error: tried again
+		erase.sweep = SWEEP_NONE;
+	}
 	erase.n = 0;
 	erase.done = true;
 	erase.posted = false;
@@ -209,12 +246,14 @@ _Static_assert(OTAR_CKRS <= CODEPLUG_TRAFFIC_OWED,
 
 // codeplug_traffic_owed: what a store may remove with its own write, from the saved keysets as they are at the store
 // (a wipe or a keyset started again in between leaves nothing owed). Runs on the housekeeping task
-static uint8_t owed_ids(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED])
+// ... and what its keysets name, which the store's sweep of OTAR's keys leaves (otar.md 39)
+static uint8_t owed_ids(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED], uint8_t keep[CODEPLUG_TRAFFIC_KEEP],
+			uint8_t *nkeep)
 {
 	settings_t *st = settings_begin();
 	const otar_keys_t k = st->otar;
 	settings_end(0);
-	if (alg != DMR_AES_ALG_AES256 || !otar_on(&k) || otar_system(&k) != system)
+	if (alg != DMR_AES_ALG_AES256 || !otar_named(&k, system, keep, nkeep))
 		return 0;
 	return otar_owed(&k, ids);
 }
@@ -332,7 +371,9 @@ static bool erase_poll(uint32_t now_ms)
 			erase_mark(0, false, now_ms);
 	}
 	// Keys queued by DROP_NEXT and NEXT_AT (erase_later), one erase at a time; a key a keyset names again stays
-	if (erase_qn != 0 && !erase.posted) {
+	if ((erase_qn != 0 || sweep_due != SWEEP_NONE) && !erase.posted) {
+		if (sweep_due == SWEEP_UNNAMED && otar_on(&otar))
+			erase_sys = otar_system(&otar);
 		erase.system = erase_sys;
 		erase.n = 0;
 		// One job takes OTAR_CKRS keys; the rest stay queued for the job after it (until 2026-11-29 they were dropped)
@@ -350,10 +391,14 @@ static bool erase_poll(uint32_t now_ms)
 				erase_q[left++] = k;
 		}
 		erase_qn = left;
-		if (erase.n != 0) {
+		if (erase.n != 0 || sweep_due != SWEEP_NONE) {
 			erase.posted = true;
+			erase.sweep = sweep_due;
+			sweep_due = SWEEP_NONE;
 			if (!storage_job_post(erase_job, NULL)) {
 				erase.posted = false;	// asked again at the next poll
+				sweep_due = erase.sweep;
+				erase.sweep = SWEEP_NONE;
 				for (uint8_t i = 0; i < erase.n; i++)
 					erase_later(erase.kids[i]);
 				erase.n = 0;
@@ -400,6 +445,24 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		owed_out(now_ms);	// keys still owed an erase go now: the keysets below forget them
 		otar_start(&otar, ch->system, (uint8_t)value);
 		break;
+	case RADIO_OTAR_FORGET: {
+		// Out of the net (otar.md 39): its keys go. Every key OTAR stored in the system (marked), and the active and next
+		// keysets' keys, marked or not (stored before the mark), the active one first: the saved erase mark names it
+		// over a power cut. Not keyset 1's: that is the channel's own key key updates started on, the user's
+		if (!otar_on(&otar))
+			return false;
+		uint8_t kids[2], n = 0;
+		prev_live = false;
+		owed_out(now_ms);
+		if (otar.ks_active != 1u)
+			n = (uint8_t)(n + otar_kid(&otar, OTAR_ACTIVE, 1, &kids[n]));
+		n = (uint8_t)(n + otar_kid(&otar, OTAR_NEXT, 1, &kids[n]));
+		forget_keys(kids, n, now_ms);
+		erase_sys = otar_system(&otar);
+		sweep_due = SWEEP_ALL;
+		otar_stop(&otar);
+		break;
+	}
 	case RADIO_OTAR_STOP:
 		prev_live = false;
 		owed_out(now_ms);
@@ -559,6 +622,7 @@ void radio_aes_start(uint32_t saved)
 	settings_end(0);
 	prev_live = false;	// a previous keyset kept over a restart is dropped at the first poll
 	owed_live = owed_wait = false;	// ... and keys owed an erase go then
+	sweep_due = otar_on(&otar) ? SWEEP_UNNAMED : SWEEP_NONE;	// ... and those OTAR stored that nothing names (39)
 	codeplug_traffic_owed(owed_ids);
 	if (pend != 0) {
 		// A key whose erase a power loss cut short (radio_aes_poll checks no keyset names it), in the system the

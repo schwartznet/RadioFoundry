@@ -99,6 +99,8 @@ bool ui_svc_privacy_kcv(char out[7]);
 struct key_entry_s;
 uint16_t ui_svc_keys_count(void);
 bool ui_svc_key(uint16_t i, struct key_entry_s *e);
+// Erase traffic key record (key_entry_t.record) by a storage job (otar.md 39). False: the job slot is taken
+bool ui_svc_key_erase(uint16_t record);
 #if CONFIG_KEY_FILL
 // Key fill between radios (ui_svc_keyfill.c, docs/spec/key-fill.md): one session while the Key fill screen is open.
 // What the screen shows
@@ -141,6 +143,7 @@ typedef struct {
 	uint16_t net_id;
 	uint8_t rank;		// 0 member, 1-4 net control
 	bool has_key;		// the radio has its key pair
+	bool senior;		// a net control, the authority (the best-ranked left): Wipe the net is its (otar.md 40)
 	uint8_t fp[3];		// its fingerprint
 	uint8_t presses;	// Start a net: random key presses the pool still wants (0: not starting, or done)
 	bool starting;
@@ -164,8 +167,10 @@ enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT };
 void ui_svc_net_view(ui_net_view_t *v);
 // Whether v is on the net's channel (otar.md 7.8): its frequencies, color code and timeslot; true when there is none
 bool ui_svc_net_on_chan(const radio_view_t *v);
-// A member: ask the net control for keys now (HELLO, otar.md 9), then again until it answers. UI_NET_OK, NO_MEMBER (not
-// a member, or removed), NOT_MANAGED, BUSY (asked within the last 10 s)
+// A member: ask the net control for keys now (HELLO, otar.md 9), then again until it answers. Managing no keys, it starts
+// key updates on the net's AES channel on view first. UI_NET_OK, NO_MEMBER (not a member, or removed), REJOIN (no key
+// pair or no net control on the roster), NOT_AES (managing no keys, and not on the net's AES channel), BUSY (asked
+// within the last 10 s)
 uint8_t ui_svc_net_request_keys(const radio_view_t *v);
 // Start a net with this radio as net control 1: the pool fills first (ui_svc_net_tick makes the key pair, the net ID
 // and the roster's first record). own: this radio's DMR ID
@@ -183,7 +188,8 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE, UI_NET_NOT_AES };	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
+       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN };	// REJOIN: Ask for the key without a key pair or a net
+								// control on the roster: only a join helps	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
 					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
 // Net control: change the net over now: CHANGEOVER to the talkgroup, then this radio. UI_NET_*
@@ -251,12 +257,31 @@ bool ui_svc_net_wipe_whole(uint32_t id);
 // same or above), or no answer after the tries (off, out of range, or wiped with its answer lost)
 enum { UI_ZZ_NONE, UI_ZZ_SENDING, UI_ZZ_WIPED, UI_ZZ_REFUSED, UI_ZZ_NO_ANSWER };
 uint8_t ui_svc_net_wipe_state(uint32_t id);
+// The authority: Wipe the net (otar.md 40): every other radio on the member list, removed ones too, sent the keys-only
+// wipe in turn, each with the wipe's tries. When every one answered "wiped", this radio wipes its own keys (the net
+// ends with it); else that waits for ui_svc_net_wipe_net_self. UI_NET_OK, NOT_NC, NOT_FIRST (not the authority), BUSY
+// (a wipe or a new key going out)
+uint8_t ui_svc_net_wipe_net(const radio_view_t *v, bool whole);	// whole: WIPE, keys + codeplug + settings
+#define UI_WN_SHOW	3u
+typedef struct {
+	bool on, tried;		// running; every member asked once
+	bool whole;		// the whole radios (else their keys)
+	uint8_t total, wiped, failed;	// members to wipe; answered "wiped"; no answer or refused
+	uint32_t no_ans[UI_WN_SHOW];	// the first of those
+} ui_wn_view_t;
+void ui_svc_net_wipe_net_view(ui_wn_view_t *r);
+// ... this radio's own keys-only wipe, once every member was asked (UI_NET_OK), else UI_NET_BUSY
+uint8_t ui_svc_net_wipe_net_self(void);
 // A net control: member id said this radio's message numbers are behind the last it took, further than this radio
 // skips (otar.md 7.6): it is heard again only once it joins again (a new key pair)
 bool ui_svc_net_out_of_sync(uint32_t id);
 // A take over waiting (ui_net_view_t.pend): accepted (the lost net control revoked here) or refused. UI_NET_OK,
 // NO_LOST (none waits), BUSY (accepted while a roster write is under way: nothing done, it still waits)
 uint8_t ui_svc_net_accept(bool yes);
+// In a net, not removed, the three permissions below are the net's: turning one off is refused (otar.md 40), and so
+// is ending radio silence a net control turned on
+bool ui_svc_net_decides(void);
+bool ui_svc_net_silence_held(void);	// ... radio silence on, and the net control's: only it ends it
 void ui_svc_net_set_remote_wipe(bool on);
 void ui_svc_net_set_share_location(bool on);
 void ui_svc_net_set_remote_silence(bool on);
@@ -612,6 +637,8 @@ uint8_t ui_svc_wipe_state(uint8_t *failed);
 // Every UI tick: posts a wipe that is waiting for the job slot. True once when a wipe ended with a step failed, or
 // the start left a wipe owed unfinished (zeroize.md 4.6): the UI says so, unless the wipe's own screen is showing it
 bool ui_svc_wipe_poll(void);
+// Why the keys were last wiped without the user at the keypad, once (zeroize.md 4.7): SETTINGS_WHY_*, 0 nothing to say
+uint8_t ui_svc_wipe_why(void);
 // The UI_SET_WIPE_* settings, for ui_svc_setting_get / _set in the firmware (ui_svc_zeroize.c)
 int32_t ui_svc_wipe_get(uint8_t id);
 bool ui_svc_wipe_set(uint8_t id, int32_t value);

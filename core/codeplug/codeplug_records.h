@@ -39,6 +39,9 @@ typedef struct {
 
 // A traffic key's header (5.4): system, algorithm, key id (2), flags; the key's octets follow
 #define CODEPLUG_TRAFFIC_HDR	5u
+// flags: stored by OTAR (codeplug_traffic_key_set; otar.md 39): such a key is OTAR's to erase once no keyset names it.
+// A key loaded by hand or by key fill never has it
+#define CODEPLUG_TRAFFIC_F_OTAR	0x01u
 
 // A system record's header (7.1): type, flags, sharing, identity length, own ID (4), fallback channel (2) and its name
 // check (2), name (16); the type's block follows, its identity first
@@ -103,14 +106,26 @@ int codeplug_traffic_key(uint8_t system, uint8_t alg, uint16_t key_id, uint8_t *
 // task's. True when it was there and is gone
 bool codeplug_traffic_key_remove(uint8_t system, uint8_t alg, uint16_t key_id);
 // Store a traffic key of system under this algorithm and key ID: over that record, else in the first free one (an OTAR
-// REKEY's TEK, otar.md 7.1). Writes flash: the housekeeping task's. False when the family is full or the write fails
+// REKEY's TEK, otar.md 7.1), marked CODEPLUG_TRAFFIC_F_OTAR. Writes flash: the housekeeping task's. False when the
+// family is full or the write fails
 bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, const uint8_t *key, uint8_t len);
+// OTAR's leftovers (otar.md 39): the records of system and alg marked CODEPLUG_TRAFFIC_F_OTAR whose key ID isn't one of
+// the nkeep in keep, removed in one rewrite (at most CODEPLUG_TRAFFIC_SWEEP a call; nothing written when none is
+// found). With keep not NULL the key stored last by codeplug_traffic_key_set stays too: its keyset may not name it
+// yet. The count removed, -1 when the write failed. Writes flash: the housekeeping task's
+#define CODEPLUG_TRAFFIC_SWEEP	8u
+int codeplug_traffic_sweep(uint8_t system, uint8_t alg, const uint8_t *keep, uint8_t nkeep);
 // Keys owed an erase (otar.md 37): every store of a traffic key asks fn for up to CODEPLUG_TRAFFIC_OWED key IDs of
 // that system and algorithm (their count) and removes those records in the same sector rewrite, so an hourly rekey
 // rewrites the sector once, not twice. fn runs on the housekeeping task, at the store: it names what is owed then.
 // The owner keeps its own saved mark and a time limit, and erases alone when no store comes
+// ... and the key IDs its keysets name into keep (*nkeep of them; 0xFF: the system isn't managed): a record marked
+// CODEPLUG_TRAFFIC_F_OTAR of that system and algorithm none of them names, not the key stored nor the one stored last,
+// goes in the same rewrite too, up to CODEPLUG_TRAFFIC_SWEEP (otar.md 39)
 #define CODEPLUG_TRAFFIC_OWED	4u
-typedef uint8_t (*codeplug_traffic_owed_fn)(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED]);
+#define CODEPLUG_TRAFFIC_KEEP	16u
+typedef uint8_t (*codeplug_traffic_owed_fn)(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED],
+					    uint8_t keep[CODEPLUG_TRAFFIC_KEEP], uint8_t *nkeep);
 void codeplug_traffic_owed(codeplug_traffic_owed_fn fn);
 // True once after a store removed the keys fn named (or found none of them stored)
 bool codeplug_traffic_owed_done(void);

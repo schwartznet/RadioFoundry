@@ -1758,6 +1758,14 @@ def self_test():
         an2.depth("t.c:task_b")
         check(any(loc == "t.c:14:31" for (_c, loc) in an2.never), "a typed field nothing stores into is never called")
         check(any(loc == "t.c:15:45" for (_c, loc) in an2.unresolved), "an unbound pointer variable is reported")
+        # ... and a "file" line of the table names its targets, which then count (the review of 2026-11-29, T1: a
+        # call through a table of screens counted as nothing)
+        tb = Table()
+        tb.file["t.c"] = ["t.c:other"]
+        an3 = Analysis(g, model, tb, DEFAULT_LIB_BYTES)
+        b3, path3 = an3.depth("t.c:task_b")
+        check(b3 == 16 + 8 + 4 and [t for t, _l in path3] == ["t.c:task_b", "t.c:run_cb", "t.c:other"] and
+              not an3.unresolved, "a file line resolves the unresolved pointer calls: %d %s" % (b3, an3.unresolved))
         ft = FileText("u.c", "static bool (*start)(void);\nstatic void a(void)\n{\n}\nvoid b(void)\n{\n}\n")
         check(ft.statics == {"a"}, "static definitions told from global ones: %s" % ft.statics)
         model.scan_types(ft)

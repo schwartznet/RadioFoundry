@@ -269,7 +269,9 @@ static uint8_t run(uint8_t want)
 		st->otar_cut_kid = 0;
 		memset(st->otar_run, 0, sizeof(st->otar_run));
 	} else {
+		uint8_t why = st->zz_why;
 		settings_defaults(st);		// as a factory reset: the wipe code goes too
+		st->zz_why = why;		// ... but why, said at the next start (4.7)
 	}
 	// The scrubbed set holds the mark (cleared below, when all went). With the keys out of a keys-only wipe it names
 	// the clean-up alone: a start that finds it scrubs again and takes no key away. (A whole wipe owed stays one

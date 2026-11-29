@@ -226,6 +226,7 @@ While a PIN is set and the radio is locked:
 | Tools > Key fill | The PIN screen, then Key fill |
 | A key screen already open when the PIN locked again (5 minutes, the key lock) | The radio goes Home (3). The Wipe all keys question stays: Back works as ever, any other key asks for the PIN first, does nothing else, and the right PIN goes back to it |
 | Settings > Advanced > Factory reset | The PIN screen, also while unlocked, then the question (5) |
+| Net > Leave the net, Sanitize the net and its Wipe this radio now ([otar.md](otar.md) 40) | The question and its held OK, then the PIN screen, also while unlocked; the right PIN does it, back on the Net screen (`ui_kp_ask_then`) |
 
 One central check does it, in `ui_push`: a push of a guarded screen from a screen that isn't one opens the PIN screen
 instead, and the screen asked for follows the right PIN with its argument (and, for Find, its focused row). The guarded

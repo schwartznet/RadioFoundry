@@ -290,6 +290,8 @@ static void test_stored_first(void)
 #if CONFIG_ZEROIZE
 	// In every build with the wipe, OTAR or not (keypinTestNoOtar): zeroize_boot wipes at that start
 	CHECK(SETTINGS_FIELD(otar_wipe_pend) == 1u);
+	// ... and why, said at the start after it (zeroize.md 4.7)
+	CHECK(SETTINGS_FIELD(zz_why) == SETTINGS_WHY_PIN);
 #endif
 	now_ms += 16u * 60u * 1000u;
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE && keypin_wrong() == 6);

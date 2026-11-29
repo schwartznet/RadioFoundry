@@ -1257,6 +1257,8 @@ static const flow_t flows[] = {
 	  "screen=net-members shows=9991234_NC1 shows=9996543", 1, false },
 	{ "O a member's net: Members and Request keys", NET_JOINED, "1 back",
 	  "screen=net shows=Members shows=Ask_for_the_key hides=Add_a_member hides=Send_new_key hides=Key_status", 2, false },
+	// A member with key updates off (the sim's view) is told it has no key and what helps (otar.md 39)
+	{ "O a member without its key is told", NET_JOINED, "1 back", "screen=net shows=No_key:_ask_for_it", 2, false },
 	// Leave the net wipes the key pair: it asks first, and only a held OK says yes (ui.md 2.6). Up from the first row
 	// is Leave the net, and "up, OK, OK" left a net twice (after a join the focus is on row 2: up twice)
 	{ "O leaving the net asks first", NET_JOINED, "7", "toast=none screen=net shows=Leave_the_net?",
@@ -1475,6 +1477,11 @@ static const flow_t flows[] = {
 	{ "O move the change", "utc:2611231405 " RK_OUT, "4 1 back " RK_MOVE " ok 5",
 	  "screen=net-status shows=Key_2:_0_of_1_have_it shows=Key_switch_at_15:05", 8, false },
 	{ "O move the change by the clock needs one", RK_OUT, RK_MOVE " ok", "toast=No_clock", 4, false },
+	// The key switch by the clock and the clock gone (a restart without GPS): the Net screen says it waits (the
+	// review of 2026-11-29, O1); with the clock it doesn't
+	{ "O a switch by the clock without a clock is said", "utc:2611231405 " RK_OUT " noutc", "",
+	  "screen=net shows=Waiting_for_a_clock", 0, false },
+	{ "O ... not with a clock", "utc:2611231405 " RK_OUT, "", "screen=net hides=Waiting_for_a_clock", 0, false },
 	{ "O back keeps the change", RK_OUT, RK_MOVE " back",
 	  "toast=none screen=net hides=switch_in", 4, false },
 	{ "O cancel the change asks first", RK_OUT, RK_CANCEL,
@@ -1581,7 +1588,9 @@ static const flow_t flows[] = {
 	  "toast=Removing_it_silently shows=Removed_silently", 2, false },
 	{ "O back keeps the member from a silent revoke", NET_ADDED " 1 down ok", "8 back",
 	  "toast=none hides=Remove_silently_for hides=removed", 2, false },
-	{ "O remote silence off", NET_JOINED, "5", "screen=net shows=Allow_silencing toast=none", 1, false },
+	// In a net the net decides (otar.md 40): the three rows stay On and say why
+	{ "O remote silence is the net's", NET_JOINED, "5", "screen=net shows=Allow_silencing toast=Set_by_the_net", 1,
+	  false },
 	{ "O get a member's location", NET_ADDED " 1 down ok", "5",
 	  "toast=none screen=net-location shows=4675810 shows=Location:_asking", 1, false },
 	{ "O a member's location", NET_ADDED " 1 down ok 5", "loc:pos",
@@ -1596,9 +1605,33 @@ static const flow_t flows[] = {
 	{ "O a member that doesn't answer", NET_ADDED " 1 down ok 5", "loc:none", "shows=Location:_no_answer", 0, false },
 	{ "O one location at a time", NET_ADDED " 1 down ok 5 back", "5",
 	  "toast=Still_asking screen=net-location shows=Location:_asking", 1, false },
-	{ "O share location on", NET_JOINED " 3", "4 4", "screen=net shows=Allow_locating shows=On hides=Off", 2,
+	{ "O share location stays on", NET_JOINED " 3", "4 4", "screen=net shows=Allow_locating shows=On hides=Off", 2,
 	  false },
-	{ "O share location off", NET_JOINED " 3", "4", "screen=net shows=Allow_locating shows=Off", 1, false },
+	{ "O share location is the net's", NET_JOINED " 3", "4",
+	  "screen=net shows=Allow_locating toast=Set_by_the_net hides=Off", 1, false },
+	{ "O remote wipe is the net's", NET_JOINED, "3", "screen=net toast=Set_by_the_net hides=Off", 1, false },
+	// Sanitize the net (otar.md 40): the authority's row; keys only first, Up picks everything; a held OK
+	{ "O sanitize: keys only first", NET_STARTED " 9 back down down", "ok",
+	  "toast=none shows=Keys_only: hides=Sanitizing", 1, false },
+	{ "O sanitize: everything by Up", NET_STARTED " 9 back down down", "ok up", "shows=Everything: hides=Keys_only:", 2,
+	  false },
+	{ "O a press of OK doesn't sanitize", NET_STARTED " 9 back down down", "ok ok", "toast=Hold_OK_yes hides=Sanitizing",
+	  2, false },
+	{ "O sanitize the net", NET_STARTED " 9 back down down", "ok long:ok", "shows=Sanitizing:_0_of_0_done", 2, false },
+	{ "O sanitizing says so", NET_STARTED " 9 back down down ok long:ok", "ok", "toast=Sanitizing_the_net", 1, false },
+	{ "O who didn't answer, then this radio's own wipe", NET_ADDED " 9 back down down ok long:ok wn:done", "",
+	  "shows=Sanitizing:_0_of_1 shows=no_answer shows=Wipe_this_radio_now", 0, false },
+	{ "O this radio's own wipe says who keeps keys", NET_ADDED " 9 back down down ok long:ok wn:done", "ok",
+	  "shows=1_didn't_answer", 1, false },
+	{ "O a backup sees no sanitize row", NET_JOINED, "", "hides=Sanitize_the_net", 0, false },
+	// With a key PIN set, Leave the net takes it too, typed fresh (otar.md 40)
+	// (the Net screen unlocked first: the PIN asked again all the same)
+	{ "O leaving with a key PIN asks it", NET_JOINED " keypin:1234 7 1 2 3 4 ok", "7 long:ok",
+	  "screen=key-pin hides=Not_in_a_net", 2, false },
+	{ "O ... and leaves once it is right", NET_JOINED " keypin:1234 7 1 2 3 4 ok", "7 long:ok 1 2 3 4 ok",
+	  "toast=Left_the_net shows=Not_in_a_net", 7, false },
+	{ "O ... a wrong one doesn't leave", NET_JOINED " keypin:1234 7 1 2 3 4 ok", "7 long:ok 9 9 9 9 ok",
+	  "screen=key-pin toast=Wrong_PIN", 7, false },
 #endif
 	// Every label of the key and net menus is drawn whole on every display, with its longest value beside it (a
 	// shortened label fails its shows=): the focused row is on the screen, so each flow walks to its row
@@ -1621,9 +1654,10 @@ static const flow_t flows[] = {
 	{ "O label: Check members", NC_AT(" 5 back down down down"), "", "shows=Check_members", 0, false },
 	{ "O label: New key every", NC_AT(" 9 back"), "", "shows=New_key_every shows=12_hours", 0, false },
 	{ "O label: Send the time", NC_AT(" 9 back down"), "", "shows=Send_the_time", 0, false },
-	{ "O label: Allow wiping", NC_AT(" 9 back down down"), "", "shows=Allow_wiping", 0, false },
-	{ "O label: Allow locating", NC_AT(" 9 back down down down"), "", "shows=Allow_locating", 0, false },
-	{ "O label: Allow silencing", NC_AT(" 9 back down down down down"), "", "shows=Allow_silencing", 0, false },
+	{ "O label: Sanitize the net", NC_AT(" 9 back down down"), "", "shows=Sanitize_the_net", 0, false },
+	{ "O label: Allow wiping", NC_AT(" 9 back down down down"), "", "shows=Allow_wiping", 0, false },
+	{ "O label: Allow locating", NC_AT(" 9 back down down down down"), "", "shows=Allow_locating", 0, false },
+	{ "O label: Allow silencing", NC_AT(" 9 back down down down down down"), "", "shows=Allow_silencing", 0, false },
 	{ "O label: Move net to channel", NC_AT(" 1 back up up up"), "", "shows=Move_net_to_channel", 0, false },
 	{ "O label: Net channel", NC_AT(" 1 back up up"), "", "shows=Net_channel shows=NET_CH", 0, false },
 	{ "O label: Leave the net", NC_AT(" 1 back up"), "", "shows=Leave_the_net", 0, false },

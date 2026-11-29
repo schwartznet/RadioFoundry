@@ -318,6 +318,23 @@ the flash before the first key goes, and the scrub is the power-safe one. A powe
 and the wipe leaves a radio that is locked again or that starts with the wipe's mark, never one that starts open
 with a key stored.
 
+### 4.7 Why the keys are gone (as built, 2026-11-29)
+
+Found on the bench: after the Nth wrong key PIN the radio wiped, restarted to Home with NO KEY, and nothing said why.
+A wipe started without the owner at the keypad now leaves its cause in the settings (`zz_why`, was `zz_reserved[0]`:
+an older record reads 0, nothing to say), set with the wipe's mark and kept through a whole wipe's defaults:
+
+| `zz_why` | Set by | Said at the next start |
+|---|---|---|
+| 2 `SETTINGS_WHY_PIN` | the Nth wrong key PIN (`keypin_try`) | "Keys wiped: too many wrong PINs" |
+| 3 `SETTINGS_WHY_NET` | a net control's ZEROIZE or WIPE taken ([otar.md](otar.md) 7.5) | "Keys wiped by the net control" |
+| 1 `SETTINGS_WHY_WIPE` | the emergency wipe (the wipe code, the Nth wrong code while locked, the wipe screen) | "Keys wiped" |
+
+Clear all keys from the menu sets nothing: the owner asked for it there. At the UI's first tick after a start, with
+no wipe owed any more (`zeroize_owed() == 0`), the cause is said once as a toast and cleared (`ui_svc_wipe_why`). A
+cause stored under a detour's hold (key PIN tries during a codeplug write) is not carried by the hold: the notice is
+then lost, not the wipe.
+
 ## 5. Settings store fields
 
 Page 1, appended after `reserved11` (an older record reads no code and the defaults):
