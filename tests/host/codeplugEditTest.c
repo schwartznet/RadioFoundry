@@ -828,6 +828,16 @@ static void test_foreign(void)
 	free(before);
 }
 
+#if CONFIG_ZEROIZE && CONFIG_DMR
+static bool first_free(uint16_t index, const contact_t *c, void *ctx)
+{
+	if (c != NULL)
+		return true;
+	*(uint16_t *)ctx = index;
+	return false;
+}
+#endif
+
 #if CONFIG_ZEROIZE
 // A radio sanitized (codeplug_wipe, then a reboot) is programmed again from its keypad: the first channel and contact
 // it saves make a stored codeplug, as on a new radio
@@ -839,6 +849,11 @@ static void test_wipe_then_edit(void)
 	CHECK(codeplug_wipe());
 	CHECK(codeplug_source() == CODEPLUG_BUILTIN && !codeplug_foreign());
 	CHECK(codeplug_init() == CODEPLUG_BUILTIN && !codeplug_foreign());	// the reboot after
+#if CONFIG_DMR
+	// What New Contact reads first (ui_menus ct_problem): the free slot and the duplicate check, before any write
+	uint16_t free_slot = 0;
+	CHECK(codeplug_contacts_each(first_free, &free_slot) && free_slot == 1);
+#endif
 	c = make("After", 146520000, 146520000);
 	CHECK(codeplug_set_channel(7, &c));
 	CHECK(codeplug_channel(7, &back) && same_channel(&c, &back));
