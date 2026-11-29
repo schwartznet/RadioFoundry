@@ -1078,6 +1078,47 @@ static void test_keypin(void)
 	settings_end(0);
 }
 
+// A block read while locked, written once the radio is unlocked or has no PIN any more (key-pin.md 10.5), direct,
+// staged, or staged and finished at the next boot: its hidden key (all 0) never replaces the radio's, and brings no
+// all-zero key to a radio that lost the key
+static void test_keypin_hidden(void)
+{
+	static uint8_t view[BLOCK];
+	static const uint8_t key[5 + 16] = { 1, 1, 9, 0, 0, 'H', 'I', 'D', 'D', 'E', 'N', '-', 'A', 'E', 'S', '-', 'K',
+					     'E', 'Y', '!', '!' };
+	static const struct { uint8_t mode; bool cut; } ways[] = {
+		{ CPSF_MODE_DIRECT, false }, { CPSF_MODE_STAGED, false }, { CPSF_MODE_STAGED, true },
+	};
+	uint8_t got[64], format;
+	unsigned requests;
+	uint16_t len, n;
+	for (unsigned w = 0; w < 2u * (sizeof(ways) / sizeof(ways[0])); w++) {
+		uint8_t mode = ways[w / 2u].mode;
+		bool cut = ways[w / 2u].cut, pin = (w & 1u) != 0;
+		boot(&dm1701_map, true);
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 9u, key, sizeof(key)));
+		keypin_note(true);
+		keypin_lock();
+		CHECK(read_block(CODEPLUG_KV_ADDR, view, &format, &requests));
+		CHECK(codeplug_kv_check(view) == CODEPLUG_KV_VALID && memmem(view, BLOCK, "HIDDEN-AES", 10) == NULL);
+		if (pin) {
+			keypin_unlock();
+		} else {
+			keypin_note(false);
+		}
+		kv_send(mode, view, cut);
+		CHECK(!keypin_guard());
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 9u, got, sizeof(got)) == (int)sizeof(key) &&
+		      memcmp(got, key, sizeof(key)) == 0);
+		CHECK(codeplug_kv_remove(CODEPLUG_KEY_TRAFFIC + 9u));
+		kv_send(mode, view, cut);
+		CHECK(!keypin_guard());
+		CHECK(codeplug_kv_info(&len, &n) == CODEPLUG_KV_VALID && n == 0);
+		keypin_lock();
+		keypin_note(false);
+	}
+}
+
 // The area rewritten by another task while a locked cable asks for its block's sum (sim/kv_race.h; SUMS hashes the
 // block a chunk at a time, the lock free in between; READ holds the shared sector buffer, which every rewrite needs).
 // Each chunk is read and redacted in one step: the sum is the one of the view before the rewrite up to the chunk
@@ -1120,6 +1161,7 @@ int main(void)
 #if CONFIG_KEY_PIN
 	test_keypin();
 	test_keypin_race();
+	test_keypin_hidden();
 #endif
 	CHECK(sim_flash_violations() == 0);
 	sim_flash_free();

@@ -832,6 +832,60 @@ static void test_keypin(void)
 	keypin_note(false);
 }
 
+// A read from the locked radio written back once it is unlocked, or with no PIN any more (key-pin.md 10.5): the hidden
+// keys (all 0) never replace the radio's, and one the radio doesn't hold isn't stored
+static void test_keypin_hidden(void)
+{
+	static uint8_t view[STORAGE_SECTOR];
+	static const uint8_t key[5 + 16] = { 1, 1, 7, 0, 0, 'H', 'I', 'D', 'D', 'E', 'N', '-', 'A', 'E', 'S', '-', 'K', 'E', 'Y', '-', '1' };
+	uint8_t got[64];
+	for (int pin = 1; pin >= 0; pin--) {
+		populate();
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 7u, key, sizeof(key)) && codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 3100111));
+		keypin_note(true);
+		keypin_lock();
+		CHECK(control(0, 0) && control(1, 0));
+		for (uint32_t off = 0; off < STORAGE_SECTOR; off += 32) {
+			CHECK(read_block(2, CODEPLUG_KV_ADDR + off, 32, view + off));
+		}
+		CHECK(control(5, 0));
+		CHECK(codeplug_kv_check(view) == CODEPLUG_KV_VALID && memmem(view, sizeof(view), "HIDDEN-AES", 10) == NULL);
+		if (pin) {
+			keypin_unlock();
+		} else {
+			keypin_note(false);
+		}
+		CHECK(control(0, 0) && control(1, 0));
+		CHECK(kv_write(view, 32, 0, STORAGE_SECTOR));
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 7u, got, sizeof(got)) == (int)sizeof(key) && memcmp(got, key, sizeof(key)) == 0);
+		CHECK(memmem(&sim_flash_data[EE + CODEPLUG_KV_ADDR], STORAGE_SECTOR, "HIDDEN-AES", 10) != NULL);
+		// The same file to a radio that lost the key: no all-zero key stored in its place
+		CHECK(codeplug_kv_remove(CODEPLUG_KEY_TRAFFIC + 7u));
+		CHECK(control(0, 0) && control(1, 0));
+		CHECK(kv_write(view, 32, 0, STORAGE_SECTOR));
+		uint16_t length, entries;
+		CHECK(codeplug_kv_info(&length, &entries) == CODEPLUG_KV_VALID && entries == 1);	// the ARS server alone
+	}
+	keypin_lock();
+	keypin_note(false);
+}
+
+// A map whose staging area lies inside the flash image: its sectors are the radio's own, never the CPS's to write
+static void test_staging(void)
+{
+	static hal_flash_map_t staged;
+	staged = map;
+	staged.staging_addr = 0x100000u;
+	staged.staging_size = 0x20000u;
+	sim_flash_create(FLASH_SIZE, &staged);
+	boot();
+	CHECK(control(0, 0) && control(1, 0));
+	CHECK(!x_prepare(0x100) && !x_prepare(0x11F));
+	CHECK(x_prepare(0xFF) && x_commit());
+	CHECK(x_prepare(0x120) && x_commit());
+	CHECK(control(5, 0));
+}
+
 // The area rewritten by another task while a locked cable reads it (sim/kv_race.h): a block's bytes are read and
 // redacted in one step, so no octet of a secret goes out from where it was before the rewrite
 static void test_keypin_race(void)
@@ -871,6 +925,8 @@ int main(void)
 #if CONFIG_KEY_PIN
 	test_keypin();
 	test_keypin_race();
+	test_keypin_hidden();
+	test_staging();
 #endif
 	sim_flash_free();
 	test_no_map();

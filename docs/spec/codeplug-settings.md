@@ -216,6 +216,10 @@ it had them, and the other five follow):
   that knows fewer fields than the stored value holds sets its fields and keeps the bytes after them
   (`CODEPLUG_KV_HEAD`), so an older tool doesn't cut off a later version's fields.
 - **One entry per key.** A reader takes the first. A writer drops later ones.
+- **An all-zero key is no key.** A secret (0x0300-0x03FF, 0x1900-0x1CFF) whose key octets are all 0 (a traffic
+  key's octets after its 5 metadata octets) is what a locked radio shows a cable in place of a key
+  ([key-pin.md](key-pin.md) 10.5). A writer never stores one (the set fails, and its batch), and a reader passes a
+  stored one, and any later entry of its key, as absent.
 - **Order.** A writer replaces a value in place, appends a new key at the end and closes the gap when it removes one.
 - **Removing** takes out every entry of the key. Removing a key that is absent changes nothing and writes nothing. A
   set to the value the key already has writes nothing either.
@@ -329,6 +333,11 @@ commit keeps each secret the radio holds whatever the file has (hidden, a new va
 same holds for the guarded records, which read as stored: the channel tags (0x0400-0x07FF), the zone tags
 (0x1D00-0x1DFF) and the OTAR roster (0x1E00-0x1E3F); and a channel number that has a tag keeps its record in the
 open-firmware layout ([key-pin.md](key-pin.md) 10.2).
+
+Locked or not, with a PIN or none, the commit never stores a hidden secret (key octets all 0, as such a read gives
+them): it keeps the radio's stored value in its place, or drops the record when the radio holds none
+([key-pin.md](key-pin.md) 10.5). So a file read while locked and written later, by any tool, leaves the radio's keys
+as they were.
 
 The host tools apply the rule as well, before they send: the Codeplug Editor writes the area only when one of its
 fields changed (7), and `tools/cps_client.py` (default regions `radio`) and `tools/cps_fast.py` send it only when the

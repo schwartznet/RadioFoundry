@@ -28,6 +28,22 @@ export class TransportError extends Error {
 	}
 }
 
+// The settings area's sector in the image (kv.js KV_ADDR, KV_SIZE; not imported: kv.js stays free of the transport)
+const KV_SECTOR = [0xE000, 0xF000];
+
+// Which error a check that failed after a write is (docs/spec/key-pin.md 10.2, 10.5). locked: what the radio says of
+// its key PIN (keyPinLocked), never guessed from the file; hidden: the codeplug written holds a hidden key (read from
+// a locked radio); addr: where the check differed.
+//   verify_locked  the radio is locked: it kept its keys, tagged channels and roster, whatever the file holds
+//   verify_hidden  not locked, the difference is in the settings area and the file's keys are hidden: the radio kept
+//                  its own keys in their place (it never stores a hidden one)
+//   verify_failed  anything else
+export function verifyFailure(locked, hidden, addr) {
+	if (locked === true) return "verify_locked";
+	if (hidden && addr >= KV_SECTOR[0] && addr < KV_SECTOR[1]) return "verify_hidden";
+	return "verify_failed";
+}
+
 // The radio's settings block starts inside the first region (open-firmware-cps.md 7.1): never written
 const KEEP_OUT = [[0x604B, 0x6060]];
 // The VFO pair: a read shows the radio's live VFOs there, not the bytes written (open-firmware-cps.md 2.2, "VFO
@@ -280,6 +296,13 @@ export class CpsSerial {
 		} catch {
 			return null;
 		}
+	}
+
+	// Whether the radio's key PIN guards its keys now (set and not typed, key-pin.md 10): true or false as the radio
+	// says, null when it doesn't say (a build without the key PIN, a link without the view)
+	async keyPinLocked() {
+		const k = typeof this.link?.keyPin === "function" ? await this.link.keyPin().catch(() => null) : null;
+		return k ? k.set && !k.unlocked : null;
 	}
 
 	// Erase a foreign region and take it; true once the radio reports it ours

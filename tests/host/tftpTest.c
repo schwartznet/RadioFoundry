@@ -768,6 +768,30 @@ static void test_settings_area(void)
 	CHECK(memmem(img, sizeof(img), "SECRET-ARC4", 11) != NULL);
 	keypin_lock();
 	keypin_note(false);
+	// A file read while locked, put once the radio is unlocked or has no PIN any more (key-pin.md 10.5): its hidden
+	// key (all 0) never replaces the radio's, and brings no all-zero key to a radio that lost the key
+	for (int pin = 1; pin >= 0; pin--) {
+		populate();
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 2u, key, sizeof(key)) && codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 5));
+		keypin_note(true);
+		keypin_lock();
+		CHECK(get("codeplug.bin", NULL, img, sizeof(img), 512) == (long)TFTP_CODEPLUG_SIZE);
+		CHECK(memmem(img, sizeof(img), "SECRET-ARC4", 11) == NULL);
+		if (pin) {
+			keypin_unlock();
+		} else {
+			keypin_note(false);
+		}
+		CHECK(put("codeplug.bin", NULL, img, sizeof(img), 512) == 0);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 2u, got, sizeof(got)) == (int)sizeof(key) && memcmp(got, key, sizeof(key)) == 0);
+		CHECK(codeplug_kv_remove(CODEPLUG_KEY_TRAFFIC + 2u));
+		CHECK(put("codeplug.bin", NULL, img, sizeof(img), 512) == 0);
+		uint16_t length, entries;
+		CHECK(codeplug_kv_info(&length, &entries) == CODEPLUG_KV_VALID && entries == 1);	// the ARS server alone
+		CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 5);
+	}
+	keypin_lock();
+	keypin_note(false);
 	// The area rewritten by another task while a locked host reads the file (sim/kv_race.h): each piece is read and
 	// redacted in one step, so no octet of a secret goes out from where it was before the rewrite
 	populate();

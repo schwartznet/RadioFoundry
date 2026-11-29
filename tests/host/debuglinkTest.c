@@ -504,6 +504,18 @@ static void test_chip(void)
 	CHECK(dl_keypin_refuses(DL_CMD_T3, auth, 17) && dl_keypin_refuses(DL_CMD_T3, auth, 1), "T3 AUTH (a key) refused");
 	CHECK(!dl_keypin_refuses(DL_CMD_T3, one, 8) && !dl_keypin_refuses(DL_CMD_T3, auth, 0), "the other T3 ops pass");
 	CHECK(!dl_keypin_refuses(DL_CMD_REBOOT, one, 0) && !dl_keypin_refuses(DL_CMD_RX2, one, 0), "no payload: the handler's");
+	// The audio probe reads and writes the modem chip's registers and RAM, as CHIP_REG, drives pins and hands out the
+	// PCM stream: every operation but STATUS (0) refused, the ones a later build adds too
+	CHECK(!dl_keypin_refuses(DL_CMD_AUDIO_PROBE, zero, 1) && DL_PROBE_OP_STATUS == 0, "AUDIO_PROBE STATUS passes");
+	for (unsigned op = 1; op < 256; op++) {
+		const uint8_t probe[6] = { (uint8_t)op };
+		CHECK(dl_keypin_refuses(DL_CMD_AUDIO_PROBE, probe, 6) && dl_keypin_refuses(DL_CMD_AUDIO_PROBE, probe, 1),
+		      "AUDIO_PROBE op %u refused", op);
+	}
+	CHECK(!dl_keypin_refuses(DL_CMD_AUDIO_PROBE, one, 0), "AUDIO_PROBE without a payload: the handler's");
+	// SPLIT's variant op takes raw modem register values; its view is text
+	CHECK(dl_keypin_refuses(DL_CMD_SPLIT, one, 3) && DL_SPLIT_OP_VARIANT == 1, "SPLIT VARIANT (register values) refused");
+	CHECK(!dl_keypin_refuses(DL_CMD_SPLIT, two, 1), "SPLIT VIEW passes");
 	static const uint8_t pass[] = { DL_CMD_PING, DL_CMD_VERSION, DL_CMD_GET_VIEW, DL_CMD_KEY, DL_CMD_PTT, DL_CMD_RADIO,
 					DL_CMD_SCREENSHOT, DL_CMD_CODEPLUG, DL_CMD_CPKV, DL_CMD_STORAGE, DL_CMD_STUB };
 	for (unsigned i = 0; i < sizeof pass; i++) {

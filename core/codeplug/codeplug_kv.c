@@ -164,6 +164,51 @@ static bool seen_flash(uint32_t data, uint32_t from, uint32_t end, uint16_t k)
 	return false;
 }
 
+// The octets of a secret's value the cable sees: a traffic key's metadata, nothing of a system secret
+static uint16_t secret_shown(uint16_t key, uint16_t n)
+{
+	uint16_t m = key >= CODEPLUG_KEY_TRAFFIC ? CODEPLUG_KV_TRAFFIC_META : 0;
+	return n < m ? n : m;
+}
+
+bool codeplug_kv_hidden(uint16_t key, const uint8_t *v, uint16_t n)
+{
+	uint16_t shown = secret_shown(key, n);
+	if (!codeplug_kv_secret(key) || n == shown) {
+		return false;
+	}
+	for (uint16_t i = shown; i < n; i++) {
+		if (v[i] != 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// The same for a value in flash, a few bytes at a time. A read that fails counts as hidden: no key rather than a
+// value that may not be one
+static bool hidden_flash(uint16_t key, uint32_t v, uint16_t n)
+{
+	uint16_t shown = secret_shown(key, n);
+	if (!codeplug_kv_secret(key) || n == shown) {
+		return false;
+	}
+	uint8_t b[16];
+	for (uint32_t o = shown; o < n; ) {
+		uint32_t m = n - o < sizeof(b) ? n - o : sizeof(b);
+		if (!board.flash->read(v + o, b, m)) {
+			return true;
+		}
+		for (uint32_t i = 0; i < m; i++) {
+			if (b[i] != 0) {
+				return false;
+			}
+		}
+		o += m;
+	}
+	return true;
+}
+
 int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t max)
 {
 	uint32_t data;
@@ -182,6 +227,9 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 				c->first = (uint16_t)at;
 			} else if (seen_flash(data, c->first, at, k)) {
 				continue;	// a later entry of a key: no reader takes it (docs/spec/codeplug-settings.md 4)
+			}
+			if (hidden_flash(k, data + at + ENTRY_HDR, n)) {
+				continue;	// an all-zero key is no key: absent to every reader (a later entry of it too)
 			}
 			if (max != 0 && !board.flash->read(data + at + ENTRY_HDR, buf, n < max ? n : max)) {
 				break;
@@ -260,13 +308,6 @@ static uint32_t cut(uint8_t *d, uint32_t len, uint32_t at, uint32_t next)
 }
 
 #if CONFIG_KEY_PIN
-// The octets of a secret's value the cable sees: a traffic key's metadata, nothing of a system secret
-static uint16_t secret_shown(uint16_t key, uint16_t n)
-{
-	uint16_t m = key >= CODEPLUG_KEY_TRAFFIC ? CODEPLUG_KV_TRAFFIC_META : 0;
-	return n < m ? n : m;
-}
-
 // The bytes of buf (flash addr .. addr + len) inside flash from .. from + n set to v
 static void fill_range(uint32_t addr, uint8_t *buf, uint32_t len, uint32_t from, uint32_t n, uint8_t v)
 {
@@ -338,6 +379,7 @@ void codeplug_kv_redact(uint32_t addr, uint8_t *buf, uint32_t len)
 	}
 	storage_unlock();
 }
+#endif
 
 // The first entry of key in the stored area's data (flash data .. data + len): its value's address and length
 static bool stored_find(uint32_t data, uint16_t len, uint16_t key, uint32_t *v, uint16_t *n)
@@ -356,6 +398,68 @@ static bool stored_find(uint32_t data, uint16_t len, uint16_t key, uint32_t *v, 
 	return false;
 }
 
+// The entry at at of the data d (*l octets, room for room) takes the radio's stored value, sn octets at flash address
+// v: the entries after it move. False when it doesn't fit or the read fails
+static bool take_stored(uint8_t *d, uint32_t *l, uint32_t room, uint32_t at, uint32_t v, uint16_t sn)
+{
+	uint16_t n = get16(&d[at + 2]);
+	uint32_t next = at + ENTRY_HDR + n;
+	if (*l - n + sn > room) {
+		return false;
+	}
+	memmove(&d[at + ENTRY_HDR + sn], &d[next], *l - next);
+	put16(&d[at + 2], sn);
+	*l = *l - n + sn;
+	return sn == 0 || board.flash->read(v, &d[at + ENTRY_HDR], sn);
+}
+
+// A valid area in b (a whole sector) about to be committed, the keys not guarded (no PIN, or unlocked): a hidden secret
+// (codeplug_kv_hidden: what a locked radio showed the cable, read then and written back now, by any tool) takes the radio's
+// stored value in place, and is taken out, with every later entry of its key, when the radio holds none or an all-zero
+// one itself. So a file from a locked read never puts all-zero keys over the radio's (docs/spec/key-pin.md 10.5). The
+// header and CRC made again when something changed. False when that doesn't fit or a read fails
+static bool keep_hidden(uint8_t *b)
+{
+	uint16_t hdr, len, slen = 0, scount;
+	uint32_t crc, sdata = 0, scrc;
+	header(b, &hdr, &len, &crc);
+	bool have = check_flash(&sdata, &slen, &scount, &scrc) == CODEPLUG_KV_VALID, changed = false;
+	uint8_t *d = &b[hdr];
+	uint32_t room = STORAGE_SECTOR - hdr, l = len;
+	for (uint32_t at = 0; at < l; ) {
+		uint16_t k = get16(&d[at]), n = get16(&d[at + 2]), sn;
+		uint32_t next = at + ENTRY_HDR + n, v;
+		if (!codeplug_kv_hidden(k, &d[at + ENTRY_HDR], n) || seen(d, at, k)) {
+			at = next;	// a later entry of a key counts for nothing, as it is
+			continue;
+		}
+		changed = true;
+		if (have && stored_find(sdata, slen, k, &v, &sn) && !hidden_flash(k, v, sn)) {
+			if (!take_stored(d, &l, room, at, v, sn)) {
+				return false;
+			}
+			at += ENTRY_HDR + sn;
+			continue;
+		}
+		l = cut(d, l, at, next);
+		for (uint32_t o = at; o < l; ) {	// a later entry would count once this one is gone
+			uint32_t end = o + ENTRY_HDR + get16(&d[o + 2]);
+			if (get16(&d[o]) == k) {
+				l = cut(d, l, o, end);
+			} else {
+				o = end;
+			}
+		}
+	}
+	if (changed) {
+		memset(&d[l], 0xFF, room - l);
+		put16(&b[6], l);
+		put32(&b[8], storage_crc32(0, d, l));
+	}
+	return true;
+}
+
+#if CONFIG_KEY_PIN
 // A valid area in b (a whole sector) about to be committed while the key PIN guards the keys: every secret and guarded
 // record (codeplug_kv_locked) takes the radio's stored value in place (the hidden one read back, a new one, a changed
 // one), one the radio doesn't hold is taken out, and a stored one b lacks (deleted by the cable) goes back at the end.
@@ -385,15 +489,9 @@ static bool keep_secrets(uint8_t *b)
 			l = cut(d, l, at, next);	// loading a key needs the PIN; a later entry of a key counts for nothing
 			continue;
 		}
-		if (l - n + sn > room) {
+		if (!take_stored(d, &l, room, at, v, sn)) {
 			return false;
 		}
-		memmove(&d[at + ENTRY_HDR + sn], &d[next], l - next);
-		put16(&d[at + 2], sn);
-		if (sn != 0 && !board.flash->read(v, &d[at + ENTRY_HDR], sn)) {
-			return false;
-		}
-		l = l - n + sn;
 		at += ENTRY_HDR + sn;
 	}
 	uint8_t e[ENTRY_HDR];
@@ -477,17 +575,23 @@ bool codeplug_kv_read(uint32_t addr, uint8_t *buf, uint32_t len)
 
 bool codeplug_kv_commit(uint32_t addr, uint8_t *sector)
 {
-#if CONFIG_KEY_PIN
 	uint32_t a;
-	if (keypin_guard() && area_addr(&a) && (addr != a || codeplug_kv_check(sector) == CODEPLUG_KV_VALID)) {
+	if (area_addr(&a) && (addr != a || codeplug_kv_check(sector) == CODEPLUG_KV_VALID)) {
+		bool ok = true;
 		storage_lock();
-		bool ok = addr != a ? keep_tagged(addr, sector) : keep_secrets(sector);
+#if CONFIG_KEY_PIN
+		if (keypin_guard()) {
+			ok = addr != a ? keep_tagged(addr, sector) : keep_secrets(sector);
+		} else
+#endif
+		if (addr == a) {
+			ok = keep_hidden(sector);	// locked or not, a hidden key never replaces the radio's
+		}
 		storage_unlock();
 		if (!ok) {
 			return false;
 		}
 	}
-#endif
 	return codeplug_kv_keep(addr, sector) || storage_sector_write(addr, sector);
 }
 
@@ -547,6 +651,10 @@ static bool apply(uint8_t *d, uint16_t *len, uint32_t room, const codeplug_kv_op
 		}
 		l += ENTRY_HDR + op->len;
 		*changed = true;
+	}
+	// A secret set to all-zero key octets (the value a locked radio shows a cable) is never stored: the batch fails
+	if (op->len != CODEPLUG_KV_REMOVE && codeplug_kv_hidden(op->key, &d[at + ENTRY_HDR], get16(&d[at + 2]))) {
+		return false;
 	}
 	*len = (uint16_t)l;
 	return true;

@@ -700,7 +700,7 @@ static void test_keypin(void)
 	      memcmp(got, skey, sizeof(skey)) == 0);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 5u, got, sizeof(got)) == -1);
 	// A damaged area reads erased while locked: its keys can't be told apart from the rest
-	uint8_t raw[40];
+	uint8_t raw[4 + sizeof(tkey)];
 	uint16_t rl = entry(raw, CODEPLUG_KEY_TRAFFIC, tkey, sizeof(tkey));
 	raw_area(raw, rl, CODEPLUG_KV_VERSION, CODEPLUG_KV_HDR, true);
 	memcpy(view, &sim_flash_data[AREA], STORAGE_SECTOR);
@@ -855,6 +855,146 @@ static void test_guarded(void)
 	keypin_lock();
 	keypin_note(false);
 }
+
+// Hidden keys (key-pin.md 10.5): what a locked radio showed a cable, all-zero key octets, never replaces a key, is never
+// stored and never read as a key, with the radio unlocked or without a PIN too
+static void test_hidden(void)
+{
+	static uint8_t view[STORAGE_SECTOR], file[STORAGE_SECTOR];
+	uint8_t got[64], data[240], nkey[sizeof(tkey)], zkey[sizeof(tkey)], zsys[16] = { 0 }, ars[4] = { 1, 0, 0, 0 };
+	const uint8_t *v;
+	uint32_t id;
+	memcpy(nkey, tkey, sizeof(nkey));
+	memset(nkey + 5, 0x5A, sizeof(nkey) - 5u);
+	memcpy(zkey, tkey, sizeof(zkey));
+	memset(zkey + 5, 0, sizeof(zkey) - 5u);
+	// A read from the locked radio written back once it is unlocked (pin 1), or to a radio without a PIN (pin 0): every
+	// key as it was
+	for (int pin = 1; pin >= 0; pin--) {
+		fresh();
+		CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 3100999));
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 3u, tkey, sizeof(tkey)));
+		CHECK(codeplug_kv_set(CODEPLUG_KEY_SYS_KEY + 1u, skey, sizeof(skey)));
+		keypin_note(true);
+		keypin_lock();
+		CHECK(codeplug_kv_read(AREA, view, STORAGE_SECTOR));
+		CHECK(value_in(view, CODEPLUG_KEY_TRAFFIC + 3u, &v) == (int)sizeof(tkey) && zeros(v + 5, sizeof(tkey) - 5u));
+		CHECK(value_in(view, CODEPLUG_KEY_SYS_KEY + 1u, &v) == (int)sizeof(skey) && zeros(v, sizeof(skey)));
+		if (pin) {
+			keypin_unlock();
+		} else {
+			keypin_note(false);
+		}
+		memcpy(file, view, STORAGE_SECTOR);
+		CHECK(codeplug_kv_commit(AREA, file));
+		CHECK(codeplug_kv_check(&sim_flash_data[AREA]) == CODEPLUG_KV_VALID);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, got, sizeof(got)) == (int)sizeof(tkey) &&
+		      memcmp(got, tkey, sizeof(tkey)) == 0);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_SYS_KEY + 1u, got, sizeof(got)) == (int)sizeof(skey) &&
+		      memcmp(got, skey, sizeof(skey)) == 0);
+		CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 3100999);
+		// An edited file: the hidden key under other metadata keeps the radio's value whole; a hidden key and a
+		// hidden system secret the radio doesn't hold are dropped, a later entry of the key with them; a real new
+		// key is loaded and a setting taken, as any unlocked write
+		zkey[4] = 0x80;
+		uint16_t len = entry(data, CODEPLUG_KEY_TRAFFIC + 3u, zkey, sizeof(zkey));
+		zkey[4] = 0;
+		len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_TRAFFIC + 5u, zkey, sizeof(zkey)));
+		len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_ARS_SERVER, ars, 4));
+		len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_SYS_KEY + 2u, zsys, sizeof(zsys)));
+		len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_TRAFFIC + 6u, nkey, sizeof(nkey)));
+		len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_TRAFFIC + 5u, nkey, sizeof(nkey)));
+		area_file(file, data, len);
+		CHECK(codeplug_kv_commit(AREA, file));
+		CHECK(codeplug_kv_check(&sim_flash_data[AREA]) == CODEPLUG_KV_VALID);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, got, sizeof(got)) == (int)sizeof(tkey) &&
+		      memcmp(got, tkey, sizeof(tkey)) == 0);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 6u, got, sizeof(got)) == (int)sizeof(nkey) &&
+		      memcmp(got, nkey, sizeof(nkey)) == 0);
+		CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 1);
+		CHECK(value_in(&sim_flash_data[AREA], CODEPLUG_KEY_TRAFFIC + 5u, &v) == -1 &&
+		      value_in(&sim_flash_data[AREA], CODEPLUG_KEY_SYS_KEY + 2u, &v) == -1);
+		// The system secret the file left out is gone, as any unlocked write deletes
+		CHECK(value_in(&sim_flash_data[AREA], CODEPLUG_KEY_SYS_KEY + 1u, &v) == -1);
+		// A radio without an area: the hidden keys bring nothing, the rest is written
+		fresh();
+		area_file(file, data, len);
+		CHECK(codeplug_kv_commit(AREA, file));
+		CHECK(codeplug_kv_check(&sim_flash_data[AREA]) == CODEPLUG_KV_VALID);
+		CHECK(value_in(&sim_flash_data[AREA], CODEPLUG_KEY_TRAFFIC + 3u, &v) == -1 &&
+		      value_in(&sim_flash_data[AREA], CODEPLUG_KEY_TRAFFIC + 5u, &v) == -1 &&
+		      value_in(&sim_flash_data[AREA], CODEPLUG_KEY_SYS_KEY + 2u, &v) == -1);
+		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 6u, got, sizeof(got)) == (int)sizeof(nkey));
+		CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 1);
+	}
+	keypin_lock();
+	keypin_note(false);
+}
+
+// No writer stores an all-zero key (codeplug_kv_write): the batch fails whole
+static void test_zero_key_set(void)
+{
+	uint8_t got[64], zkey[sizeof(tkey)], zsys[16] = { 0 };
+	uint32_t id;
+	memcpy(zkey, tkey, sizeof(zkey));
+	memset(zkey + 5, 0, sizeof(zkey) - 5u);
+	CHECK(codeplug_kv_hidden(CODEPLUG_KEY_TRAFFIC, zkey, sizeof(zkey)) && !codeplug_kv_hidden(CODEPLUG_KEY_TRAFFIC, tkey, sizeof(tkey)));
+	CHECK(codeplug_kv_hidden(CODEPLUG_KEY_SYS_KEY, zsys, sizeof(zsys)) && !codeplug_kv_hidden(CODEPLUG_KEY_SYS_KEY, skey, sizeof(skey)));
+	CHECK(!codeplug_kv_hidden(CODEPLUG_KEY_TRAFFIC, zkey, 5) && !codeplug_kv_hidden(CODEPLUG_KEY_SYS_KEY, zsys, 0));
+	CHECK(!codeplug_kv_hidden(CODEPLUG_KEY_ARS_SERVER, zsys, 4) && !codeplug_kv_hidden(CODEPLUG_KEY_CH_TAG, zsys, 8));
+	fresh();
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 3u, tkey, sizeof(tkey)));
+	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 7));
+	uint32_t writes = sector_writes();
+	CHECK(!codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 4u, zkey, sizeof(zkey)));	// a new key
+	CHECK(!codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 3u, zkey, sizeof(zkey)));	// over a stored one
+	CHECK(!codeplug_kv_set(CODEPLUG_KEY_SYS_KEY + 1u, zsys, sizeof(zsys)));
+	uint8_t five[4] = { 5, 0, 0, 0 };
+	codeplug_kv_op_t ops[2] = { { CODEPLUG_KEY_ARS_SERVER, 4, five }, { CODEPLUG_KEY_TRAFFIC + 4u, sizeof(zkey), zkey } };
+	CHECK(!codeplug_kv_write(ops, 2));
+	CHECK(sector_writes() == writes);
+	CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 7);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, got, sizeof(got)) == (int)sizeof(tkey) &&
+	      memcmp(got, tkey, sizeof(tkey)) == 0);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 4u, NULL, 0) == -1 && codeplug_kv_get(CODEPLUG_KEY_SYS_KEY + 1u, NULL, 0) == -1);
+	// Not a key: a traffic key's metadata alone, an empty secret, zeros in any other record
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 4u, zkey, 5) && codeplug_kv_set(CODEPLUG_KEY_SYS_KEY + 1u, zsys, 0));
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_CH_TAG + 2u, zsys, 8) && codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 0));
+}
+
+// An all-zero key already in the flash (stored by a firmware before this rule) is no key to any reader, and a later
+// entry of its key doesn't take its place
+static void test_zero_key_read(void)
+{
+	uint8_t got[64], data[160], zkey[sizeof(tkey)], ars[4] = { 9, 0, 0, 0 };
+	uint16_t k;
+	uint32_t id;
+	memcpy(zkey, tkey, sizeof(zkey));
+	memset(zkey + 5, 0, sizeof(zkey) - 5u);
+	fresh();
+	uint16_t len = entry(data, CODEPLUG_KEY_TRAFFIC + 3u, zkey, sizeof(zkey));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_ARS_SERVER, ars, 4));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_TRAFFIC + 3u, tkey, sizeof(tkey)));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_SYS_KEY + 1u, zkey + 5, 16));
+	len = (uint16_t)(len + entry(data + len, CODEPLUG_KEY_TRAFFIC + 4u, tkey, sizeof(tkey)));
+	raw_area(data, len, CODEPLUG_KV_VERSION, CODEPLUG_KV_HDR, false);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, got, sizeof(got)) == -1);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_SYS_KEY + 1u, got, sizeof(got)) == -1);
+	CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 9);
+	codeplug_kv_cursor_t c;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_ZONE_TAG - 1u);
+	CHECK(codeplug_kv_next(&c, &k, got, sizeof(got)) == (int)sizeof(tkey) && k == CODEPLUG_KEY_TRAFFIC + 4u);
+	CHECK(codeplug_kv_next(&c, &k, got, sizeof(got)) == -1);
+	// Written back as read (a cable sees the stored bytes): the zero key goes, with the later entry of its key
+	static uint8_t file[STORAGE_SECTOR];
+	const uint8_t *v;
+	CHECK(codeplug_kv_read(AREA, file, STORAGE_SECTOR));
+	CHECK(codeplug_kv_commit(AREA, file));
+	CHECK(codeplug_kv_check(&sim_flash_data[AREA]) == CODEPLUG_KV_VALID);
+	CHECK(value_in(&sim_flash_data[AREA], CODEPLUG_KEY_TRAFFIC + 3u, &v) == -1 &&
+	      value_in(&sim_flash_data[AREA], CODEPLUG_KEY_SYS_KEY + 1u, &v) == -1);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 4u, got, sizeof(got)) == (int)sizeof(tkey));
+}
 #endif
 
 int main(void)
@@ -877,6 +1017,9 @@ int main(void)
 #if CONFIG_KEY_PIN
 	test_keypin();
 	test_guarded();
+	test_hidden();
+	test_zero_key_set();
+	test_zero_key_read();
 #endif
 	sim_flash_free();
 	if (failures) {

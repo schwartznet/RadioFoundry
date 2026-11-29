@@ -13,7 +13,7 @@
 #include "debuglink/debuglink_proto.h"
 #include "hotspot/hotspotSplit.h"
 
-enum { SPLIT_OP_VARIANT = 1, SPLIT_OP_VIEW = 2 };
+enum { SPLIT_OP_VARIANT = DL_SPLIT_OP_VARIANT, SPLIT_OP_VIEW = 2 };
 
 void debuglink_view_split(dl_text_t *t)
 {

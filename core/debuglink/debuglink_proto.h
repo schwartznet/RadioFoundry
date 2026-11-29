@@ -137,6 +137,10 @@ enum {
 #define DL_PROBE_OP_REG_READ	1u
 #define DL_PROBE_OP_REG_WRITE	2u
 
+// DL_CMD_SPLIT's operation that takes raw modem register values (the rest in debuglink_split.c): refused while the key
+// PIN guards the keys (dl_keypin_refuses)
+#define DL_SPLIT_OP_VARIANT	1u
+
 // DL_CMD_RX2 operations (first payload byte; docs/spec/debuglink.md 3.22). The token is u32 little endian
 enum {
 	DL_RX2_OP_INFO = 0,	// -> status, flags u8 (DL_RX2_F_*)

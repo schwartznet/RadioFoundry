@@ -57,6 +57,12 @@ bool dl_keypin_refuses(uint8_t cmd, const uint8_t *req, uint16_t len)
 		return len >= 1 && req[0] == HAL_REBOOT_ROM_DFU;
 	case DL_CMD_T3:
 		return len >= 1 && req[0] == DL_T3_AUTH;
+	case DL_CMD_AUDIO_PROBE:
+		// The modem chip's registers and RAM (as CHIP_REG), the board's pins, and the PCM stream, which carries
+		// received voice after decryption. STATUS (levels and counters) answers
+		return len >= 1 && req[0] != DL_PROBE_OP_STATUS;
+	case DL_CMD_SPLIT:
+		return len >= 1 && req[0] == DL_SPLIT_OP_VARIANT;	// raw modem register writes at the next key-up
 	default:
 		return false;
 	}

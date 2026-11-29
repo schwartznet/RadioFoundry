@@ -632,7 +632,9 @@ the audio path (`board.audio_tap->modem_reg`; on a board with an HR_C6000 the HR
 `modem-hrc6000.md`), runs the board's PCM stream with its own block callback, which sends a test tone, and measures
 both I2S channels (`core/debuglink/debuglink_audio_probe.c`, `hal/hal_audio_tap.h`). Only boards with an HR_C6000 whose audio path is open provide
 `board.audio_tap` today (one board at the moment); on other boards the ops that need it answer UNAVAILABLE. The page, register and RAM
-semantics in the table are the HR_C6000's.
+semantics in the table are the HR_C6000's. While a key PIN is set and the radio is locked
+([key-pin.md](key-pin.md) 10.3) every operation but STATUS is `DL_ST_REFUSED`, as CHIP_REG: the probe reads and writes
+the chip's registers and RAM, drives pins, and hands out the PCM stream.
 
 | Op | Request | Reply after the status |
 |---|---|---|
@@ -666,7 +668,8 @@ Register and RAM writes change the chip under its driver; the radio's next mode 
 
 The split duplex repeater (`split-duplex.md`), built only with `CONFIG_HOTSPOT_SPLIT` (without it the command answers
 `DL_ST_UNKNOWN_CMD` as before; VERSION's feature list then lacks `HOTSPOT_SPLIT`). The number 0x15 leaves 0x10-0x14
-to commands added meanwhile.
+to commands added meanwhile. VARIANT takes raw modem register values: it is `DL_ST_REFUSED` while a key PIN is set
+and the radio is locked ([key-pin.md](key-pin.md) 10.3).
 
 | Op | Request | Reply after the status |
 |---|---|---|
@@ -1018,6 +1021,9 @@ codeplug tool would. SET and REMOVE of a secret (0x0300-0x03FF, 0x1900-0x1CFF) o
 0x0400-0x07FF, the zone tags 0x1D00-0x1DFF, the OTAR roster 0x1E00-0x1E3F) are `DL_ST_REFUSED` while a key PIN is set
 and the radio is locked ([key-pin.md](key-pin.md) 10, 10.3); GET of a guarded record answers as ever. Every op starts with the op u8 and the key u16. Writes go through `codeplug_kv_set` and
 `codeplug_kv_remove`: one journaled sector rewrite each, BUSY when the area can't be written (3). Little endian.
+A SET that would leave a secret with all-zero key octets (a traffic key's octets after its 5 metadata octets) is
+`DL_ST_BAD_ARG`, locked or not: that is what a locked radio shows in place of a key, never a key
+([key-pin.md](key-pin.md) 10.5). A key sent in pieces starts with a piece that holds a non-zero key octet.
 
 | Op | Name | Arguments | Reply |
 |---|---|---|---|
@@ -1120,7 +1126,8 @@ capacity and atomic commit behavior are specified in [satellite.md](satellite.md
   (system block, GPIO, PIC), in aligned words only, on the HR_C7000. Nothing in the debug link writes or erases
   internal flash or the option bytes.
 - While a key PIN is set and the radio is locked ([key-pin.md](key-pin.md) 10.3, 10.4): no READ_MEM, STORAGE READ,
-  STUB (but INFO), CRASH, CHIP_REG, RX2 BRIDGE or REBOOT into the ROM loader, no key set (RADIO op 19, T3 AUTH), no
+  STUB (but INFO), CRASH, CHIP_REG, AUDIO_PROBE (but STATUS), SPLIT VARIANT, RX2 BRIDGE or REBOOT into the ROM loader,
+  no key set (RADIO op 19, T3 AUTH), no
   CPKV SET or REMOVE of a secret, a channel tag or the OTAR roster. One rule in the dispatcher (`dl_keypin_refuses`)
   and the handlers' own checks, so requests over the air follow them too.
 - STUB ENTER is refused while transmitting, and the transmitter is switched to receive before the jump (3.18).

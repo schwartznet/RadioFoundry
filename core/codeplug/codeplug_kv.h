@@ -140,7 +140,8 @@ typedef struct {
 #define CODEPLUG_KV_NONE	0xFFFFu
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi);
 // The next entry in range: its key in *key, its value's length (at most max bytes copied to buf); -1 at the end, when
-// the area isn't valid or changed since the walk began. max 0 (buf may be NULL) walks the keys only
+// the area isn't valid or changed since the walk began. max 0 (buf may be NULL) walks the keys only. A secret whose key
+// octets are all 0 is no key (docs/spec/key-pin.md 10.5): the walk, and codeplug_kv_get, pass it as if it were absent
 int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t max);
 
 // One change of a batch (codeplug_kv_write): set key to len bytes at value, or with len CODEPLUG_KV_REMOVE remove it.
@@ -155,7 +156,9 @@ typedef struct {
 } codeplug_kv_op_t;
 // Apply n sets and removes in order, then write the area in one journaled sector rewrite (through the shared sector
 // buffer) and bump codeplug_kv_serial(). All or nothing: false, and nothing written, if any op doesn't fit, names key 0 or
-// 0xFFFF, while a CPS session holds the buffer, when the storage region isn't ours or the area is CODEPLUG_KV_NEWER.
+// 0xFFFF, while a CPS session holds the buffer, when the storage region isn't ours or the area is CODEPLUG_KV_NEWER,
+// or when a set would leave a secret (codeplug_kv_secret) with all-zero key octets: what a locked radio shows a cable
+// in place of a key, never a key to store (docs/spec/key-pin.md 10.5).
 // A batch that changes nothing (a key set to the value it has, an absent key removed) is true with no write
 bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n);
 bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len);
@@ -179,6 +182,11 @@ static inline bool codeplug_kv_secret(uint16_t key)
 	return (key >= CODEPLUG_KEY_SYS_KEY && key < CODEPLUG_KEY_CH_TAG) ||
 	       (key >= CODEPLUG_KEY_TRAFFIC && key < CODEPLUG_KEY_ZONE_TAG);
 }
+// Whether a value (n octets at v) of key is a hidden secret: the pattern a locked radio shows a cable
+// (codeplug_kv_redact), key octets that are all 0. No key at all: never stored (codeplug_kv_write, codeplug_kv_commit),
+// never handed to a reader (docs/spec/key-pin.md 10.5). A secret without key octets (empty, a traffic key's metadata
+// alone) is not one, nor is any value of another key
+bool codeplug_kv_hidden(uint16_t key, const uint8_t *v, uint16_t n);
 // Guarded records (docs/spec/key-pin.md 10.2): no secret, so a cable reads them, but they say which channels encrypt
 // and with which key, and who a net hands its keys to. A locked cable can't change them: the channel tags (a channel's
 // kind, system, key reference, encrypted only), the reserved zone tags and the OTAR roster (public keys only)
@@ -217,7 +225,10 @@ bool codeplug_kv_read(uint32_t addr, uint8_t *buf, uint32_t len);
 // guarded records are merged first, in sector itself: each keeps the radio's stored value whatever the cable sent
 // (hidden, new or gone), and one the radio doesn't hold isn't added. In any other sector, a channel number that has a
 // stored tag keeps its stored record and in-use bit: a rewritten record would make the tag stale and the channel a
-// plain one (channel-modes.md 2.3). False when the write failed, or the merge doesn't fit the sector
+// plain one (channel-modes.md 2.3). Locked or not, with a PIN or none (key-pin.md 10.5): a hidden secret in the area
+// (key octets all 0, as a locked radio showed it) keeps the radio's stored value, and is dropped when the radio holds
+// none, so a file read while locked and written later never stores an all-zero key. False when the write failed, or
+// the merge doesn't fit the sector
 bool codeplug_kv_commit(uint32_t addr, uint8_t *sector);
 // Whether a raw write of sector (STORAGE_SECTOR bytes) at flash address addr must leave the radio's sector as it is
 // (docs/spec/codeplug-settings.md 6): addr is the area's sector and the radio's area is CODEPLUG_KV_NEWER, or

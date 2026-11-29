@@ -846,3 +846,33 @@ test("a format C database goes to an older radio as format N, and to TFTP as for
 	const capped = tftpBytes(img, iddb.AREA2 + 0x100000);
 	assert.ok(capped.length <= iddb.AREA2 + 0x100000 && iddb.readHeader(capped).count === t2.count);
 });
+
+// --- The key PIN and a failed check after a write (key-pin.md 10.2, 10.5) ---
+
+import { verifyFailure } from "../static/js/codeplug/transport.js";
+import { parseKeyPin } from "../static/js/flasher/link.js";
+import { KV_ADDR, KV_SIZE } from "../static/js/codeplug/kv.js";
+
+test("the radio's key PIN state is read from the link view's text", () => {
+	const view = "section=link\nui.screen=home\nkeypin.set=1\nkeypin.unlocked=0\nkeypin.wrong=2\ninput.idle_ms=5\n";
+	assert.deepEqual(parseKeyPin(view), { set: true, unlocked: false });
+	assert.deepEqual(parseKeyPin(view.replace("unlocked=0", "unlocked=1")), { set: true, unlocked: true });
+	assert.deepEqual(parseKeyPin("keypin.set=0\r\nkeypin.unlocked=0\r\n"), { set: false, unlocked: false });
+	assert.equal(parseKeyPin("section=link\nui.screen=home\n"), null);	// a build without the key PIN
+	assert.equal(parseKeyPin("xkeypin.set=1\nkeypin.unlocked=1\n"), null);
+});
+
+test("a failed check after a write is named by what the radio says of its key PIN, not by the file", () => {
+	// locked: the radio kept its keys, whatever the file holds (real keys too) and wherever the check differed
+	assert.equal(verifyFailure(true, false, 0x7600), "verify_locked");
+	assert.equal(verifyFailure(true, true, KV_ADDR), "verify_locked");
+	// not locked, or a radio that doesn't say: a file with hidden keys differs in the settings area, where the radio
+	// kept its own keys
+	assert.equal(verifyFailure(false, true, KV_ADDR), "verify_hidden");
+	assert.equal(verifyFailure(null, true, KV_ADDR + KV_SIZE - 1), "verify_hidden");
+	// anywhere else, or with no hidden key, it is a plain mismatch: hidden keys in the file never say "locked"
+	assert.equal(verifyFailure(false, true, KV_ADDR + KV_SIZE), "verify_failed");
+	assert.equal(verifyFailure(false, true, 0x7600), "verify_failed");
+	assert.equal(verifyFailure(false, false, KV_ADDR), "verify_failed");
+	assert.equal(verifyFailure(null, false, KV_ADDR), "verify_failed");
+});

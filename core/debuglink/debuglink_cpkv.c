@@ -77,6 +77,12 @@ size_t __attribute__((noinline)) debuglink_cmd_cpkv(const uint8_t *req, uint16_t
 		}
 		memcpy(v + off, req + 5, n);
 		uint16_t total = (uint16_t)(off + n) > (uint16_t)had ? (uint16_t)(off + n) : (uint16_t)had;
+		if (codeplug_kv_hidden(key, v, total)) {
+			// All-zero key octets are what a locked radio shows in place of a key, never a key (key-pin.md 10.5).
+			// A key sent in pieces starts with a piece that holds a non-zero key octet
+			out[0] = DL_ST_BAD_ARG;
+			return 1;
+		}
 		if (!codeplug_kv_set(key, v, total)) {
 			out[0] = DL_ST_BUSY;
 		}

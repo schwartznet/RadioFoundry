@@ -502,6 +502,19 @@ static void test_debuglink(void)
 	CHECK(cpkv(DL_CPKV_GET, CODEPLUG_KEY_TRAFFIC, 0, NULL, 0, out) == 1 && out[0] == DL_ST_UNAVAILABLE);
 	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_SYS_KEY, 0, seed, sizeof seed, out) == 1 && out[0] == DL_ST_OK);
 	CHECK(cpkv(DL_CPKV_GET, CODEPLUG_KEY_SYS_KEY, 0, NULL, 0, out) == 1 && out[0] == DL_ST_UNAVAILABLE);
+	// All-zero key octets are what a locked radio shows in place of a key (key-pin.md 10.5): never stored, as a new
+	// key, over a stored one or by a patch that zeroes one. A traffic key's metadata may be all 0; a setting too
+	uint8_t hid[5 + 16] = { 0, 1, 7, 0, 0 }, none[16] = { 0 }, got[32];
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_TRAFFIC + 2u, 0, hid, sizeof hid, out) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_SYS_KEY + 3u, 0, none, sizeof none, out) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 2u, NULL, 0) == -1 && codeplug_kv_get(CODEPLUG_KEY_SYS_KEY + 3u, NULL, 0) == -1);
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_TRAFFIC, 0, hid, sizeof hid, out) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_TRAFFIC, 5, none, 2, out) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC, got, sizeof got) == (int)sizeof seed && memcmp(got, seed, sizeof seed) == 0);
+	CHECK(cpkv(DL_CPKV_SET, CODEPLUG_KEY_TRAFFIC + 2u, 0, none, 5, out) == 1 && out[0] == DL_ST_OK);	// metadata alone
+	CHECK(cpkv(DL_CPKV_REMOVE, CODEPLUG_KEY_TRAFFIC + 2u, 0, NULL, 0, out) == 1 && out[0] == DL_ST_OK);
+	CHECK(cpkv(DL_CPKV_SET, 0x7F02, 0, none, 4, out) == 1 && out[0] == DL_ST_OK);
+	CHECK(cpkv(DL_CPKV_REMOVE, 0x7F02, 0, NULL, 0, out) == 1 && out[0] == DL_ST_OK);
 #if CONFIG_KEY_PIN
 	// A key PIN set and the radio locked (key-pin.md 10.3): no key set or removed by cable; other keys as before
 	keypin_note(true);

@@ -10,7 +10,7 @@ import { SerialStream, serialSupported, serialApi, RFOUNDRY_USB, CABLES, browser
 import { CodeplugImage, IDDB_HEADER, EDITOR_REGIONS } from "../codeplug/image.js";
 import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers, followListen } from "../codeplug/model.js";
 import { LIMITS, decodeGeneral } from "../codeplug/records.js";
-import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
+import { CpsSerial, TransportError, verifyFailure, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
 import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
@@ -1123,15 +1123,23 @@ function writeChosen(c, { want }, iddb, prepared) {
 			say(prepared + t("editor.write_done", { radio: c.radio.name, bytes: fmtNum(res.bytes) }), "ok");
 		} catch (e) {
 			// A radio locked by its key PIN keeps its keys, its tagged channels and its net's roster whatever is
-			// written (docs/spec/key-pin.md 10.2): the check then differs there, and writing again changes nothing
-			const locked = e instanceof TransportError && e.code === "verify_failed" && keyPinLocked(S.model);
-			await fail(step, locked ? new TransportError("verify_locked", e.params) : e);
+			// written (docs/spec/key-pin.md 10.2), and no radio stores a hidden key (10.5): the check then differs
+			// there, and writing again changes nothing. The radio says whether it is locked (asked before fail()
+			// drops the connection); the file only says whether its keys are hidden
+			let err = e;
+			if (e instanceof TransportError && e.code === "verify_failed") {
+				const locked = await c.transport.keyPinLocked().catch(() => null);
+				diag.note("verify failed", { addr: e.params.addr, locked, hidden: hiddenKeys(S.model) });
+				err = new TransportError(verifyFailure(locked, hiddenKeys(S.model), e.params.addr), e.params);
+			}
+			await fail(step, err);
 		}
 	});
 }
 
-// Whether the codeplug came from a radio locked by its key PIN: such a radio reads its keys out hidden (key-pin.md 10.1)
-function keyPinLocked(m) {
+// Whether the codeplug holds a hidden key: read from a radio locked by its key PIN, or from a file saved from such a
+// read, whose keys' octets are all 0 (key-pin.md 10.1). It stays hidden through a file: the mark is the octets
+function hiddenKeys(m) {
 	return (m?.systems || []).some((s) => s.secret?.hidden || (s.trafficKeys || []).some((k) => k.hidden));
 }
 
