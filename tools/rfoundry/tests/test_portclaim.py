@@ -50,9 +50,22 @@ class ClaimCase(unittest.TestCase):
         self.alive = set()
         portclaim.pid_alive = lambda pid: pid == os.getpid() or pid in self.alive
         portclaim.pid_start = lambda pid: 1000 + pid
+        # the wait for a silent holder's heartbeat: recorded, never slept; on_wait plays the holder meanwhile
+        self.saved_more = (portclaim._wait, portclaim.side, portclaim.wsl_distro, portclaim._run, portclaim._wsl_path,
+                           portclaim._windows_dir)
+        self.waits = []
+        self.on_wait = None
+
+        def wait(seconds):
+            self.waits.append(seconds)
+            if self.on_wait:
+                self.on_wait()
+        portclaim._wait = wait
 
     def tearDown(self):
         portclaim.release_all()
+        (portclaim._wait, portclaim.side, portclaim.wsl_distro, portclaim._run, portclaim._wsl_path,
+         portclaim._windows_dir) = self.saved_more
         portclaim.pid_alive, portclaim.pid_start = self.saved_fn
         portclaim._cfg.clear()
         portclaim._cfg.update(self.saved_cfg)
@@ -64,11 +77,15 @@ class ClaimCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def other_hold(self, port="COM60", pid=4242, owner="alice", age=0, **kw):
-        """A hold file as another process's tool would have made it"""
-        rec = {"port": port, "pid": pid, "pstart": 1000 + pid, "host": portclaim.host_name(), "tool": "stubtool.py",
+        """A hold file as another process's tool would have made it, on this side unless side= says otherwise
+        (side=None: a tool from before holds said their side)"""
+        rec = {"port": port, "pid": pid, "pstart": 1000 + pid, "host": portclaim.host_name(),
+               "side": portclaim.side(), "tool": "stubtool.py",
                "cmd": "stubtool.py %s --rfoundry-enter --write-app app.bin" % port, "owner": owner,
                "since": time.time() - 60, "write": True, "token": "feed%d" % pid}
         rec.update(kw)
+        if rec["side"] is None:
+            del rec["side"]
         path = os.path.join(self.tmp.name, port + ".hold")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(rec, f)
@@ -84,6 +101,174 @@ class ClaimCase(unittest.TestCase):
                 return portclaim.acquire(*a, **kw), None, err.getvalue()
             except portclaim.PortBusy as e:
                 return None, e, err.getvalue()
+
+
+# a side that is not the one these tests run on: its pids are never looked up
+OTHER_SIDE = "wsl:Ubuntu" if portclaim.side() == "windows" else "windows"
+
+
+class TestTwoSides(ClaimCase):
+    """Windows tools and WSL tools on one computer: one claim directory, one port name, two pid spaces"""
+
+    def as_wsl(self):
+        portclaim.side = lambda: "wsl:Ubuntu"
+        portclaim.wsl_distro = lambda: "Ubuntu"
+
+    def as_windows(self):
+        portclaim.side = lambda: "windows"
+        portclaim.wsl_distro = lambda: None
+
+    def other_process(self):
+        """Forget this process's holds without releasing them: what follows is another tool"""
+        portclaim._held.clear()
+        portclaim._snapshot()
+        os.environ.pop(portclaim.TOKENS_ENV, None)
+
+    def test_one_port_name(self):
+        self.as_wsl()
+        self.assertEqual(portclaim.port_key("/dev/ttyS60"), "COM60")
+        self.assertEqual(portclaim.port_key("COM60"), "COM60")
+        self.assertNotEqual(portclaim.port_key("/dev/ttyUSB0"), "COM0")      # usbipd's device is no COM port
+        portclaim.side = lambda: "posix"                                    # a real Linux: ttyS60 is its own
+        portclaim.wsl_distro = lambda: None
+        self.assertNotEqual(portclaim.port_key("/dev/ttyS60"), "COM60")
+
+    def test_wsl_uses_the_windows_directory(self):
+        self.as_wsl()
+        del os.environ["RFOUNDRY_CLAIM_DIR"]
+        home = os.path.join(self.tmp.name, "home")
+        local = os.path.join(self.tmp.name, "mnt-c", "Users", "me", "AppData", "Local")
+        os.makedirs(os.path.join(local, "Temp"))
+        saved = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE", "XDG_RUNTIME_DIR")}
+        os.environ["HOME"] = os.environ["USERPROFILE"] = home
+        os.environ.pop("XDG_RUNTIME_DIR", None)
+        asked = []
+
+        def run(args, cwd=None):
+            asked.append(args)
+            return "C:\\Users\\me\\AppData\\Local"
+        try:
+            portclaim._run = run
+            portclaim._wsl_path = lambda win: local if win == "C:\\Users\\me\\AppData\\Local" else None
+            portclaim._windows_dir = False
+            want = os.path.join(local, "Temp", "rfoundry-ports")
+            self.assertEqual(portclaim.claim_dir(), want)
+            self.assertEqual(portclaim.claim_dir(), want)
+            self.assertEqual(len(asked), 1)                 # cmd.exe is asked once a process
+            self.assertEqual(asked[0][1:], ["/c", "echo %LOCALAPPDATA%"])
+            portclaim._windows_dir = False                  # the next tool: from the cache file, cmd.exe not run
+            portclaim._run = lambda args, cwd=None: self.fail("cmd.exe was asked again")
+            self.assertEqual(portclaim.claim_dir(), want)
+            # interop off and nothing remembered: WSL's own directory, no error
+            portclaim._windows_dir = False
+            os.environ["HOME"] = os.environ["USERPROFILE"] = os.path.join(self.tmp.name, "home2")
+            portclaim._run = lambda args, cwd=None: None
+            own = portclaim.claim_dir()
+            self.assertIn("rfoundry-ports", own)
+            self.assertNotEqual(own, want)
+            portclaim._windows_dir = False                  # cmd.exe that doesn't expand the variable
+            portclaim._run = lambda args, cwd=None: "%LOCALAPPDATA%"
+            self.assertEqual(portclaim.claim_dir(), own)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_wsl_hold_stops_a_windows_tool(self):
+        self.as_wsl()
+        c, _, _ = self.acquire("/dev/ttyS60", tool="cps_fast.py")
+        rec = json.load(open(c.path, encoding="utf-8"))
+        self.assertEqual((rec["port"], rec["side"]), ("COM60", "wsl:Ubuntu"))
+        self.other_process()
+        self.as_windows()
+        portclaim.pid_alive = lambda pid: self.fail("the other side's pid %d was looked up" % pid)
+        _, busy, _ = self.acquire("COM60")           # its pid means nothing here: live by its heartbeat
+        self.assertIn("COM60 is in use by cps_fast.py", busy.message)
+        self.assertTrue(os.path.exists(c.path))
+
+    def test_windows_hold_stops_a_wsl_tool(self):
+        self.as_windows()
+        c, _, _ = self.acquire("COM60", tool="stubtool.py")
+        self.other_process()
+        self.as_wsl()
+        portclaim.pid_alive = lambda pid: self.fail("the other side's pid %d was looked up" % pid)
+        self.assertIn("COM60 is in use by stubtool.py", self.acquire("/dev/ttyS60")[1].message)
+
+    def test_silent_other_side_is_watched_for_a_heartbeat(self):
+        # an old stamp by the clock (the PC slept, the time was set), and the holder's heartbeat arrives in the wait
+        path = self.other_hold(side=OTHER_SIDE, age=portclaim.TTL + 400)
+        portclaim.pid_alive = lambda pid: pid == os.getpid()         # 4242 is nobody on this side
+
+        def beat():
+            st = os.stat(path)
+            os.utime(path, (st.st_atime, st.st_mtime + 1))          # moved, and still old by the clock
+        self.on_wait = beat
+        _, busy, _ = self.acquire("COM60")
+        self.assertIn("in use by alice", busy.message)
+        self.assertEqual(self.waits, [portclaim.HEARTBEAT + portclaim.GRACE])
+        self.assertEqual(json.load(open(path, encoding="utf-8"))["pid"], 4242)
+
+    def test_dead_other_side_is_taken_over_after_the_wait(self):
+        path = self.other_hold(side=OTHER_SIDE, age=portclaim.TTL + 5)
+        c, busy, _ = self.acquire("COM60")
+        self.assertIsNone(busy)
+        self.assertEqual(self.waits, [portclaim.HEARTBEAT + portclaim.GRACE])      # one heartbeat was waited for
+        self.assertEqual(json.load(open(path, encoding="utf-8"))["pid"], os.getpid())
+
+    def test_fresh_other_side_is_live_without_a_wait(self):
+        self.other_hold(side=OTHER_SIDE)
+        self.assertIsNotNone(self.acquire("COM60")[1])
+        self.assertEqual(self.waits, [])
+
+    def test_hold_that_names_no_side_is_judged_by_heartbeat(self):
+        self.other_hold(side=None)                  # from a tool before sides: maybe WSL's, its pid proves nothing
+        self.assertIsNotNone(self.acquire("COM60")[1])
+        self.other_hold(side=None, age=portclaim.TTL + 5)
+        self.assertIsNone(self.acquire("COM60")[1])
+        self.assertEqual(len(self.waits), 1)
+
+    def test_replaced_during_the_wait_is_not_taken_over(self):
+        path = self.other_hold(side=OTHER_SIDE, age=portclaim.TTL + 5)
+
+        def replaced():                             # the silent one went, another tool took the port meanwhile
+            self.alive.add(777)
+            self.other_hold(pid=777, owner="carol")
+        self.on_wait = replaced
+        _, busy, _ = self.acquire("COM60")
+        self.assertIn("in use by carol", busy.message)
+        self.assertEqual(json.load(open(path, encoding="utf-8"))["pid"], 777)
+
+    def test_looks_and_lists_never_wait(self):
+        path = self.other_hold(side=OTHER_SIDE, age=portclaim.TTL + 5)
+        self.other_hold("COM61")                    # this side, process gone
+        self.assertIsNone(portclaim.check("COM60"))
+        rows = portclaim.listing()
+        self.assertEqual(self.waits, [])
+        self.assertEqual([(r["port"], r["state"]) for r in rows], [("COM60", "no heartbeat for %d s" % (portclaim.TTL + 5))])
+        self.assertTrue(os.path.exists(path))        # a silent hold is only removed by a tool that waited
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "COM61.hold")))
+
+    def test_take_over_lock(self):
+        path = self.other_hold()
+        lock = path + ".lock"
+        open(lock, "w").close()                     # another tool is in its take-over right now
+        portclaim._take_over(path, {"token": "feed4242"})
+        self.assertTrue(os.path.exists(path))        # not ours to remove while it works
+        self.assertGreater(len(self.waits), 5)
+        os.utime(lock, (time.time() - 60, time.time() - 60))         # that tool died there
+        portclaim._take_over(path, {"token": "feed4242"})
+        self.assertEqual(os.listdir(self.tmp.name), [])
+
+    def test_no_signal_handler_is_installed(self):
+        import signal
+        before = {n: signal.getsignal(getattr(signal, n)) for n in ("SIGTERM", "SIGHUP", "SIGBREAK", "SIGINT")
+                  if hasattr(signal, n)}
+        portclaim._hooks = False
+        self.acquire("COM60")
+        for n, h in before.items():
+            self.assertIs(signal.getsignal(getattr(signal, n)), h, n)
 
 
 class TestHold(ClaimCase):
@@ -144,10 +329,15 @@ class TestHold(ClaimCase):
         self.assertEqual(rec["pid"], os.getpid())
         self.assertEqual([n for n in os.listdir(self.tmp.name) if "stale" in n], [])
 
-    def test_no_heartbeat_is_taken_over(self):
+    def test_live_pid_on_this_side_is_never_taken_over(self):
         self.alive.add(4242)
-        self.other_hold(age=portclaim.TTL + 5)       # the process is there, its heartbeat is not
-        self.assertIsNone(self.acquire("COM60")[1])
+        path = self.other_hold(age=portclaim.TTL + 500)      # the PC slept, or the clock was stepped: its process runs
+        _, busy, _ = self.acquire("COM60")
+        self.assertIn("in use by alice", busy.message)
+        self.assertEqual(self.waits, [])
+        self.assertEqual(json.load(open(path, encoding="utf-8"))["pid"], 4242)
+        os.utime(path, (time.time() + 9000, time.time() + 9000))     # a stamp from the future, the clock stepped back
+        self.assertIsNotNone(self.acquire("COM60")[1])
 
     def test_reused_pid_is_taken_over(self):
         self.alive.add(4242)
@@ -236,7 +426,7 @@ class TestReservation(ClaimCase):
         portclaim.reserve("COM60", "alice", 30, "OTAR soak, don't flash")
         c, busy, err = self.acquire("COM60", write=True, owner="bob")
         self.assertEqual(busy.code, 75)
-        self.assertRegex(busy.message, r"^COM60 is reserved by alice since [0-9:]+ until [0-9:]+: OTAR soak, don't flash$")
+        self.assertRegex(busy.message, r"^COM60 is reserved by alice since [0-9: -]+ until [0-9: -]+: OTAR soak, don't flash$")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "COM60.hold")))
         c, busy, err = self.acquire("COM60", write=False, owner="bob")
         self.assertIsNone(busy)
@@ -624,11 +814,14 @@ class TestStubtool(ClaimCase):
         fake.SerialTimeoutException = fake.SerialException
         saved = sys.modules.get("serial")
         sys.modules["serial"] = fake
+        # any radio this tool's own stub serves: the check comes before anything of the board is used
+        board = sorted(b.id for b in self.st.rfoundryboards.BOARDS.values()
+                       if b.stub and b.stub["tool"] == "stubtool")[0]
         try:
             err = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaises(SystemExit) as cm:
-                    self.st.main(["COM60", "--rfoundry-enter", "--board", "dm32", "--write-app", image,
+                    self.st.main(["COM60", "--rfoundry-enter", "--board", board, "--write-app", image,
                                   "--expect-id", "4675810"])
         finally:
             if saved is None:

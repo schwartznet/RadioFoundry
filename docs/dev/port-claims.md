@@ -18,8 +18,8 @@ Before a tool opens a serial port it takes a claim on it, and gives it up when i
 |---|---|---|
 | Made by | every tool, by itself, for as long as it has the port open | `portclaim.py claim PORT --owner X --minutes N --note "..."` |
 | File | `PORT.hold` in the claim directory, made with an exclusive create | `PORT.reserve` |
-| Holds | pid, tool, command line, start time, owner, host | owner, note, since, until |
-| Ends | when the tool closes the port or exits (also on SIGTERM); a killed tool's hold goes stale | at its "until" time, or `portclaim.py release PORT` |
+| Holds | pid, tool, command line, start time, owner, host, side (`windows`, `wsl:Ubuntu`, `posix`) | owner, note, since, until |
+| Ends | when the tool closes the port or exits; a tool killed by a signal leaves its hold, which is stale | at its "until" time, or `portclaim.py release PORT` |
 | For another tool | the port is not opened: one line, exit status 75 | a command that changes the radio is refused (75); one that only reads runs, with a one-line notice |
 
 The refusal is one line on stderr:
@@ -31,15 +31,30 @@ COM60 is reserved by otar-2 since 20:30:00 until 22:00:00: OTAR soak, do not fla
 
 - **The owner** is a label: `--owner X` on the tool, else `$RFOUNDRY_OWNER`. A reservation doesn't stop its owner's
   tools. A tool with no owner label is nobody's, so a reserved radio refuses it.
-- **A stale hold is taken over**: its process is gone (or the pid belongs to another process now), or its file's time
-  stamp is older than 30 s. A live holder touches its files every 5 s.
+- **A stale hold is taken over.** Which holds are stale depends on where the hold was made:
+
+  | The hold was made | Live | Stale |
+  |---|---|---|
+  | on this side (same host, same `side`) | its process runs, whatever the file's time stamp says: never taken over | its process is gone, or the pid is another process now: taken over at once |
+  | on the other side (Windows seen from WSL or the reverse, another computer, a tool from before holds named their side) | its time stamp is under 30 s old, or it moves while the tool watches | the stamp is 30 s old by the clock and does not move for one heartbeat and 2 s more (7 s): taken over after that wait |
+
+  A holder touches its files every 5 s. The other side's pid is never looked up: Windows and WSL number their
+  processes separately. An old stamp alone proves nothing (the computer slept, the clock was set), so a tool waits
+  for the heartbeat to stay away before it takes a hold, and a holder that is alive on this side is never judged by
+  the clock at all. `portclaim.py list` waits for nothing: it shows a silent hold with "no heartbeat for N s".
+- **No signal is handled.** A tool ends on SIGTERM, SIGHUP and Ctrl+Break exactly as it did before claims (its own
+  handler, or the system's). Its hold then stays behind and is taken over by the rule above.
 - **`--force-port`** (or `RFOUNDRY_FORCE_PORT=1`) opens the port anyway, with a notice. The operating system may
   still refuse: a port that a program has open stays that program's on Windows.
 - **The directory** is per user: `%LOCALAPPDATA%\Temp\rfoundry-ports` on Windows, `$XDG_RUNTIME_DIR/rfoundry-ports`
   or `/tmp/rfoundry-ports-UID` elsewhere; `$RFOUNDRY_CLAIM_DIR` names another (the tests use it). When it can't be
   written the tools warn once and work without claims.
-- **Port names**: `COM60`, `com60` and `\\.\COM60` are one port; a `/dev` symlink is its device. `udp:` and `dmrip:`
-  links are not claimed.
+- **Windows and WSL are one namespace.** A tool under WSL (`$WSL_DISTRO_NAME`, or "microsoft" in `/proc/version`)
+  uses the Windows user's directory through `/mnt/c`: it asks `cmd.exe /c echo %LOCALAPPDATA%` once and remembers the
+  answer in `~/.cache/rfoundry/windows-claim-base`. With interop off, or the drive not mounted, it falls back to
+  WSL's own directory, and `portclaim.py list` says that the Windows tools don't see those claims.
+- **Port names**: `COM60`, `com60` and `\\.\COM60` are one port, and under WSL so is `/dev/ttyS60`; elsewhere a `/dev`
+  symlink is its device. `udp:` and `dmrip:` links are not claimed.
 - **A child tool** started by a tool that holds the port shares its parent's hold.
 
 ```
@@ -66,10 +81,19 @@ opened by another tool. Between two runs (`--write-app`, then `--attach --boot r
 
 ### Limits
 
-A claim is an agreement between these tools. A program that doesn't use them knows nothing of it: a browser on Web
-Serial (the web flasher, the Codeplug Editor), a terminal, qdmr, the vendor's CPS. Against those only the operating
-system's own exclusive open helps, where it has one. A radio whose port name changes (a replug) is a new port to the
-claim: reserve it again, and use the destination check.
+A claim is an agreement between these tools, not a lock on the port.
+
+| Limit | What happens | What to do |
+|---|---|---|
+| A browser on Web Serial (the web flasher, the Codeplug Editor) | It knows nothing of claims and reservations, and writes to a reserved radio | Close the page's connection before a session works on the radio; Windows refuses a second open of a port, Linux and macOS don't |
+| qdmr, the vendor's CPS, a terminal program | The same | The same |
+| A radio replugged, on a new COM number | The claim and the reservation stay with the old name: the radio is unclaimed on the new one | Reserve the new port, release the old, and write with `--expect-id` |
+| A radio whose port changes within one run (the STM32 stub enumerating again) | The tool claims the new name by itself; a reservation of the old name doesn't cover it | `--expect-id` |
+| WSL without interop, or without the Windows drive mounted | WSL tools and Windows tools each have their own claims | `RFOUNDRY_CLAIM_DIR` on both sides, naming one directory both can write |
+| WSL 2 with a radio attached through usbipd (`/dev/ttyUSB0`, `/dev/ttyACM0`) | The device has no COM name, so no Windows tool's claim matches it (and no Windows tool can open it) | Nothing |
+| A hold whose holder is alive and hung | Never taken over on its own side | End the process, or `--force-port` |
+| A hold left by a killed tool on the other side | The next tool waits up to 7 s for the heartbeat, once the stamp is 30 s old; until then it is refused | Wait, or `--force-port` |
+| The same serial device under two names on Linux (`/dev/ttyUSB0` and a second tool's log reader) | The second tool is refused (75), where it used to share the port | Run one tool, or `--force-port` on the reader |
 
 ### In a new tool
 
@@ -112,8 +136,8 @@ the same cable: `dmr.own_id` of GET_VIEW's `dmr` section, and the chip UID of IN
 | `cps_client.py write`, `cps_fast.py write` | when the firmware has the debug link on the CPS port (every current build) |
 
 ```
-python3 stub/stubtool.py COM60 --rfoundry-enter --write-app rfoundry_dm32.bin --expect-id 4678512
-python3 stub/stubtool.py COM60 --attach --board dm32 --boot reset --expect-id 4678512 --no-id-check
+python3 stub/stubtool.py COM60 --rfoundry-enter --write-app rfoundry_<board>.bin --expect-id 4678512
+python3 stub/stubtool.py COM60 --attach --board <board> --boot reset --expect-id 4678512 --no-id-check
 python3 tools/cps_fast.py --port COM60 write codeplug.bin --expect-id 4678512
 ```
 

@@ -354,8 +354,17 @@ class PortFollower:
         # is another radio and is left alone; the stub's own port is this process's already
         if path != self.path and stubtool.portclaim.check(path) is not None:
             path = self.path
-        stubtool.portclaim.acquire(path)
-        return low_latency(self.serial.serial_for_url(path, self.baud, timeout=0.1))
+        claims = self.__dict__.setdefault("claims", {})     # one claim a path, however often it is tried
+        for other in [p for p in claims if p not in (path, self.path)]:
+            claims.pop(other).release()                     # a look-alike tried before and left: not ours any more
+        if path not in claims:
+            claims[path] = stubtool.portclaim.acquire(path)
+        try:
+            return low_latency(self.serial.serial_for_url(path, self.baud, timeout=0.1))
+        except Exception:
+            if path != self.path:                           # the look-alike did not open: its claim goes back
+                claims.pop(path).release()
+            raise
 
 
 def low_latency(port):
