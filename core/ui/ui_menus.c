@@ -6963,7 +6963,7 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
 	TRN(SET_VALUE_ACCENT_TEAL, "Teal"), TRN(SET_VALUE_ACCENT_LIGHT_BLUE, "Light blue"),
 	TRN(SET_VALUE_ACCENT_PURPLE, "Purple"), TRN(SET_VALUE_ACCENT_PINK, "Pink") };
 #endif
-#if CONFIG_ZEROIZE
+#if CONFIG_ZEROIZE && CONFIG_DMR && CONFIG_DMR_PRIVACY	// as s_privacy, the only list that names them
 // The emergency wipe (docs/spec/zeroize.md 3.1): what it erases, and after how many wrong codes typed while locked
 static const int16_t v_wipe_scope[] = { 0, 1 };
 static const tr_id_t n_wipe_scope[] = { TRN(SET_VALUE_WIPE_KEYS_CODEPLUG, "Keys+codeplug"),
