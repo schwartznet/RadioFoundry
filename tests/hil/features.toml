@@ -135,6 +135,11 @@ switch = "GROUP_KEY_FILL"
 spec = "docs/spec/group-key-fill.md"
 source = ["core/keyfill/groupkey.c", "core/keyfill/groupkey_svc.c", "core/ui/ui_svc_groupkey.c"]
 
+[feature.otar]
+switch = "OTAR"
+spec = "docs/spec/otar.md"
+source = ["core/otar", "core/ui/ui_svc_otar.c"]
+
 [feature.zeroize]
 switch = "ZEROIZE"
 spec = "docs/spec/zeroize.md"

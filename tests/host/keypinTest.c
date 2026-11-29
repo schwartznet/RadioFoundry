@@ -239,9 +239,52 @@ static void test_stored_first(void)
 	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_UNSAVED);
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_UNSAVED);
 	CHECK(keypin_wrong() == 0 && keypin_wait_ms(now_ms) == 0);
+	// ... and a new PIN that can't be saved isn't set: the old one stays, here and after a restart
+	CHECK(!keypin_set("9999", 4));
 	sim_flash_bad_range(0, 0);
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
 	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	// A new PIN is in the flash when keypin_set returns: a restart at once, with no settings poll, holds it
+	CHECK(keypin_set("4711", 4));
+	restart();
+	CHECK(keypin_is_set() && keypin_try("4711", 4, now_ms) == KEYPIN_RIGHT);
+	// ... and so is turning it off
+	keypin_clear();
+	restart();
+	CHECK(!keypin_is_set());
+	CHECK(keypin_set("2580", 4));
+	settings_poll(now_ms);
+	// Wipe after N wrong PINs (spec 4.1): off by default; 5 or 10, nothing else. The Nth wrong PIN in a row says
+	// wipe, with the count back at 0 and (where there is one) the mark of a keys-only wipe owed in the flash already:
+	// a restart at that instant finds the mark. The right PIN before the Nth starts the count again
+	CHECK(keypin_wipe_after() == 0 && !keypin_set_wipe_after(3) && !keypin_set_wipe_after(11));
+	CHECK(keypin_set_wipe_after(5) && keypin_wipe_after() == 5);
+	settings_poll(now_ms);
+	for (int i = 0; i < 4; i++) {
+		now_ms += 16u * 60u * 1000u;
+		CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	}
+	now_ms += 16u * 60u * 1000u;
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	settings_poll(now_ms);
+	for (int i = 0; i < 4; i++) {
+		now_ms += 16u * 60u * 1000u;
+		CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	}
+	now_ms += 16u * 60u * 1000u;
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE);
+	restart();
+	CHECK(keypin_wrong() == 0 && keypin_is_set() && keypin_wipe_after() == 5);
+#if CONFIG_OTAR
+	CHECK(SETTINGS_FIELD(otar_wipe_pend) == 1u);
+#endif
+	// A try is still stored before it is compared with the limit set (the stored word holds the limit too)
+	now_ms += 16u * 60u * 1000u;
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG && keypin_wrong() == 1);
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	// Turning the PIN off keeps the choice; it counts again once a PIN is set
+	CHECK(keypin_set_wipe_after(0) && keypin_wipe_after() == 0);
+	settings_poll(now_ms);
 	// At the top of the count nothing is left to store: no write for a try
 	for (int i = 0; i < 20; i++) {
 		now_ms += KEYPIN_WAIT_MAX_MS;

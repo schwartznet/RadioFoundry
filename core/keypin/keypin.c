@@ -23,7 +23,9 @@ static void wipe(void *p, size_t n)
 	}
 }
 
-void keypin_hash(uint32_t salt, const char *pin, uint8_t len, uint8_t out[KEYPIN_HASH_LEN])
+// noinline: its SHA-256 state (about 200 bytes with the digest) must not lie in the frame of keypin_try or keypin_set
+// while they save the settings, a deep call on the UI task's stack (settings_flush)
+__attribute__((noinline)) void keypin_hash(uint32_t salt, const char *pin, uint8_t len, uint8_t out[KEYPIN_HASH_LEN])
 {
 	static const char label[5] = { 'R', 'F', 'K', 'P', '1' };
 	uint8_t uid[12] = { 0 }, s[4];
@@ -61,23 +63,43 @@ static void set_wrong(settings_t *st, uint8_t n)
 	st->kp_flags = (uint8_t)((st->kp_flags & ~(0x0Fu << SETTINGS_KP_WRONG_SHIFT)) | (n << SETTINGS_KP_WRONG_SHIFT));
 }
 
+static bool have_store(void);
+
 bool keypin_set(const char *pin, uint8_t len)
 {
 	if (!keypin_valid(pin, len)) {
 		return false;
 	}
-	uint8_t h[KEYPIN_HASH_LEN];
+	uint8_t h[KEYPIN_HASH_LEN], old_hash[KEYPIN_HASH_LEN];
 	settings_t *st = settings_begin();
 	// Not random (the HAL has none): the uptime mixed into the last salt, so each setting differs (spec 2)
-	uint32_t salt = (st->kp_salt ^ hal_millis()) * 2654435761u + 0x7F4A7C15u;
+	uint32_t old_salt = st->kp_salt, salt = (old_salt ^ hal_millis()) * 2654435761u + 0x7F4A7C15u;
+	uint8_t old_flags = st->kp_flags;
+	if (salt == old_salt) {
+		salt++;		// the save is checked by the salt (below)
+	}
+	memcpy(old_hash, st->kp_hash, sizeof(old_hash));
 	keypin_hash(salt, pin, len, h);
 	st->kp_salt = salt;
 	memcpy(st->kp_hash, h, sizeof(h));
 	st->kp_flags = SETTINGS_KP_SET;		// the wrong count 0
 	settings_end(hal_millis());
+	// In the flash before "Key PIN set" is said (spec 7): until 2026-11-29 the save was the delayed one, and a radio
+	// switched off within it started with no PIN, or the old one. Not saved on a radio with a settings area: the PIN
+	// is as it was, and the caller says so
+	(void)settings_flush();
+	bool saved = !have_store() || settings_u32_is_saved(offsetof(settings_t, kp_salt), salt);
+	if (!saved) {
+		st = settings_begin();
+		st->kp_salt = old_salt;
+		memcpy(st->kp_hash, old_hash, sizeof(old_hash));
+		st->kp_flags = old_flags;
+		settings_end(hal_millis());
+	}
 	wipe(h, sizeof(h));
-	keypin_note(true);
-	return true;
+	wipe(old_hash, sizeof(old_hash));
+	keypin_note(keypin_is_set());
+	return saved;
 }
 
 void keypin_clear(void)
@@ -87,6 +109,7 @@ void keypin_clear(void)
 	st->kp_salt = 0;
 	memset(st->kp_hash, 0, sizeof(st->kp_hash));
 	settings_end(hal_millis());
+	(void)settings_flush();		// at once, as it is set: a save that fails leaves the PIN in the flash, never half
 	keypin_note(false);
 }
 
@@ -114,10 +137,27 @@ uint32_t keypin_wait_ms(uint32_t now_ms)
 
 _Static_assert(offsetof(settings_t, kp_salt) == offsetof(settings_t, kp_flags) + 4u, "kp_flags and kp_reserved: a word");
 
-// Whether the settings in force and the newest record in the flash both hold kp_flags as flags (kp_reserved is 0)
+uint8_t keypin_wipe_after(void)
+{
+	return (uint8_t)SETTINGS_FIELD(kp_wipe);
+}
+
+bool keypin_set_wipe_after(uint8_t n)
+{
+	if (n != 0 && n != 5u && n != 10u) {
+		return false;	// below the back-off's free tries a slip of the finger would wipe; above 15 isn't counted
+	}
+	settings_t *st = settings_begin();
+	st->kp_wipe = n;
+	settings_end(hal_millis());
+	return true;
+}
+
+// Whether the settings in force and the newest record in the flash both hold kp_flags as flags (with kp_wipe as it
+// is; kp_reserved is 0)
 static bool count_stored(uint8_t flags)
 {
-	const uint8_t b[4] = { flags, 0, 0, 0 };
+	const uint8_t b[4] = { flags, keypin_wipe_after(), 0, 0 };
 	uint32_t w;
 	memcpy(&w, b, sizeof(w));
 	return settings_u32_is_saved(offsetof(settings_t, kp_flags), w);
@@ -185,6 +225,24 @@ keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms)
 		return KEYPIN_RIGHT;
 	}
 	last_wrong_ms = now_ms;		// counted and stored above
+	// Wipe after N wrong PINs (spec 4.1): this was the Nth in a row. The count starts again, so the wipe (which
+	// restarts the radio and keeps the PIN) isn't asked for at every try from here; and where the radio has the mark
+	// of a keys-only wipe owed (settings otar_wipe_pend: a radio that starts with it wipes then, and only the wipe
+	// clears it) the mark is in the flash before the caller is told, so cutting the power now doesn't save the keys
+	st = settings_begin();
+	uint8_t limit = st->kp_wipe;
+	bool wipe_now = limit != 0 && wrong_of(st) >= limit;
+	if (wipe_now) {
+		set_wrong(st, 0);
+#if CONFIG_OTAR
+		st->otar_wipe_pend = 1u;
+#endif
+	}
+	settings_end(hal_millis());
+	if (wipe_now) {
+		(void)settings_flush();
+		return KEYPIN_WIPE;
+	}
 	return KEYPIN_WRONG;
 }
 #endif

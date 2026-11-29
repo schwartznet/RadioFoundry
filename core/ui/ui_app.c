@@ -138,6 +138,17 @@ static uint8_t wipe_wrong;		// wrong codes typed while locked, since the keys we
 bool ui_kp_unlocked(void) { return keypin_open(); }
 void ui_kp_unlock(void) { keypin_unlock(); }
 static bool kp_set(void) { return ui_svc_keypin_is_set(); }
+static uint32_t kp_key_ms;	// the last key press that isn't PTT: the key PIN's idle lock counts from it
+// The key PIN locked again (5 minutes, the key lock) with a key screen on top: the radio goes Home, so the stored
+// keys' check values or the member list don't stay on the display of a radio that says it is locked. Until 2026-11-29
+// the screen stayed and only its keys asked for the PIN. Not the wipe's screen: a wipe confirmed or running is
+// followed to its end there, and its question still asks for the PIN at the next key (kp_key)
+static void kp_hide(void)
+{
+	if (sp != 0 && stack[sp].scr != SCR_WIPE && ui_svc_keypin_is_set() &&
+	    (ui_kp_guarded(stack[sp].scr, stack[sp].arg) || stack[sp].scr == SCR_KEY_PIN))
+		ui_go_home();
+}
 #else
 static bool kp_set(void) { return false; }
 #endif
@@ -155,6 +166,7 @@ static void set_locked(bool locked)
 		entry_cancel();
 #if CONFIG_KEY_PIN
 		keypin_lock();	// the key lock locks the key screens too (key-pin.md 3)
+		kp_hide();
 #endif
 	}
 	ui_svc_ptt_block(locked && !ui_st.ptt_locked);
@@ -789,6 +801,19 @@ static void handle_event(const ui_event_t *ev)
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+	case UI_EV_NET_AWAY:
+		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
+		// the Net screen says where the net is all along
+		sb_str(&b, TR(NET_AWAY_BANNER, "Off the net channel"));
+		{
+			char text[40];
+			sbuf_t tb;
+			sb_init(&tb, text, sizeof text);
+			sb_str(&tb, TR(NET_AWAY, "The net is on "));
+			sb_str(&tb, ev->name);
+			banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
+		}
+		break;
 #endif
 	case UI_EV_SAVE_FAILED: {
 		ui_toast(ev->why != TR_NONE ? tr(ev->why) : TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
@@ -858,7 +883,8 @@ static void handle_event(const ui_event_t *ev)
 			} else if (ev->ms != 0) {
 				// Channels whose system isn't set up came in locked out (zone-share.md 5.5)
 				sb_u32(&tb, ev->ms, 1);
-				sb_str(&tb, TR(SHARE_BANNER_SYSTEM_MISSING, " trunked: system not set up"));
+				// Short, as the line above: "2 trunked: system not set up" was cut on the narrow displays
+				sb_str(&tb, TR(SHARE_BANNER_SYSTEM_MISSING, " trunked: no system"));
 			} else {
 				sb_u32(&tb, ev->index, 1);
 				sb_str(&tb, ev->index == 1 ? TR(SHARE_BANNER_CHANNEL_RX_ONLY, " channel, receive only") :
@@ -2350,6 +2376,10 @@ void ui_app_key(const input_event_t *ev)
 	}
 	dirty = true;
 	last_key_ms = now;
+#if CONFIG_KEY_PIN
+	if (ev->action != ACT_PTT)
+		kp_key_ms = now;	// the key PIN's 5 minutes are without a key press: PTT isn't one (talking kept it unlocked)
+#endif
 	last_use_ms = now;
 	off_warned = false;
 	if (ev->action == ACT_PTT && ev->gesture == GESTURE_DOWN && ui_st.locked && !ui_st.ptt_locked) {
@@ -2946,8 +2976,10 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	}
 #if CONFIG_KEY_PIN
 	// The key PIN locks again on Home and after KP_IDLE_MS without a key press (key-pin.md 3)
-	if (keypin_open() && (sp == 0 || now - last_key_ms >= KP_IDLE_MS))
+	if (keypin_open() && (sp == 0 || now - kp_key_ms >= KP_IDLE_MS)) {
 		keypin_lock();
+		kp_hide();
+	}
 #endif
 	use_tick(v);
 #if CONFIG_DMR

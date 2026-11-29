@@ -232,6 +232,16 @@ msgctxt "NET_MOVED_NO_ZONE"
 msgid "Its channel is in no zone: add it to one"
 msgstr "Il suo canale non è in nessuna zona: aggiungilo a una"
 
+#: core/ui/ui_app.c
+msgctxt "NET_AWAY_BANNER"
+msgid "Off the net channel"
+msgstr "Fuori dal canale della rete"
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "NET_AWAY"
+msgid "The net is on "
+msgstr "La rete è su "
+
 #: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
@@ -289,8 +299,8 @@ msgstr " richiedono il PIN chiavi"
 
 #: core/ui/ui_app.c
 msgctxt "SHARE_BANNER_SYSTEM_MISSING"
-msgid " trunked: system not set up"
-msgstr " trunking: sistema non configurato"
+msgid " trunked: no system"
+msgstr " trunking: senza sistema"
 
 #: core/ui/ui_app.c
 msgctxt "SHARE_BANNER_CHANNEL_RX_ONLY"
@@ -4243,6 +4253,11 @@ msgid "Key PIN"
 msgstr "PIN chiavi"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_KP_WIPE"
+msgid "PIN wipe after"
+msgstr "PIN: cancella dopo"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_AUTO_LOCK"
 msgid "Auto lock"
 msgstr "Blocco auto"
@@ -4733,6 +4748,11 @@ msgid "The PIN has 4 to 8 digits"
 msgstr "Il PIN ha da 4 a 8 cifre"
 
 #: core/ui/ui_menus.c
+msgctxt "KP_TOAST_WIPED"
+msgid "Too many wrong PINs: wiping the keys"
+msgstr "Troppi PIN errati: cancello le chiavi"
+
+#: core/ui/ui_menus.c
 msgctxt "KP_TOAST_WAIT"
 msgid "Wait "
 msgstr "Attendi "
@@ -4758,6 +4778,11 @@ msgid "Key PIN set"
 msgstr "PIN chiavi impostato"
 
 #: core/ui/ui_menus.c
+msgctxt "KP_TOAST_HOLD_OFF"
+msgid "Hold OK to turn the PIN off"
+msgstr "Tieni premuto OK per disattivare il PIN"
+
+#: core/ui/ui_menus.c
 msgctxt "KP_TOAST_OFF"
 msgid "Key PIN off"
 msgstr "PIN chiavi disattivato"
@@ -4781,6 +4806,11 @@ msgstr "Impostazioni ripristinate"
 msgctxt "WHY_RESET_NOT_IN_BUILD"
 msgid "Reset: not in this build"
 msgstr "Ripristino: non in questa build"
+
+#: core/ui/ui_menus.c
+msgctxt "RESET_ASK_PIN"
+msgid "Reset all settings? The key PIN goes too; keys and channels stay. Can't be undone."
+msgstr "Ripristinare tutte le impostazioni? Anche il PIN chiavi viene tolto; chiavi e canali restano. Non si annulla."
 
 #: core/ui/ui_menus.c
 msgctxt "RESET_ASK"
@@ -5708,11 +5738,6 @@ msgid "Removed from the net"
 msgstr "Rimosso dalla rete"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_AWAY"
-msgid "The net is on "
-msgstr "La rete è su "
-
-#: core/ui/ui_menus.c
 msgctxt "NET_HELLO_ASKING"
 msgid "Asking for the key"
 msgstr "Richiesta chiave"
@@ -5741,6 +5766,16 @@ msgstr "Questa radio: "
 msgctxt "NET_NO_KEY"
 msgid "No key pair yet"
 msgstr "Ancora nessuna coppia di chiavi"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_RUN_WAIT"
+msgid "New key waits: go to the net channel"
+msgstr "Nuova chiave in attesa: vai sul canale della rete"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_RUN_LOST"
+msgid "New key lost: send a new key"
+msgstr "Nuova chiave persa: inviane un'altra"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
@@ -6173,6 +6208,11 @@ msgid "A higher net control: use Take over"
 msgstr "Controllo superiore: Prendi il controllo"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_WHY_ROSTER_BUSY"
+msgid "Busy: the member list is going out"
+msgstr "Occupato: esce l'elenco dei membri"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_SIL_ON_SENT"
 msgid "Silence on sent"
 msgstr "Silenzio attivo inviato"
@@ -6196,6 +6236,11 @@ msgstr "Cambi di chiave disattivati su questa radio"
 msgctxt "NM_WIPE_SENT"
 msgid "Wipe sent: done if it allows wiping"
 msgstr "Cancellazione inviata: se attiva sulla radio"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_WHY_CHANGED"
+msgid "The member list changed: ask again"
+msgstr "L'elenco è cambiato: chiedi di nuovo"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MEMBER_TITLE"
@@ -6464,8 +6509,8 @@ msgstr "Cancellazione. Non spegnere"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CLEAR"
-msgid "OK wipes  Other keys cancel"
-msgstr "OK cancella  Altri tasti annullano"
+msgid "Hold OK wipes  Other keys cancel"
+msgstr "Tieni OK: cancella  Altri annullano"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CONFIRM"

@@ -722,7 +722,7 @@ the take over still waits.
 | Where | Rows |
 |---|---|
 | Net (member) | Members, Ask for the key (HELLO, 9; the status line under it), Allow wiping, Allow locating (7.7), Net channel (7.8), Leave the net |
-| Tools > Key updates (NC adds) | Key status, Send new key, Rekey schedule, Switch to next key, Add a member, Revoke a member, Take over, Send time |
+| Tools > Key fill > Net (a net control adds) | Add a member, Send new key, Key switch, Key status, Switch to new key, Send member list, Check members, Take over (net control 2-4), New key every, Send the time, Move net to channel; while a new key goes out, last of all, Change switch time and Cancel new key (35: no other row moves when a run starts or ends). A member's Remove, Wipe and the rest are on its own screen (29) |
 | Net | Allow wiping: On (default in a net) / Off; Allow locating the same (7.7) |
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line |
@@ -1423,10 +1423,9 @@ Open points:
 
 - A catch-up or a silent removal from a build before this one is not affected. A member of an older build answers the
   catch-up between its keysets "old", as before, and "up to date" without a check value is taken as before.
-- Two backup net controls sending at once with no key from the authority are settled only by the authority's Send new
-  key (10).
-- A forged HELLO still makes the net control work out one X25519. Each needs a transmission of its own on the net's
-  channel; a jammer does more with less.
+- (Done 2026-11-29, 35.) Two backup net controls sending at once with no key from the authority were settled only by
+  the authority's Send new key (10).
+- (Done 2026-11-29, 35.) A forged HELLO made the net control work out one X25519 each.
 - The Rank row's refusal names "net control 1" after a take over too.
 - The flags and the new rules are host-tested only. Not checked on air.
 
@@ -1436,3 +1435,60 @@ the rule of 10 (the authority's key under a held number is taken, not refused; t
 run's key). `radioCoreTest` adds the reset that keeps the next keyset, `zeroizeTest` the engine's hook, `uiFlowTest`
 the Rank row on net control 2 before and after its take over. The debug link's DMR data test links again. Each new
 check fails with its fix taken out (33 fixes taken out in four batches, the tree restored and compared after each).
+
+## 35. Off the net channel, two backups, kept MAC keys, and the fifth review (as built, 2026-11-29)
+
+Host-tested only (`otarEngineTest`, 1396 checks; `uiFlowTest`); nothing here was checked on air.
+
+| Found | As built |
+|---|---|
+| A member off its net's channel fell behind silently (on the bench one click of the channel knob left a member a channel further in its zone; it missed two key changes, nothing on screen) | `away_tick`: off the net's channel (7.8) for 3 s, the member is told once per leaving: the banner "Off the net channel / The net is on NAME" (`UI_EV_NET_AWAY`); the Net screen says where the net is all along. A HELLO it sends by itself (the start, a retry, 30.1) isn't sent from another channel: it waits until the radio is back. Back after 10 s or more away it asks for the key at once, with the wait every HELLO sent by itself has (32). Ask for the key from the menu still goes from where the radio is. A net with no channel set is never "away"; a net control isn't told this way (Move net to channel and Net channel are its own); a MOVE that leaves the radio behind says so itself |
+| Two backup net controls sending a new key at once, the authority off the air (34's open point) | The better-ranked net control's key is the net's. A backup with a run open gives way to the REKEY of a net control ranked above it under the same keyset number, as it does to the authority's (its run ends, its key is replaced), and doesn't answer one ranked below it. A member replaces the next key it holds when the new one comes from a net control ranked above the one that sent the key held (`eng.next_by`, RAM), else refuses. After a member's restart who sent its key isn't known: only the authority's replaces it then (open point) |
+| A forged or unknown-sender HELLO cost one X25519 each | A net control keeps the MAC keys with the last four members it worked them out for (`eng.kc`, 168 octets of RAM; found by DMR ID and the first octets of the public key on the roster, so a member that joined again never meets its old key; wiped by `eng_scrub` and the emergency wipe's hook). A HELLO or an ACK from a member kept costs no X25519; a HELLO from any other costs one, at most one per 2 s whatever the IDs. An entry no message ever checked under goes first, so forged HELLOs under one ID after another don't push out the members really heard. The time and the net's channel sent after a HELLO use the kept key too |
+| A net control's run taken up after a restart was given up when it couldn't be done at that moment (no memory; the CHANGEOVER can't go from a channel with no talkgroup; the key gone) | `rk_resume` says whether it is done; the mark stays and it is tried every 2 s; the Net screen says "New key waits: go to the net channel", or "New key lost: send a new key" when the key is gone |
+| The cancel run after a restart waited for a clock (a regression of 31) | Only the rekey run waits for one |
+| No net control ever said HELLO, so none of the recoveries of 32 and 34 reached a backup net control | A backup net control asks the authority as a member does (the start, a call under a key it doesn't hold or under its next key), and takes its answer; the authority has nobody to ask. The net control that made a key and restarted without a clock changes over when it hears a member on the roster under that key, then sends the CHANGEOVER |
+| Wipe, SILENCE, the catch-up, TIME, NETCHAN, INVENTORY and LOCATE went while the run waited for a member's ACK, and the run sent while a wipe's or a silence's answer was awaited | One transmission and one awaited answer at a time: none goes while the run waits for an ACK, and the run's next REKEY waits for a wipe's or a silence's answer (20 s at most, three times) |
+| TIME for a member without a clock followed the catch-up REKEY at once, into the member's ACK | The time and the net's channel wait 20 s after a catch-up; TIME is sent a second time 20 s after the first |
+| The scrub after Leave or a removal was the emergency wipe's (journal and staging area too, also under a hold), its three tries on three ticks | `settings_scrub_ring`: the ring alone; "busy" (a hold, a codeplug write pending) is asked again every 2 s and spends no try; a failure is tried again after 2 s, 10 s and 60 s |
+| A WITHDRAW waiting for a member when a new run started held every later catch-up back | Dropped when a rekey run is open: the run's key replaces the withdrawn one at that member |
+| The engine test's restart only left the net for 200 ms | `ui_svc_net_test_reset` zeroes the engine's RAM (the settings, the key store and the roster kept); every restart check passes against it |
+
+Open points:
+
+- "The authority" is judged by each radio's own roster (34). After a take over, a member that hasn't stored the
+  removal of the old authority (it was off, or answered "asked") refuses the new authority's key under a number it
+  holds, while the others take it. Closing it needs the REKEY to carry what its sender believes (its rank and the
+  authority's DMR ID) so that a member whose roster disagrees asks for the member list first: a change of the
+  message, which a radio of an older build would refuse. Not built. Until then: after a take over, Send member list
+  before Send new key.
+- A backup's next key that can't change over (that radio lost) is replaced by a better-ranked backup's Send new key
+  now, not only by the authority's; a worse-ranked one still can't, and its schedule waits ("New key due: switch first").
+- Who sent the next key is kept in RAM: after a member's restart only the authority's key replaces it.
+- A flood of forged HELLOs under more than four members' IDs, one every 2 s, keeps a member not among the kept four
+  from being worked on while it lasts; the members heard lately are still answered.
+- The run's owner without a clock takes no time from the net (a TIME request would be a new message): it changes over
+  on hearing its key in use.
+- Not done from this review: the old-key erase queue kept across a power cut and its overflow (`radio_aes.c`), an
+  orphan key record when arming is given up after a lost request, the store-failure retry every 10 s without end, a
+  re-timed key switch checked against the radio task's view, one member with a fast clock making others ask for
+  keys, `storage_job_post` refusing on demand in the engine test.
+
+### 35.1 Mixed builds
+
+The wire format is unchanged (version 4). Between a radio of the build of 2026-11-27 ("old") and this one ("new"):
+
+| Change | New sender, old receiver | Old sender, new receiver |
+|---|---|---|
+| HELLO "no clock" flag | ignored: no TIME | not set: no TIME |
+| "Up to date" carries the active key's check value | ignored: another key under the same number isn't noticed | zeros: taken as before |
+| MOVE, and its answers | dropped unanswered ("no answer"): the net control moves and leaves it behind | never sent |
+| A REKEY flagged now refused by a net control from an equal or lower rank | still taken | refused: an old lower-ranked net control's silent removal of it shows "refused" |
+| Another key under the next number held: the authority's, or a better-ranked backup's | the old member takes whichever came last: with two net controls sending at once the two builds end on different keys | a new member refuses an old backup's replacement |
+| The catch-up during a run | answered "old" (one wasted REKEY and ACK per HELLO) | no catch-up during a run: a new member behind waits for the changeover, asking at 1, 5, 15 minutes |
+| A HELLO is answered only by a key held or stored | n/a | a new member keeps asking where an old one stopped |
+| A backup net control says HELLO | an old authority answers it as a member | never sent |
+| A removed radio's HELLO dropped; "wiped" takes a radio out of the run | the new net control's own | an old net control still answers a removed radio: update net controls first |
+
+Update order: the authority first, then the backup net controls, then the members. No Send new key from a backup net
+control while builds are mixed.

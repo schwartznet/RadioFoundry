@@ -1132,10 +1132,13 @@ static const flow_t flows[] = {
 	// Settings > Privacy > Clear all keys (zeroize.md 3.2): always asks, no wipe code needed, the keys only whatever
 	// Wipe what says. keyclears = key clears started
 	{ "Z clear all keys asks first", "ok 7 4", "down down down down down down down down ok", "screen=wipe shows=Wipe_every_key keyclears=0", 11, false },
-	{ "Z clear all keys: OK clears the keys only", "ok 7 4 down down down down down down down down ok", "ok",
+	{ "Z clear all keys: OK held clears the keys only", "ok 7 4 down down down down down down down down ok", "long:ok",
 	  "screen=wipe keyclears=1 wipes=0 shows=Keys_wiped", 1, false },
+	// ... and a press of OK after the one that opened it doesn't (ui.md 2.6): "OK, OK" erased every key
+	{ "Z clear all keys: a press of OK doesn't", "ok 7 4 down down down down down down down down ok", "ok ok",
+	  "screen=wipe keyclears=0 wipes=0 toast=Hold_OK_wipes", 2, false },
 	{ "Z clear all keys: another key goes back", "ok 7 4 down down down down down down down down ok", "down", "screen=group keyclears=0", 1, false },
-	{ "Z clear all keys that fails: OK tries the keys again", "wipefail:6 ok 7 4 down down down down down down down down ok ok", "ok",
+	{ "Z clear all keys that fails: OK tries the keys again", "wipefail:6 ok 7 4 down down down down down down down down ok long:ok", "ok",
 	  "keyclears=2 wipes=0 screen=wipe", 1, false },
 	// Group key fill (docs/spec/group-key-fill.md 7): Tools > Key fill > Receive group key (3), Send a key > OK > Send
 	// to group. gk:aes makes the channel an AES one with its key; gksaved = the key ID a save stored under
@@ -1429,23 +1432,31 @@ static const flow_t flows[] = {
 	{ "O change over needs a next key", NET_ADDED, "6", "toast=No_new_key_to_switch_to", 1, false },
 	// Move or cancel the planned change (otar.md 7.9): rows 8 and 9 while a rekey runs, after Send the roster, so
 	// Change over the net stays 6; each asks first
-	{ "O move the change asks first", "utc:2611231405 " NET_ADDED " 3 rk:ack back", "4 8",
-	  "toast=none shows=Key_2:_switch_in_1 shows=is_told", 2, false },
-	{ "O move the change", "utc:2611231405 " NET_ADDED " 3 rk:ack back", "4 8 ok 5",
-	  "screen=net-status shows=Key_2:_0_of_1_have_it shows=Key_switch_at_15:05", 4, false },
-	{ "O move the change by the clock needs one", NET_ADDED " 3 rk:ack back", "8 ok", "toast=No_clock", 2, false },
-	{ "O back keeps the change", NET_ADDED " 3 rk:ack back", "8 back",
-	  "toast=none screen=net hides=switch_in", 2, false },
-	{ "O cancel the change asks first", NET_ADDED " 3 rk:ack back", "9",
-	  "toast=none shows=Key_2:_cancel_it?", 1, false },
-	{ "O a digit doesn't say yes to a cancel", NET_ADDED " 3 rk:ack back", "9 9 1",
-	  "toast=none shows=cancel_it?", 3, false },
-	{ "O cancel the change", NET_ADDED " 3 rk:ack back", "9 ok", "toast=Telling_every_member", 2, false },
-	{ "O a cancelled change in net status", NET_ADDED " 3 rk:ack back 9 ok", "5",
+	// Change switch time and Cancel new key are the last rows while a new key goes out (RK_MOVE, RK_CANCEL: Up from
+	// the first row), so no other row moves when a run starts or ends by itself
+#define RK_OUT		NET_ADDED " 3 rk:ack back 1 back"
+#define RK_MOVE		"up up ok"
+#define RK_CANCEL	"up ok"
+	{ "O move the change asks first", "utc:2611231405 " RK_OUT, "4 1 back " RK_MOVE,
+	  "toast=none shows=Key_2:_switch_in_1 shows=is_told", 6, false },
+	{ "O move the change", "utc:2611231405 " RK_OUT, "4 1 back " RK_MOVE " ok 5",
+	  "screen=net-status shows=Key_2:_0_of_1_have_it shows=Key_switch_at_15:05", 8, false },
+	{ "O move the change by the clock needs one", RK_OUT, RK_MOVE " ok", "toast=No_clock", 4, false },
+	{ "O back keeps the change", RK_OUT, RK_MOVE " back",
+	  "toast=none screen=net hides=switch_in", 4, false },
+	{ "O cancel the change asks first", RK_OUT, RK_CANCEL,
+	  "toast=none shows=Key_2:_cancel_it?", 2, false },
+	{ "O a digit doesn't say yes to a cancel", RK_OUT, RK_CANCEL " 9 1",
+	  "toast=none shows=cancel_it?", 4, false },
+	{ "O cancel the change", RK_OUT, RK_CANCEL " ok", "toast=Telling_every_member", 3, false },
+	{ "O a cancelled change in net status", RK_OUT " " RK_CANCEL " ok", "5",
 	  "screen=net-status shows=Key_2_cancelled:_0_of_1", 1, false },
-	{ "O a member drops it", NET_ADDED " 3 rk:ack back 9 ok 5", "rk:ack", "shows=cancelled:_1_of_1", 0, false },
-	{ "O a cancelled change can't be changed over", NET_ADDED " 3 rk:ack back 9 ok", "6",
+	{ "O a member drops it", RK_OUT " " RK_CANCEL " ok 5", "rk:ack", "shows=cancelled:_1_of_1", 0, false },
+	{ "O a cancelled change can't be changed over", RK_OUT " " RK_CANCEL " ok", "6",
 	  "toast=No_new_key_to_switch_to", 1, false },
+	// A new key going out moves no other row: Check members is row 8 with it and without it, and Allow wiping
+	// stays where the selection was
+	{ "O rows stay when a new key goes out", NET_ADDED " 3 rk:ack back", "8", "screen=net-rollcall", 1, false },
 	// Check all members (otar.md 30): row 8 on a net control, after Move and Cancel during a rekey (row 10); the Roll
 	// call screen, each member's answer; rc:ok and the others are the answer of the member asked
 	{ "O check all members is a net control's row 8", NET_STARTED, "down down down down down down down",
@@ -1464,7 +1475,7 @@ static const flow_t flows[] = {
 	{ "O back leaves the check running", NET_ADDED " 8 back", "8", "screen=net-rollcall shows=asking...", 1, false },
 	{ "O a finished check starts again", NET_ADDED " 8 rc:ok back", "8",
 	  "screen=net-rollcall shows=asking... shows=0_of_1_OK", 1, false },
-	{ "O check all members during a rekey", NET_ADDED " 3 back", "0", "screen=net-rollcall shows=4675810", 1, false },
+	{ "O check all members during a rekey", NET_ADDED " 3 back", "8", "screen=net-rollcall shows=4675810", 1, false },
 	// Phase 4 (otar.md 21): a member's actions on the net control, and Remote wipe
 	{ "O a member's actions", NET_ADDED " 1", "down ok", "screen=net-member shows=Rank shows=member shows=Remove", 2,
 	  false },
@@ -1579,7 +1590,7 @@ static const flow_t flows[] = {
 	{ "O label: Move net to channel", NC_AT(" 1 back up up up"), "", "shows=Move_net_to_channel", 0, false },
 	{ "O label: Net channel", NC_AT(" 1 back up up"), "", "shows=Net_channel shows=NET_CH", 0, false },
 	{ "O label: Leave the net", NC_AT(" 1 back up"), "", "shows=Leave_the_net", 0, false },
-	{ "O label: Change switch time, Cancel new key", "utc:2611231405 " NET_ADDED " 3 rk:ack back 8 back", "down",
+	{ "O label: Change switch time, Cancel new key", "utc:2611231405 " RK_OUT, "up",
 	  "shows=Change_switch_time shows=Cancel_new_key", 1, false },
 	{ "O label: a member's Ask for the key", NET_JOINED, "", "shows=Ask_for_the_key", 0, false },
 	{ "O label: a member's Allow wiping", NET_JOINED " down", "", "shows=Allow_wiping", 0, false },
@@ -1623,12 +1634,25 @@ static const flow_t flows[] = {
 	// The key PIN (docs/spec/key-pin.md): asked before Settings > Privacy and Tools > Key fill open, by every way in
 	// (the Settings list, Find, Tools). keypin = a PIN set, kpopen = typed and not locked again, kpwrong = wrong tries.
 	// Settings > Privacy > Key PIN is the row before Radio silence, which is last
+	// ... and PIN wipe after (KP_WROW) between the two
 #if CONFIG_RADIO_SILENCE
-#define KP_ROW		"up up"
+#define KP_ROW		"up up up"
+#define KP_WROW		"up up"
 #else
-#define KP_ROW		"up"
+#define KP_ROW		"up up"
+#define KP_WROW		"up"
 #endif
 #define KP_IN		"keypin:1234 ok 7 4 1 2 3 4 ok"		// Privacy, open after the PIN
+#define KP_WIPE5	KP_IN " " KP_WROW " ok long:back"	// PIN wipe after: 5 wrong; Home, locked again
+#define KP_4WRONG	" ok 7 4 1 1 1 1 ok 1 1 1 1 ok 1 1 1 1 ok wait:31000 1 1 1 1 ok wait:61000"
+	// PIN wipe after (key-pin.md 4.1): Off by default; at 5, the fifth wrong PIN in a row wipes the keys
+	{ "K label: PIN wipe after", KP_IN, KP_WROW, "shows=PIN_wipe_after focus=PIN_wipe_after", 2, false },
+	{ "K PIN wipe after: the fifth wrong PIN wipes the keys", KP_WIPE5 KP_4WRONG, "1 1 1 1 ok",
+	  "keyclears=1 wipes=0 screen=home toast=Too_many_wrong_PINs kpwrong=0", 5, false },
+	{ "K PIN wipe after: four wrong PINs don't", KP_WIPE5 " ok 7 4 1 1 1 1 ok 1 1 1 1 ok 1 1 1 1 ok wait:31000",
+	  "1 1 1 1 ok", "keyclears=0 screen=key-pin kpwrong=4", 5, false },
+	{ "K PIN wipe after is off unless set", "keypin:1234" KP_4WRONG, "1 1 1 1 ok",
+	  "keyclears=0 screen=key-pin kpwrong=5", 5, false },
 	{ "K no PIN set: Privacy opens at once", "", "ok 7 4", "screen=group focus=Key_type keypin=0", 3, false },
 	{ "K Privacy asks for the key PIN", "keypin:1234", "ok 7 4", "screen=key-pin shows=Key_PIN keypin=1 kpopen=0", 3,
 	  false },
@@ -1655,10 +1679,11 @@ static const flow_t flows[] = {
 	{ "K unlocked: Privacy again without asking", KP_IN " back", "4", "screen=group", 1, false },
 	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 up ok", "screen=key-fill-menu", 3, false },
 	{ "K Home locks it again", KP_IN " long:back", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
-	{ "K 5 minutes without a key lock it again", KP_IN, "wait:301000 down", "screen=key-pin kpopen=0", 1, false },
-	{ "K locked again: Back still leaves", KP_IN " wait:301000", "back", "screen=settings kpopen=0", 1, false },
-	{ "K locked again: the PIN goes back to the screen", KP_IN " down wait:301000 down", "1 2 3 4 ok",
-	  "screen=group focus=Key kpopen=1", 5, false },
+	// 5 minutes without a key: locked, and the key screen left open goes (Home), so nothing of it stays on the display
+	{ "K 5 minutes without a key lock it again", KP_IN, "wait:301000", "screen=home kpopen=0", 0, false },
+	{ "K locked again: Privacy asks for the PIN", KP_IN " wait:301000", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
+	{ "K locked again: the PIN opens Privacy", KP_IN " wait:301000", "ok 7 4 1 2 3 4 ok",
+	  "screen=group kpopen=1", 8, false },
 	{ "K the key lock locks it again", "autolock:30 " KP_IN, "wait:31000", "locked=1 kpopen=0", 0, false },
 	// The back-off (key-pin.md 4): 3 wrong tries free, then 30 s, doubling; the right PIN isn't even tried meanwhile
 	{ "K three wrong PINs, then a wait", "keypin:1234 ok 7 4 1 1 1 1 ok 1 1 1 1 ok", "1 1 1 1 ok",
@@ -1699,8 +1724,8 @@ static const flow_t flows[] = {
 	  "shows=Zone_not_imported shows=Type_the_key_PIN_first", 1, false },
 #endif
 	// Settings > Privacy > Key PIN: Off / On; a new PIN typed twice; Change, Turn off
-	{ "K the Key PIN row says Off", "ok 7 4", KP_ROW, "focus=Key_PIN shows=Off", 2, false },
-	{ "K the Key PIN row says On", KP_IN, KP_ROW, "focus=Key_PIN shows=On", 2, false },
+	{ "K the Key PIN row says Off", "ok 7 4", KP_ROW, "focus=Key_PIN shows=Off", 3, false },
+	{ "K the Key PIN row says On", KP_IN, KP_ROW, "focus=Key_PIN shows=On", 3, false },
 	{ "K setting a PIN", "ok 7 4 " KP_ROW " ok", "1 2 3 4 ok 1 2 3 4 ok",
 	  "keypin=1 kpopen=1 toast=Key_PIN_set screen=group focus=Key_PIN", 10, false },
 	{ "K a PIN of 8 digits", "ok 7 4 " KP_ROW " ok", "1 2 3 4 5 6 7 8 ok 1 2 3 4 5 6 7 8 ok", "keypin=1", 18, false },
@@ -1708,7 +1733,15 @@ static const flow_t flows[] = {
 	  "keypin=0 toast=Not_the_same screen=key-pin shows=New_PIN", 10, false },
 	{ "K a set PIN is asked next time", "ok 7 4 " KP_ROW " ok 1 2 3 4 ok 1 2 3 4 ok long:back", "ok 7 4",
 	  "screen=key-pin", 3, false },
-	{ "K turning the PIN off", KP_IN " " KP_ROW " ok", "down ok", "keypin=0 toast=Key_PIN_off screen=group", 2, false },
+	{ "K turning the PIN off", KP_IN " " KP_ROW " ok", "down long:ok", "keypin=0 toast=Key_PIN_off screen=group", 2, false },
+	{ "K a press of OK doesn't turn the PIN off", KP_IN " " KP_ROW " ok", "down ok", "keypin=1 toast=Hold_OK screen=key-pin", 2, false },
+	// A factory reset turns the PIN off and leaves the keys: the PIN first, also while unlocked, and it says so
+	{ "K factory reset asks for the PIN", "keypin:1234 ok 7 up ok", "up up ok", "screen=key-pin kpopen=0", 3, false },
+	{ "K factory reset asks for the PIN while unlocked", KP_IN " back up up up up ok", "up up ok", "screen=key-pin", 3, false },
+	{ "K factory reset after the PIN says what goes", "keypin:1234 ok 7 up ok up up ok", "1 2 3 4 ok",
+	  "screen=confirm shows=Reset_all_settings?", 5, false },
+	{ "K factory reset: a wrong PIN doesn't open it", "keypin:1234 ok 7 up ok up up ok", "1 1 1 1 ok",
+	  "screen=key-pin toast=Wrong_PIN", 5, false },
 	{ "K changing the PIN", KP_IN " " KP_ROW " ok", "ok 5 6 7 8 9 ok 5 6 7 8 9 ok", "keypin=1 toast=Key_PIN_set", 13,
 	  false },
 	{ "K the changed PIN opens Privacy", KP_IN " " KP_ROW " ok ok 5 6 7 8 9 ok 5 6 7 8 9 ok long:back ok 7 4",
@@ -1758,7 +1791,7 @@ static const flow_t flows[] = {
 	{ "K Clear all keys: Back cancels once locked", KP_IN " down down down down down down down down ok wait:301000",
 	  "back", "screen=group keyclears=0", 1, false },
 	{ "K Clear all keys after the PIN again", KP_IN " down down down down down down down down ok wait:301000 ok",
-	  "1 2 3 4 ok ok", "screen=wipe keyclears=1", 6, false },
+	  "1 2 3 4 ok long:ok", "screen=wipe keyclears=1", 6, false },
 #endif
 #undef KP_IN
 #undef KP_ROW

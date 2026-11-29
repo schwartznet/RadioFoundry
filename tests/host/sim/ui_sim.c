@@ -2746,6 +2746,12 @@ uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms)
 		} else {
 			sim_kp_last = now_ms;
 			r = UI_KP_WRONG;
+			// PIN wipe after (key-pin.md 4.1, keypin_try): the Nth wrong one in a row; the count starts again
+			int32_t limit = ui_svc_setting_get(UI_SET_KP_WIPE);
+			if (limit != 0 && sim_kp_wrong >= limit) {
+				sim_kp_wrong = sim_kp_stored = 0;
+				r = UI_KP_WIPE;
+			}
 		}
 	}
 	*wait_ms = ui_svc_keypin_wait_ms();
@@ -3847,6 +3853,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_layout_init();
 	memset(&view, 0, sizeof view);
 	sim_late[UI_SET_SILENCE - UI_SET_RAM_COUNT] = 0;	// radio silence off in every flow, as the view is
+	sim_late[UI_SET_KP_WIPE - UI_SET_RAM_COUNT] = 0;	// ... and PIN wipe after
 	sim_chip_uid = false;
 	memset(&sim_rec, 0, sizeof sim_rec);
 #if CONFIG_DMR_AES

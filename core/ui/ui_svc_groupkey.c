@@ -455,7 +455,7 @@ static void send_tick(uint32_t now)
 	}
 }
 
-bool ui_svc_gk_tick(const radio_view_t *v, uint32_t now)
+__attribute__((noinline)) bool ui_svc_gk_tick(const radio_view_t *v, uint32_t now)
 {
 	(void)v;
 	if (gk == NULL)

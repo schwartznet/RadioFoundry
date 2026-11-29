@@ -450,6 +450,17 @@ is not a screen of its own as Delete Zone's is.
 | Yes, to a step that can't be undone | OK held (the long press). Hint "Hold OK yes  Back no"; a press of OK changes nothing and shows the hint as a toast, for a radio with the hint row off |
 | Nothing | a digit and every other key: a row's number never answers, and no row is picked while a question is open |
 
+Held OK outside the Net screens, for the same reason (no run of presses may do what can't be undone): Settings >
+Privacy > Wipe all keys ("Hold OK wipes  Other keys cancel"; the emergency wipe's own confirmation, after its code,
+stays a press) and Key PIN > Turn off. Factory reset asks for the key PIN first when one is set
+([key-pin.md](key-pin.md) 5). Move net to channel is a press: it is put right by moving back.
+
+Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Accept and Refuse
+the take over, and after them Change switch time and Cancel new key while a new key goes out (until 2026-11-29 these
+two sat in the middle of the list, and every row after them moved by two when a run started or ended). A member
+question (Remove, Wipe, a rank) is answered for the member it named: its DMR ID is kept when the question opens, and
+a member list rewritten meanwhile gets "The member list changed: ask again".
+
 Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
 first row of Net is its last row, Leave the net, and "Up, OK, OK", once by hand and once from a script, left a net:
 a second OK no longer does. A long press of OK from the debug link is a held OK.

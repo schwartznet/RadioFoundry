@@ -61,7 +61,12 @@ typedef enum {
 	KEYPIN_WAIT,		// not tried: the back-off's wait isn't over
 	KEYPIN_NOT_SET,		// no PIN set
 	KEYPIN_UNSAVED,		// not tried, not counted: the try couldn't be stored first (a settings save that fails)
+	KEYPIN_WIPE,		// not the PIN, and the last of "wipe after N wrong PINs" (spec 4.1): the caller wipes the keys
 } keypin_result_t;
+// Wipe the keys after this many wrong PINs in a row: 0 off (the default), 5 or 10 (settings_t.kp_wipe). False: another
+// number
+uint8_t keypin_wipe_after(void);
+bool keypin_set_wipe_after(uint8_t n);
 
 // The hash of pin under salt: the first KEYPIN_HASH_LEN octets of SHA-256("RFKP1" | UID | salt | len | pin), len one
 // octet (spec 2)

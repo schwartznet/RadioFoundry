@@ -8649,7 +8649,9 @@ static bool dmr_mic_gate(void)
 }
 #endif
 
-void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
+// radio_sm_init's first part: everything that reads the saved settings before the codeplug is read. Its frame (a
+// settings_t) is gone before select_position goes deep (docs/dev/stack-check.md)
+__attribute__((noinline)) static void sm_init_settings(radio_sm_t *sm, uint32_t now_ms, uint16_t where[3], bool *vfo)
 {
 	settings_t st;
 	settings_read(&st);	// a zone add or delete a power cut interrupted is settled first (radio_core_start)
@@ -8764,17 +8766,35 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 #endif
 #endif
 
+	where[0] = st.zone_index;
+	where[1] = st.channel;
+	where[2] = st.zone_pos;
+	*vfo = st.vfo != 0;
+}
+
+__attribute__((noinline)) static void sm_init_prefs(radio_sm_t *sm)
+{
+	settings_t st;
+	settings_read(&st);
+	apply_prefs(sm, &st);
+}
+
+void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
+{
+	uint16_t where[3];
+	bool vfo;
+	sm_init_settings(sm, now_ms, where, &vfo);
 	kv_load(sm, now_ms);
 
 	// The saved zone and channel; else zone 0 and its first channel; if zone 0 has none, the first zone that has one
 	load_own_id(sm);
-	select_position(sm, st.zone_index, st.channel, st.zone_pos);
-	apply_prefs(sm, &st);
+	select_position(sm, where[0], where[1], where[2]);
+	sm_init_prefs(sm);
 #if CONFIG_DMR
 	sm->hs_power = sm->view.hs_power = default_power();
 	sm->hs_rf_level = RADIO_HS_RF_OWN;
 #endif
-	if (!sm->have_channels || (st.vfo && VFO_AVAILABLE)) {
+	if (!sm->have_channels || (vfo && VFO_AVAILABLE)) {
 		if (VFO_AVAILABLE) {
 			enter_vfo(sm, now_ms);
 		} else {

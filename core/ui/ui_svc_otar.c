@@ -44,7 +44,8 @@ bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 	return there;
 }
 
-#define SCRUB_TRIES	3u	// the settings ring's scrub after a Leave: tried this many times
+#define SCRUB_TRIES	4u	// the settings ring's scrub after a Leave: tried at once, then 2 s, 10 s and 60 s later
+_Static_assert(SCRUB_TRIES == 4u, "the waits between the tries are by the tries left (ui_svc_net_tick)");
 
 // ---- The Net screen (otar.md 5, 6) ----
 static struct {
@@ -57,7 +58,8 @@ static struct {
 	bool want_clear, want_put;
 	// ... and the settings ring's scrub after a Leave or a revoke (net_job 3): the tries left, 0 none wanted
 	uint8_t want_scrub;
-	volatile bool scrub_ok;		// the job's scrub went
+	volatile uint8_t scrub_res;	// the job's scrub: 0 not run, 1 done, 2 busy (nothing touched), 3 failed
+	uint32_t scrub_at;		// the next try not before this (ui_svc_net_tick)
 	uint8_t job;
 	volatile bool job_running;
 	volatile bool put_done, put_ok;	// the last put: done, and stored
@@ -202,6 +204,7 @@ void ui_svc_net_leave(void)
 	settings_end(hal_millis());
 	net.want_clear = true;
 	net.want_scrub = SCRUB_TRIES;	// ... and the key pair's older copies in the settings ring (net_job)
+	net.scrub_at = hal_millis();
 	net.page_ok = false;
 }
 
@@ -218,10 +221,13 @@ static void net_job(void *ctx)
 		// settings saved as its first record, as the emergency wipe does (zeroize.md 4.1). A second or so on the
 		// housekeeping task, one erase per sector of the ring, once per Leave. Tried again when it fails (the settings
 		// held by a detour, a flash error)
+		// The ring alone (settings_scrub_ring): not the journal or the staging area, which a codeplug being sent to
+		// the radio uses, and nothing under a detour's hold. Until 2026-11-29 this was the emergency wipe's scrub
 #if CONFIG_ZEROIZE
-		net.scrub_ok = settings_scrub();
+		settings_scrub_t r = settings_scrub_ring();
+		net.scrub_res = r == SETTINGS_SCRUB_DONE ? 1u : r == SETTINGS_SCRUB_BUSY ? 2u : 3u;
 #else
-		net.scrub_ok = true;	// no scrub in this build (settings_scrub is the emergency wipe's)
+		net.scrub_res = 1u;	// no scrub in this build (the scrub is the emergency wipe's)
 #endif
 	}
 	net.job = 0;
@@ -262,7 +268,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now);
 
 static bool pool_wanted(void);
 
-bool ui_svc_net_tick(const radio_view_t *v, uint32_t now)
+// noinline: inlined into the UI's tick with the other services' ticks, their frames added up on the UI task's stack
+// (the STM32 boards overran it)
+__attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t now)
 {
 	// A rekey's key or a new net's key pair waits for randomness: the receiver's noise (here, not deep in the run)
 	if (pool_wanted())
@@ -283,11 +291,23 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now)
 	// The roster's writes, one storage job at a time: a clear first, then a put
 	if (!net.job_running) {
 		// ... and the scrub after a Leave or a revoke, before a new net's first entry
-		if (net.scrub_ok) {
-			net.scrub_ok = false;
-			net.want_scrub = 0;
+		// Done: no more. Busy (a hold, a codeplug write pending: nothing was touched): asked again 2 s on, the try
+		// not spent. Failed: again after 2 s, 10 s, then 60 s: until 2026-11-29 the three tries went on three ticks
+		// in a row, and a cause that lasted a second used them all
+		uint8_t res = net.scrub_res;
+		if (res != 0) {
+			net.scrub_res = 0;
+			if (res == 1u) {
+				net.want_scrub = 0;
+			} else if (res == 2u) {
+				net.want_scrub++;
+				net.scrub_at = now + 2000u;
+			} else {
+				net.scrub_at = now + (net.want_scrub == 3u ? 2000u : net.want_scrub == 2u ? 10000u : 60000u);
+			}
 		}
-		uint8_t next = net.want_clear ? 2u : net.want_scrub != 0 ? 3u : net.want_put ? 1u : 0u;
+		bool scrub = net.want_scrub != 0 && (int32_t)(now - net.scrub_at) >= 0;
+		uint8_t next = net.want_clear ? 2u : scrub ? 3u : net.want_put ? 1u : 0u;
 		if (next != 0) {
 			net.job = next;
 			net.job_running = true;
@@ -374,6 +394,9 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 #define HELLO_JIT_SLOTS	30u	// a HELLO sent by itself waits one of at most this many slots of HELLO_GAP_MS (hello_jit)
 #define RC_TRIES	3u	// Check all members: a member that doesn't answer its INVENTORY is asked this many times
 #define RC_NEXT_MS	8000u	// ... and after its active keyset's answer, its next keyset's is waited for this long
+#define AWAY_SAY_MS	3000u	// a member off its net's channel this long is told so, once (a turn of the knob past it isn't)
+#define AWAY_STALE_MS	10000u	// ... and off it this long, it asks for the key when it is back: it may have missed one
+#define KC_N		4u	// a net control keeps the MAC keys of the last members it worked them out for (nc_kmac)
 
 typedef struct {
 	uint32_t id;
@@ -434,7 +457,7 @@ typedef struct {
 } rollcall_t;
 
 static void cut_resume(const radio_view_t *v, uint32_t now);
-static void rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now);
+static bool rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now);
 static void run_again(rekey_t *rk, uint32_t now);
 
 static struct {
@@ -631,6 +654,33 @@ static struct {
 				// key's check value, so it asks again naming no keyset (on_hello_ack). Here: a spare octet
 	uint32_t auto_at;
 	rollcall_t *rc;		// a net control's Check all members, on the heap
+	// A member tuned away from its net's channel (otar.md 35): 0 on it (or the net has none); 1 off it, not said yet;
+	// 2 said (UI_EV_NET_AWAY, once per leaving). away_at: when it left
+	uint8_t away;
+	// The rank of the net control whose REKEY gave this radio the next keyset numbered next_by_ks (0: not known, a
+	// restart): between two net controls' keys under one number, the better-ranked one's is the net's (otar.md 10)
+	uint8_t next_by;
+	uint16_t next_by_ks;
+	// A net control after a restart: the run it had open can't be taken up yet (1: no memory, or the CHANGEOVER can't go
+	// from this channel; tried again every 2 s, resume_at) or is lost (2: its key is gone); 0 otherwise (rk_resume)
+	uint8_t run_wait, resume_at;
+	// A net control: the time and the net's channel after a HELLO's answer wait until ans_hold (0: no wait; odd, so
+	// never 0 by chance), the catch-up's ACK out of the way; tm_again: the member TIME is sent to a second time
+	bool tm_twice;
+	uint32_t ans_hold, tm_again;
+	uint32_t away_at;
+	// A net control: the MAC keys with the last KC_N members it worked them out for, so a member's ACK or HELLO costs
+	// no X25519 while it is here, and a forged HELLO under a member's ID costs one at most (otar.md 35). tag: the first
+	// octets of the public key the keys are of (a member that joined again has another). kc_bits: bits 0-3 a message
+	// from that member checked under the entry, bits 4-5 the entry replaced next, bit 7 kc_at is a time. kc_at: when
+	// the last X25519 was done for a HELLO from a member not kept here
+	struct {
+		uint32_t id;
+		uint8_t tag[4];
+		uint8_t kmac[OTAR_KEY_LEN];
+	} kc[KC_N];
+	uint8_t kc_bits;
+	uint32_t kc_at;
 } eng;
 
 // The secrets this file keeps in RAM between messages, wiped in place: the pair keys with the last radio heard or sent
@@ -648,6 +698,8 @@ static void eng_scrub(void)
 	}
 	crypto_wipe(net.fp_of, sizeof net.fp_of);
 	net.fp_ok = false;
+	crypto_wipe(eng.kc, sizeof eng.kc);	// a net control's MAC keys with its last members (nc_kmac)
+	eng.kc_bits = 0;
 }
 
 #if CONFIG_ZEROIZE
@@ -676,7 +728,9 @@ bool ui_svc_net_ram_clean(void)
 {
 	return crypto_equal(eng.ukek, zero, OTAR_KEY_LEN) && crypto_equal(eng.kmac, zero, OTAR_KEY_LEN) &&
 	       crypto_equal(eng.tek, zero, OTAR_KEY_LEN) && crypto_equal(net.fp_of, zero, sizeof net.fp_of) && !net.fp_ok &&
-	       (eng.rk == NULL || crypto_equal(eng.rk->tek, zero, OTAR_KEY_LEN));
+	       (eng.rk == NULL || crypto_equal(eng.rk->tek, zero, OTAR_KEY_LEN)) &&
+	       crypto_equal(eng.kc[0].kmac, zero, OTAR_KEY_LEN) && crypto_equal(eng.kc[1].kmac, zero, OTAR_KEY_LEN) &&
+	       crypto_equal(eng.kc[2].kmac, zero, OTAR_KEY_LEN) && crypto_equal(eng.kc[3].kmac, zero, OTAR_KEY_LEN);
 }
 
 // A rekey's key or a new net's key pair still waits for randomness
@@ -907,6 +961,68 @@ __attribute__((noinline)) static bool pair_keys(uint32_t own, uint32_t id, uint1
 	return ok;
 }
 
+_Static_assert(KC_N == 4u, "kc_bits: four entries, and ui_svc_net_ram_clean names each");
+
+// A net control: the MAC key with member id, for a message from it or a message to it that needs no UKEK. Kept for the
+// last KC_N members (eng.kc), so the X25519 is done once per member, not once per message: a member's ACKs and HELLOs,
+// and the time and the net's channel sent after its HELLO. hello: for a HELLO, whose sender isn't known to be the member
+// until its MAC checks. A HELLO from a member not kept costs the X25519, and that at most once per HELLO_GAP_MS: forged
+// HELLOs under many members' IDs can't tie this radio up (before, each cost one). An entry is found by the
+// ID and the public key on the roster now, so a member that joined again (a new key pair) never meets its old keys.
+// False: not on the roster, no key pair, or a HELLO that has to wait
+static __attribute__((noinline)) bool nc_kmac(uint32_t own, uint32_t id, uint16_t net_id, bool hello, uint32_t now,
+					      uint8_t kmac[OTAR_KEY_LEN])
+{
+	otar_member_t *m = &eng.ros_e;
+	if (!otar_roster_find(id, m))
+		return false;
+	for (unsigned i = 0; i < KC_N; i++)
+		if (eng.kc[i].id == id && memcmp(eng.kc[i].tag, m->pub, sizeof eng.kc[i].tag) == 0) {
+			memcpy(kmac, eng.kc[i].kmac, OTAR_KEY_LEN);
+			return true;
+		}
+	uint8_t tag[sizeof eng.kc[0].tag];
+	memcpy(tag, m->pub, sizeof tag);	// pair_keys reads the roster again, and may be given this scratch one day
+	if (hello) {
+		if ((eng.kc_bits & 0x80u) && (uint32_t)(now - eng.kc_at) < HELLO_GAP_MS)
+			return false;
+		eng.kc_at = now;
+		eng.kc_bits |= 0x80u;
+	}
+	uint8_t ukek[OTAR_KEY_LEN];
+	bool ok = pair_keys(own, id, net_id, ukek, kmac);
+	crypto_wipe(ukek, sizeof ukek);
+	if (!ok)
+		return false;
+	// In place of: an empty entry, else one no message ever checked under (a forged HELLO's, or a member only sent
+	// to), else each in turn. So forged HELLOs under one member's ID after another push each other out, and the
+	// members really heard stay
+	unsigned at = KC_N;
+	for (unsigned i = 0; i < KC_N && at == KC_N; i++)
+		if (eng.kc[i].id == 0)
+			at = i;
+	for (unsigned i = 0; i < KC_N && at == KC_N; i++)
+		if (!(eng.kc_bits & (1u << i)))
+			at = i;
+	if (at == KC_N) {
+		at = (eng.kc_bits >> 4) & 3u;
+		eng.kc_bits = (uint8_t)((eng.kc_bits & ~0x30u) | (((at + 1u) & 3u) << 4));
+	}
+	eng.kc[at].id = id;
+	memcpy(eng.kc[at].tag, tag, sizeof tag);
+	memcpy(eng.kc[at].kmac, kmac, OTAR_KEY_LEN);
+	eng.kc_bits &= (uint8_t)~(1u << at);
+	return true;
+}
+
+// ... a message from member id checked under its entry: it is the member's, and stays while forged ones come and go
+static void kc_checked(uint32_t id)
+{
+	for (unsigned i = 0; i < KC_N; i++)
+		if (eng.kc[i].id == id)
+			eng.kc_bits |= (uint8_t)(1u << i);
+}
+
 // Radio silence (radio-silence.md 3): the message in eng.out isn't sent when it is a reply. A member sends nothing but
 // the HELLO its user asked for (Request keys): its ACKs, answers and "old message number" are replies. A net control
 // sends what its user starts or scheduled (a rekey run, scheduled or not, its retries and its CHANGEOVER at a clocked
@@ -1010,13 +1126,16 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 {
 	otar_member_t nc;
 	rekey_t *rk = eng.rk;
-	// Two rekeys at once (10): the authority's key is the net's. A net control with a run of its own open takes only
-	// the authority's REKEY, once its own key is its next keyset, and its run ends when it does (below). Until then,
+	// Two rekeys at once (10): the authority's key is the net's, and between two backup net controls' keys the
+	// better-ranked one's. A net control with a run of its own open takes only the REKEY of the authority or of a net
+	// control ranked above it, once its own key is its next keyset, and its run ends when it does (below). Until then,
 	// and for any other net control's, it doesn't answer: the sender shows "no answer" and tries again. So the
-	// authority never gives way, and two backup net controls' runs are settled by the authority's Send new key
+	// authority never gives way, and of two backup net controls' runs with the authority off the air the
+	// better-ranked one's goes on: the other gives way when that run's REKEY reaches it
 	bool auth = src == authority();
 	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.tek_due || eng.tek_job ||
-	    eng.ros_due || eng.out_len != 0 || (rk != NULL && (!auth || !rk->armed || rk->cancel || rk->now)))
+	    eng.ros_due || eng.out_len != 0 ||
+	    (rk != NULL && ((!auth && nc.rank >= n->rank) || !rk->armed || rk->cancel || rk->now)))
 		return;
 	if (!eng.pair_ok || eng.pair_id != src) {
 		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
@@ -1033,6 +1152,12 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 	// An old message number: a replay (a net control's retry always has a new one). Never ACKed: at most the
 	// rate-limited "old message number" (fresh_or_tell), so a recording can't make this radio transmit at will
 	if (!fresh_or_tell(v, n, src, m.msgnum, now)) {
+		crypto_wipe(&m, sizeof m);
+		return;
+	}
+	// A better-ranked backup net control's settles two runs under one number only: its key under another number, or
+	// flagged now, is not what this radio's run gives way to (unanswered, as before)
+	if (rk != NULL && !auth && (m.keyset != rk->keyset || (m.flags & OTAR_RK_NOW))) {
 		crypto_wipe(&m, sizeof m);
 		return;
 	}
@@ -1081,10 +1206,14 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 			radio_req_otar(RADIO_OTAR_NEXT_AT, m.kid | (m.changeover << 8));
 	} else if (at_next) {
 		// Another key under the number of the next keyset this radio holds: two net controls sent a new key at once
-		// (10). The authority's replaces the one held, whoever's that was, so every radio ends on the same key; any
-		// other net control's is refused, and that net control sees "refused" until it has taken the authority's
-		// key itself. Not flagged now, it can't have the active key's ID: that record would be overwritten
-		if (!auth || (!now_ks && m.kid == o->kid))
+		// (10). The authority's replaces the one held, whoever's that was, so every radio ends on the same key. With
+		// the authority off the air, a backup net control's replaces one that came from a net control ranked below
+		// it (eng.next_by; this radio's own run's key is its own rank's): the better-ranked backup's key is the
+		// net's. Any other is refused, and that net control sees "refused" until it has taken the better key
+		// itself. After a restart who sent the key held isn't known: only the authority's replaces it then. Not
+		// flagged now, it can't have the active key's ID: that record would be overwritten
+		uint8_t by = rk != NULL ? n->rank : eng.next_by_ks == o->next_keyset ? eng.next_by : 0u;
+		if (!(auth || (by != 0 && nc.rank < by)) || (!now_ks && m.kid == o->kid))
 			res = OTAR_ACK_REFUSED;
 	} else if (at_active || (now_ks && o->has_next && m.keyset > o->keyset && m.keyset < o->next_keyset)) {
 		// The net's active key (flagged now) from the authority, and this radio's active keyset has that number with
@@ -1127,6 +1256,10 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 		eng.tek_reset = keep ? 2u : reset ? 1u : 0u;
 		eng.tek_done = false;
 		eng.tek_due = true;
+		if (!now_ks) {	// whose key the next keyset under this number is (above)
+			eng.next_by = nc.rank;
+			eng.next_by_ks = (uint16_t)m.keyset;
+		}
 		crypto_wipe(&m, sizeof m);
 		return;
 	}
@@ -1375,6 +1508,10 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 			eng.mv.name[OTAR_CHAN_NAME] = 0;
 			eng.mv.due = true;
 			result = eng.mv.num != 0 ? OTAR_ACK_MOVING : OTAR_ACK_NO_CHANNEL;
+			// The move says where the net went, and why this radio stays when it does: "Off the net channel" isn't
+			// said over it (away_tick)
+			eng.away = 2;
+			eng.away_at = now;
 		}
 	}
 	uint32_t echo = m->msgnum;
@@ -1406,6 +1543,7 @@ static __attribute__((noinline)) void ros_stored(const radio_view_t *v, uint32_t
 			crypto_wipe(st->otar_net.priv, sizeof st->otar_net.priv);
 			memset(st->otar_run, 0, sizeof st->otar_run);
 			net.want_scrub = SCRUB_TRIES;
+			net.scrub_at = now;
 			removed = true;
 		}
 		settings_end(now);
@@ -1643,10 +1781,9 @@ static __attribute__((noinline)) void on_time(const radio_view_t *v, const uint8
 static __attribute__((noinline)) void time_out(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint32_t now)
 {
 	int64_t s;
-	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
-	if (!utc_clock_now(now, &s, NULL) || s < OTAR_EPOCH_UNIX || !pair_keys(v->dmr.own_id, to, n->net_id, ukek, kmac))
+	uint8_t kmac[OTAR_KEY_LEN];
+	if (!utc_clock_now(now, &s, NULL) || s < OTAR_EPOCH_UNIX || !nc_kmac(v->dmr.own_id, to, n->net_id, false, now, kmac))
 		return;
-	crypto_wipe(ukek, sizeof ukek);
 	otar_msg_t *m = &eng.ros_m;
 	memset(m, 0, sizeof *m);
 	m->net_id = n->net_id;
@@ -1996,6 +2133,19 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 	}
 }
 
+// For the host test alone (otarEngineTest's restart; nothing in the firmware calls it, so the linker drops it): this
+// file's RAM as a power cycle leaves it, the heap blocks freed first. The settings, the key store and the roster stay
+void ui_svc_net_test_reset(void);
+void ui_svc_net_test_reset(void)
+{
+	rk_free();
+	if (eng.rc != NULL)
+		vPortFree(eng.rc);
+	memset(&eng, 0, sizeof eng);
+	memset(&net, 0, sizeof net);
+	memset(&mn, 0, sizeof mn);
+}
+
 // A net control's numbers skipped past last, a member's last taken from it (7.6): true when they are past it now. Only
 // up to MSGNUM_SKIP_MAX at once, so even a member with valid pair keys can't use up the 32-bit space
 static bool msgnum_skip(uint32_t last)
@@ -2180,8 +2330,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		rk_drop_id(src);
 		return;
 	}
-	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
-	if (!pair_keys(v->dmr.own_id, src, n->net_id, ukek, kmac)) {
+	// The MAC key from the few kept (nc_kmac): no X25519 for a member heard lately, and for a HELLO from any other
+	// at most one per HELLO_GAP_MS, forged or not
+	uint8_t kmac[OTAR_KEY_LEN];
+	if (!nc_kmac(v->dmr.own_id, src, n->net_id, !ack, now, kmac)) {
 		if (ack)
 			otar_note_ack(OTAR_AN_NO_PAIR, 0);
 		return;
@@ -2191,7 +2343,8 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	bool ok = otar_open(msg, len, &a, NULL, kmac, &m) && m.net_id == n->net_id;
 	if (ack && !ok)
 		otar_note_ack(OTAR_AN_BAD_MAC, 0);
-	crypto_wipe(ukek, sizeof ukek);
+	if (ok)
+		kc_checked(src);
 	if (ok && m.type == OTAR_HELLO)
 		hello_answer(v, &m, src, n, kmac, now);
 	crypto_wipe(kmac, sizeof kmac);
@@ -2441,7 +2594,9 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 		return false;
 	}
 	// Not between a revoke's ROSTER or a silent revoke's REKEY and its ACK: those go during a run (ros_step, 7.12)
-	if (eng.out_len != 0 || eng.sending || eng.ros.waiting || eng.sr.waiting)
+	// ... nor a wipe's or a silence's and its answer: the member's "wiped" came while this radio sent the run's next
+	// REKEY, and the screen said "no answer" for a radio that had wiped (each waits 20 s at most, three times)
+	if (eng.out_len != 0 || eng.sending || eng.ros.waiting || eng.sr.waiting || eng.zz.waiting || eng.sil.waiting)
 		return false;
 	for (uint8_t i = 0; i < rk->n; i++) {
 		rk_member_t *mm = &rk->m[i];
@@ -2719,10 +2874,9 @@ static __attribute__((noinline)) void ch_send(const radio_view_t *v, const otar_
 	otar_member_t mm;
 	if (!otar_roster_find(to, &mm) || (mm.flags & OTAR_M_REVOKED))
 		return;
-	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
-	if (pair_keys(v->dmr.own_id, to, n->net_id, ukek, kmac))
+	uint8_t kmac[OTAR_KEY_LEN];
+	if (nc_kmac(v->dmr.own_id, to, n->net_id, false, now, kmac))
 		(void)chan_out(v, n, to, kmac, false, now);
-	crypto_wipe(ukek, sizeof ukek);
 	crypto_wipe(kmac, sizeof kmac);
 }
 
@@ -2811,22 +2965,26 @@ static __attribute__((noinline)) void say_hello(const radio_view_t *v, const ota
 }
 
 // A member: its net control's ACK of its HELLO (9): up to date (or the net control manages no keys). Asked no more
-static __attribute__((noinline)) void on_hello_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
+// True: the message was the answer to this radio's HELLO (taken, or dropped as a replay); false: something else (a net
+// control then looks at it as a member's ACK, engine_tick)
+static __attribute__((noinline)) bool on_hello_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 						   const otar_net_t *n, uint32_t now)
 {
 	if (!eng.hello.on || src != eng.hello.to || eng.hello.num == 0)
-		return;
+		return false;
 	if (!eng.pair_ok || eng.pair_id != src) {
 		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
 		eng.pair_id = src;
 		if (!eng.pair_ok)
-			return;
+			return false;
 	}
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || m->echo != eng.hello.num ||
-	    (m->result != OTAR_ACK_CURRENT && m->result != OTAR_ACK_NOT_MANAGED) || !take_msgnum(src, m->msgnum, now))
-		return;
+	    (m->result != OTAR_ACK_CURRENT && m->result != OTAR_ACK_NOT_MANAGED))
+		return false;
+	if (!take_msgnum(src, m->msgnum, now))
+		return true;
 	// "Up to date" is by the keyset number this radio named. With the net control's own number and its key's check
 	// value in the answer (none from an older build: zeros), the same number with another key is not up to date: this
 	// radio took another net control's key under it (10). It asks again naming no keyset, and takes the authority's
@@ -2837,12 +2995,13 @@ static __attribute__((noinline)) void on_hello_ack(const radio_view_t *v, const 
 	    !(key_kcv(v->otar.system, v->otar.kid, have) && memcmp(have, m->kcv, KCV_LEN) == 0)) {
 		eng.hello_differ = true;
 		eng.hello.due = now + HELLO_GAP_MS;
-		return;
+		return true;
 	}
 	eng.hello.on = false;
 	eng.hello.asked = false;
 	eng.hello_differ = false;
 	eng.hello.state = m->result == OTAR_ACK_CURRENT ? UI_HELLO_CURRENT : UI_HELLO_NONE;
+	return true;
 }
 
 uint8_t ui_svc_net_request_keys(const radio_view_t *v)
@@ -2885,14 +3044,30 @@ static bool auto_req(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 	uint8_t kid = v->dmr.key_missed_kid;
 	bool held = (o->has_kid && kid == o->kid) || (o->has_next && kid == o->next_kid) || (o->has_prev && kid == o->prev_kid);
 	bool managed = v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.system == o->system;
-	if (n->rank != 0 || (n->flags & OTAR_NET_REMOVED) || !o->on || !managed || eng.hello.on || radio_silent() ||
-	    (eng.auto_asked && (uint32_t)(now - eng.auto_at) < AUTO_REQ_GAP_MS))
+	if ((n->flags & OTAR_NET_REMOVED) || !o->on || !managed)
+		return false;
+	uint32_t caller = v->dmr.state != RDMR_IDLE ? v->dmr.call.src : v->dmr.last.src;
+	// The net control that made the next key and has no clock to change over by (restarted before a GPS fix: its run
+	// waits for a clock, engine_tick), or whose key switch is by hand: a member heard under that key says the net
+	// changed over. It changes over too; the run's end sends the CHANGEOVER (rk_step, rk_resume). Until 2026-11-29 it
+	// stayed on the old key, hearing the net under the key it made itself
+	if (n->rank != 0 && next && o->has_next && !(o->by_clock && o->clock_ok && o->changeover != 0)) {
+		settings_t *st = settings_begin();
+		bool own = st->otar_run[0] != 0 && st->otar_run[1] == o->next_kid;
+		settings_end(0);
+		if (own && member_ok(caller)) {
+			radio_req_otar(RADIO_OTAR_NOW, 0);
+			return true;
+		}
+	}
+	if (eng.hello.on || radio_silent() || (eng.auto_asked && (uint32_t)(now - eng.auto_at) < AUTO_REQ_GAP_MS))
 		return false;
 	bool want = missed && !held && v->dmr.key_missed_alg == DMR_AES_ALG_AES256;
 	if (!want && next && o->has_next &&
 	    !(o->by_clock && o->clock_ok && o->changeover != 0 && o->changeover <= o->now_min + NEXT_SOON_MIN))
-		want = member_ok(v->dmr.state != RDMR_IDLE ? v->dmr.call.src : v->dmr.last.src);
-	if (!want)
+		want = member_ok(caller);
+	// A backup net control asks the authority, as a member does (hello_from); the authority has nobody to ask
+	if (!want || (n->rank != 0 && authority() == v->dmr.own_id))
 		return false;
 	eng.auto_asked = true;
 	eng.auto_at = now;
@@ -2900,6 +3075,42 @@ static bool auto_req(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 	eng.hello.asked = false;
 	eng.hello.n = 0;
 	eng.hello.due = now + hello_jit(v->dmr.own_id);
+	return true;
+}
+
+// A member tuned away from its net's channel (otar.md 35): it hears no REKEY and no CHANGEOVER there, and until
+// 2026-11-28 nothing said so (on the bench one click of the channel knob left a member a channel further in its zone;
+// it missed two key changes). True while it is off the channel. Off it for AWAY_SAY_MS it is told once (the UI's
+// banner, UI_EV_NET_AWAY with the net channel's name; the Net screen says where the net is all along); not again until
+// it has been back. Back after AWAY_STALE_MS or more, it asks for the key at once, with the wait every HELLO sent by
+// itself has (hello_jit): its key may be stale. A HELLO it sends by itself isn't sent from another channel
+// (engine_tick): nobody of the net is there to hear it
+static __attribute__((noinline)) bool away_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+{
+	if (n->rank != 0 || (n->flags & OTAR_NET_REMOVED) || ui_svc_net_on_chan(v)) {
+		// Back. Not over the user's own Ask for the key, which goes as it is
+		if (eng.away == 2 && n->rank == 0 && !(n->flags & OTAR_NET_REMOVED) && !eng.hello.asked &&
+		    (uint32_t)(now - eng.away_at) >= AWAY_STALE_MS) {
+			eng.hello.on = true;
+			eng.hello.n = 0;
+			eng.hello.due = now + hello_jit(v->dmr.own_id);
+		}
+		eng.away = 0;
+		return false;
+	}
+	if (eng.away == 0) {
+		eng.away = 1;
+		eng.away_at = now;
+	} else if (eng.away == 1 && (uint32_t)(now - eng.away_at) >= AWAY_SAY_MS) {
+		eng.away = 2;
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_AWAY;
+		otar_chan_t *c = &eng.ros_m.chan;	// scratch: nothing is being built in this tick's place
+		chan_get(c);
+		memcpy(ev.name, c->name, OTAR_CHAN_NAME);
+		(void)ui_notify(&ev);
+	}
 	return true;
 }
 
@@ -3135,6 +3346,11 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.sched_ms = now - SCHED_LOOK_MS;	// the schedule looked at now (the look is signed: sched_ms is never far off)
 		memset(&eng.hello, 0, sizeof eng.hello);
 		eng.hello_differ = false;
+		eng.away = 0;
+		eng.run_wait = 0;
+		eng.resume_at = (uint8_t)((now >> 11) - 1u);	// a run from before the restart looked for at once
+		eng.next_by = 0;	// whose key a next keyset is: of the net left, or of before the restart
+		eng.next_by_ks = 0;
 		eng.hello.on = true;
 		eng.hello.due = now + HELLO_AFTER_MS + (in ? hello_jit(v->dmr.own_id) : 0u);
 		memset(eng.hans, 0, sizeof eng.hans);
@@ -3152,6 +3368,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.wd_to = 0;
 		eng.ch_to = 0;
 		eng.tm_to = 0;
+		eng.tm_again = 0;
+		eng.tm_twice = false;
+		eng.ans_hold = 0;
 		eng.inv_next = false;
 		eng.tm_left = 0;
 		memset(&eng.inv, 0, sizeof eng.inv);
@@ -3271,10 +3490,13 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_netchan(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_WITHDRAW && !group && src != v->dmr.own_id && eng.rk == NULL)
 				on_withdraw(v, msg, len, src, &n, now);
-			else if ((h.type == OTAR_ACK || h.type == OTAR_HELLO) && !group && n.rank != 0)
-				on_member(v, msg, len, src, &n, now);
-			else if (h.type == OTAR_ACK && !group && n.rank == 0)
-				on_hello_ack(v, msg, len, src, &n, now);
+			else if ((h.type == OTAR_ACK || h.type == OTAR_HELLO) && !group && n.rank != 0) {
+				// A backup net control's own HELLO (to the authority) is answered as a member's is
+				if (!(h.type == OTAR_ACK && eng.hello.on && src == eng.hello.to && eng.hello.num != 0 &&
+				      on_hello_ack(v, msg, len, src, &n, now)))
+					on_member(v, msg, len, src, &n, now);
+			} else if (h.type == OTAR_ACK && !group && n.rank == 0)
+				(void)on_hello_ack(v, msg, len, src, &n, now);
 			changed = true;
 		}
 		crypto_wipe(msg, OTAR_MSG_MAX);
@@ -3296,12 +3518,22 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	// (once this radio's message numbers are ready: the CHANGEOVER takes one; and, with a next keyset that changes
 	// over by the clock, once this radio has a clock: until then it can't tell whether that time has passed, and
 	// members that changed over meanwhile would answer every REKEY of the run "old", minute after minute)
+	// The wait for a clock is the rekey run's alone: a cancel run (no mark: Cancel new key cleared it) is taken up at
+	// once, clock or not. Until 2026-11-29 it waited too, and members with a clock changed over to the withdrawn key
 	if (eng.cut_resume && n.rank != 0 && v->otar.on && eng.rk == NULL && mn_ok &&
-	    (v->otar.clock_ok || !v->otar.has_next || v->otar.changeover == 0)) {
-		eng.cut_resume = false;
-		rk_resume(v, &n, now);
-		if (eng.rk == NULL)
+	    (uint8_t)(now >> 11) != eng.resume_at) {
+		eng.resume_at = (uint8_t)(now >> 11);	// a try every 2 s while it can't be done yet
+		settings_t *st = settings_begin();
+		bool marked = st->otar_run[0] != 0;
+		settings_end(0);
+		if (!marked) {
+			eng.cut_resume = false;
 			cut_resume(v, now);
+		} else if ((v->otar.clock_ok || !v->otar.has_next || v->otar.changeover == 0) && rk_resume(v, &n, now)) {
+			eng.cut_resume = false;
+			if (eng.rk == NULL)
+				cut_resume(v, now);
+		}
 	}
 	if (eng.manage_due && n.rank == 0)
 		manage_joined(v);
@@ -3320,10 +3552,17 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	// removed from the net
 	// Radio silence (radio-silence.md 3): the automatic HELLO waits until it ends; the user's Request keys goes. Voice
 	// of the net it can't decrypt makes it ask too (otar.md 30)
+	// Off the net's channel (away_tick): the HELLO it sends by itself waits until it is back, where its net control
+	// can hear it; the user's Ask for the key goes from where the radio is (its screen says where the net is)
+	bool off_chan = away_tick(v, &n, now);
 	changed = auto_req(v, &n, now) || changed;
-	if (n.rank == 0 && eng.hello.on && v->otar.on && !(n.flags & OTAR_NET_REMOVED) && mn_ok &&
-	    (int32_t)(now - eng.hello.due) >= 0 && eng.out_len == 0 && !eng.sending &&
-	    ((eng.hello.asked && eng.hello.n < HELLO_ASKED_MAX) || !radio_silent())) {
+	// A backup net control asks the authority as a member does: until 2026-11-29 no net control said HELLO, and a
+	// backup that missed a key switch, was off through one, or took another backup's key stayed where it was with
+	// nothing shown. The authority has nobody to ask (its HELLO stays unsaid), nor has a net control with a run open
+	if (eng.hello.on && v->otar.on && !(n.flags & OTAR_NET_REMOVED) && mn_ok &&
+	    (int32_t)(now - eng.hello.due) >= 0 && eng.out_len == 0 && !eng.sending && (eng.hello.asked || !off_chan) &&
+	    ((eng.hello.asked && eng.hello.n < HELLO_ASKED_MAX) || !radio_silent()) &&
+	    (n.rank == 0 || (eng.rk == NULL && authority() != v->dmr.own_id))) {
 		say_hello(v, &n, now);
 		changed = true;
 	}
@@ -3339,6 +3578,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.cu_to = 0;
 		eng.ch_to = 0;
 		eng.tm_to = 0;
+		eng.tm_again = 0;
 	}
 	if (eng.wd_to != 0 && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && eng.rk == NULL && !eng.ros.waiting &&
 	    !eng.ros_due) {
@@ -3347,27 +3587,53 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	// The catch-up REKEY, the time and the net's channel go during a rekey run too, between its REKEYs (32), as LOCATE
 	// and INVENTORY do: one message at a time through eng.out
+	// One transmission and one awaited answer at a time (otar.md 35): none of these goes while the run waits for a
+	// member's ACK, a roster entry's ACK is awaited, or (the run's own sends, rk_step) a wipe's or a silence's. Until
+	// 2026-11-29 only the silent removal waited, and a member's "wiped" was lost under the run's next REKEY
+	bool air = !eng.ros.waiting && (eng.rk == NULL || eng.rk->cur == 0xFF);
+	// A withdrawn key's WITHDRAW waits for no run to be open; a new run started meanwhile replaces that key at the
+	// member anyway, and the WITHDRAW left waiting held every later catch-up back
+	if (eng.wd_to != 0 && eng.rk != NULL && !eng.rk->cancel)
+		eng.wd_to = 0;
 	if (eng.cu_to != 0 && eng.wd_to == 0 && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending &&
-	    !eng.ros.waiting && !eng.ros_due) {
+	    air && !eng.ros_due) {
 		cu_send(v, &n, now);
+		// The time and the net's channel follow once the member has stored the key and sent its ACK: sent at once
+		// they met that ACK on the air, and a member drops TIME while it stores a key (on_time). TIME has no answer,
+		// so it is sent a second time, an ACK's wait later
+		eng.ans_hold = (now + ACK_WAIT_MS) | 1u;
 		changed = true;
 	}
-	if (eng.tm_to != 0 && eng.cu_to == 0 && eng.wd_to == 0 && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending &&
-	    !eng.ros.waiting && !eng.ros_due) {
+	if (eng.ans_hold != 0 && (int32_t)(now - eng.ans_hold) >= 0) {
+		eng.ans_hold = 0;
+		if (eng.tm_again != 0 && eng.tm_to == 0) {
+			eng.tm_to = eng.tm_again;
+			eng.tm_twice = true;
+		}
+		eng.tm_again = 0;
+	}
+	if (eng.tm_to != 0 && eng.cu_to == 0 && eng.wd_to == 0 && eng.ans_hold == 0 && n.rank != 0 && mn_ok &&
+	    eng.out_len == 0 && !eng.sending && air && !eng.ros_due) {
 		uint32_t to = eng.tm_to;
 		eng.tm_to = 0;
-		if (member_ok(to))
+		if (member_ok(to)) {
 			time_out(v, &n, to, now);
+			if (!eng.tm_twice) {	// once more, ACK_WAIT_MS on
+				eng.tm_again = to;
+				eng.ans_hold = (now + ACK_WAIT_MS) | 1u;
+			}
+		}
+		eng.tm_twice = false;
 		changed = true;
 	}
-	if (eng.ch_to != 0 && eng.cu_to == 0 && eng.tm_to == 0 && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending &&
-	    !eng.ros.waiting && !eng.ros_due) {
+	if (eng.ch_to != 0 && eng.cu_to == 0 && eng.tm_to == 0 && (eng.ans_hold == 0 || eng.tm_again != 0) &&
+	    n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && air && !eng.ros_due) {
 		ch_send(v, &n, now);
 		changed = true;
 	}
 	// INVENTORY and LOCATE go during a rekey run too: a run by the clocks stays open until its changeover, up to a day,
 	// and both were held back all that time (found on the bench, 2026-11-27: Get location stuck on "asking")
-	if (eng.inv_to != 0 && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && !eng.ros.waiting) {
+	if (eng.inv_to != 0 && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && air) {
 		inv_send(v, &n, now);
 		changed = true;
 	}
@@ -3405,7 +3671,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	// During a rekey run too (32): a run by the clocks stays open until its changeover, up to a day, and a lost radio
 	// isn't silenced or wiped a day late. Between the run's sends, one message at a time, as LOCATE and INVENTORY
-	if (eng.sil.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && !eng.ros.waiting) {
+	if (eng.sil.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && air) {
 		sil_send(v, &n, now);
 		changed = true;
 	}
@@ -3437,7 +3703,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			eng.zz.state = UI_ZZ_NO_ANSWER;
 		changed = true;
 	}
-	if (eng.zz.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && !eng.ros.waiting) {
+	if (eng.zz.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && air) {
 		zz_send(v, &n, now);
 		changed = true;
 	}
@@ -3452,7 +3718,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		}
 		changed = true;
 	}
-	if (eng.loc.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && !eng.ros.waiting) {
+	if (eng.loc.send && n.rank != 0 && mn_ok && eng.out_len == 0 && !eng.sending && air) {
 		loc_send(v, &n, now);
 		changed = true;
 	}
@@ -3525,18 +3791,24 @@ static void cut_resume(const radio_view_t *v, uint32_t now)
 // once and counts. The key is the stored one, its number and changeover the radio task's (settings_t.otar). When the
 // changeover came while this radio was off (its clock changed it over at the start), only the CHANGEOVER is left to
 // send, as at a run's end: the members without a clock wait for it, and one never reached asks with HELLO
-static __attribute__((noinline)) void rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+// True: done with the mark (the run is rebuilt, the CHANGEOVER is going, or there is nothing left to take up); false:
+// not yet, asked again a little later with the mark kept (no memory for the run right now; the CHANGEOVER can't be
+// sent from the channel on view, which has no talkgroup). Until 2026-11-29 the mark was cleared either way, and the
+// members without a clock were never told (eng.run_wait says so on the Net screen meanwhile)
+static __attribute__((noinline)) bool rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
 	settings_t *st = settings_begin();
 	bool on = st->otar_run[0] != 0;
 	uint8_t kid = st->otar_run[1];
 	settings_end(0);
 	if (!on)
-		return;
+		return true;
 	if (v->otar.has_next && v->otar.next_kid == kid) {
 		rekey_t *rk = pvPortMalloc(sizeof *rk);
-		if (rk == NULL)
-			return;
+		if (rk == NULL) {
+			eng.run_wait = 1;
+			return false;
+		}
 		memset(rk, 0, sizeof *rk);
 		if (codeplug_traffic_key(v->otar.system, DMR_AES_ALG_AES256, kid, rk->tek, OTAR_KEY_LEN) == (int)OTAR_KEY_LEN) {
 			(void)kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, rk->tek, OTAR_KEY_LEN, rk->kcv);
@@ -3556,14 +3828,23 @@ static __attribute__((noinline)) void rk_resume(const radio_view_t *v, const ota
 			eng.co_hand = false;
 			if (rk->changeover != 0)
 				(void)ui_svc_net_send_time(v);	// as at a rekey by the clocks: the members without a clock (7.4)
-			return;
+			eng.run_wait = 0;
+			return true;
 		}
-		crypto_wipe(rk, sizeof *rk);	// the key is gone from the codeplug: nothing to send
+		crypto_wipe(rk, sizeof *rk);	// the key is gone from the codeplug: nothing to send, and the Net screen says so
 		vPortFree(rk);
+		eng.run_wait = 2;
+		run_mark(false, 0, now);
+		return true;
 	} else if (!v->otar.has_next && v->otar.has_kid && v->otar.kid == kid) {
-		(void)co_start(v, kid, v->otar.keyset, n->net_id, n->rank, false);
+		if (!co_start(v, kid, v->otar.keyset, n->net_id, n->rank, false)) {
+			eng.run_wait = 1;	// not from this channel (no talkgroup): once the radio is on the net's
+			return false;
+		}
 	}
+	eng.run_wait = 0;
 	run_mark(false, 0, now);
+	return true;
 }
 
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
@@ -3612,6 +3893,7 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	rk->mins = v->otar.clock_ok ? mins : 0u;	// by the clocks, else by hand; counted from when the key is made
 	rk->cur = 0xFF;
 	rk_fill(rk, v->dmr.own_id, hal_millis());
+	eng.run_wait = 0;	// a new key: what was said of a run lost before the restart is over
 	rk_free();	// a cancel run, if any (see above)
 	eng.rk = rk;
 	eng.co_hand = false;
@@ -3887,6 +4169,7 @@ static void eng_view(ui_net_view_t *v)
 	v->hello = eng.hello.state;
 	v->sched_days = sched_get(&v->sched_at);
 	v->sched_held = eng.sched_held;
+	v->run_wait = eng.run_wait;
 }
 
 // This radio's rank in its net, 0 when not in one or a member

@@ -497,7 +497,7 @@ void ui_svc_noise_want(uint32_t now)
 	}
 }
 
-bool ui_svc_kf_tick(const radio_view_t *v, uint32_t now)
+__attribute__((noinline)) bool ui_svc_kf_tick(const radio_view_t *v, uint32_t now)
 {
 	if (kf == NULL)
 		return false;

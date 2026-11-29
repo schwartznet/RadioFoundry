@@ -4867,6 +4867,9 @@ void hostlink_settings_changed(void) { }
 static int32_t ram[UI_SET_COUNT];
 int32_t ui_svc_ram_get(uint8_t id) { return id < UI_SET_COUNT ? ram[id] : 0; }
 bool ui_svc_ram_set(uint8_t id, int32_t v) { if (id >= UI_SET_COUNT) return false; ram[id] = v; return true; }
+// The key PIN's "PIN wipe after" (ui_svc_keypin.c, not linked here): ui_svc_storage.c hands UI_SET_KP_WIPE to these
+int32_t ui_svc_keypin_wipe_get(void) { return 0; }
+bool ui_svc_keypin_wipe_set(int32_t n) { (void)n; return false; }
 static ui_event_t last_ev;
 static int n_ev;
 bool ui_notify(const ui_event_t *ev) { last_ev = *ev; n_ev++; return true; }

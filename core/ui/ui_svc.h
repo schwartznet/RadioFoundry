@@ -155,6 +155,7 @@ typedef struct {
 	uint8_t sched_days;	// a net control's rekey schedule: every this many days (OTAR_SCHED_HOURS: hours), 0 by hand
 	uint32_t sched_at;	// ... the next one, UTC minutes (0: none yet)
 	bool sched_held;	// ... is due, and waits for a next keyset to change over or a run to end (otar.md 32)
+	uint8_t run_wait;	// a net control after a restart: its open run can't be taken up yet (1), or its key is gone (2)
 	uint8_t hello;		// a member's request for keys (HELLO, otar.md 9): UI_HELLO_*
 	otar_chan_t chan;	// the net's channel (otar.md 7.8; rx_hz 0: none)
 } ui_net_view_t;
@@ -627,7 +628,12 @@ void ui_svc_keypin_clear(void);
 // A PIN typed: UI_KP_RIGHT; UI_KP_WRONG, counted; UI_KP_WAIT, not tried (the back-off's wait isn't over);
 // UI_KP_UNSAVED, not tried and not counted (a try is stored before it is compared, key-pin.md 4, and the save
 // failed). *wait_ms: the wait before the next try may be made, 0 none
-enum { UI_KP_RIGHT, UI_KP_WRONG, UI_KP_WAIT, UI_KP_UNSAVED };
+// UI_KP_WIPE: wrong, and the last of "wipe after N wrong PINs" (UI_SET_KP_WIPE, key-pin.md 4.1): the caller starts
+// the keys-only wipe (ui_svc_clear_keys_start)
+enum { UI_KP_RIGHT, UI_KP_WRONG, UI_KP_WAIT, UI_KP_UNSAVED, UI_KP_WIPE };
+// UI_SET_KP_WIPE for ui_svc_setting_get / _set in the firmware (ui_svc_keypin.c): 0 off, 5 or 10 wrong PINs
+int32_t ui_svc_keypin_wipe_get(void);
+bool ui_svc_keypin_wipe_set(int32_t n);
 uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms);
 uint32_t ui_svc_keypin_wait_ms(void);	// the back-off's wait left now, 0 none
 uint8_t ui_svc_keypin_wrong(void);	// consecutive wrong PINs (kept over a restart)
@@ -805,6 +811,7 @@ typedef enum {
 	// press (1 on), the wrong codes typed while locked before a wipe (0 off, else 3, 5 or 10)
 	UI_SET_WIPE_CODE, UI_SET_WIPE_SCOPE, UI_SET_WIPE_CONFIRM, UI_SET_WIPE_TRIES,
 	UI_SET_SILENCE,		// radio silence (radio_settings_t.silence, docs/spec/radio-silence.md): 0 off, 1 on
+	UI_SET_KP_WIPE,		// the key PIN: wipe the keys after this many wrong PINs in a row (key-pin.md 4.1): 0 off, 5, 10
 	UI_SET_COUNT
 } ui_setting_t;
 
@@ -850,6 +857,8 @@ typedef enum {
 	UI_EV_APRS_MESSAGE,	// an APRS message addressed to us: name = sender callsign, text = message text
 	UI_EV_NET_MOVED,	// the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to
 				// channel index (an AES channel on the net's keys), else this radio has none and stays
+	UI_EV_NET_AWAY,		// a member is tuned away from its net's channel (otar.md 35), said once per leaving: name =
+				// the net channel's name
 } ui_event_kind_t;
 
 typedef struct {

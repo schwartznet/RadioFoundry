@@ -235,12 +235,14 @@ void ui_kf_open(int32_t key, uint32_t dst);
 // Group key fill (docs/spec/group-key-fill.md 7): receive (key < 0) or send stored key `key` on the channel on view
 void ui_gk_open(int32_t key);
 #endif
-#if CONFIG_ZONE_EDIT
-// A list shows again, or the codeplug changed under it (ui_menus.c): the zone editor's focus follows its change
-void ui_menus_resume(void);
+#if CONFIG_CHANNEL_LIST || CONFIG_ZONE_EDIT || CONFIG_OTAR
 // Go to channel num: in the zone in use if it holds it, else the first zone that does; Home then. False, with nothing
 // said: no zone holds it, or it is locked out (a trunked channel whose system isn't set up says so)
 bool ui_tune_channel(uint16_t num);
+#endif
+#if CONFIG_ZONE_EDIT
+// A list shows again, or the codeplug changed under it (ui_menus.c): the zone editor's focus follows its change
+void ui_menus_resume(void);
 // The codeplug changed and no zone change of ours is queued: the editor's screens read their zone again
 void ui_menus_codeplug(void);
 #endif

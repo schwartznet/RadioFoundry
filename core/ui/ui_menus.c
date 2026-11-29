@@ -2620,6 +2620,48 @@ static const ui_scr_def_t message_text_screen = {
 
 #endif
 
+#if CONFIG_CHANNEL_LIST || CONFIG_OTAR
+// Outside the channel list's own guard: a net's move (UI_EV_NET_MOVED, ui_app.c) goes to a channel by its number on
+// a board built without the list too (rt10: OTAR on, CONFIG_CHANNEL_LIST off, didn't build)
+// A channel row's label, "12 Name": a search finds it by number and name
+static void ch_label(uint16_t num, const char *name, char *buf, uint8_t len)
+{
+	sbuf_t b;
+	sb_init(&b, buf, len);
+	sb_u32(&b, num, 1);
+	sb_chr(&b, ' ');
+	sb_str(&b, name);
+}
+
+bool ui_tune_channel(uint16_t num)
+{
+	static zone_t z;
+	const radio_view_t *v = ui_view();
+	uint16_t zones = codeplug_zone_count();
+	if (ch_locked(num))
+		return false;
+	for (uint16_t k = 0; k <= zones; k++) {
+		// k == 0 tries the zone in use first, then every zone in order
+		uint16_t zi = k == 0 ? v->zone_index : (uint16_t)(k - 1u);
+		if ((k == 0 && v->vfo) || (k > 0 && zi == v->zone_index && !v->vfo) || !codeplug_zone(zi, &z))
+			continue;
+		for (uint16_t pos = 0; pos < z.count; pos++) {
+			if (z.channels[pos] != num)
+				continue;
+			if (v->vfo)
+				radio_req_vfo(false);
+			if (v->zone_index != zi)
+				radio_req_zone(zi);
+			radio_req_zone_pos(pos);
+			ui_go_home();
+			return true;
+		}
+	}
+	return false;
+}
+
+#endif
+
 #if CONFIG_CHANNEL_LIST
 // ======================= Channels: every codeplug channel by number (hub 5) =======================
 // The raw row is the channel number - 1 (with CONFIG_CHANNEL_EDIT, raw 0 is "New from current" and the raw
@@ -2648,16 +2690,6 @@ static uint16_t chlist_current(void)
 static uint16_t chlist_raw_count(void)
 {
 	return (uint16_t)(codeplug_channel_count() + CHLIST_NEW);
-}
-
-// A channel row's label, "12 Name": a search finds it by number and name
-static void ch_label(uint16_t num, const char *name, char *buf, uint8_t len)
-{
-	sbuf_t b;
-	sb_init(&b, buf, len);
-	sb_u32(&b, num, 1);
-	sb_chr(&b, ' ');
-	sb_str(&b, name);
 }
 
 static bool chlist_raw_label(uint16_t raw, char *buf, uint8_t len)
@@ -2739,33 +2771,6 @@ static void chlist_item(uint16_t i, ui_item_t *it)
 		it->flags |= UI_ITEM_DIM;
 	if (num == chlist_current())
 		it->flags |= UI_ITEM_TEMP;	// the channel we are on
-}
-
-bool ui_tune_channel(uint16_t num)
-{
-	static zone_t z;
-	const radio_view_t *v = ui_view();
-	uint16_t zones = codeplug_zone_count();
-	if (ch_locked(num))
-		return false;
-	for (uint16_t k = 0; k <= zones; k++) {
-		// k == 0 tries the zone in use first, then every zone in order
-		uint16_t zi = k == 0 ? v->zone_index : (uint16_t)(k - 1u);
-		if ((k == 0 && v->vfo) || (k > 0 && zi == v->zone_index && !v->vfo) || !codeplug_zone(zi, &z))
-			continue;
-		for (uint16_t pos = 0; pos < z.count; pos++) {
-			if (z.channels[pos] != num)
-				continue;
-			if (v->vfo)
-				radio_req_vfo(false);
-			if (v->zone_index != zi)
-				radio_req_zone(zi);
-			radio_req_zone_pos(pos);
-			ui_go_home();
-			return true;
-		}
-	}
-	return false;
 }
 
 // Go to channel num: in the zone in use if it holds it, else the first zone that does. false: no zone holds it
@@ -6984,6 +6989,11 @@ static const tr_id_t n_wipe_scope[] = { TRN(SET_VALUE_WIPE_KEYS_CODEPLUG, "Keys+
 static const int16_t v_wipe_tries[] = { 0, 3, 5, 10 };
 static const tr_id_t n_wipe_tries[] = { TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_WIPE_3_WRONG, "3 wrong"),
 	TRN(SET_VALUE_WIPE_5_WRONG, "5 wrong"), TRN(SET_VALUE_WIPE_10_WRONG, "10 wrong") };
+#if CONFIG_KEY_PIN
+static const int16_t v_kp_wipe[] = { 0, 5, 10 };
+static const tr_id_t n_kp_wipe[] = { TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_WIPE_5_WRONG, "5 wrong"),
+	TRN(SET_VALUE_WIPE_10_WRONG, "10 wrong") };
+#endif
 #endif
 static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
 static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
@@ -7310,6 +7320,11 @@ static const set_item_t s_privacy[] = {
 	// The key PIN (key-pin.md 7): typed before this group or Tools > Key fill opens. Before Radio silence, which stays
 	// last (Up from the top)
 	ACTION(TRN(SET_LABEL_KEY_PIN, "Key PIN"), "password lock protect keys code key fill", SA_KEY_PIN),
+#if CONFIG_ZEROIZE
+	// ... and the keys wiped after so many wrong PINs in a row (key-pin.md 4.1), as the wipe code's Wipe after
+	LIST(TRN(SET_LABEL_KP_WIPE, "PIN wipe after"), "key pin wrong tries wipe keys", UI_SET_KP_WIPE, v_kp_wipe,
+		n_kp_wipe),
+#endif
 #endif
 #if CONFIG_RADIO_SILENCE
 	// radio silence (radio-silence.md): the radio transmits only what its user starts. Last, so the rows above keep
@@ -8115,7 +8130,18 @@ static void group_select(uint16_t i, bool hold)
 		case SA_FIRMWARE: ui_push(SCR_ABOUT, 0); break;
 		case SA_CODEPLUG: ui_push(SCR_INFO, INFO_CODEPLUG); break;
 		case SA_MY_RADIO: ui_push(SCR_DMR_ID, 0); break;
-		case SA_RESET: ui_push(SCR_CONFIRM, 0); break;
+		case SA_RESET:
+#if CONFIG_KEY_PIN
+			// A factory reset turns the key PIN off and leaves the keys (key-pin.md 5): with a PIN set it is
+			// typed first, also on a radio that is unlocked right now (a PIN typed for this, not one typed for
+			// something else minutes ago)
+			if (ui_svc_keypin_is_set()) {
+				ui_kp_ask(SCR_CONFIRM, 0);
+				break;
+			}
+#endif
+			ui_push(SCR_CONFIRM, 0);
+			break;
 		case SA_LANGUAGE: ui_push(SCR_LANGUAGE, 0); break;
 #if CONFIG_KEY_CHECK
 		case SA_KEY_CHECK:
@@ -8267,6 +8293,7 @@ bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 		return arg != KP_ASK;
 	case SCR_WIPE:
 		return arg == WIPE_ASK_KEYS_ONLY || arg == WIPE_RUN_KEYS_ONLY;	// Clear all keys
+	case SCR_CONFIRM:	// Factory reset: it turns the PIN off and the keys stay (key-pin.md 5)
 	case SCR_WIPE_CODE:
 	case SCR_KEYS:
 	case SCR_KEY_SEND:
@@ -8449,6 +8476,17 @@ static void kp_submit_ask(void)
 #endif
 		return;
 	}
+#if CONFIG_ZEROIZE
+	if (r == UI_KP_WIPE) {
+		// The last of "PIN wipe after" (key-pin.md 4.1): every key wiped, the channels kept, as Wipe all keys; the
+		// radio restarts when it is done. Home meanwhile (the PIN screen has nothing left to open)
+		ui_svc_beep(UI_BEEP_ERROR);
+		(void)ui_svc_clear_keys_start();
+		ui_go_home();
+		ui_toast(TR(KP_TOAST_WIPED, "Too many wrong PINs: wiping the keys"));
+		return;
+	}
+#endif
 	sbuf_t b;
 	sb_init(&b, kp_toast, sizeof kp_toast);
 	if (r == UI_KP_UNSAVED) {
@@ -8512,6 +8550,9 @@ static void kp_select(uint16_t i, bool hold)
 			kp_forget();
 			ui_frame()->arg = KP_NEW;	// Change: a new PIN, typed twice, in this screen's place
 			ui_frame()->focus = 0;
+		} else if (!hold) {
+			// Turn off removes the gate itself: OK held, not a press that followed another (ui.md 2.6)
+			ui_toast(TR(KP_TOAST_HOLD_OFF, "Hold OK to turn the PIN off"));
 		} else {
 			ui_svc_keypin_clear();
 			kp_forget();
@@ -8667,6 +8708,10 @@ static void confirm_select(uint16_t i, bool hold)
 
 static const char *confirm_body(void)
 {
+#if CONFIG_KEY_PIN
+	if (ui_svc_keypin_is_set())	// what it does to the key screens' lock: said before, not found out after
+		return TR(RESET_ASK_PIN, "Reset all settings? The key PIN goes too; keys and channels stay. Can't be undone.");
+#endif
 	return TR(RESET_ASK, "Reset all settings to factory defaults? Channels stay. This can't be undone.");
 }
 
@@ -9870,6 +9915,7 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 	ui_net_view_t n;
 	net_view_now(&n);
 	uint8_t k = 0;
+	bool run = false;
 	if (!n.in_net) {
 		out[k++] = NET_START;
 		out[k++] = NET_JOIN;
@@ -9883,13 +9929,10 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		// A rekey run with its key made: its change moved (to Key change's choice) or cancelled (otar.md 7.9)
 		ui_rekey_view_t r;
 		ui_svc_net_rekey_view(&r);
-		for (unsigned j = 0; j < sizeof nc; j++) {
+		ui_svc_net_rekey_view(&r);
+		run = r.on && !r.cancel && r.presses == 0;
+		for (unsigned j = 0; j < sizeof nc; j++)
 			out[k++] = nc[j];
-			if (nc[j] == NET_ROSTER && r.on && !r.cancel && r.presses == 0) {
-				out[k++] = NET_MOVE;
-				out[k++] = NET_CANCEL;
-			}
-		}
 		out[k++] = NET_CHECK;	// every member's keys, in turn (otar.md 30): after those, so rows 1-9 stay
 		if (n.rank > 1u)
 			out[k++] = NET_TAKE_OVER;
@@ -9906,6 +9949,13 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 	if (n.pend) {
 		out[k++] = NET_ACCEPT;
 		out[k++] = NET_REFUSE;
+	}
+	// A new key going out: its switch moved or the key cancelled (otar.md 7.9). The last rows of all: a run starts and
+	// ends by itself, and until 2026-11-29 these two came and went in the middle of the list, so every row after
+	// them moved by two under the selection (an OK meant for another row toggled Allow wiping). Each asks first
+	if (run) {
+		out[k++] = NET_MOVE;
+		out[k++] = NET_CANCEL;
 	}
 	return k;
 }
@@ -9965,6 +10015,12 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_CANCEL, "Cancel new key"), TRN(NET_CHECK, "Check members"),
 					 TRN(NET_REMOTE_SILENCE, "Allow silencing"), TRN(NET_GO, "Move net to channel") };
 	uint8_t row = net_row(i);
+	if (row == NET_MOVE || row == NET_CANCEL) {	// always listed; dimmed with no new key going out
+		ui_rekey_view_t rk;
+		ui_svc_net_rekey_view(&rk);
+		if (!(rk.on && !rk.cancel && rk.presses == 0))
+			it->flags |= UI_ITEM_DIM;
+	}
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	if (row == NET_RK_WHEN) {
 		sbuf_t b;
@@ -10147,6 +10203,12 @@ static const char *net_body(void)
 		net_fp(&b, n.fp);
 	} else {
 		sb_str(&b, TR(NET_NO_KEY, "No key pair yet"));
+	}
+	if (n.in_net && n.rank != 0 && n.run_wait != 0) {
+		// A new key was going out when this radio restarted, and it can't go on (otar.md 35): not left unsaid
+		sb_chr(&b, '\n');
+		sb_str(&b, n.run_wait == 1 ? TR(NET_RUN_WAIT, "New key waits: go to the net channel") :
+			   TR(NET_RUN_LOST, "New key lost: send a new key"));
 	}
 	if (n.in_net && n.rank != 0 && n.sched_held) {
 		// Due, and held back by a next key not changed over yet (otar.md 32): the schedule stood still, nothing said
@@ -10362,8 +10424,17 @@ static void net_select(uint16_t i, bool hold)
 			net_ask = NET_CHANGE_OVER;
 		break;
 	case NET_LEAVE: net_ask = NET_LEAVE; break;
-	case NET_MOVE: net_ask = NET_MOVE; break;
-	case NET_CANCEL: net_ask = NET_CANCEL; break;
+	case NET_MOVE:
+	case NET_CANCEL: {
+		// Always listed (net_rows): with no new key going out, said at once, no question
+		ui_rekey_view_t rk;
+		ui_svc_net_rekey_view(&rk);
+		if (rk.on && !rk.cancel && rk.presses == 0)
+			net_ask = net_row(i);
+		else
+			ui_toast(TR(NET_NO_REKEY, "No new key going out"));
+		break;
+	}
 	case NET_CHECK:
 		// Running: its progress shows; done: checked again
 		switch (ui_svc_net_rollcall(v)) {
@@ -10567,6 +10638,7 @@ enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_
 // radio leaves the net) and Wipe the radio: a held OK (otar_ask_key). Found on the bench: a single stray press sent a
 // wipe. Rank too, with a press of OK: each press of the row used to send the next rank to the net. NM_ROWS: none
 static uint8_t nm_ask = NM_ROWS;
+static uint32_t nm_ask_id;	// ... the DMR ID of the member the question is about (nm_key)
 static uint8_t nm_rank;		// Rank asked: the rank OK sends (0 member, 2-4 net control); Up and Down step it
 // The rank after r among those this radio may give: member, then the net controls ranked below its own (2-4 for net
 // control 1; 3 and 4 for net control 2 after its take over)
@@ -10776,7 +10848,8 @@ static void nm_do(uint16_t i)
 		res = ui_svc_net_set_rank(v, id, nm_rank);
 		ui_toast(res == UI_NET_OK ? TR(NM_RANK_SENT, "Rank sent to the net") :
 			 res == UI_NET_NOT_FIRST ? TR(NET_WHY_SENIOR, "Only the senior net control") :
-			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
+			 res == UI_NET_BUSY ? TR(NET_WHY_CHAN_BUSY, "Busy: a key or the member list is going out") :
+			 TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	case NM_REVOKE: {
 		// During a rekey the radio may hold the key being sent, and a revoked radio is sent no WITHDRAW: the change
@@ -10787,7 +10860,9 @@ static void nm_do(uint16_t i)
 		ui_toast(res == UI_NET_OK ? (rk.on && !rk.cancel ? TR(NM_REVOKED_RK, "Removed: cancel the new key, send another") :
 							       TR(NM_REVOKED_T, "Removed: send a new key to lock it out")) :
 			 res == UI_NET_HIGHER ? TR(NM_WHY_HIGHER, "A higher net control: use Take over") :
-			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
+			 // Never a new key going out (a removal goes during one): the member list being written or sent
+			 res == UI_NET_BUSY ? TR(NET_WHY_ROSTER_BUSY, "Busy: the member list is going out") :
+			 TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
 	case NM_INV:
@@ -10819,7 +10894,8 @@ static void nm_do(uint16_t i)
 		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Removing it silently") :
 			 res == UI_NET_HIGHER ? TR(NM_WHY_HIGHER, "A higher net control: use Take over") :
 			 res == UI_NET_NOT_MANAGED ? TR(NM_WHY_NO_KEYS, "Key updates are off on this radio") :
-			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
+			 res == UI_NET_BUSY ? TR(NET_WHY_ROSTER_BUSY, "Busy: the member list is going out") :
+			 TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	default:
 		res = ui_svc_net_wipe(v, id, i == NM_WIPE_ALL);
@@ -10845,10 +10921,14 @@ static void nm_select(uint16_t i, bool hold)
 		} else if (nm_member(&id, &r, &f, fp)) {
 			nm_own = n.rank;
 			nm_rank = nm_rank_next(r);
+			nm_ask_id = id;
 			nm_ask = NM_RANK;
 		}
 	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
-		nm_ask = (uint8_t)i;
+		if (nm_member(&id, &r, &f, fp)) {
+			nm_ask_id = id;
+			nm_ask = (uint8_t)i;
+		}
 	} else {
 		nm_do(i);
 	}
@@ -10872,8 +10952,14 @@ static bool nm_key(const input_event_t *ev)
 	if (yes >= 0) {
 		uint8_t row = nm_ask;
 		nm_ask = NM_ROWS;
-		if (yes)
+		// The answer is for the member the question named (its DMR ID, kept when it opened), not for whoever holds
+		// that place in the member list now: the list can be rewritten while the question is open
+		uint32_t id;
+		uint8_t r, f, fp[3];
+		if (yes && nm_member(&id, &r, &f, fp) && id == nm_ask_id)
 			nm_do(row);
+		else if (yes)
+			ui_toast(TR(NM_WHY_CHANGED, "The member list changed: ask again"));
 		ui_dirty();
 	}
 	return true;
@@ -11279,7 +11365,7 @@ static const char *wipe_body(void)
 static const char *wipe_hint(void)
 {
 	uint8_t f, st = wipe_now(&f);
-	return ui_frame()->arg == WIPE_ASK_KEYS_ONLY ? TR(WIPE_HINT_CLEAR, "OK wipes  Other keys cancel") :
+	return ui_frame()->arg == WIPE_ASK_KEYS_ONLY ? TR(WIPE_HINT_CLEAR, "Hold OK wipes  Other keys cancel") :
 		ui_frame()->arg == WIPE_ASK ? TR(WIPE_HINT_CONFIRM, "OK wipes  Other keys cancel") :
 		st == UI_WIPE_FAILED ? TR(WIPE_HINT_FAILED, "OK again  Back") : "";
 }
@@ -11289,8 +11375,14 @@ static bool wipe_key(const input_event_t *ev)
 	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG;
 	uint8_t f, st = wipe_now(&f);
 	if (wipe_asking()) {
-		if (ev->action == ACT_SELECT && ev->gesture == GESTURE_PRESS) {
+		// Wipe all keys from the menu takes OK held (ui.md 2.6): "OK, OK" on Privacy erased every key. The
+		// emergency wipe's own confirmation stays a press: its code was typed first, and it must be quick
+		bool keys = ui_frame()->arg == WIPE_ASK_KEYS_ONLY;
+		if (ev->action == ACT_SELECT && ev->gesture == (keys ? GESTURE_LONG : GESTURE_PRESS)) {
 			wipe_go();
+		} else if (keys && ev->action == ACT_SELECT) {
+			if (ev->gesture == GESTURE_PRESS)
+				ui_toast(TR(WIPE_HINT_CLEAR, "Hold OK wipes  Other keys cancel"));	// the hint row may be off
 		} else if (press || ev->action == ACT_ENC_STEP) {
 			ui_pop();	// anything else cancels
 		}
