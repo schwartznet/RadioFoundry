@@ -39,6 +39,8 @@ static struct {
 #if CONFIG_OTAR
 #include "otar/otar_api.h"
 void otar_get_stats(otar_svc_stats_t *out) { memset(out, 0, sizeof *out); }	// the view's otar.* lines
+#include "hostlink/hostlink_view.h"
+radio_view_t hostlink_view;	// ... and the keysets they show: the host link task's copy of the radio view (hostlink_view.c)
 #endif
 
 void dmr_data_get_settings(dmrDataSettings_t *out) { *out = settings; }

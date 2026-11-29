@@ -337,14 +337,28 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		uint16_t ks = (uint16_t)(value >> 8);
 		if (!otar_on(&otar) || ks == 0)
 			return false;
+		// OTAR_RESET_KEEP_NEXT: a member that was behind takes the net's active key while it holds the key of an open
+		// rekey run as its next keyset (otar.md 7.1). That one stays, with its number and changeover, so the radio
+		// changes over with the net; and never back to a number below the active one (the request can come late)
+		const otar_keys_t was = otar;
+		bool keep = false;
+		if (value & OTAR_RESET_KEEP_NEXT) {
+			if (ks < was.ks_active)
+				return false;
+			keep = (was.flags & OTAR_F_NEXT) && was.ks_next > ks && was.kid_next[0] != kid;
+		}
 		static const uint8_t which[] = { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
 		for (unsigned i = 0; i < sizeof which; i++)
-			if (otar_kid(&otar, which[i], 1, &old) && old != kid)
+			if (otar_kid(&otar, which[i], 1, &old) && old != kid && !(keep && old == was.kid_next[0]))
 				erase_later(old);
 		uint8_t system = otar_system(&otar);
 		prev_live = false;
 		otar_start(&otar, system, kid);
 		otar.ks_active = ks;
+		if (keep) {
+			(void)otar_set_next(&otar, 1, was.kid_next[0], was.changeover, (was.flags & OTAR_F_OWN_CLOCK) != 0);
+			otar.ks_next = was.ks_next;
+		}
 		break;
 	}
 	case RADIO_OTAR_DROP_PREV:

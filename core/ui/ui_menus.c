@@ -10532,7 +10532,14 @@ enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_
 // wipe. Rank too, with a press of OK: each press of the row used to send the next rank to the net. NM_ROWS: none
 static uint8_t nm_ask = NM_ROWS;
 static uint8_t nm_rank;		// Rank asked: the rank OK sends (0 member, 2-4 net control); Up and Down step it
-static uint8_t nm_rank_next(uint8_t r) { return r == 0 ? 2u : r >= OTAR_RANK_MAX_UI ? 0u : (uint8_t)(r + 1u); }
+// The rank after r among those this radio may give: member, then the net controls ranked below its own (2-4 for net
+// control 1; 3 and 4 for net control 2 after its take over)
+static uint8_t nm_own;		// ... this radio's own rank when Rank was asked (nm_select)
+static uint8_t nm_rank_next(uint8_t r)
+{
+	r = r == 0 || r < nm_own ? (uint8_t)(nm_own + 1u) : (uint8_t)(r + 1u);
+	return r > OTAR_RANK_MAX_UI ? 0u : r;
+}
 
 static bool nm_member(uint32_t *id, uint8_t *rank, uint8_t *flags, uint8_t fp[3])
 {
@@ -10655,7 +10662,8 @@ static const char *nm_body(void)
 	}
 	if (nm_ask != NM_ROWS) {
 		sb_chr(&b, '\n');
-		// A revoked radio is sent no wipe (ui_svc_net_wipe), so the order is said before the revoke
+		// A radio told it is removed erases its key pair, and no wipe reaches it after that (ui_svc_net_wipe: "no
+		// answer"), so the order is said before the revoke
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Remove it for good? If it's lost, wipe it first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Remove silently? It isn't told. Can't be undone") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Wipe the whole radio? Keys and channels") :
@@ -10791,12 +10799,15 @@ static void nm_select(uint16_t i, bool hold)
 	uint32_t id;
 	uint8_t r, f, fp[3];
 	if (i == NM_RANK) {
-		// The rank after the one it has, to change before OK. Not net control 1: said at once, not after a question
+		// The rank after the one it has, to change before OK. Not the net control that sets ranks (net control 1, or
+		// after a take over the best-ranked one left: no net control above this one that isn't removed): said at once,
+		// not after a question
 		ui_net_view_t n;
 		ui_svc_net_view(&n);
-		if (n.rank != 1u) {
+		if (n.rank == 0 || ui_svc_net_take_over_who() != 0) {
 			ui_toast(TR(NM_WHY_FIRST, "Only net control 1 sets ranks"));
 		} else if (nm_member(&id, &r, &f, fp)) {
+			nm_own = n.rank;
 			nm_rank = nm_rank_next(r);
 			nm_ask = NM_RANK;
 		}

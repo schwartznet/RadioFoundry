@@ -4105,6 +4105,49 @@ static void test_dmr_voice_features(void)
 			o.arg2 = 0;
 			radio_sm_request(&sm, &o, now);
 			run(50);
+			// The net's active key taken under a next keyset (otar.md 7.1, OTAR_RESET_KEEP_NEXT): a member that was
+			// behind while it held the key of an open run. Key 7 becomes the active keyset under its number; the
+			// next keyset (key 8, two numbers on, its changeover by the clock) stays; the key it had (0) is erased
+			uint16_t ks = sm.view.otar.keyset;
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 2, traffic7, sizeof traffic7);
+			o.arg = RADIO_OTAR_NEXT_AT;
+			o.arg2 = 8u | ((sm.view.otar.now_min + 5000u) << 8);
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_NEXT_KS;
+			o.arg2 = ks + 3u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			uint32_t at = sm.view.otar.changeover;
+			CHECK(sm.view.otar.has_next && sm.view.otar.next_kid == 8 && sm.view.otar.next_keyset == ks + 3u && at != 0);
+			o.arg = RADIO_OTAR_RESET;
+			o.arg2 = 7u | ((uint32_t)(ks + 1u) << 8) | OTAR_RESET_KEEP_NEXT;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 7 && sm.view.otar.keyset == ks + 1u && sm.view.otar.has_next &&
+			      sm.view.otar.next_kid == 8 && sm.view.otar.next_keyset == ks + 3u && sm.view.otar.changeover == at &&
+			      sm.view.otar.by_clock && !sm.view.otar.has_prev);
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			CHECK(!otar_key_there(0) && otar_key_there(7) && otar_key_there(8));
+			// ... never back to a number below the active one (the request can come after a changeover)
+			o.arg2 = 8u | ((uint32_t)ks << 8) | OTAR_RESET_KEEP_NEXT;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 7 && sm.view.otar.keyset == ks + 1u && sm.view.otar.has_next);
+			// Without the flag, as before: the keysets start again from the key named and every other key goes
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);
+			o.arg2 = 0u | ((uint32_t)(ks + 2u) << 8);
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 0 && sm.view.otar.keyset == ks + 2u && !sm.view.otar.has_next);
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			CHECK(otar_key_there(0) && !otar_key_there(7) && !otar_key_there(8));
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 3, traffic8, sizeof traffic8);
 		}
 		// Stop: the channel's own key reference again (key ID 0 here)
 		o.arg = RADIO_OTAR_STOP;

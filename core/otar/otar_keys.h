@@ -22,6 +22,11 @@
 
 enum { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
 
+// With the radio task's reset request (its value: the key ID, the keyset number from bit 8): the next keyset stays when
+// its number is above the new active one's and it names another key (otar.md 7.1: the net's active key taken by a radio
+// that already holds the key of an open rekey run), and nothing goes back to a number below the active one
+#define OTAR_RESET_KEEP_NEXT	0x1000000u
+
 typedef struct {
 	uint32_t changeover;		// UTC minutes the next keyset becomes active; 0: by hand (or net control) only
 	uint16_t ks_active;		// keyset numbers: only go up; 0 = none

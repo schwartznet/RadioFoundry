@@ -2940,14 +2940,16 @@ static int sim_member(uint32_t id)
 			return i;
 	return -1;
 }
+static int sim_take_over_who(void);
+// As the engine: from the authority (no net control above this one that isn't removed), a rank below its own
 uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
 {
 	int i = sim_member(id);
 	if (!net_sim.in || net_sim.rank == 0)
 		return UI_NET_NOT_NC;
-	if (net_sim.rank != 1)
+	if (sim_take_over_who() >= 0)
 		return UI_NET_NOT_FIRST;
-	if (i < 0 || id == v->dmr.own_id || rank == 1 || rank > 4 || net_sim.flags[i])
+	if (i < 0 || id == v->dmr.own_id || (rank != 0 && rank <= net_sim.rank) || rank > 4 || net_sim.flags[i])
 		return UI_NET_NO_MEMBER;
 	net_sim.ranks[i] = rank;
 	return UI_NET_OK;

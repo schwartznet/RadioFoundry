@@ -86,6 +86,9 @@ uint8_t zeroize_run(bool keys_only);
 // defines it in core/ui/ui_svc_keyfill.c. Called by zeroize_run on the housekeeping task after the flash steps, with no
 // lock held: no long waits, no storage lock (docs/spec/zeroize.md 4.2)
 void zeroize_ram_hook(void);
+// The same for the OTAR engine (CONFIG_OTAR, core/ui/ui_svc_otar.c): the pair keys, a TEK being stored, an open rekey
+// run's key. Weak, empty by default, called right after zeroize_ram_hook under the same rules
+void zeroize_otar_hook(void);
 #endif
 
 #endif

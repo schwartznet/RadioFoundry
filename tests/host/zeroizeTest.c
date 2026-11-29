@@ -42,7 +42,9 @@ bool radio_zeroize_busy(void) { return radio_stuck; }
 
 // What other features hold: key fill's hook, the crash record
 static int hook_calls, crash_clears;
+static int otar_hooks;		// ... and the OTAR engine's, counted over the whole test
 void zeroize_ram_hook(void) { hook_calls++; }
+void zeroize_otar_hook(void) { otar_hooks += hook_calls == 1; }	// after key fill's
 void crash_clear(void) { crash_clears++; }
 
 #define FLASH_SIZE	0x400000u
@@ -402,7 +404,9 @@ static void test_failures(void)
 	codeplug_init();
 	radio_zeroizes = hook_calls = 0;
 	radio_stuck = false;
+	otar_hooks = 0;
 	CHECK(zeroize_run(false) == 0 && radio_zeroizes == 2 && hook_calls == 1);
+	CHECK(otar_hooks == 1);		// the OTAR engine's RAM step, once per wipe (zeroize_otar_hook)
 }
 
 static void test_erase_guard(void)

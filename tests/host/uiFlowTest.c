@@ -1303,6 +1303,14 @@ static const flow_t flows[] = {
 	{ "O back keeps net control 1", NET_NC2 " 9 back", "1", "screen=net-members hides=removed", 1, false },
 	{ "O no higher net control left to take over from", NET_NC2 " 9 long:ok", "9",
 	  "toast=No_higher_net_control hides=Take_over?", 1, false },
+	// Ranks are set by the best-ranked net control not removed (otar.md 10): net control 2 only after its take over,
+	// and then the ranks below its own (found in review: after a take over nobody could set a rank)
+	{ "O net control 2 doesn't set ranks under net control 1", NET_NC2 " 1 ok", "1",
+	  "toast=Only_net_control_1_sets_ranks hides=Rank:_NC", 1, false },
+	{ "O net control 2 sets ranks after its take over", NET_NC2 " 9 long:ok 1 ok", "1",
+	  "toast=none shows=Rank:_NC_3?", 1, false },
+	{ "O ... and never its own rank", NET_NC2 " 9 long:ok 1 ok 1", "up up",
+	  "toast=none shows=Rank:_member?", 2, false },
 	// The net's channel (otar.md 7.8): the one the radio joined on (the simulator's NET CH) until net control 1 sets
 	// another; tuned away from it, the Net screen says where the net is
 	{ "O a member's net channel", NET_JOINED, "up up", "screen=net shows=Net_channel shows=NET_CH hides=The_net_is_on", 2,

@@ -144,6 +144,7 @@ written (settings-store.md 5), and the live settings are saved as the first reco
 | The settings store's copies (`live`, `saved`, `before`), its slot buffers | `settings_scrub` |
 | The storage's shared sector buffer and slot buffers | `storage_scrub` |
 | A key fill session | `zeroize_ram_hook()` (below) |
+| The OTAR engine's pair keys, a TEK waiting to be stored, an open rekey run's key, the private key's octets the fingerprint is kept by (`CONFIG_OTAR`) | `zeroize_otar_hook()` (below) |
 
 `zeroize_ram_hook()` is a weak function with an empty default (`zeroize.h`). A feature that holds keys in RAM of its
 own defines it and zeroes them there. It runs on the housekeeping task, after the flash steps and after the radio
@@ -159,6 +160,14 @@ block), and a store job not yet run stores nothing. With the scheduler running a
 (`radio_req_tx_low(false)`). A computation the UI task was in the middle of when the wipe came (an X25519 step) may
 still write its result into the ending session; the UI task wipes it with the block on its next tick, and the restart
 follows a wipe that went.
+
+The OTAR engine (`CONFIG_OTAR`) has a hook of its own, `zeroize_otar_hook()` (`core/ui/ui_svc_otar.c`; weak and empty
+without it), called right after under the same rules. With the scheduler suspended it zeroes the pair keys kept from
+the last message, a TEK waiting to be stored, the key of an open rekey run where it lies on the heap, and the octets
+of the private key the Net screen's fingerprint is kept by. The UI task frees the run on its next tick: the wipe took
+the net out of the settings before, so the engine finds itself out of the net, and a message a tick was building when
+the wipe came is dropped unsent. A store job still to run stores nothing (an all-zero key is never stored). The same
+wipe runs on Leave the net and when the radio is told it is removed ([otar.md](otar.md) 34).
 
 The radio core's request goes twice. First at the start of the wipe, without waiting: the radio core saves the key in
 use with the channel (settings-store.md 2), so it must drop its key before the settings are scrubbed, or it could

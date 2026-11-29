@@ -147,6 +147,10 @@ __attribute__((weak)) void zeroize_ram_hook(void)
 {
 }
 
+__attribute__((weak)) void zeroize_otar_hook(void)
+{
+}
+
 // The radio core's answer to RREQ_ZEROIZE, up to RADIO_WAIT_MS (the housekeeping task may wait: nothing else runs on it)
 static bool radio_cleared(void)
 {
@@ -225,6 +229,7 @@ uint8_t zeroize_run(bool keys_only)
 	// 4. RAM: the radio core again (a key set meanwhile), what other features hold, the crash record's stack words
 	radio_req_zeroize();
 	zeroize_ram_hook();
+	zeroize_otar_hook();
 #if CONFIG_CRASH_LOG
 	crash_clear();
 #endif
