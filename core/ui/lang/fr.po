@@ -4224,7 +4224,7 @@ msgstr "Effacer après"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_CLEAR_KEYS"
-msgid "Clear all keys"
+msgid "Wipe all keys"
 msgstr "Effacer clés"
 
 #: core/ui/ui_menus.c
@@ -4929,8 +4929,8 @@ msgstr "Générer une clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ROW"
-msgid "Net keys"
-msgstr "Clés du réseau"
+msgid "Key updates"
+msgstr "Changements de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROW"
@@ -5239,8 +5239,8 @@ msgstr "Maint OK oui  Ret non"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_MANAGE"
-msgid "Manage keys"
-msgstr "Gérer les clés"
+msgid "Turn on key updates"
+msgstr "Activer les changements"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEXT"
@@ -5254,12 +5254,12 @@ msgstr "aucune"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHEN"
-msgid "Change over: "
+msgid "Key switch: "
 msgstr "Bascule : "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NOW"
-msgid "Change over now"
+msgid "Switch to next key"
 msgstr "Basculer maintenant"
 
 #: core/ui/ui_menus.c
@@ -5274,8 +5274,8 @@ msgstr "Régler l'heure (UTC)"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STOP"
-msgid "Stop managing keys"
-msgstr "Ne plus gérer"
+msgid "Turn off key updates"
+msgstr "Désactiver les changements"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TYPE_KEY"
@@ -5289,17 +5289,17 @@ msgstr "UTC en AAMMJJhhmm :"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_OFF"
-msgid "Keys not managed"
-msgstr "Clés non gérées"
+msgid "Key updates off"
+msgstr "Changements de clé désactivés"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_STOP"
-msgid "Stop managing keys?"
-msgstr "Ne plus gérer les clés ?"
+msgid "Turn off key updates?"
+msgstr "Désactiver les changements de clé ?"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_CO"
-msgid "Change over to key "
+msgid "Switch to key "
 msgstr "Basculer sur la clé "
 
 #: core/ui/ui_menus.c
@@ -5313,14 +5313,14 @@ msgid "?"
 msgstr "?"
 
 #: core/ui/ui_menus.c
-msgctxt "NK_KEYSET"
-msgid "Keyset "
-msgstr "Jeu "
+msgctxt "NK_KEY"
+msgid "In use: key "
+msgstr "En service : clé "
 
 #: core/ui/ui_menus.c
-msgctxt "NK_KEY"
-msgid ": key "
-msgstr ": clé "
+msgctxt "NK_KEYSET"
+msgid ", no. "
+msgstr ", n° "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEXT_KEY"
@@ -5364,13 +5364,13 @@ msgstr "0-9  OK règle  Retour"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STARTED"
-msgid "Managing this channel's keys"
-msgstr "Clés de ce canal gérées"
+msgid "Key updates on"
+msgstr "Changements de clé activés"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_NEEDS_AES"
-msgid "Manage keys on an AES channel with its key"
-msgstr "Gérez les clés sur un canal AES avec sa clé"
+msgid "Needs an AES channel with its key"
+msgstr "Il faut un canal AES avec sa clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_WHY_CLOCK"
@@ -5384,12 +5384,12 @@ msgstr "Pas de clé suivante"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_STOPPED"
-msgid "Keys not managed now"
-msgstr "Clés plus gérées"
+msgid "Key updates off"
+msgstr "Changements de clé désactivés"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_CHANGED"
-msgid "Changed over"
+msgid "Key switched"
 msgstr "Basculé"
 
 #: core/ui/ui_menus.c
@@ -5469,27 +5469,27 @@ msgstr "Ajouter un membre"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY"
-msgid "Rekey now"
-msgstr "Changer la clé"
+msgid "Send new key"
+msgstr "Envoyer une nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_KEY_CHANGE"
-msgid "Key change"
+msgid "Key switch"
 msgstr "Changement de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS"
-msgid "Net status"
-msgstr "État du réseau"
+msgid "Key status"
+msgstr "État de la clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGE_OVER"
-msgid "Change over the net"
-msgstr "Basculer le réseau"
+msgid "Switch to new key"
+msgstr "Passer à la nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER"
-msgid "Send the roster"
+msgid "Send member list"
 msgstr "Envoyer la liste"
 
 #: core/ui/ui_menus.c
@@ -5499,8 +5499,8 @@ msgstr "Prendre le contrôle"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOTE_WIPE"
-msgid "Remote wipe"
-msgstr "Effacement à distance"
+msgid "Allow wiping"
+msgstr "Autoriser l'effacement"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ACCEPT"
@@ -5519,8 +5519,8 @@ msgstr "Quitter le réseau"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED"
-msgid "Rekey every"
-msgstr "Changer la clé tous les"
+msgid "New key every"
+msgstr "Nouvelle clé tous les"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TIME"
@@ -5529,13 +5529,13 @@ msgstr "Envoyer l'heure"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REQUEST"
-msgid "Request keys"
-msgstr "Demander les clés"
+msgid "Ask for the key"
+msgstr "Demander la clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SHARE_LOC"
-msgid "Share location"
-msgstr "Partager la position"
+msgid "Allow locating"
+msgstr "Autoriser la localisation"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHAN"
@@ -5544,28 +5544,28 @@ msgstr "Canal du réseau"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_MOVE"
-msgid "Move the change"
-msgstr "Déplacer le changement"
+msgid "Change switch time"
+msgstr "Changer l'heure de bascule"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CANCEL"
-msgid "Cancel the change"
-msgstr "Annuler le changement"
+msgid "Cancel new key"
+msgstr "Annuler la nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHECK"
-msgid "Check all members"
-msgstr "Vérifier tous"
+msgid "Check members"
+msgstr "Vérifier les membres"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REMOTE_SILENCE"
-msgid "Remote silence"
-msgstr "Silence à distance"
+msgid "Allow silencing"
+msgstr "Autoriser le silence"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO"
-msgid "Move the net"
-msgstr "Déplacer le réseau"
+msgid "Move net to channel"
+msgstr "Changer le réseau de canal"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ON"
@@ -5614,8 +5614,8 @@ msgstr " prend le contrôle ? "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_REVOKED"
-msgid " is revoked for good"
-msgstr " est révoqué définitivement"
+msgid " is removed for good"
+msgstr " est retiré définitivement"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_RANK_END"
@@ -5629,7 +5629,7 @@ msgstr "Clé "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ASK_MOVE"
-msgid ": change over "
+msgid ": switch "
 msgstr ": changer "
 
 #: core/ui/ui_menus.c
@@ -5704,18 +5704,18 @@ msgstr "Le réseau est sur "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HELLO_ASKING"
-msgid "Asking for keys"
-msgstr "Demande des clés"
+msgid "Asking for the key"
+msgstr "Demande de la clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HELLO_CURRENT"
-msgid "Keys up to date"
-msgstr "Clés à jour"
+msgid "Key up to date"
+msgstr "Clé à jour"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_HELLO_GOT"
-msgid "Keys received"
-msgstr "Clés reçues"
+msgid "Key received"
+msgstr "Clé reçue"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NOT_IN"
@@ -5734,13 +5734,13 @@ msgstr "Pas encore de paire de clés"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
-msgid "Rekey due: change over first"
+msgid "New key due: switch first"
 msgstr "Changement dû : basculez d'abord"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_NEXT"
-msgid "Next rekey: "
-msgstr "Prochain changement : "
+msgid "Next new key: "
+msgstr "Prochaine clé : "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_ON"
@@ -5764,12 +5764,12 @@ msgstr "Canal : "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ON"
-msgid "Roster: sending, "
+msgid "List: sending, "
 msgstr "Liste : envoi, "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_DONE"
-msgid "Roster: "
+msgid "List: "
 msgstr "Liste : "
 
 #: core/ui/ui_menus.c
@@ -5799,8 +5799,8 @@ msgstr ", sans canal là-bas "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_CHANGING"
-msgid "Changing the net over"
-msgstr "Bascule du réseau"
+msgid "Switching to the new key"
+msgstr "Passage à la nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NC_ONLY"
@@ -5814,8 +5814,8 @@ msgstr "Il faut un groupe comme cible"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_NEXT"
-msgid "No next key to change over to"
-msgstr "Pas de clé suivante"
+msgid "No new key to switch to"
+msgstr "Pas de nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_LEFT"
@@ -5824,13 +5824,13 @@ msgstr "Réseau quitté"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TOOK_OVER"
-msgid "Take over sent: rekey next"
-msgstr "Prise envoyée : changez la clé"
+msgid "Take over sent: send a new key"
+msgstr "Prise envoyée : envoyez une nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_BUSY"
-msgid "A rekey is running"
-msgstr "Un changement de clé est en cours"
+msgid "A new key is going out"
+msgstr "Une clé est en cours d'envoi"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_NO_LOST"
@@ -5854,13 +5854,13 @@ msgstr "Seul le contrôle de réseau 1 annule"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_TOO_LATE"
-msgid "Too close to the change over"
+msgid "Too close to the key switch"
 msgstr "Trop près du changement"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_NO_REKEY"
-msgid "No rekey running"
-msgstr "Aucun changement de clé en cours"
+msgid "No new key going out"
+msgstr "Aucune clé en cours d'envoi"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_GO_SENDING"
@@ -5874,8 +5874,8 @@ msgstr "Il faut un canal AES avec les clés du réseau"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_MANAGE"
-msgid "Manage this channel's keys first (Net keys)"
-msgstr "Gérez d'abord les clés du canal (Clés du réseau)"
+msgid "Turn on Key updates first"
+msgstr "Activez d'abord les changements de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_GO_FIRST"
@@ -5884,8 +5884,8 @@ msgstr "Seul le contrôle de réseau 1 déplace le réseau"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_BUSY"
-msgid "Busy: a rekey or the roster is going out"
-msgstr "Occupé : un changement de clé ou la liste part"
+msgid "Busy: a key or the member list is going out"
+msgstr "Occupé : une clé ou la liste part"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WHY_CHAN_DMR"
@@ -5924,7 +5924,7 @@ msgstr "Pas d'heure propre à envoyer"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_SENDING"
-msgid "Sending the roster"
+msgid "Sending the member list"
 msgstr "Envoi de la liste"
 
 #: core/ui/ui_menus.c
@@ -5969,8 +5969,8 @@ msgstr " CR"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_M_REVOKED"
-msgid " revoked"
-msgstr " révoquée"
+msgid " removed"
+msgstr " retirée"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_RANK"
@@ -5979,8 +5979,8 @@ msgstr "Rang"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKE"
-msgid "Revoke"
-msgstr "Révoquer"
+msgid "Remove"
+msgstr "Retirer"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE"
@@ -5989,8 +5989,8 @@ msgstr "Effacer ses clés"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_INV"
-msgid "Ask its keys"
-msgstr "Demander ses clés"
+msgid "Check its key"
+msgstr "Vérifier sa clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_LOC"
@@ -5999,8 +5999,8 @@ msgstr "Demander la position"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_ALL"
-msgid "Wipe the radio"
-msgstr "Effacer la radio"
+msgid "Wipe whole radio"
+msgstr "Effacer toute la radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SILENCE"
@@ -6009,8 +6009,8 @@ msgstr "Silence radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SREVOKE"
-msgid "Silent revoke"
-msgstr "Révoquer en silence"
+msgid "Remove silently"
+msgstr "Retirer en silence"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_MEMBER"
@@ -6024,8 +6024,8 @@ msgstr "CR "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED"
-msgid "revoked"
-msgstr "révoquée"
+msgid "removed"
+msgstr "retirée"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_LOC_IS"
@@ -6064,13 +6064,13 @@ msgstr "Rang : "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_REVOKE"
-msgid "Revoke it for good? If it's lost, wipe it first"
-msgstr "La révoquer pour de bon ? Perdue : effacez-la d'abord"
+msgid "Remove it for good? If it's lost, wipe it first"
+msgstr "La retirer pour de bon ? Perdue : effacez-la d'abord"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
-msgid "Silent revoke? It isn't told. Can't be undone"
-msgstr "Révoquer en silence ? Non averti. Irréversible"
+msgid "Remove silently? It isn't told. Can't be undone"
+msgstr "Retirer en silence ? Non averti. Irréversible"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_WIPE_ALL"
@@ -6114,23 +6114,23 @@ msgstr "Silence : "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENDING"
-msgid "Silent revoke: sending"
-msgstr "Révocation silencieuse : envoi"
+msgid "Removing silently"
+msgstr "Retrait silencieux en cours"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_DONE"
-msgid "Silent revoke: done"
-msgstr "Révocation silencieuse : faite"
+msgid "Removed silently"
+msgstr "Retirée en silence"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_UNSURE"
-msgid "Revoked, no key taken: rekey now"
-msgstr "Révoquée sans nouvelle clé : changez les clés"
+msgid "Removed, no key taken: send a new key"
+msgstr "Retirée sans nouvelle clé : envoyez une clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYS"
-msgid "Keys: "
-msgstr "Clés : "
+msgid "Its key: "
+msgstr "Sa clé : "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYS_NONE"
@@ -6139,8 +6139,8 @@ msgstr "aucune"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEYSET"
-msgid "keyset "
-msgstr "jeu "
+msgid "no. "
+msgstr "n° "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_KEY_SAME"
@@ -6164,13 +6164,13 @@ msgstr "Seul le contrôle de réseau 1 donne les rangs"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_RK"
-msgid "Revoked: cancel the change, then rekey"
-msgstr "Révoquée : annulez le changement, puis changez la clé"
+msgid "Removed: cancel the new key, send another"
+msgstr "Retirée : annulez la nouvelle clé, envoyez-en une autre"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_REVOKED_T"
-msgid "Revoked: rekey now to lock it out"
-msgstr "Révoquée : changez la clé"
+msgid "Removed: send a new key to lock it out"
+msgstr "Retirée : envoyez une nouvelle clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_HIGHER"
@@ -6189,17 +6189,17 @@ msgstr "Silence désactivé envoyé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENT"
-msgid "Sending it a throwaway key"
-msgstr "Envoi d'une clé jetable"
+msgid "Removing it silently"
+msgstr "Retrait silencieux"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_NO_KEYS"
-msgid "This radio manages no keys"
-msgstr "Cette radio ne gère pas de clés"
+msgid "Key updates are off on this radio"
+msgstr "Changements de clé désactivés sur cette radio"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENT"
-msgid "Wipe sent: done if its Remote wipe is on"
+msgid "Wipe sent: done if it allows wiping"
 msgstr "Effacement envoyé : si actif sur la radio"
 
 #: core/ui/ui_menus.c
@@ -6264,18 +6264,18 @@ msgstr ": "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_AT"
-msgid "Change over at "
+msgid "Key switch at "
 msgstr "Bascule à "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_BY_HAND"
-msgid "Change over by hand"
+msgid "Key switch by hand"
 msgstr "Bascule à la main"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_STATUS_TITLE"
-msgid "Net status"
-msgstr "État du réseau"
+msgid "Key status"
+msgstr "État de la clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_OK_NEXT"
@@ -6319,8 +6319,8 @@ msgstr ", vérification"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_TITLE"
-msgid "Roll call"
-msgstr "Appel"
+msgid "Check members"
+msgstr "Vérifier les membres"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_RC_NONE"
@@ -6334,8 +6334,8 @@ msgstr "Membres"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TITLE"
-msgid "Net keys"
-msgstr "Clés du réseau"
+msgid "Key updates"
+msgstr "Changements de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR"
@@ -6394,7 +6394,7 @@ msgstr "Réessayer"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR_KEYS"
-msgid "Clear keys"
+msgid "Wipe keys"
 msgstr "Effacer clés"
 
 #: core/ui/ui_menus.c
@@ -6404,17 +6404,17 @@ msgstr "Effacer maintenant"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_CLEAR_KEYS"
-msgid "Erase every key now? Channels stay"
+msgid "Wipe every key now? Channels stay"
 msgstr "Effacer toutes les clés ? Les canaux restent"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_KEYS"
-msgid "Erase the keys now?"
+msgid "Wipe the keys now?"
 msgstr "Effacer les clés maintenant ?"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ASK_ALL"
-msgid "Erase the keys and the codeplug now?"
+msgid "Wipe the keys and the codeplug now?"
 msgstr "Effacer les clés et le codeplug maintenant ?"
 
 #: core/ui/ui_menus.c
@@ -6454,7 +6454,7 @@ msgstr "Effacement incomplet :"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_BODY_KEYS_DONE"
-msgid "Keys cleared. Restarting"
+msgid "Keys wiped. Restarting"
 msgstr "Clés effacées. Redémarrage"
 
 #: core/ui/ui_menus.c
@@ -6469,7 +6469,7 @@ msgstr "Effacement. N'éteignez pas"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_HINT_CLEAR"
-msgid "OK clears  Other keys cancel"
+msgid "OK wipes  Other keys cancel"
 msgstr "OK efface  Autres touches annulent"
 
 #: core/ui/ui_menus.c

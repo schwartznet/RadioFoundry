@@ -96,7 +96,7 @@ If the firmware was built without privacy, the Privacy row is dimmed and OK on i
 | Wipe what | Keys+codeplug, Keys only | Keys+codeplug | What the wipe erases. Keys+codeplug also puts every setting back to its default, as a factory reset, the wipe code included | Works |
 | Wipe confirm | On, Off | On | On: after the code, **OK** wipes and any other key goes back. Off: the wipe starts at **#** | Works |
 | Wipe after | Off, 3 wrong, 5 wrong, 10 wrong | Off | Wipe after this many wrong codes typed while the keys are locked, with no confirmation. Unlocking the keys or a restart starts the count again | Works |
-| Clear all keys | - | - | Erases every key on the radio now (privacy keys, AES and the other modes' keys) and keeps the channels, then restarts. Always asks first: **OK** clears, any other key goes back. Needs no wipe code. Backups and CPS files on a PC still hold the keys | Works |
+| Wipe all keys | - | - | Erases every key on the radio now (privacy keys, AES and the other modes' keys) and keeps the channels, then restarts. Always asks first: **OK** clears, any other key goes back. Needs no wipe code. Backups and CPS files on a PC still hold the keys | Works |
 | Radio silence | On, Off | Off | The radio transmits only what you start: PTT, a message, a key fill, an emergency. It never answers a radio check or a location request, never acknowledges, never registers, never beacons (APRS), never repeats or relays, and VOX doesn't key it. Your position is left out of your voice calls. Home shows **SIL** while it is on, and it stays on after a restart. A side key can switch it too (Settings > Keys). [How it works](../spec/radio-silence.md) | Untested on a radio |
 
 #### Emergency wipe

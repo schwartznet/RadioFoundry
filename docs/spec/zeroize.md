@@ -102,7 +102,7 @@ someone who unlocks it first is not counted.
 
 ### 3.2 Clear all keys
 
-Settings > Privacy > **Clear all keys** erases every key on the radio and keeps the channels, zones and contacts: the
+Settings > Privacy > **Wipe all keys** erases every key on the radio and keeps the channels, zones and contacts: the
 privacy slots, the traffic keys (AES and the other modes' keys), their copies in RAM and a running key fill session.
 An OTAR net goes with them: the radio's key pair, its keysets and the net's roster (4.1).
 It runs the same steps as a wipe with Wipe what at Keys only (4.1, 4.2, 4.5), whatever Wipe what is set to, and the

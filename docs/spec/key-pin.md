@@ -4,8 +4,8 @@
 # Key PIN
 
 The key PIN is an optional 4 to 8 digit PIN the radio asks for before it opens its key management: Settings > Privacy
-(the stored keys, the key's settings, Clear all keys, the wipe code's settings) and Tools > Key fill (sending and
-receiving a key, Generate, the group key, Net keys, Net and everything a net control does from it). Commercial radios
+(the stored keys, the key's settings, Wipe all keys, the wipe code's settings) and Tools > Key fill (sending and
+receiving a key, Generate, the group key, Key updates, Net and everything a net control does from it). Commercial radios
 guard key management with a password in the same way. Someone holding a radio without the PIN can still use it (talk,
 listen, change channel) but can't send the net's keys to another radio, look at the stored keys or manage the net.
 Status: built and host-tested (`keypinTest`, the UI flow tests); untested on a radio. Switch: `CONFIG_KEY_PIN`.
@@ -62,7 +62,7 @@ The radio is locked at start-up. Typing the right PIN unlocks it; it locks again
 
 The unlock is in RAM only (`keypin_state.c`), never stored. It is one byte, and so is the RAM copy of "a PIN is set":
 each is written whole, which is atomic on every MCU built for, so the host paths on other tasks read them without a
-lock (10). A Clear all keys confirmation left open when the PIN locks again asks for the PIN at the next key like any
+lock (10). A Wipe all keys confirmation left open when the PIN locks again asks for the PIN at the next key like any
 other key screen (6), Back still cancelling.
 
 ## 4. The back-off
@@ -87,7 +87,7 @@ what limits guessing through it: at 15 minutes a try, 10,000 four-digit PINs tak
 
 Appended at offsets 608-631 ([settings-store.md](settings-store.md) 3): a record from before reads 0, no PIN. A factory
 reset clears it, and so does the emergency wipe of keys and codeplug (`settings_defaults`). The keys-only wipe and
-Clear all keys keep it: the radio's owner still chose it.
+Wipe all keys keep it: the radio's owner still chose it.
 
 ## 6. The gates
 
@@ -103,8 +103,8 @@ While a PIN is set and the radio is locked:
 One central check does it, in `ui_push`: a push of a guarded screen from a screen that isn't one opens the PIN screen
 instead, and the screen asked for follows the right PIN with its argument (and, for Find, its focused row). The guarded
 screens (`ui_kp_guarded`) are Settings > Privacy and every screen it or Key fill opens: Stored keys, Send this key, the
-key fill session, the group key and Generate, Net keys, Net, Members, Net status, a member and its location, Roll call,
-the Wipe Code screen, Clear all keys and the Key PIN screen when it sets or changes the PIN. A push from one guarded
+key fill session, the group key and Generate, Key updates, Net, Members, Key status, a member and its location, Check members,
+the Wipe Code screen, Wipe all keys and the Key PIN screen when it sets or changes the PIN. A push from one guarded
 screen to another isn't asked again: inside them every key but Back already went through the PIN (the last row above).
 
 **Weakening a channel.** Outside the key screens, what would make a channel talk in the clear or under another key

@@ -79,7 +79,7 @@ its KID, still talks to the net.
 | Protocol | `core/otar/otar.{h,c}`: building, checking and opening messages; AES-KW and AES-CMAC over the AES-256 in `dmrAes.c`, which gains AES decryption for unwrapping (about 1 KB; it only encrypts today). Pure: no RTOS, no allocation |
 | Service | `core/otar/otar_svc.c`: UDP port 4103, NC's rekey run, member answers, the changeover timer |
 | Keys in use | `core/radio/radio_aes.c`: the active, next and previous keysets for an OTAR system; `DMR_AES_KEY_SLOTS` 1 to 3 |
-| UI | Tools > Net keys (12), Settings > Privacy rows |
+| UI | Tools > Key updates (12), Settings > Privacy rows |
 | Tests | `tests/host/otarCryptoTest.c` with the RFC 3394 and NIST SP 800-38B AES-256 test vectors, `otarEngineTest.c` (the engine's rules), `uiFlowTest` flows `O ...` |
 
 **Other modes later.** DMR only for now, but the code is split so P25 (or NXDN) can join without a rewrite:
@@ -117,15 +117,15 @@ changes all its UKEKs (the professional "change UKEK"); NC sends the new public 
 
 ## 6. Setup and joining (the key loader's job)
 
-1. NC 1: Tools > Net keys > **Start a net**. The radio makes its key pair if it has none, a net ID, and the first
+1. NC 1: Tools > Key updates > **Start a net**. The radio makes its key pair if it has none, a net ID, and the first
    keyset (Generate a key, [group-key-fill.md](group-key-fill.md) 8), and becomes rank 1 of a roster of one.
 2. Each new member, in person with any NC: member **Join a net**, NC **Add a member** with its DMR ID. They run key
    fill's exchange ([key-fill.md](key-fill.md) 2-4, the six-digit code on both screens) with a new payload class 3:
    member to NC its public key; NC to member the net ID and its own rank and public key. The member's HELLO 20 s
    later gets the net's active key from the NC as a REKEY to change over to at once (9). A member that already holds
    it (its codeplug was loaded with it) needs nothing more. A member that didn't manage keys starts managing the AES
-   channel it joined on, with that channel's key as its active one (as Net keys > Manage keys), so its HELLO goes out;
-   joined on another channel, it stays unmanaged until Manage keys. Joining empties the member's roster first (31):
+   channel it joined on, with that channel's key as its active one (as Key updates > Turn on key updates), so its HELLO goes out;
+   joined on another channel, it stays unmanaged until Turn on key updates. Joining empties the member's roster first (31):
    the net control it joined at is then its only entry, and no net control of a net it was in before is left listed.
 3. NC sends the new roster entry to every other member (ROSTER). NC 1 gives ranks 2-4 on the roster.
 
@@ -256,25 +256,25 @@ ROSTER adds a member, changes a rank or a public key, or revokes. Revoking an NC
 the member's user first (10). A radio told it is revoked shows "Removed from the net".
 
 A revoked radio is never sent a REKEY, whenever the revoke comes (31). A net control looks the radio up on its roster
-before every REKEY and every WITHDRAW of a run, and drops a revoked radio's HELLO unanswered. Revoke and Silent revoke
-are taken during a rekey run: the radio leaves the run at once (Net status counts the others, "1 of 1 have it"), and
+before every REKEY and every WITHDRAW of a run, and drops a revoked radio's HELLO unanswered. Remove and Remove silently
+are taken during a rekey run: the radio leaves the run at once (Key status counts the others, "1 of 1 have it"), and
 its revoked entry goes to the net between the run's REKEYs. A key the radio took before it was revoked stays with it:
-Cancel the change (7.9) while the run is open, or a rekey after the changeover, is the answer to that.
+Cancel new key (7.9) while the run is open, or a rekey after the changeover, is the answer to that.
 
-ZEROIZE is taken only when the member's Net > **Remote wipe** is On. It is On by default, and set On again whenever
+ZEROIZE is taken only when the member's Net > **Allow wiping** is On. It is On by default, and set On again whenever
 the radio joins or starts a net, so a radio updated from an older build gets it at its next join; the radio's user can
 turn it Off. The reason: a net control is already trusted to rekey every member, and every other remote control
 (REKEY, CHANGEOVER, TIME, INVENTORY, ROSTER) is always taken from it, so it is trusted to wipe a lost radio too. A
 compromised net control is answered by revoking it (10), not by leaving every radio unwipeable; an owner who doesn't
 want it opts out. The
-member wipes its keys only ([zeroize.md](zeroize.md) 3.2). Net > **Share location** (7.7), which lets a net control ask where the radio is, is set the same way: On by default, On again at each join or start, Off by the user's choice.
+member wipes its keys only ([zeroize.md](zeroize.md) 3.2). Net > **Allow locating** (7.7), which lets a net control ask where the radio is, is set the same way: On by default, On again at each join or start, Off by the user's choice.
 
 It answers first, so NC learns the wipe happened: on a ZEROIZE it takes (MAC, fresh message number, its own ID) it
 builds an ACK with result 8 (wiped), under the pair keys, echoing the ZEROIZE. From then the engine holds nothing secret
 outside the flash: the pair keys, a TEK being stored and a rekey run's key are wiped in RAM, and the only thing kept is
 the ACK's ciphertext. It takes and sends nothing else. Once the transport has let the ACK go (sent or failed, at most
 10 s), or after 60 s whatever happens, the wipe starts. "Wiped" thus means "taken, wiping": a radio switched off in
-those few seconds keeps its keys, as it would after an emergency wipe cut short. With Remote wipe Off, or from a
+those few seconds keeps its keys, as it would after an emergency wipe cut short. With Allow wiping Off, or from a
 net control that doesn't rank above it, the member answers 6 (refused) and wipes nothing.
 
 Since 2026-11-28 (32) the wipe is owed over a power cut too: before the answer goes out it is marked in the settings
@@ -355,14 +355,14 @@ forge it. Its answer echoes the LOCATE's message number and carries a result:
 |---|---|
 | 0 | position: latitude, longitude, altitude (0x8000 when not known) and how old the fix is |
 | 1 | no fix: the radio has no position now |
-| 2 | refused: its Share location is Off |
+| 2 | refused: its Allow locating is Off |
 
 The position is the one an LRRP answer would carry ([dmr-data.md](dmr-data.md)): the position service's (the board
 GPS, a host feeding NMEA, or the fixed position, by the Position source setting), with the ambiguity setting applied.
 A fixed position counts as a position, its age 0.
 
-Net > **Share location** on the member, under Remote wipe: On by default, and set On again whenever the radio joins
-or starts a net (`settings_t.otar_loc_off`, 0 = share, so a radio already in a net when it updates shares too), for the reason 7.5 gives for Remote wipe: a net control is trusted with
+Net > **Allow locating** on the member, under Allow wiping: On by default, and set On again whenever the radio joins
+or starts a net (`settings_t.otar_loc_off`, 0 = share, so a radio already in a net when it updates shares too), for the reason 7.5 gives for Allow wiping: a net control is trusted with
 far more than this already. The radio's user can turn it Off; the net control then sees "refused" rather than silence.
 
 Limits: a member answers one net control at most once every 10 s, whatever arrives; a LOCATE played back has an old
@@ -387,7 +387,7 @@ A net has no channel of its own: its messages go on whatever channel each radio 
 hears none of them and keeps asking for keys where nobody listens (found on the bench, 2026-11-26: a member on a
 repeater channel said HELLO for minutes while net control 1 listened on the simplex channel, and nothing told its user
 why; moved over, it had its keys in seconds). The net therefore has a channel that each radio knows, and the Net screen
-says when the radio is away from it. Net channel alone moves no radio; Move the net (7.13) does.
+says when the radio is away from it. Net channel alone moves no radio; Move net to channel (7.13) does.
 
 **What it is.** Receive and transmit frequencies, color code and timeslot, and the channel's name for the screen
 (`otar_chan_t`, in the settings record: [settings-store.md](settings-store.md) 3). It is described by those, not by a
@@ -401,7 +401,7 @@ channel? Every member is told" and on OK stores it and sends NETCHAN (type 12, 4
 one at a time, each waiting for its ACK (CKR 0, result 0 stored) and tried up to 3 times, as the roster's entries are
 (7.5); the Net screen counts "Channel: sending, 2 sent, no answer 1". It goes out again:
 
-- after the entries of every Send the roster, and of Add a member's run to the new member, so a radio joined later
+- after the entries of every Send member list, and of Add a member's run to the new member, so a radio joined later
   learns it;
 - after every HELLO net control 1 answers (9), once, its ACK not waited for: a member that was off when it changed
   learns it at its next start, on the net's channel.
@@ -413,7 +413,7 @@ think the net is. On the net control's side the row says "Only net control 1 set
 shows it and says "Set by the net control".
 
 **On the screen.** Net > Net channel shows its name (its frequency when it has none, "None" before one). Tuned away
-from it, the Net screen says "The net is on AES TEST" under the net's name, above "Asking for keys", on a member and on
+from it, the Net screen says "The net is on AES TEST" under the net's name, above "Asking for the key", on a member and on
 a net control alike. Leave the net clears it.
 
 A radio from before NETCHAN drops type 12 unread (`otar_peek`): its net control sees "no answer" for it and nothing
@@ -425,21 +425,21 @@ A rekey sends the next keyset ahead of its changeover (7.1), so a net control ca
 live: a changeover set for the wrong time, or a key that shouldn't be used at all (made in a hurry, or the radio that
 made it lost). Without a way back, the only fix was another rekey on top and a changeover at a time nobody planned.
 
-**Move the change.** While a rekey run has its key made, the net control's Net screen shows Move the change and Cancel
-the change after Send the roster (rows 8 and 9: Change over the net stays 6). It takes the Key change row's choice (by hand, in 5 min, 1 h, 6 h, 24 h, counted from now) and asks "Key 90:
+**Change switch time.** While a rekey run has its key made, the net control's Net screen shows Change switch time and Cancel
+the change after Send member list (rows 8 and 9: Switch to new key stays 6). It takes the Key change row's choice (by hand, in 5 min, 1 h, 6 h, 24 h, counted from now) and asks "Key 90:
 change over in 1 h? Every member is told". On OK the net control's own next keyset takes the new changeover,
 every member is marked waiting again and is sent the REKEY again (a new message number, the same keyset, key ID and
 key, the new changeover and its flag), and TIME goes out first when it is by the clocks, as at a rekey (7.4). A member
 that holds that keyset as its next, with the same key ID and key (its check value), answers HELD as before and now also
-takes the changeover from it; a different key under that number is still refused (7.1). Net status counts them again,
+takes the changeover from it; a different key under that number is still refused (7.1). Key status counts them again,
 "Key 90: 2 of 3 have it".
 
-**Cancel the change.** Cancel the change asks "Key 90: cancel it? Every member drops it". On OK the net
+**Cancel new key.** Cancel new key asks "Key 90: cancel it? Every member drops it". On OK the net
 control drops its own next keyset and erases its key from the codeplug (the radio task's `RADIO_OTAR_DROP_NEXT`: only
 the next keyset named by that key ID, never the active or previous one), wipes the key from the run, keeps the keyset's
 number and key ID in its settings (`otar_cut`, [settings-store.md](settings-store.md)), and turns the run into a cancel
 run: each member is sent WITHDRAW (type 13, 23 octets: keyset number and key ID, under the pair keys, its body
-encrypted) in turn, waiting for the ACK and trying again after a minute, as REKEY is. Net status shows "Key 90
+encrypted) in turn, waiting for the ACK and trying again after a minute, as REKEY is. Key status shows "Key 90
 cancelled: 1 of 2 dropped it".
 
 A member takes WITHDRAW only from a net control on its roster, not revoked, with a fresh message number (7.6), and
@@ -463,10 +463,10 @@ but its own "Removed from the net" entry (7.5), and it leaves the cancel run, wh
 members. Nothing is lost by that: a cancelled key is never used, whether or not that radio drops it.
 
 **The next rekey.** The withdrawn number is never used again for another key: a member that missed the WITHDRAW still
-holds it with the old key and would refuse a different one under it. Rekey now numbers its keyset above it (the step
+holds it with the old key and would refuse a different one under it. Send new key numbers its keyset above it (the step
 limit of 7.1 still applies) and tells its own radio that number (`RADIO_OTAR_NEXT_KS`). A member holding the withdrawn
-keyset takes the new one as its next in its place. Rekey now during a cancel run ends the run: the new keyset reaches
-the members still holding the withdrawn one. Change over the net sends CHANGEOVER for the next keyset's own number.
+keyset takes the new one as its next in its place. Send new key during a cancel run ends the run: the new keyset reaches
+the members still holding the withdrawn one. Switch to new key sends CHANGEOVER for the next keyset's own number.
 Leaving, starting or joining a net forgets the withdrawn number.
 
 A radio from before WITHDRAW drops type 13 unread (`otar_peek`): its net control sees "no answer" for it, and the
@@ -475,8 +475,8 @@ HELD, but keeps its old changeover. The protocol version stays 4.
 
 ### 7.10 Wiping the whole radio (WIPE)
 
-Net > Members > a member > **Wipe the radio** (asks first, and takes OK held, [ui.md](ui.md) 2.6: "Wipe the whole radio? Keys and channels"). WIPE is ZEROIZE's
-message under a type of its own, and takes ZEROIZE's path in every other way (7.5): only with the member's Remote wipe
+Net > Members > a member > **Wipe whole radio** (asks first, and takes OK held, [ui.md](ui.md) 2.6: "Wipe the whole radio? Keys and channels"). WIPE is ZEROIZE's
+message under a type of its own, and takes ZEROIZE's path in every other way (7.5): only with the member's Allow wiping
 on, only from a net control that ranks above it, WIPED answered first and the wipe after it (or a minute on), REFUSED
 otherwise, 3 tries 20 s apart, the member screen showing "Radio wipe: sending, wiped, refused, no answer". The
 member wipes its keys and its codeplug: the emergency wipe's Keys + codeplug scope ([zeroize.md](zeroize.md) 4),
@@ -489,8 +489,8 @@ round, by a radio of another build. The protocol version stays 4.
 ### 7.11 Radio silence from the net control (SILENCE)
 
 Net > Members > a member > **Radio silence** turns that member's radio silence ([radio-silence.md](radio-silence.md))
-on, or off when the last answer was on. It is taken only when the member's Net > **Remote silence** is On (the
-default, set On again at each join or start, Off by the user's choice, as Remote wipe: the user's rule for remote
+on, or off when the last answer was on. It is taken only when the member's Net > **Allow silencing** is On (the
+default, set On again at each join or start, Off by the user's choice, as Allow wiping: the user's rule for remote
 controls) and from a net control that ranks above it; otherwise REFUSED.
 
 - **On:** the member answers SILENT first, then turns silence on once the transport has let the ACK go (or a minute
@@ -507,7 +507,7 @@ refused, no answer". A radio from before drops type 14 unread.
 
 ### 7.12 Silent revoke
 
-Net > Members > a member > **Silent revoke** (asks first, and takes OK held, [ui.md](ui.md) 2.6: "Silent revoke? It isn't told. Can't be undone") takes a
+Net > Members > a member > **Remove silently** (asks first, and takes OK held, [ui.md](ui.md) 2.6: "Remove silently? It isn't told. Can't be undone") takes a
 radio out of the net without telling it:
 
 1. The net control makes a throwaway key from the randomness pool and never stores it (with the pool short, as after a
@@ -521,7 +521,7 @@ radio out of the net without telling it:
    rekey reaches it.
 
 Tried 3 times 20 s apart. With no answer (off, out of range, or lost) the radio is revoked all the same, and the
-screen says "Revoked, no key taken: rekey now": only a rekey of the net locks out a radio that still holds the key.
+screen says "Removed, no key taken: send a new key": only a rekey of the net locks out a radio that still holds the key.
 A rekey is also the answer when the radio's key may have been copied before the revoke.
 
 **Joining again.** The radio keeps its keyset numbers when it leaves (Leave the net keeps them, so a member that joins
@@ -537,7 +537,7 @@ keysets start again from the net's active one (`RADIO_OTAR_RESET`) and every oth
 throwaway too. At any other time, and from any other net control, a reset is an older keyset and refused (OLD): no net
 control can push an older key on a radio that is a member. Found on the bench: the radio silently revoked and joined
 again answered "keyset 17 differs", and its texts didn't reach the net. Nothing else runs meanwhile
-(Revoke, Rekey now and the roster wait). Silent only in that the radio isn't told: its user will notice that the net
+(Remove, Send new key and the member list wait). Silent only in that the radio isn't told: its user will notice that the net
 went quiet.
 
 A silent revoke is taken during a rekey run too (31): the radio leaves the run, the throwaway is numbered above the
@@ -548,12 +548,12 @@ run's keyset, and the run's REKEYs to the other members wait while the throwaway
 Net channel (7.8) tells the members where the net is, on whatever channel the net control is on, and moves no radio:
 moving a net from simplex to a repeater meant telling everyone by voice, each user changing channel by hand, and the
 net control's NETCHAN going out on the repeater, where the members still on simplex couldn't hear it. Professional
-radios have the console send them to the new channel. Move the net does that.
+radios have the console send them to the new channel. Move net to channel does that.
 
-**The net control.** Net control 1 only (the authority, 10, as for Net channel): Net > **Move the net** lists this
+**The net control.** Net control 1 only (the authority, 10, as for Net channel): Net > **Move net to channel** lists this
 radio's DMR AES channels on the system whose keys it manages, but the net's channel now, the only channels a net can move to (a clear channel
 would have its members talk in the clear; one under other keys would leave them deaf to each other). OK on one asks
-"Move the net to RPT AES? Every member goes, then this radio", and OK again:
+"Move net to channel to RPT AES? Every member goes, then this radio", and OK again:
 
 1. the channel becomes the net's (7.8);
 2. MOVE (type 16, NETCHAN's 43 octets, the channel never "none") goes to every member not revoked, one at a time on the
@@ -599,13 +599,13 @@ keysets carry CKR 1-4, so CKR 2-4 can come without a format change.
 
 ## 9. Net control
 
-**Net status** (NC only): a row per member, "4670501 OK 7", "4670502 waiting", "4670511 revoked", and "18 of 20 have
+**Key status** (NC only): a row per member, "4670501 OK 7", "4670502 waiting", "4670511 removed", and "18 of 20 have
 keyset 7". OK on a row: inventory, resend, revoke, or (if that radio allows it) zeroize. A member that answered a
 REKEY without taking the key (refused, an older keyset, keys not managed, another key's check value) shows "refused",
 one whose ACK didn't come "no answer"; both are tried again after a minute. Found on the bench 2026-11-27: a member
 that answered each REKEY showed "no answer", and nothing told the two apart.
 
-**Rekey:** by hand (Rekey now) or on a schedule (every 1, 7 or 30 days). NC fills the pool, generates the TEKs, takes
+**Rekey:** by hand (Send new key) or on a schedule (every 1, 7 or 30 days). NC fills the pool, generates the TEKs, takes
 the changeover time (in 5 min, 1 h, 6 h, 24 h, at a time, or on command), then sends REKEY to every member one at a time. It
 retries unanswered members every 60 s until the changeover, in the background while NC stays on the net's
 channel. A HELLO from a member that hasn't the run's key gets its REKEY at once. At the changeover time NC sends
@@ -618,14 +618,14 @@ Outside a rekey run, a HELLO whose active keyset number is below NC's gets NC's 
 just joined, or that was off through a changeover, catches up and changes over to it at once. Its old key stays as the
 overlap ([key-fill.md](key-fill.md)) as after any changeover.
 
-**Rekey request (HELLO).** A member asks for keys 20 s after it starts or joins, and with Net > Request keys. NC answers
+**Rekey request (HELLO).** A member asks for keys 20 s after it starts or joins, and with Net > Ask for the key. NC answers
 every HELLO it works on: with the run's REKEY or the catch-up REKEY as above, or else with an ACK, result 9 (up to
 date, its own active keyset) or 5 (it manages no keys). A member behind while a run is going, holding the run's key,
 gets nothing yet; it asks again and catches up after the run. Unanswered, the member asks again after 1 minute, 5
 minutes, 15 minutes and then every 15 minutes, until NC's ACK echoing its last HELLO, or a REKEY from that NC, comes. So
 a member that came on while NC was off or out of range catches up when NC is back, without a restart, and a net
 whose NC stays away costs the channel one short message per member every quarter of an hour. Its Net screen shows
-"Asking for keys", "Keys up to date" or "Keys received".
+"Asking for the key", "Key up to date" or "Key received".
 
 NC doesn't check members' message numbers (19), so a recorded HELLO played back is valid. NC therefore works on at most
 one HELLO every 2 s and answers each member at most once every 2 minutes, keeping the last 8 answered: at most 8
@@ -649,11 +649,11 @@ un-revokes over the air (a radio revoked joins again). So a backup NC can't make
 the real one without the question below, bring back a revoked radio, add radios of its own, or swap a member's key so
 the authority's REKEYs go to someone else.
 
-**Take over:** NC 2 (or 3, 4), Tools > Net keys > Take over, names the lost NC. It sends TAKEOVER, sends each member a
+**Take over:** NC 2 (or 3, 4), Tools > Key updates > Take over, names the lost NC. It sends TAKEOVER, sends each member a
 ROSTER revoking that NC, then rekeys without it. A member asked to revoke an NC of higher rank than the sender shows
 "NC 2 says NC 1 is lost. Accept?" and acts only on the user's yes, so a captured low-rank NC can't quietly take over a
 net. Confirm on voice. As built ([ui.md](ui.md) 2.6), both ends ask and take OK held, not a press: Take over on the
-net control ("Take over? NC 1 is revoked for good") and Accept the take over on each radio ("NC 2 takes over? NC 1 is
+net control ("Take over? NC 1 is removed for good") and Accept the take over on each radio ("NC 2 takes over? NC 1 is
 revoked for good"). An accept while this radio is writing its roster does nothing and says "Busy saving: try again";
 the take over still waits.
 
@@ -664,12 +664,12 @@ the take over still waits.
 | A listener without keys | Every KMM body is encrypted under a key from its pair's (or keyset's) secret (7.6), and each TEK inside REKEY is wrapped again under a UKEK. A listener sees the DMR IDs, the message types and their times: that a rekey happened and which radios took part, not a key or the roster |
 | A lost member | Revoked and left out of the next rekey. Until the changeover it can still read the net; after it, not |
 | A lost NC | The next NC takes over (10). Until members accept, the lost NC can still rekey: the confirmation on each radio and the voice check are the guard |
-| A net control wiping radios | Remote wipe is on by default in a net (7.5): an NC is trusted with every member's keys already, so with their wipe too. A lost or captured NC could wipe the members until it is revoked (10), which it could make unable to talk by a rekey all the same. Only a better-ranked NC wipes an NC. A radio's owner can turn it off |
+| A net control wiping radios | Allow wiping is on by default in a net (7.5): an NC is trusted with every member's keys already, so with their wipe too. A lost or captured NC could wipe the members until it is revoked (10), which it could make unable to talk by a rekey all the same. Only a better-ranked NC wipes an NC. A radio's owner can turn it off |
 | A captured NC's database | There is none: an NC holds only its own private key. It can rekey until revoked, but can't impersonate other members to each other |
 | A forged REKEY, ROSTER or ZEROIZE | Needs the pair's K_mac, which only that NC and that member can derive |
 | A forged CHANGEOVER | Needs the next keyset, which a radio left out of the rekey doesn't have; a revoked sender is refused |
 | A forged TIME | Needs the pair's K_mac (7.4): holding the traffic key isn't enough |
-| Tracking a member | Only a net control of its roster can ask where it is (LOCATE, 7.7), under the pair keys; the answer is encrypted to that net control. A replay gets no position, a member answers one net control at most every 10 s, and never under radio silence. Its owner can turn Share location off |
+| Tracking a member | Only a net control of its roster can ask where it is (LOCATE, 7.7), under the pair keys; the answer is encrypted to that net control. A replay gets no position, a member answers one net control at most every 10 s, and never under radio silence. Its owner can turn Allow locating off |
 | Replay | Message numbers per sender, kept by the sender's DMR ID (7.6), and keyset numbers only go up (7.1). A radio makes a new key pair for each net it joins or starts and Leave wipes it, so a message recorded before a rejoin doesn't check under the new pair keys |
 | A backup NC raising its rank | Refused by the members (10) |
 | A radio in the middle of a join | The six-digit code ([key-fill.md](key-fill.md) 4): the sender's fresh nonce is committed before the other radio answers, so even with long-lived public keys the code can't be steered (1 in a million) |
@@ -682,17 +682,38 @@ the take over still waits.
 
 | Where | Rows |
 |---|---|
-| Net (member) | Members, Request keys (HELLO, 9; the status line under it), Remote wipe, Share location (7.7), Net channel (7.8), Leave the net |
-| Tools > Net keys (NC adds) | Net status, Rekey now, Rekey schedule, Change over now, Add a member, Revoke a member, Take over, Send time |
-| Net | Remote wipe: On (default in a net) / Off; Share location the same (7.7) |
+| Net (member) | Members, Ask for the key (HELLO, 9; the status line under it), Allow wiping, Allow locating (7.7), Net channel (7.8), Leave the net |
+| Tools > Key updates (NC adds) | Key status, Send new key, Rekey schedule, Switch to next key, Add a member, Revoke a member, Take over, Send time |
+| Net | Allow wiping: On (default in a net) / Off; Allow locating the same (7.7) |
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line |
 
 As built, every row that changes the net or a key asks first ([ui.md](ui.md) 2.6): Back says no, a digit never
-answers, and what can't be undone (Leave the net, Change over the net, Take over, Accept the take over, a member's
-Revoke, Wipe its keys, Wipe the radio and Silent revoke) takes OK held, not a press. Change over names the key and how
-many members hold it, and warns that the others can't hear the net (23.3). Accept and Refuse the take over are the
-last rows of Net, so no row moves when a take over arrives.
+answers, and what can't be undone (Leave the net, Switch to new key, Take over, Accept the take over, a member's
+Remove, Wipe its keys, Wipe whole radio and Remove silently) takes OK held, not a press. Switch to new key names the
+key and how many members hold it, and warns that the others can't hear the net (23.3). Accept and Refuse the take over
+are the last rows of Net, so no row moves when a take over arrives.
+
+**What the radio calls things (2026-11-28).** The screens use plain words; this spec keeps its technical terms. Each
+is one word for one thing on every label, question and toast:
+
+| This spec | On the radio |
+|---|---|
+| changeover (CHANGEOVER) | the key switch: Key switch (when), Switch to new key (now), "Key switch at 14:10" |
+| rekey, a rekey run (REKEY) | Send new key; "A new key is going out"; the scheduled one is New key every |
+| the next keyset, WITHDRAW | the new key; Cancel new key; Change switch time (a move) |
+| keyset number | the key's "no.": "In use: key 77, no. 2", "Its key: no. 2 OK" |
+| key management on a system (section 8, was Net keys) | Key updates: Turn on key updates, Turn off key updates |
+| roster (ROSTER) | the member list: Send member list |
+| revoke, revoked | Remove, "removed"; the radio itself says "Removed from the net"; a silent revoke is Remove silently |
+| ZEROIZE, WIPE | Wipe its keys, Wipe whole radio; the radio's own switch is Allow wiping |
+| LOCATE's and SILENCE's switches (were Share location, Remote silence) | Allow locating, Allow silencing |
+| INVENTORY, the roll call | Check its key, Check members |
+| HELLO by hand | Ask for the key |
+| MOVE (7.13), NETCHAN (7.8) | Move net to channel (every radio goes to another channel); Net channel (which channel is the net's) |
+
+Wipe is the one verb for erasing keys or a radio (Wipe all keys, Wipe keys, "Wipe the keys now?"); member is a radio
+in the net, radio the thing itself; key is singular where the net's one traffic key is meant.
 
 ## 13. Storage
 
@@ -742,9 +763,9 @@ the user's OK. UI flows for each screen.
 |---|---|
 | State | `settings_t.otar` (`otar_keys_t`, [settings-store.md](settings-store.md)): one managed system, its active, next and previous keysets as key IDs per CKR, keyset numbers, the changeover minute and whether it goes by the radio's clock. The radio's own: the codeplug is shared and not written |
 | Keys in use | `radio_aes.c`: on the managed system a channel's key reference 1-4 is its CKR, anything else CKR 1. TX uses the active keyset's key; RX holds the active, next and (through the 30-minute overlap) previous keys, `DMR_AES_KEY_SLOTS` 3, chosen by each call's key ID. Changes happen between overs only |
-| Changeover | By hand (Change over now), or at the changeover minute when the radio has a clock. The overlap is RAM: a restart ends it. When it ends, the previous keyset's keys that no keyset still names are removed from the codeplug by a storage job (`codeplug_kv_remove`; the flash sector keeps the bytes until the area is rewritten, as for any removed record) |
+| Changeover | By hand (Switch to next key), or at the changeover minute when the radio has a clock. The overlap is RAM: a restart ends it. When it ends, the previous keyset's keys that no keyset still names are removed from the codeplug by a storage job (`codeplug_kv_remove`; the flash sector keeps the bytes until the area is rewritten, as for any removed record) |
 | Clock | `core/support/utc_clock.c`, RAM only: GPS once a minute (`position_utc_fields`, with `CONFIG_SATELLITE_TLE`), or set by hand. A board's backed RTC is not read yet (each board's hardware spec has its registers) |
-| UI | Tools > Key fill > 5 Net keys: Manage keys (the channel on view's system, its key as keyset 1), Next key (typed key ID, which the system must hold: load it by key fill, group key fill or Generate), Change over (by hand, in 5 min, in 1, 6 or 24 h), Change over now, Drop the next key, Set the clock (UTC, YYMMDDhhmm), Stop managing keys. The info above the rows: keyset and key, the next key and when, the old key in its overlap, UTC |
+| UI | Tools > Key fill > 5 Key updates: Turn on key updates (the channel on view's system, its key as keyset 1), Next key (typed key ID, which the system must hold: load it by key fill, group key fill or Generate), Change over (by hand, in 5 min, in 1, 6 or 24 h), Switch to next key, Drop the next key, Set the clock (UTC, YYMMDDhhmm), Turn off key updates. The info above the rows: keyset and key, the next key and when, the old key in its overlap, UTC |
 | Requests | `radio_req_otar` (RREQ_OTAR): START, STOP, NEXT, CLEAR_NEXT, NOW, CLOCK. Refused while transmitting, except CLOCK |
 | Switch | `CONFIG_OTAR`, on where `DMR_AES` and `KEY_CHECK` are |
 
@@ -773,7 +794,7 @@ air (phase 3); revoking, succession and remote zeroize (phase 4).
 |---|---|
 | Messages | `core/otar/otar_msg.c`: REKEY, ACK, HELLO and CHANGEOVER as in 7, header 10 octets, MAC the first 8 octets of AES-256-CMAC over both DMR IDs and the message. REKEY's TEK wrapped with AES key wrap under the pair's UKEK. HELLO goes to the net control alone (under the pair's MAC key), not the talkgroup. INVENTORY, TIME, ROSTER and TAKEOVER are not built |
 | Transport | `core/otar/otar_svc.c`: UDP port 4103 through the air queue (owner `AIRQ_OWNER_OTAR`); REKEY, ACK and HELLO individual and confirmed, CHANGEOVER to the channel's talkgroup unconfirmed, 3 copies 2 s apart. Up to 4 received messages held for the UI task while the radio is in a net. On an AES channel the data layer encrypts each packet under the active TEK as well |
-| Net control | Net > Rekey now: random key presses, then a new TEK under the first free key ID after the one in use, stored in the managed system and made this radio's next keyset; the changeover by Net > Key change (in 5 min, 1 h, 6 h, 24 h, or by hand; 5 min first), by hand when the radio has no clock. A member's Net menu is Members and Leave the net. Then REKEY to each roster member in turn: an ACK within 20 s, else "no answer" and again after 60 s; a member's HELLO brings its REKEY at once. Net status lists each member (waiting, sent, OK, no answer, refused) and "Key 34: 1 of 2 have it". Net > Change over the net: CHANGEOVER to the talkgroup, then this radio's own changeover. The run ends when this radio has changed over |
+| Net control | Net > Send new key: random key presses, then a new TEK under the first free key ID after the one in use, stored in the managed system and made this radio's next keyset; the changeover by Net > Key change (in 5 min, 1 h, 6 h, 24 h, or by hand; 5 min first), by hand when the radio has no clock. A member's Net menu is Members and Leave the net. Then REKEY to each roster member in turn: an ACK within 20 s, else "no answer" and again after 60 s; a member's HELLO brings its REKEY at once. Key status lists each member (waiting, sent, OK, no answer, refused) and "Key 34: 1 of 2 have it". Net > Switch to new key: CHANGEOVER to the talkgroup, then this radio's own changeover. The run ends when this radio has changed over |
 | Member | A REKEY from a net control on its roster, checked (MAC, unwrap, a message number above the last one taken), stores the TEK in the managed system (a storage job), makes it the next keyset with the REKEY's changeover time, and ACKs with its check value; a resend of a key it holds is ACKed "held". A member not managing keys answers "not managed". A CHANGEOVER checked under the next TEK changes over at once. 20 s after start (and after joining) a member says HELLO to its net control |
 | Message numbers | `settings_t.otar_msgnum` (this radio's, one up per message) and `otar_seen` (the last taken from net control 1); 20 adds net controls 2-4 |
 | Not yet | ACK and HELLO replay checks at the net control (their worst effect is a resend), several net controls, revocation, INVENTORY, TIME (radios use GPS or a hand-set clock) |
@@ -786,22 +807,22 @@ What succession needs before it can work, built on phase 3:
 |---|---|
 | Message numbers per net control | A member keeps the last message number taken from each net control rank: `otar_seen` for rank 1, `otar_seen_nc[3]` for ranks 2-4 ([settings-store.md](settings-store.md)). The rank is the sender's on this radio's roster, not the header's. So NC 2's numbers, lower than NC 1's, aren't refused as replays. Starting, joining or leaving a net clears them: another net's net control 1 counts from its own numbers |
 | ROSTER | Type 6 as in 7 (55 octets): one roster record under the pair's MAC key. A member takes it from a net control on its roster (not revoked; message number above the last from that rank), stores the entry (a storage job) and ACKs with CKR 0, keyset 0 and the entry's fingerprint as the check value: stored, already held, couldn't store, or refused (6). Refused: an entry that would change a net control of higher rank than the sender's, or would revoke this radio; both wait for phase 4's confirmation (10). An entry for the radio itself sets its rank (how NC 1 will name NC 2) |
-| Roster run | The net control sends each wanted (member, entry) pair in roster order, one at a time, waiting 20 s for the ACK and sending each up to 3 times. After Add a member: the new member's entry to every other member and every entry but the net control's to the new member. Net > 7 Send the roster: every entry to every member. The Net screen shows "Roster: sending, 2 sent" and "Roster: 4 sent, no answer 1". A rekey and a roster run don't run at once |
-| A member's Net keys | A net's member gets its next key and changeover from the net control: Net keys shows it Change over now (a CHANGEOVER missed while off), Set the clock and Stop managing keys, not Next key, Change over (when) or Drop |
+| Roster run | The net control sends each wanted (member, entry) pair in roster order, one at a time, waiting 20 s for the ACK and sending each up to 3 times. After Add a member: the new member's entry to every other member and every entry but the net control's to the new member. Net > 7 Send member list: every entry to every member. The Net screen shows "List: sending, 2 sent" and "Roster: 4 sent, no answer 1". A rekey and a roster run don't run at once |
+| A member's Key updates | A net's member gets its next key and changeover from the net control: Key updates shows it Switch to next key (a CHANGEOVER missed while off), Set the clock and Turn off key updates, not Next key, Change over (when) or Drop |
 | Clock across a restart | On a board whose real-time clock is backed (`board.toml` `clock` rtc = "backed", [feature-matrix.md](../feature-matrix.md); the board provides `hal_rtc.h`), the radio task sets it from GPS (the first fix after a start, then every 6 hours) and from Set the clock, counting days from 2026-01-01, and marks it trusted (`settings_t.otar_rtc`). After a restart it reads it twice, 3 s apart, and takes the time only when the clock counted those seconds (within one), unless GPS came first: the clock source is then "RTC" until GPS takes over. On one radio of three the chip held the loaded time but never ran (it read a date years off at 00:00:00): the check leaves such a clock out and the radio waits for GPS. Every read and set is logged with all registers (`rtc` lines in the debug log) A clock this firmware never set (another firmware's, or after a factory reset) isn't read. Boards without one link `hal_rtc_*` defaults that hold nothing |
 | Requests during an over | The radio task holds an OTAR request that comes while it transmits (up to 4, in order) and makes it between overs, instead of dropping it: a net control asks to change over as its last CHANGEOVER copy goes out, and a member to make a stored key next while traffic may be on. Found on air: the net control's own changeover was lost, so it kept sending under the old key the members had erased |
-| Net control's menu | 1 Members, 2 Add a member, 3 Rekey now, 4 Key change, 5 Net status, 6 Change over the net, 7 Send the roster, 8 Leave the net. A member's: 1 Members, 2 Leave the net |
+| Net control's menu | 1 Members, 2 Add a member, 3 Send new key, 4 Key switch, 5 Key status, 6 Switch to new key, 7 Send member list, 8 Leave the net. A member's: 1 Members, 2 Leave the net |
 
 ## 21. Phase 4 as built
 
 | Part | What it does |
 |---|---|
 | Ranks | Net control 1: Net > Members, OK on a radio, 1 Rank cycles member, NC 2, NC 3, NC 4. The entry is stored in its own roster, then sent to every member as ROSTER, the radio itself included, which takes its new rank (20). Only net control 1 sets ranks |
-| Revoke | Any net control: 2 Revoke on a member or a lower net control. Its entry, flagged revoked, goes to every other member (not to the revoked radio). A rekey leaves revoked radios out, and no radio takes REKEY, ROSTER, CHANGEOVER or ZEROIZE from a revoked sender, nor sends HELLO to one. A net control of the same or higher rank can't be revoked this way: Take over is for that |
+| Remove (revoke) | Any net control: 2 Remove on a member or a lower net control. Its entry, flagged revoked, goes to every other member (not to the revoked radio). A rekey leaves revoked radios out, and no radio takes REKEY, ROSTER, CHANGEOVER or ZEROIZE from a revoked sender, nor sends HELLO to one. A net control of the same or higher rank can't be revoked this way: Take over is for that |
 | Take over | Net control 2-4: Net > Take over takes the highest-ranked net control above it that isn't revoked as lost: revoked in its own roster and sent to every member. A member that gets a lower net control's ROSTER revoking a higher one (only the revoked flag changed) doesn't store it: it answers ACK result 7 (asked) and its Net screen shows "NC 2 says NC 1 is lost" with Accept the take over and Refuse the take over. The net control's Net screen counts these ("asked 2"). Then the net control rekeys without the lost one. The TAKEOVER group message (7, type 9) is not built: the per-member ROSTER carries it |
 | Backup net controls | A net control takes REKEY and CHANGEOVER from another net control like any member, so a backup holds the net's keys; it doesn't while its own rekey run is going |
-| Remote wipe | Net > Remote wipe: On (the default, and set again at each join or start, 7.5) or Off, per radio (`settings_t.otar_wipe`). ZEROIZE (type 8, 21 octets: the target's DMR ID, under the pair's MAC key) from a net control on the roster, not revoked, with a fresh message number and this radio's ID wipes its keys as Clear all keys does ([zeroize.md](zeroize.md)) and restarts, after its ACK "wiped" has gone (7.5). With Remote wipe off it is answered "refused". A net control sends it with 3 Wipe its keys on a member, up to 3 times until answered |
-| Member screen | Net > Members > OK on a radio (a net control only): 1 Rank, 2 Revoke, 3 Wipe its keys, and the radio's ID and fingerprint (later 4 Ask its keys, 22, and 5 Get location, 25). Members shows "revoked" after a revoked radio's ID |
+| Allow wiping | Net > Allow wiping: On (the default, and set again at each join or start, 7.5) or Off, per radio (`settings_t.otar_wipe`). ZEROIZE (type 8, 21 octets: the target's DMR ID, under the pair's MAC key) from a net control on the roster, not revoked, with a fresh message number and this radio's ID wipes its keys as Wipe all keys does ([zeroize.md](zeroize.md)) and restarts, after its ACK "wiped" has gone (7.5). With Allow wiping off it is answered "refused". A net control sends it with 3 Wipe its keys on a member, up to 3 times until answered |
+| Member screen | Net > Members > OK on a radio (a net control only): 1 Rank, 2 Remove, 3 Wipe its keys, and the radio's ID and fingerprint (later 4 Check its key, 22, and 5 Get location, 25). Members shows "revoked" after a revoked radio's ID |
 
 Checked on air 2026-11-23/24 with three radios: net control 1 made 4678512 net control 2, which wiped net control 1's
 keys remotely, took over (the member asked first: "NC 2 says NC 1 is lost", then Accept), rekeyed to key 38 leaving
@@ -811,16 +832,16 @@ the revoked radio out ("Key 38: 1 of 1 have it"), and changed the net over: both
 
 | Part | What it does |
 |---|---|
-| Rekey schedule | Net > Rekey every: Off (default), 1 day, 7 days, 30 days, on each net control (`settings_t.otar_sched` and `otar_sched_at`, [settings-store.md](settings-store.md)); it needs a clock. The Net screen shows "Next rekey: 2026-11-30 14:05". When it is due and no rekey, roster run or next key is under way, the net control starts a rekey whose changeover is 60 minutes later by the clocks, and sets the next one. Its key is made when the pool is full: the radio's own key presses fill it, as for Rekey now |
-| CHANGEOVER at the changeover | A rekey run that changes over by the clocks ends with the net control's own changeover; it then sends CHANGEOVER (3 copies) for members without a clock. Not after Change over the net, which sent its own |
+| Rekey schedule | Net > New key every: Off (default), 1 day, 7 days, 30 days, on each net control (`settings_t.otar_sched` and `otar_sched_at`, [settings-store.md](settings-store.md)); it needs a clock. The Net screen shows "Next rekey: 2026-11-30 14:05". When it is due and no rekey, roster run or next key is under way, the net control starts a rekey whose changeover is 60 minutes later by the clocks, and sets the next one. Its key is made when the pool is full: the radio's own key presses fill it, as for Send new key |
+| CHANGEOVER at the changeover | A rekey run that changes over by the clocks ends with the net control's own changeover; it then sends CHANGEOVER (3 copies) for members without a clock. Not after Switch to new key, which sent its own |
 | TIME | Type 7 (22 octets: UTC seconds since 2026-01-01) to each member in turn, under the pair's keys (7.4; it went to the talkgroup under a group key before 23.1). Net > Send the time, and at the start of every rekey that changes over by the clocks. Sent only from a clock that isn't the net's (GPS, the board's clock, or set by hand). A member takes it from a net control on its roster, not revoked, with a fresh message number, and the radio task keeps it only when the radio has no clock or only the net's (clock source "net"), moving that one at most 48 hours (7.4). It isn't written to the board's clock |
-| INVENTORY | Type 5 (18 octets, no body) from a net control: Net > Members > OK on a radio > 4 Ask its keys. The member answers an ACK (result 1, CKR 1) for its active keyset and one for its next, each with that key's check value; never a key. The member screen shows "Keys: keyset 7 OK, keyset 8 OK" (the key matches this radio's of that keyset), "differs", "asking" or "no answer" |
-| Removed from the net | Revoke now tells the revoked radio too: its own entry, revoked. It takes it from a net control above its own rank (any net control, for a member), stores it, ACKs, and its Net screen shows "Removed from the net"; it says no HELLO after that. Leave the net clears it. A take over still doesn't tell the lost net control |
+| INVENTORY | Type 5 (18 octets, no body) from a net control: Net > Members > OK on a radio > 4 Check its key. The member answers an ACK (result 1, CKR 1) for its active keyset and one for its next, each with that key's check value; never a key. The member screen shows "Keys: keyset 7 OK, keyset 8 OK" (the key matches this radio's of that keyset), "differs", "asking" or "no answer" |
+| Removed from the net | Remove now tells the revoked radio too: its own entry, revoked. It takes it from a net control above its own rank (any net control, for a member), stores it, ACKs, and its Net screen shows "Removed from the net"; it says no HELLO after that. Leave the net clears it. A take over still doesn't tell the lost net control |
 | Joining after a rekey | Key fill goes in the clear on the AES channel ([dmr-data.md](dmr-data.md) 13.5), so a radio whose codeplug holds only an older key can still join. Found on air: before, the joining radio dropped the net control's key fill under the new key and the join failed. The join itself carries no key: on air the joined radio stayed on its old key, its HELLO and the net control's REKEYs each dropped under the other's channel key. Section 23 fixes that |
 | TAKEOVER | Not built: the ROSTER each member gets (21) carries it and is answered member by member, which a group message wouldn't be. Type 9 stays reserved |
-| Net control's menu | 1 Members, 2 Add a member, 3 Rekey now, 4 Key change, 5 Net status, 6 Change over the net, 7 Send the roster, (8 Take over on net control 2-4), Rekey every, Send the time, Remote wipe, Share location (25), Leave the net |
+| Net control's menu | 1 Members, 2 Add a member, 3 Send new key, 4 Key switch, 5 Key status, 6 Switch to new key, 7 Send member list, (8 Take over on net control 2-4), New key every, Send the time, Allow wiping, Allow locating (25), Leave the net |
 
-Checked on air 2026-11-24 (net control 2 and one member): Ask its keys showed "Keys: keyset 7 OK"; Rekey every 1 day showed the next rekey a day on; Send the time went out (the member, with GPS, kept its own clock, as 7.4 says; the rule for a radio without a clock is host-tested in `radioCoreTest`); revoking the member made it show "Removed from the net". Then, in a fresh net: a rekey to key 78 "in 5 min"; the member, its GPS turned off and restarted (its board clock doesn't run), had no clock and changed over at 01:23 on the net control's CHANGEOVER (3 data bursts 2 s apart at the changeover); Send the time then set its clock (source "net"). A scheduled rekey firing is not yet seen on air (host flows only).
+Checked on air 2026-11-24 (net control 2 and one member): Check its key showed "Keys: keyset 7 OK"; New key every 1 day showed the next rekey a day on; Send the time went out (the member, with GPS, kept its own clock, as 7.4 says; the rule for a radio without a clock is host-tested in `radioCoreTest`); revoking the member made it show "Removed from the net". Then, in a fresh net: a rekey to key 78 "in 5 min"; the member, its GPS turned off and restarted (its board clock doesn't run), had no clock and changed over at 01:23 on the net control's CHANGEOVER (3 data bursts 2 s apart at the changeover); Send the time then set its clock (source "net"). A scheduled rekey firing is not yet seen on air (host flows only).
 
 ## 23. Messages that protect themselves (as built)
 
@@ -835,7 +856,7 @@ HELLO under key 77 (`data.privacy_rx_dropped`). A member switched off through a 
 | In the clear at the data layer | Port 4103, like key fill's 4101 (`dmrDataUdpClear`, [dmr-data.md](dmr-data.md) 13.5): no privacy header, not refused on an AES channel, taken by any radio |
 | Catching up | A HELLO outside a rekey run whose active key isn't the net control's gets its active key as a REKEY flagged "now" (7.1, 9) |
 | Message numbers | Reserved 64 at a time and used only once the reservation is in the flash (7.6) |
-| Joining unmanaged | A radio that joins without managing keys starts managing the AES channel it is on (6). Found on air: a fresh radio joined, answered Ask its keys with "Keys: none", and said no HELLO, so it never caught up |
+| Joining unmanaged | A radio that joins without managing keys starts managing the AES channel it is on (6). Found on air: a fresh radio joined, answered Check its key with "Keys: none", and said no HELLO, so it never caught up |
 
 **Compared with P25 OTAR.** A P25 key management message has three protections: the TEKs inside wrapped under the
 radio's KEK, the message body encrypted again under a traffic key (the outer layer), and a MAC with message numbers
@@ -868,16 +889,16 @@ rescheduling a next keyset over the air is built (7.9); the other three aren't, 
 
 Checked on air 2026-11-24, net 8B16: both radios flashed with this build; the member, joined after the rekey and
 still on key 77, restarted, said HELLO and got key 78 from the net control as a REKEY flagged now. 45 s after start its
-Net keys showed "Keyset 2: key 78", old key 77 heard; `data.privacy_rx_dropped` stayed 0 on both (nothing went under
+Key updates showed "Keyset 2: key 78", old key 77 heard; `data.privacy_rx_dropped` stayed 0 on both (nothing went under
 the channel's key).
 
 Then a fourth radio, fresh from stock firmware with only key 77 in its codeplug and no keys managed, joined net 8B16
 (code compared) on this section's last change. With no further step it started managing the channel's keys, said HELLO
-and took key 78: the net control's Ask its keys showed "Keys: keyset 2 OK". All four radios hold key 78.
+and took key 78: the net control's Check its key showed "Keys: keyset 2 OK". All four radios hold key 78.
 
 Missed changeover, on air the same day: with 4675810 switched off, the net control rekeyed by hand to key 79 (Net
 status "Key 79: 2 of 3 have it", the off radio "no answer") and changed the net over. Switched back on, 4675810 said
-HELLO from key 78 and took key 79 as a REKEY flagged now: 45 s after start its Net keys showed "Keyset 3: key 79", old
+HELLO from key 78 and took key 79 as a REKEY flagged now: 45 s after start its Key updates showed "Keyset 3: key 79", old
 key 78 heard, `data.privacy_rx_dropped` 0.
 A call from the net control then reached both cabled members as AES-256 (PI header algorithm 0x25) under key ID 79.
 
@@ -905,7 +926,7 @@ and a changeover through it, as in 23.3.
 
 ### 23.4 A radio cleared and joined again (2026-11-25)
 
-The test: 4674131 had every key cleared (Settings > Privacy > Clear all keys: traffic keys, key pair, net and keysets),
+The test: 4674131 had every key cleared (Settings > Privacy > Wipe all keys: traffic keys, key pair, net and keysets),
 stayed on the AES TEST channel, joined net 8B16 again by key fill from the net control (code compared, OK on both), and
 had to get the net's active key (keyset 12, key 89) over the air, all without the channel's key. Three bugs stood in the
 way; each was fixed with a host test that fails without the fix, then checked on air.
@@ -913,15 +934,15 @@ way; each was fixed with a host test that fails without the fix, then checked on
 | Found | Fix |
 |---|---|
 | The member heard key fill's offer and never answered: `data.tx_gave_up` 9. 13.5's queue let clear self-protected packets through, but the start of each transmission still asked for the channel's key | Each list carries whether it may go on `canTransmitClear` (a clear self-protected packet, a link response). `dmrDataServiceTest` now checks the list starts, not that it was built |
-| Joined, it stayed "Keys not managed": a radio started managing the channel's keys on joining only when it held the channel's key, so it never said HELLO | A radio not managing keys yet starts on any AES channel (6); the catch-up brings the key (`otarEngineTest`). One that manages them already (Leave the net keeps them) keeps its keysets: starting again would put it back on keyset 1 (found in review) |
+| Joined, it stayed "Key updates off": a radio started managing the channel's keys on joining only when it held the channel's key, so it never said HELLO | A radio not managing keys yet starts on any AES channel (6); the catch-up brings the key (`otarEngineTest`). One that manages them already (Leave the net keeps them) keeps its keysets: starting again would put it back on keyset 1 (found in review) |
 | Managing from keyset 1, it refused the net's catch-up REKEY for keyset 12: more than 8 ahead (23.2) | The best-ranked net control's catch-up, flagged now, is taken however far ahead (7.1). Any other REKEY keeps the limit, none passes 65535 |
 
 After the three fixes: the rejoined member said HELLO 20 s after start, took key 89 as a REKEY flagged now and changed
-over. Its Net keys showed "Keyset 12: key 89", and a 2 s call from it reached the net control as AES-256
+over. Its Key updates showed "Keyset 12: key 89", and a 2 s call from it reached the net control as AES-256
 (`call.rx_encrypted_calls` 1, 90 frames, none dropped). Both radios: `airq.failed` 0, `data.tx_gave_up` 0.
 
 On air after the review's fix: a member on keyset 12 left the net and joined again by key fill (code compared on
-both screens); its Net keys still showed "Keyset 12: key 89".
+both screens); its Key updates still showed "Keyset 12: key 89".
 
 Left, documented (review): a member that a backup net control joined has only that net control on its roster until net
 control 1 is added, and ROSTER from the backup can't add a better rank, so that backup is its authority and its catch-up
@@ -938,12 +959,12 @@ Four radios, net 8B16. Each finding below was fixed, tested on the host and then
 |---|---|
 | Storing a new traffic key reused a slot in use: the net control's active key 85 was overwritten | A new key goes after the highest slot in use, else the first free one (`codeplug_traffic_key_set`). The net control got key 85 back by key fill on a channel without encryption |
 | An AES channel without its key refused every transmission, so that net control could send no OTAR message at all | Clear self-protected packets and link responses still go ([dmr-data.md](dmr-data.md) 13.5, `canSendClear`). Tested on the host only, not provoked on air |
-| Link responses were dropped on a channel that encrypts data: every confirmed packet went its full tries and was reported failed (Send the roster: 3 failed, about 14 clear drops) | Responses are taken. Afterwards: net control 6 sent 0 failed, member 4 sent 0 failed, `data.clear_rx_dropped` 0 on both |
-| A stray key press in Net changed the net over to key 87 before the members had it (one caught up by HELLO after a restart) | Change over the net and Leave the net ask first (12) |
+| Link responses were dropped on a channel that encrypts data: every confirmed packet went its full tries and was reported failed (Send member list: 3 failed, about 14 clear drops) | Responses are taken. Afterwards: net control 6 sent 0 failed, member 4 sent 0 failed, `data.clear_rx_dropped` 0 on both |
+| A stray key press in Net changed the net over to key 87 before the members had it (one caught up by HELLO after a restart) | Switch to new key and Leave the net ask first (12) |
 
-2026-11-25: Rekey now by hand to key 89 from the receiver's noise, no key pressed. Net status went from sent to OK on
+2026-11-25: Send new key by hand to key 89 from the receiver's noise, no key pressed. Key status went from sent to OK on
 its own, "3 of 3 have it" about 40 s after the start. (The night before, the screen was thought not to refresh. It does:
-it redraws every second, and `uiFlowTest` "a member's ACK" checks it.) Change over the net then showed "Change over to
+it redraws every second, and `uiFlowTest` "a member's ACK" checks it.) Switch to new key then showed "Change over to
 key 89? 3 of 3 have it". A second 6 and then Back left the net on keyset 11; 6 then OK changed all four radios to keyset
 12. On a member, Leave the net showed "Leave the net? Rejoining needs a key fill" and Back kept it in the net. The host
 tests also pass under ASan and UBSan (91.1 % of lines).
@@ -970,7 +991,7 @@ the noise grab blocks the radio task for about 120 ms; a Leave cut off by a powe
 next join. `otarEngineTest` covers each new rule (56 checks, each rule disabled in turn fails it); the wipe's rank
 check and the noise gate's signal reading are checked by reading the code and on air, not by host tests.
 
-On air the same night, all four radios on this build: Rekey now on NC 1 with no key pressed made key 84 from the
+On air the same night, all four radios on this build: Send new key on NC 1 with no key pressed made key 84 from the
 receiver's noise (3 grabs: 2 credited nothing as "loud", the signal then -101 dBm against the -100 gate, 1 passed) and
 reached all three members, each ACK echoing its REKEY ("Key 84: 3 of 3 have it"). The same radio's floor read -90 to
 -92 dBm minutes later: a fixed -100 dBm gate turned many grabs down on a busy bench. The gate now follows a floor the
@@ -992,7 +1013,7 @@ Also fixed: CHANGEOVER from a revoked NC is refused; a member works its pair key
 public key); key presses a host injects over the debug link aren't counted as randomness ([key-fill.md](key-fill.md) 6).
 
 On air the same day, all four radios on this build: a rekey "in 5 min" from NC 1 found every member waiting and the
-net control's new key already due. The changeover had been fixed when Rekey now was chosen, and the 32 key presses
+net control's new key already due. The changeover had been fixed when Send new key was chosen, and the 32 key presses
 took longer than 5 minutes: the net control changed over by its own clock at once and no REKEY went out. It is now
 counted from when the key is made. The three members, left on key 79, each said HELLO from keyset 3 after a restart
 and took key 80 under the net's keyset number 4 ("keyset 4 OK"). The next rekey, to key 81, reached all three: Net
@@ -1009,7 +1030,7 @@ The review's lower findings, then fixed:
 | Key fill and OTAR went in the clear by port number alone, so a host could send its own traffic on those ports unencrypted through the gateway; and on an AES channel a clear packet reached every service, so anyone could inject a clear text | Clear only for the two services' own packets (`DMR_IPS_SELF_PROTECTED`); on a channel that encrypts data a clear packet is taken only on those ports ([dmr-data.md](dmr-data.md) 13.5) |
 
 On air the same evening, all four radios on this build: a rekey to key 82 "in 5 min" from NC 1, with the ACK counted
-only on the check value of the key sent: Net status "Key 82: 3 of 3 have it, change over at 21:00"; two members checked
+only on the check value of the key sent: Key status "Key 82: 3 of 3 have it, change over at 21:00"; two members checked
 on their own screens showed "Next: key 82 at 21:00", then at 21:00 "Keyset 6: key 82", old key 81 heard.
 
 Left as they are, documented: CHANGEOVER has no message number (an old one is for another key and fails its MAC; a
@@ -1031,18 +1052,18 @@ Each of those rules, disabled in turn, fails the test.
 | Part | What it does |
 |---|---|
 | ZEROIZE answered | The member's ACK "wiped" (or "refused") under the pair keys, handed to the transport before the wipe starts; NC's 3 tries and the member screen's "Wipe:" line (7.5) |
-| HELLO answered and retried | NC answers every HELLO it works on, "up to date" when it has nothing to send; the member asks again after 1, 5, 15 minutes and every 15 minutes until answered; Net > Request keys (9) |
+| HELLO answered and retried | NC answers every HELLO it works on, "up to date" when it has nothing to send; the member asks again after 1, 5, 15 minutes and every 15 minutes until answered; Net > Ask for the key (9) |
 | Old message number | A rate-limited, authenticated answer with the last number taken; NC skips past it or shows "Out of sync: rejoin" (7.6) |
 | HELLO limit | NC answers at most 8 members per 2 minutes, each at most once (9). The single slot before let two recorded HELLOs played in turn bring a catch-up REKEY every 2 s |
-| Remote wipe | On by default in a net, set again at each join or start (7.5) |
+| Allow wiping | On by default in a net, set again at each join or start (7.5) |
 | Protocol version | Still 4: the new ACK results are ignored or counted as "not taken" by version 4 radios (7.2) |
 
 Tests: `otarEngineTest` (170 checks) adds the ZEROIZE ACK built and handed over before the wipe and nothing else
 answered meanwhile, the wipe after 60 s when the transport never finishes, NC's tries and its stop at the answer;
 HELLO answered "up to date", behind answered by the catch-up, a member not answered twice in 2 minutes, two recorded
 HELLOs in turn answered once each, ten at once answered 8 and the others later; the member's HELLO schedule, its stop
-at the answer, and Request keys; an old number answered once with the last number taken, not again within 5 minutes,
-a bad MAC never answered; NC skipping its numbers and resending, and "out of sync" beyond the skip; Remote wipe on
+at the answer, and Ask for the key; an old number answered once with the last number taken, not again within 5 minutes,
+a bad MAC never answered; NC skipping its numbers and resending, and "out of sync" beyond the skip; Allow wiping on
 after joining. Each fails against the engine from before (the behavior wasn't there); the old-number limit, the
 ZEROIZE's order and the 8-member HELLO limit were also taken out one at a time, and the test fails each time. Not
 checked on air yet.
@@ -1052,10 +1073,10 @@ checked on air yet.
 | Part | What it does |
 |---|---|
 | LOCATE, POSITION | Types 10 and 11 (7, 7.7): a net control asks one member where it is, and the member answers under their pair keys, its position encrypted and authenticated. Type 9 stays reserved for TAKEOVER (22) |
-| Share location | Net > Share location on every radio in a net, under Remote wipe: On by default and set again at each join or start (`settings_t.otar_loc_off`, [settings-store.md](settings-store.md)); Off answers "refused" |
+| Allow locating | Net > Allow locating on every radio in a net, under Allow wiping: On by default and set again at each join or start (`settings_t.otar_loc_off`, [settings-store.md](settings-store.md)); Off answers "refused" |
 | Get location | Net > Members > OK on a radio > 5 Get location: a screen with "Location: asking", then the position, the distance and compass point from this radio and the fix's age, or "no fix", "refused", "no answer" (3 tries, 20 s apart). Back returns to the member screen, which shows the same lines under its others |
 | Limits | One LOCATE asked at a time; a member answers each net control at most once per 10 s, never a replay, never under radio silence (7.7) |
-| During a rekey run | Get location (and Ask its keys) go at once during a rekey run too. Before 2026-11-27 they waited for the run to end, and a run by the clocks stays open until its changeover (up to a day), so Get location sat on "asking" (found on the bench) |
+| During a rekey run | Get location (and Check its key) go at once during a rekey run too. Before 2026-11-27 they waited for the run to end, and a run by the clocks stays open until its changeover (up to a day), so Get location sat on "asking" (found on the bench) |
 | How old | "no fix", "refused" and "no answer" show how long ago they came ("no fix - 9h ago"), as a position shows its age: an old answer isn't taken for today's |
 | Old radios | Drop type 10 (an unknown type): "no answer". The protocol version stays 4 |
 
@@ -1064,19 +1085,19 @@ location off answered "refused", no fix answered "no fix", nothing under radio s
 that isn't a net control, from a radio off the roster or with a bad MAC ignored, a replay never answered with a
 position, a fresh one within 10 s not answered; the net control's tries (3, 20 s apart, then "no answer"), a POSITION
 echoing another number or from a radio not asked ignored, the answer's age counting on, the distance from this radio's
-own position, and Share location set again at a join. The authority check, the 10 s limit, radio silence and the
+own position, and Allow locating set again at a join. The authority check, the 10 s limit, radio silence and the
 echo check were each taken out in turn, and the test fails each time. `otarCryptoTest` builds and opens both messages:
 negative coordinates, altitude unknown, the body not in the clear, a MAC the other way round refused, an unknown result
 or a latitude past the pole refused. `uiFlowTest` covers the row, asking, each answer, Back to the member screen, one
-at a time, and Share location On after joining and Off once chosen; `uiSim --layout` checks the screens at every
+at a time, and Allow locating On after joining and Off once chosen; `uiSim --layout` checks the screens at every
 display size. Not checked on air yet.
 
 ## 26. Moving or cancelling a planned change (as built, 2026-11-27)
 
 | Part | What it does |
 |---|---|
-| Move the change | Net control, with a rekey run's key made: the Key change choice becomes the changeover, here and on every member (the REKEY sent again; a member holding it answers HELD and takes the new changeover) (7.9) |
-| Cancel the change | Net control: its next keyset dropped and its key erased, then WITHDRAW (type 13) to each member, which drops it and erases its key, answering ACK 11 dropped (7.9) |
+| Change switch time | Net control, with a rekey run's key made: the Key change choice becomes the changeover, here and on every member (the REKEY sent again; a member holding it answers HELD and takes the new changeover) (7.9) |
+| Cancel new key | Net control: its next keyset dropped and its key erased, then WITHDRAW (type 13) to each member, which drops it and erases its key, answering ACK 11 dropped (7.9) |
 | A member that was off | Told at its HELLO: the withdrawn keyset is kept in the net control's settings (`otar_cut`, offsets 467-469) |
 | Numbering | The next rekey takes a keyset number above the withdrawn one, so a member that still holds it never sees two keys under one number |
 | Protocol version | Still 4: a radio from before drops WITHDRAW (net control: "no answer") |
@@ -1103,9 +1124,9 @@ erased, a replay not answered, not held answered "dropped", the active keyset an
 that isn't a net control ignored) and the net control's (nothing to move or cancel without a run, the move here and in
 the REKEY sent again, the cancel here with its key erased and the number kept, a late answer to the REKEY not counted,
 "dropped" ending the run, a HELLO holding the withdrawn keyset answered by WITHDRAW and one holding another answered
-"up to date", the next rekey numbered past it, Rekey now replacing a cancel run, and Leave forgetting it).
+"up to date", the next rekey numbered past it, Send new key replacing a cancel run, and Leave forgetting it).
 `settingsTest` pins the new offsets. `uiFlowTest` covers both rows: each asks first, a digit never says yes, Back
-keeps the change, a move by the clocks needs one, the cancelled run in Net status and a member's answer counted, and
+keeps the change, a move by the clocks needs one, the cancelled run in Key status and a member's answer counted, and
 a cancelled change can't be changed over. Eighteen parts of the change were each taken out in turn, and the test fails
 every time.
 
@@ -1114,14 +1135,14 @@ every time.
 Under radio silence ([radio-silence.md](radio-silence.md) 3) OTAR sends only what its user starts. A member sends no
 answers at all (its ACKs, POSITION, "old message number"), though it still takes what a message carries (a REKEY's
 key is stored, a WITHDRAW drops the keyset, a ZEROIZE wipes); its HELLO at start waits until silence ends, and Net >
-Request keys goes. A net control answers no HELLO and sends no ACK or POSITION. What its user starts or scheduled goes,
-with its retries: Rekey now and a scheduled rekey (Rekey every, the user's own schedule) with the CHANGEOVER at their
-changeover by the clocks (members without a clock wait for it), Change over the net, Send the roster, Send the time, a
-wipe, Ask its keys, Check all members (30.2), Get location, the net's channel and Move or Cancel the change. A reply is dropped, not held (`silenced`, counted in `eng.silence_dropped`).
+Ask for the key goes. A net control answers no HELLO and sends no ACK or POSITION. What its user starts or scheduled goes,
+with its retries: Send new key and a scheduled rekey (New key every, the user's own schedule) with the CHANGEOVER at their
+changeover by the clocks (members without a clock wait for it), Switch to new key, Send member list, Send the time, a
+wipe, Check its key, Check members (30.2), Get location, the net's channel and Move or Cancel new key. A reply is dropped, not held (`silenced`, counted in `eng.silence_dropped`).
 
 Tests: `otarEngineTest` (333 checks) adds a member under silence (no HELLO at start, a REKEY stored without its ACK,
-an INVENTORY unanswered, Request keys sent, answers again once silence ends, a ZEROIZE wiping with no ACK) and a net
-control (no answer to a HELLO behind or up to date, Rekey now and its retry sent, a HELLO answered again after), and a
+an INVENTORY unanswered, Ask for the key sent, answers again once silence ends, a ZEROIZE wiping with no ACK) and a net
+control (no answer to a HELLO behind or up to date, Send new key and its retry sent, a HELLO answered again after), and a
 scheduled rekey under silence (its REKEY sent, then its CHANGEOVER to the talkgroup). Each gate was taken out in turn,
 and the scheduled rekey and its CHANGEOVER held back in turn, and the test fails each time.
 
@@ -1134,14 +1155,14 @@ traced in the code before it was fixed; each fix has a test that fails without i
 | Found | Fix |
 |---|---|
 | A cancel run gave up after 10 minutes. A member on air but out of reach meanwhile kept the withdrawn keyset and changed over to it alone by its clock (only a HELLO, at start, would have told it) | The run stays open until 5 minutes past the withdrawn changeover by the clocks (at least 10 minutes), its tries backing off to 1, 2, 5, then every 15 minutes. After a restart net control 1 takes the run up again while the withdrawn keyset is above the active one (`cut_resume`, open 25 hours: its changeover isn't known any more) |
-| Rekey now ended a cancel run before its own checks, so a refused rekey (BUSY) left no run; a scheduled rekey fell due over a cancel run | The cancel run ends only once the new run exists. A schedule waits while any run is open |
-| The net control's own drop of the keyset was asked once and never checked: lost, or made after its clock changed it over | The cancel run asks it again every 2 s until the view shows the keyset gone. If this radio changed over first, the cancel is too late: no more WITHDRAW, the withdrawn number forgotten, and every member sent the key flagged now instead, so the net stays together. Cancel the change is refused within 2 minutes of a changeover by the clocks ("Too close to the change over") |
+| Send new key ended a cancel run before its own checks, so a refused rekey (BUSY) left no run; a scheduled rekey fell due over a cancel run | The cancel run ends only once the new run exists. A schedule waits while any run is open |
+| The net control's own drop of the keyset was asked once and never checked: lost, or made after its clock changed it over | The cancel run asks it again every 2 s until the view shows the keyset gone. If this radio changed over first, the cancel is too late: no more WITHDRAW, the withdrawn number forgotten, and every member sent the key flagged now instead, so the net stays together. Cancel new key is refused within 2 minutes of a changeover by the clocks ("Too close to the key switch") |
 | A member answered DROPPED as soon as it asked its radio task to drop the keyset; its clock could change it over first | DROPPED is answered once the view shows the keyset gone, OLD if it became the active one; asked again twice, then REFUSED (`wd_answer`). The answer is built under the pair keys of the net control that sent the WITHDRAW, worked out again if other traffic came meanwhile |
-| Request keys under radio silence repeated its HELLO every 15 minutes for as long as silence lasted (no answer comes under it) | At most 3 HELLOs under silence; the HELLO waits for silence to end after that |
+| Ask for the key under radio silence repeated its HELLO every 15 minutes for as long as silence lasted (no answer comes under it) | At most 3 HELLOs under silence; the HELLO waits for silence to end after that |
 | A failed send was blamed on every job waiting for an answer (a LOCATE's failure marked the member in the rekey run as failed) | The transport's failure counts only for the job whose message it was (its type and receiver) |
 | A member's INVENTORY answers were built in the REKEY ACK's fields: a REKEY between the two answers took the INVENTORY's echo or keyset | The INVENTORY's answers have their own fields |
 | A withdrawn key stayed in the codeplug when the overlap's erase was running, the job couldn't be posted, or the remove failed; a next keyset replaced by another key ID left its old key | Erases are queued and made one job at a time; a key still there after its remove is queued again; a replaced next keyset's key is queued; a key a keyset names again is kept. The withdrawn key is saved as pending (settings `otar_erase`, [settings-store.md](settings-store.md)) and erased again after a restart |
-| Any net control could cancel, but only net control 1's withdrawn number is known to members' HELLOs and to the next rekey | Cancel the change is net control 1's (the authority, 10) alone ("Only net control 1 cancels"); members take WITHDRAW from it alone |
+| Any net control could cancel, but only net control 1's withdrawn number is known to members' HELLOs and to the next rekey | Cancel new key is net control 1's (the authority, 10) alone ("Only net control 1 cancels"); members take WITHDRAW from it alone |
 | After a move, an ACK of the REKEY sent before it could still count when another request made that member's ACKs wanted | Move clears each member's last message number, so only an answer to the moved REKEY counts |
 | A REKEY's changeover past the radio's 24-bit minute count would wrap | Refused |
 | A catch-up REKEY, NETCHAN or WITHDRAW queued in answer to a HELLO went out after radio silence began | Dropped when silence begins |
@@ -1154,18 +1175,18 @@ still hold).
 
 Tests: `otarEngineTest` (420 checks) adds the cancel run past 10 minutes and its back-off, a cancel too late refused,
 the own drop lost and asked again, a cancel overtaken by the clock turned into the key flagged now, a schedule over a
-cancel run, a LOCATE's failure during a rekey's ACK, a stale ACK after a move with Ask its keys outstanding, a backup
+cancel run, a LOCATE's failure during a rekey's ACK, a stale ACK after a move with Check its key outstanding, a backup
 net control refused, the member's DROPPED held until the drop and OLD when the clock came first, a changeover past 24
 bits refused, an INVENTORY and a REKEY interleaved, a WITHDRAW from a backup net control ignored, and three HELLOs only
-for Request keys under silence. `radioCoreTest` adds the withdrawn key erased while the overlap's erase runs, the
+for Ask for the key under silence. `radioCoreTest` adds the withdrawn key erased while the overlap's erase runs, the
 pending erase saved and cleared, and a replaced next key erased. Every fix was taken out in turn, and a test fails each
 time.
 
 ## 29. Every action on one member (as built, 2026-11-27)
 
-The member screen (Net > Members > a member) now holds everything the net does to one radio: Rank, Revoke, Wipe its
-keys, Ask its keys, Get location, **Wipe the radio** (7.10), **Radio silence** (7.11) and **Silent revoke** (7.12).
-Revoke, Silent revoke and both wipes wait for OK. The Net screen gains **Remote silence**, after Share location.
+The member screen (Net > Members > a member) now holds everything the net does to one radio: Rank, Remove, Wipe its
+keys, Check its key, Get location, **Wipe whole radio** (7.10), **Radio silence** (7.11) and **Remove silently** (7.12).
+Remove, Remove silently and both wipes wait for OK. The Net screen gains **Allow silencing**, after Allow locating.
 
 New: messages 14 (SILENCE) and 15 (WIPE), ACK results 12 and 13, the REKEY flag drop (bit 2), the radio request
 `RADIO_OTAR_DROP_PREV` (`radio_aes.c`: the previous keyset ended at once, its key erased), `ui_svc_wipe_all_start`
@@ -1182,7 +1203,7 @@ net's, while the others went on), but the radio joined again stayed on the throw
 
 Tests: `otarEngineTest` (539 checks) adds WIPE refused and taken (the whole radio wiped after its ACK, not Clear all
 keys) and sent as WIPE; SILENCE on answered before silence starts, no answer while silent, off ending only the net
-control's silence and never the user's own, a silence the user ended becoming theirs, Remote silence off refused and
+control's silence and never the user's own, a silence the user ended becoming theirs, Allow silencing off refused and
 set on again at a join, and the net control's tries, answers and "no answer"; a REKEY flagged drop changing over and
 erasing the old key at once (and without drop keeping the overlap); a silent revoke's throwaway key (to the member
 alone, above the net's number, a key ID the net doesn't use, never stored), the member revoked with no ROSTER to it,
@@ -1197,14 +1218,14 @@ for 10 minutes.
 ### 30.1 Asking for keys on the net's voice
 
 A member that missed a rekey (off, out of range, or on another channel while the rekey went out) heard the net's voice
-as silence until the next HELLO retry, up to 15 minutes later, or until the user thought of Net > Request keys. A member
+as silence until the next HELLO retry, up to 15 minutes later, or until the user thought of Net > Ask for the key. A member
 that hears the net's voice under a key the radio doesn't hold now asks at once.
 
 | Part | What happens |
 |---|---|
 | What is counted | The call stack counts a call not played for want of the key the call's PI header names, once per call, with the header's algorithm and key ID (`dmr_call_view_t.key_missed`, `_alg`, `_kid`; `rx_enc_dropped`, [dmr-voice.md](dmr-voice.md), counts the bursts). The radio task copies the three into the radio view (`radio_dmr_view_t`). A late entry heard without a PI header names no key and isn't counted: the radio may well hold the key |
 | When the member asks | The count went up, and: the radio is a member (rank 0, not removed) managing keys; the radio is on the channel whose system the radio manages (DMR, an AES channel, the managed system); the call was AES-256 under a key ID that none of the radio's keysets (active, next, previous in the overlap) names; no HELLO is pending; radio silence is off; and the last request of this kind was at least 3 minutes ago (`AUTO_REQ_GAP_MS`) |
-| What goes out | The HELLO of 9, as Request keys sends one but not marked as the user's: unanswered, the usual retries follow (1, 5, then 15 minutes), and radio silence holds them as the silence holds the HELLO at start. The Net screen shows "Asking for keys", then "Keys received" or "Keys up to date" |
+| What goes out | The HELLO of 9, as Ask for the key sends one but not marked as the user's: unanswered, the usual retries follow (1, 5, then 15 minutes), and radio silence holds them as the silence holds the HELLO at start. The Net screen shows "Asking for the key", then "Key received" or "Key up to date" |
 | What doesn't ask | Traffic on another system or another channel, a call under a key the radio holds (lost for another reason), a call heard under radio silence (no request later either) |
 
 The net's voice under an outsider's key on the same channel makes a member ask at most once every 3 minutes, each
@@ -1219,28 +1240,28 @@ once, with the call's algorithm and key ID.
 
 ### 30.2 Check all members (roll call)
 
-Ask its keys (9) asks one member at a time, from the member's screen: checking a net before a change over meant
-opening each member in turn. Net > **Check all members** asks every member.
+Check its key (9) asks one member at a time, from the member's screen: checking a net before a change over meant
+opening each member in turn. Net > **Check members** asks every member.
 
 | Part | What happens |
 |---|---|
-| Where | A net control's Net screen, after Send the roster and, while a rekey run has the key made, after Move and Cancel the change: row 8, or row 10 during such a run. Rows 1-7 (Change over the net at 6) stay where they were |
-| What goes out | INVENTORY (7, type 5) to each member on the roster but this radio and the revoked, one at a time, as Ask its keys sends one: the answers within 20 s of the send, the active keyset's ACK, then the next keyset's (waited for 8 s more). A member that doesn't answer is asked again after the others, up to 3 times. The member asked least goes first, so every member is asked once before any is asked again |
-| What shows | Roll call: a row per member, the DMR ID and "OK" (this radio's active keyset, the same key), "OK, next 8" (this radio's next keyset too, the same key), "behind: 6", "other key: 7" (the same number under another key, or ahead); the values are short so the DMR ID is never shortened, "no keys" (the member manages none), "no answer", "asking..." or "waiting"; above, "3 of 4 OK" (", checking" while the check runs) and "This radio: keyset 7" |
+| Where | A net control's Net screen, after Send member list and, while a rekey run has the key made, after Move and Cancel new key: row 8, or row 10 during such a run. Rows 1-7 (Switch to new key at 6) stay where they were |
+| What goes out | INVENTORY (7, type 5) to each member on the roster but this radio and the revoked, one at a time, as Check its key sends one: the answers within 20 s of the send, the active keyset's ACK, then the next keyset's (waited for 8 s more). A member that doesn't answer is asked again after the others, up to 3 times. The member asked least goes first, so every member is asked once before any is asked again |
+| What shows | Check members: a row per member, the DMR ID and "OK" (this radio's active keyset, the same key), "OK, next 8" (this radio's next keyset too, the same key), "behind: 6", "other key: 7" (the same number under another key, or ahead); the values are short so the DMR ID is never shortened, "no keys" (the member manages none), "no answer", "asking..." or "waiting"; above, "3 of 4 OK" (", checking" while the check runs) and "This radio: keyset 7" |
 | Running | Back leaves the check running in the engine; the row opens the screen again on the progress. Once done, the answers stay until the row is chosen again, which starts a new check, or the net is left |
-| Alongside | One INVENTORY at a time: Ask its keys says "Still asking" while a check runs. INVENTORY goes during a rekey run (f25d4a0da), and the run's REKEYs take the transport between: a check waits for each answer, the run sends meanwhile |
-| Radio silence | The user starts the check, so the INVENTORYs go ([radio-silence.md](radio-silence.md) 3), as Ask its keys does; members under their own silence don't answer (27) and show "no answer" |
+| Alongside | One INVENTORY at a time: Check its key says "Still asking" while a check runs. INVENTORY goes during a rekey run (f25d4a0da), and the run's REKEYs take the transport between: a check waits for each answer, the run sends meanwhile |
+| Radio silence | The user starts the check, so the INVENTORYs go ([radio-silence.md](radio-silence.md) 3), as Check its key does; members under their own silence don't answer (27) and show "no answer" |
 | Protocol | Nothing new: INVENTORY and the ACKs as before (7.2), the version still 4 |
 
 The answers live in RAM, on the heap (about 770 octets for a full roster, `rollcall_t`), taken at the first check and
 freed when the net is left.
 
-Tests: `otarEngineTest` (489 checks) adds Check all members with three members and one revoked: one INVENTORY in
+Tests: `otarEngineTest` (489 checks) adds Check members with three members and one revoked: one INVENTORY in
 flight, each member asked once before any is asked twice, OK with the next keyset, behind, no answer after 3 tries,
-the revoked member never asked, Ask its keys refused during the check and taken after, a second check refused while
+the revoked member never asked, Check its key refused during the check and taken after, a second check refused while
 the first runs and started again once done (OK alone, another key, no keys), INVENTORY sent under radio silence, a
 rekey run's REKEY sent while the check waits, and Leave forgetting the answers. `uiFlowTest` adds the row (row 8 on a
-net control, row 10 during a rekey, none on a member, "No members" without any), the Roll call screen asking and each
+net control, row 10 during a rekey, none on a member, "No members" without any), the Check members screen asking and each
 answer, the count, Back leaving the check running and a finished check started again. `uiSim --layout` checks the
 screen at every display size.
 
@@ -1250,23 +1271,23 @@ Three findings of an independent review of the engine, each confirmed in the cod
 
 | Found | Fix |
 |---|---|
-| A revoked radio could still be sent the next key. The run's member list was made once, at Rekey now, and a run stays open until its changeover (up to a day). The net control with the run open answered its own Revoke "A rekey is running"; a revoke by another net control was stored, and the run kept sending. The revoked radio's HELLO got the run's REKEY at once, and outside a run was answered "up to date" | The roster is read before every REKEY and WITHDRAW of a run and for every HELLO (`member_ok`): a radio revoked or gone from the roster leaves the run (`rk_drop`) and its HELLO is dropped unanswered. Revoke and Silent revoke no longer wait for a rekey run: the radio leaves the run in the same call, before the roster write, and a revoke's one entry goes to the net between the run's REKEYs (the run sends nothing between a ROSTER or a throwaway REKEY and its ACK). A ROSTER from another net control that revokes takes the radio out of this radio's run as it is accepted. Rank changes, Take over, Send the roster and the net's channel still wait for the run |
-| What Net status shows | The revoked radio's row goes and the count is of the others ("Key 38: 1 of 1 have it"); Members shows it "revoked". A cancel run ends once the others dropped the key |
+| A revoked radio could still be sent the next key. The run's member list was made once, at Send new key, and a run stays open until its changeover (up to a day). The net control with the run open answered its own Revoke "A new key is going out"; a revoke by another net control was stored, and the run kept sending. The revoked radio's HELLO got the run's REKEY at once, and outside a run was answered "up to date" | The roster is read before every REKEY and WITHDRAW of a run and for every HELLO (`member_ok`): a radio revoked or gone from the roster leaves the run (`rk_drop`) and its HELLO is dropped unanswered. Remove and Remove silently no longer wait for a rekey run: the radio leaves the run in the same call, before the roster write, and a revoke's one entry goes to the net between the run's REKEYs (the run sends nothing between a ROSTER or a throwaway REKEY and its ACK). A ROSTER from another net control that revokes takes the radio out of this radio's run as it is accepted. Rank changes, Take over, Send member list and the net's channel still wait for the run |
+| What Key status shows | The revoked radio's row goes and the count is of the others ("Key 38: 1 of 1 have it"); Members shows it "removed". A cancel run ends once the others dropped the key |
 | A revoked radio and WITHDRAW | Not sent (7.9): the net tells a revoked radio nothing more, as at its HELLO (`wd_send`), and a cancelled key is never used |
-| What a revoke can't do | Take back a key the radio already took from the open run. Net status showed it "OK" before the revoke: Cancel the change, then Rekey now, or a rekey after the changeover (7.5). The Revoke prompt doesn't say so yet |
+| What a revoke can't do | Take back a key the radio already took from the open run. Key status showed it "OK" before the revoke: Cancel new key, then Send new key, or a rekey after the changeover (7.5). The Revoke prompt doesn't say so yet |
 | Joining a net kept the last net's roster: join only added the net control joined at. A radio that had been in net A (then wiped with keys only, or passed on) and joined net B still listed A's net controls, and whoever held one of their keys could wipe, silence, rekey or locate it in B | Join empties the roster, then stores the new net control (`otar_roster_join`, one storage job). The net goes into the settings only after both: a power cut on the way leaves the radio in no new net with an emptied or part-emptied roster, which nobody can use, never the new net with an old net control listed. An entry that can't be removed fails the join ("write failed") and the new net control isn't stored |
-| The keys-only wipe, Clear all keys and a net control's ZEROIZE left the roster and the net's other traces | They remove the roster records (0x1E00-0x1E3F) with the keys, in the same journaled rewrite, and clear the net's channel, the net controls' IDs and message numbers, a withdrawn keyset and an open run from the settings ([zeroize.md](zeroize.md) 4.1). This radio's own message number is kept: it only goes up |
-| A net control restarted during a rekey run (a battery swap) kept the next key and changed over on time, but sent the key to nobody else and no CHANGEOVER: only a cancel run was taken up again. Members not yet reached were left to notice by themselves (30.1) | The run is remembered: `settings_t.otar_run` (two octets that were reserved, [settings-store.md](settings-store.md)) holds a flag and the key ID from the moment the radio holds the key it made as its next keyset, until the run ends (the changeover, Cancel the change, or leaving the net). At the start a net control that finds the mark and still holds that key as its next keyset builds the run again (`rk_resume`): the key from the key store, the number and changeover from its keysets, every member on the roster not revoked. Who had the key isn't known any more, so each is sent the REKEY again, one at a time with the usual wait for its ACK: a member holding it answers "held" (7.2) and counts. When the changeover came while it was off, it sends the CHANGEOVER and has no run. With a changeover by the clock and no clock yet (before a GPS fix), it waits for the clock: it can't tell whether the changeover has passed, and members that changed over would answer every REKEY "old", minute after minute. TIME goes out first when the changeover is by the clocks, as at a rekey (7.4) |
+| The keys-only wipe, Wipe all keys and a net control's ZEROIZE left the roster and the net's other traces | They remove the roster records (0x1E00-0x1E3F) with the keys, in the same journaled rewrite, and clear the net's channel, the net controls' IDs and message numbers, a withdrawn keyset and an open run from the settings ([zeroize.md](zeroize.md) 4.1). This radio's own message number is kept: it only goes up |
+| A net control restarted during a rekey run (a battery swap) kept the next key and changed over on time, but sent the key to nobody else and no CHANGEOVER: only a cancel run was taken up again. Members not yet reached were left to notice by themselves (30.1) | The run is remembered: `settings_t.otar_run` (two octets that were reserved, [settings-store.md](settings-store.md)) holds a flag and the key ID from the moment the radio holds the key it made as its next keyset, until the run ends (the changeover, Cancel new key, or leaving the net). At the start a net control that finds the mark and still holds that key as its next keyset builds the run again (`rk_resume`): the key from the key store, the number and changeover from its keysets, every member on the roster not revoked. Who had the key isn't known any more, so each is sent the REKEY again, one at a time with the usual wait for its ACK: a member holding it answers "held" (7.2) and counts. When the changeover came while it was off, it sends the CHANGEOVER and has no run. With a changeover by the clock and no clock yet (before a GPS fix), it waits for the clock: it can't tell whether the changeover has passed, and members that changed over would answer every REKEY "old", minute after minute. TIME goes out first when the changeover is by the clocks, as at a rekey (7.4) |
 | A run started after 24.8 days without a restart sent nothing: each member's "due" was 0, which the wrapping millisecond clock reads as far ahead | Each member is due from the moment the run is made (`rk_fill`), in a rekey, a cancel run taken up and a rekey taken up |
 
 A resumed run costs one REKEY and one ACK per member, once, paced as any run; a member that doesn't answer is tried
 every minute as before.
 
 Tests: `otarEngineTest` (825 checks, with a run and both kinds of run taken up at 28 days of uptime) gains a second member and a restart (the engine's RAM state gone, the settings,
-key store and roster kept): Revoke taken during a run, the radio out of the run and its entry sent while the run is
+key store and roster kept): Remove taken during a run, the radio out of the run and its entry sent while the run is
 open; no retry and no HELLO answer to a radio another net control revoked; no "up to date" to a revoked radio outside
 a run; no WITHDRAW to one in a cancel run, which ends on the others; an ACK still counted for the right member after
-an earlier one left the run; Silent revoke during a run; the roster at a join (the old net's entries gone, a failed
+an earlier one left the run; Remove silently during a run; the roster at a join (the old net's entries gone, a failed
 clear storing nothing); a restart during a run (the same key, number and changeover to every member, one at a time,
 "held" counted, the CHANGEOVER at the changeover, nothing after the next restart), a restart through the changeover,
 a restart without a clock (nothing until it has one), a cancelled change taken up as a cancel run, a member revoked before the restart left out. `zeroizeTest` adds the
@@ -1279,19 +1300,19 @@ The review's items 5 to 9, 11 and 12. Each was checked against the code first; a
 
 | Found | Fix |
 |---|---|
-| A wipe (ZEROIZE, WIPE), a SILENCE and the catch-up key for a member's HELLO waited for an open rekey run to end, and a run by the clocks stays open until its changeover, up to a day (25 hours for a cancel run taken up again). A lost radio was wiped a day late. Silent revoke already went during a run (31) | They go during a run, between its REKEYs, one message at a time through the engine's one outgoing message, as LOCATE and INVENTORY do (25). The run doesn't wait for their answers. The time and the net's channel sent after a HELLO go during a run too |
+| A wipe (ZEROIZE, WIPE), a SILENCE and the catch-up key for a member's HELLO waited for an open rekey run to end, and a run by the clocks stays open until its changeover, up to a day (25 hours for a cancel run taken up again). A lost radio was wiped a day late. Remove silently already went during a run (31) | They go during a run, between its REKEYs, one message at a time through the engine's one outgoing message, as LOCATE and INVENTORY do (25). The run doesn't wait for their answers. The time and the net's channel sent after a HELLO go during a run too |
 | The catch-up during a run | A member behind the active key that says HELLO during a run is sent the active key flagged now first; its REKEY of the run follows 20 s later (the time an ACK takes), because the run's key taken first would make it refuse the active one as old (7.1). A member that already holds the run's key as its next keyset gets no catch-up for that reason: it changes over with the net, as before |
 | Old traffic keys could stay in the codeplug. When the overlap ended while the storage job slot held another write, the erase was given up for good ("the keys stay"). And a changeover while an erase was still waiting, with an older previous keyset in its overlap, overwrote that keyset's key IDs before they were erased | The previous keyset's key IDs go through the same queue as a withdrawn key (`erase_later`, `radio_aes.c`): erased at a later poll, after an erase still running, asked again while the job slot is taken, and never a key a keyset names |
 | The job slot itself was tested and then set without a lock, and is posted from the UI task (priority 1) and the radio task (4): the radio task could take the slot between the two, and the UI's set then replaced its job, which never ran while the radio task waited for it (no key erased from then on) | The test and set are one critical section (`storage_job_enter` / `storage_job_exit`, `storage_rtos.c`; empty in the host tests, which post from one thread) |
 | Leave zeroed the key pair in the live settings only: the settings ring's older records still held it until they were overwritten | After Leave the ring is scrubbed as the emergency wipe scrubs it (`settings_scrub`, [zeroize.md](zeroize.md) 4.1): a storage job, a second or so, eight sector erases on a DM-32, once per Leave; tried three times when it fails. A power cut during that second loses the settings (they return to their defaults), as during a wipe: see the open points below |
 | A radio told it is revoked kept its key pair until its user chose Leave | The key pair goes when the revoke is stored, after the answer was built under the pair keys, and the ring is scrubbed the same way. The radio still shows "Removed from the net" until it leaves; joining again makes a new key pair, as it always did. A net control's ZEROIZE (keys only) needed nothing: that wipe scrubs the ring already |
 | A clock set back froze the schedule. With the clock ahead when the schedule was set (a time set by hand, a wrong board clock) and set right later (GPS), the next rekey stayed that far in the future | The next rekey is never more than one interval away: further than that, it is set to one interval from now (`sched_tick`) |
-| A next keyset that never changed over (a rekey by hand nobody changed over, another net control's, one whose changeover is far away) held the schedule back with nothing shown | `ui_net_view_t.sched_held`: the schedule is due and waits for a next keyset or a run. The Net screen says "Rekey due: change over first" in place of "Next rekey:" and its date |
-| A rekey by the clocks made while the clock was ahead kept its changeover that far away after the clock was set right, on every member | The net control that has the run open times the changeover again, the time the run asked for from now, when it finds it more than 10 minutes further away than that (`rk_step`); every member is sent the REKEY again as at Move the change (7.9), and one holding the key takes the new time with its "held". A run taken up after a restart counts from what was left then. A member that was off keeps the old time until its HELLO, which gets the REKEY (in the run) or the active key (after the changeover) |
+| A next keyset that never changed over (a rekey by hand nobody changed over, another net control's, one whose changeover is far away) held the schedule back with nothing shown | `ui_net_view_t.sched_held`: the schedule is due and waits for a next keyset or a run. The Net screen says "New key due: switch first" in place of "Next rekey:" and its date |
+| A rekey by the clocks made while the clock was ahead kept its changeover that far away after the clock was set right, on every member | The net control that has the run open times the changeover again, the time the run asked for from now, when it finds it more than 10 minutes further away than that (`rk_step`); every member is sent the REKEY again as at Change switch time (7.9), and one holding the key takes the new time with its "held". A run taken up after a restart counts from what was left then. A member that was off keeps the old time until its HELLO, which gets the REKEY (in the run) or the active key (after the changeover) |
 | After 49.7 days without a restart a clock set once (by hand, by TIME, by the board's clock at the start) jumped back 49.7 days: the millisecond clock wrapped | The radio task moves the clock's base up to now once it is 24 days old (`utc_clock_keep`) |
 | A member without a clock that missed the three CHANGEOVER copies held the next key (so it heard the net) and went on transmitting under the old one, which the others drop after the overlap. It never asked: asking by itself (30.1) is for a key it doesn't hold | The radio task counts the calls heard under the managed system's next keyset's key (`radio_otar_view_t.next_heard`, once per call). Nobody transmits under a key before the net changed over to it, so on such a call from a radio on the roster (not revoked) the member says HELLO, within the 3 minute limit of 30.1; its net control's answer, the active key flagged now, changes it over. Not when its own clock changes it over within 2 minutes (a member whose clock runs a little ahead is heard under the next key by all the others) |
 | TIME with the answer | A HELLO says when its sender has no clock (flags bit 1, 7); the net control then sends it TIME after the answer, if it has a clock itself. A radio from before reads only bit 0 and sends bit 1 clear, so nothing changes for it. The protocol version stays 4 |
-| Every member asked at the same instant: the HELLO 20 s after a start of the whole net, each retry, and the HELLO on a call nobody could decrypt. A net control works on one HELLO per 2 s and answers 8 per 2 minutes | A HELLO the radio sends by itself waits a slot of 2 s picked by its DMR ID among as many slots as the roster has entries, at most 30 (a minute): the start, every retry, and both kinds of asking by itself. Request keys from the menu doesn't wait. A net of 4 spreads over 8 s, one of 30 over a minute |
+| Every member asked at the same instant: the HELLO 20 s after a start of the whole net, each retry, and the HELLO on a call nobody could decrypt. A net control works on one HELLO per 2 s and answers 8 per 2 minutes | A HELLO the radio sends by itself waits a slot of 2 s picked by its DMR ID among as many slots as the roster has entries, at most 30 (a minute): the start, every retry, and both kinds of asking by itself. Ask for the key from the menu doesn't wait. A net of 4 spreads over 8 s, one of 30 over a minute |
 | A rekey whose key was made while the net control transmitted was given up after 30 s, though the radio task had only held the request back until the over ended. It then made the key its next keyset with no run: the net control changed over alone | The 30 s don't count while the radio transmits or PTT is held. When the run is given up all the same, the engine asks the radio task to drop that key by name (DROP_NEXT), and the radio task makes its requests in the order asked: one that comes after the over, before the held ones are made, goes behind them. So the key can't become the next keyset after the engine gave it up |
 | The schedule moved on when a scheduled rekey was asked for, also when that run never started | It moves on when the run has its key as the next keyset. A scheduled rekey that didn't start is tried again 10 minutes later |
 | The radio task holds four requests over an over; a fifth was dropped silently, and a net control's DROP_NEXT, asked again every 2 s, filled the four during a long over | A request already held isn't held twice. One that finds no room is counted: `otar.defer_lost` on the debug link |
@@ -1330,10 +1351,10 @@ screen, the banner and the channel change, at every display size. DM-32UV: +2.5 
 stack fits.
 
 **On air, 2026-11-28 night**, net A9DC on four DM-32UVs: net control 1 4678512 and members 4675810 and 4674131 with a
-copy of AES TEST on timeslot 2 (AES TEST 2, channel 85, the same key), member 4674719 without it. Move the net to AES
+copy of AES TEST on timeslot 2 (AES TEST 2, channel 85, the same key), member 4674719 without it. Move net to channel to AES
 TEST 2: the two members took it and went there within 8 and 16 s, 4674719 answered no channel and stayed, the net
-control counted "Move: 2 moved, no channel there 1" and went last. A member's Request keys on AES TEST 2 was answered
-("Keys up to date"). Moved back to AES TEST: every radio there. Three faults found and fixed on the way: the banner
+control counted "Move: 2 moved, no channel there 1" and went last. A member's Ask for the key on AES TEST 2 was answered
+("Key up to date"). Moved back to AES TEST: every radio there. Three faults found and fixed on the way: the banner
 gone after 8 s unseen (now held until Back), the net's own channel offered in the list (now left out), and a HELLO's
 answer after a move sent as MOVE (the member moved again, its banner back; now NETCHAN). The hourly rekey (keyset 36)
 ran on this build before the second run. Not tried through a repeater (23.5).

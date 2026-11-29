@@ -7291,7 +7291,7 @@ static const set_item_t s_privacy[] = {
 	LIST(TRN(SET_LABEL_WIPE_AFTER, "Wipe after"), "emergency zeroize wrong codes", UI_SET_WIPE_TRIES, v_wipe_tries,
 		n_wipe_tries),
 	// Every key erased now, the channels kept (zeroize.md 3.2): the wipe's keys only steps, always after a confirmation
-	ACTION(TRN(SET_LABEL_CLEAR_KEYS, "Clear all keys"), "erase delete keys zeroize privacy aes", SA_CLEAR_KEYS),
+	ACTION(TRN(SET_LABEL_CLEAR_KEYS, "Wipe all keys"), "erase delete keys zeroize privacy aes", SA_CLEAR_KEYS),
 #endif
 #if CONFIG_KEY_PIN
 	// The key PIN (key-pin.md 7): typed before this group or Tools > Key fill opens. Before Radio silence, which stays
@@ -9063,7 +9063,7 @@ static void kfm_item(uint16_t i, ui_item_t *it)
 	static const tr_id_t names[KFM_COUNT] = { TRN(KF_ROW_RECEIVE, "Receive a key"), TRN(KF_ROW_SEND, "Send a key"),
 						  TRN(GK_ROW_RECEIVE, "Receive group key"),
 						  TRN(GK_ROW_GENERATE, "Generate a key"),
-						  TRN(NK_ROW, "Net keys"), TRN(NET_ROW, "Net") };
+						  TRN(NK_ROW, "Key updates"), TRN(NET_ROW, "Net") };
 	if (i >= KFM_COUNT)
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
@@ -9456,7 +9456,7 @@ static const ui_scr_def_t key_gen_screen = {
 #endif
 
 #if CONFIG_OTAR
-// ======================= Tools > Key fill > Net keys (docs/spec/otar.md 8, phase 1) =======================
+// ======================= Tools > Key fill > Key updates, was Net keys (docs/spec/otar.md 8, phase 1) =======================
 // The managed system's keysets: the key in use, the next one and when it takes over (at a UTC time by the radio's
 // clock, or by hand), the radio's clock. Off: one row, which manages the channel on view's system with its key. On:
 // the rows below. Digits are typed on this screen for a key ID or the clock (nk_entry)
@@ -9551,7 +9551,7 @@ static void nk_item(uint16_t i, ui_item_t *it)
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
 	switch (nk_row(i)) {
-	case NK_MANAGE: sb_str(&b, TR(NK_MANAGE, "Manage keys")); break;
+	case NK_MANAGE: sb_str(&b, TR(NK_MANAGE, "Turn on key updates")); break;
 	case NK_NEXT:
 		sb_str(&b, TR(NK_NEXT, "Next key: "));
 		if (o->has_next)
@@ -9560,13 +9560,13 @@ static void nk_item(uint16_t i, ui_item_t *it)
 			sb_str(&b, TR(NK_NONE, "none"));
 		break;
 	case NK_WHEN:
-		sb_str(&b, TR(NK_WHEN, "Change over: "));
+		sb_str(&b, TR(NK_WHEN, "Key switch: "));
 		nk_when_text(&b, nk_mins[nk_when]);
 		break;
-	case NK_NOW: sb_str(&b, TR(NK_NOW, "Change over now")); break;
+	case NK_NOW: sb_str(&b, TR(NK_NOW, "Switch to next key")); break;
 	case NK_DROP: sb_str(&b, TR(NK_DROP, "Drop the next key")); break;
 	case NK_CLOCK: sb_str(&b, TR(NK_CLOCK, "Set the clock (UTC)")); break;
-	default: sb_str(&b, TR(NK_STOP, "Stop managing keys")); break;
+	default: sb_str(&b, TR(NK_STOP, "Turn off key updates")); break;
 	}
 	item_num(it, (uint16_t)(i + 1u));
 }
@@ -9590,23 +9590,24 @@ static const char *nk_body(void)
 		return id_body;
 	}
 	if (!o->on) {
-		sb_str(&b, TR(NK_OFF, "Keys not managed"));
+		sb_str(&b, TR(NK_OFF, "Key updates off"));
 		return id_body;
 	}
 	if (nk_ask == NK_STOP) {
-		sb_str(&b, TR(NK_ASK_STOP, "Stop managing keys?"));
+		sb_str(&b, TR(NK_ASK_STOP, "Turn off key updates?"));
 		return id_body;
 	}
 	if (nk_ask != 0) {
-		sb_str(&b, nk_ask == NK_NOW ? TR(NET_ASK_CO, "Change over to key ") : TR(NK_ASK_DROP, "Drop next key "));
+		sb_str(&b, nk_ask == NK_NOW ? TR(NET_ASK_CO, "Switch to key ") : TR(NK_ASK_DROP, "Drop next key "));
 		sb_u32(&b, o->next_kid, 1);
 		sb_str(&b, TR(NET_ASK_CO_END, "?"));
 		return id_body;
 	}
-	sb_str(&b, TR(NK_KEYSET, "Keyset "));
-	sb_u32(&b, o->keyset, 1);
-	sb_str(&b, TR(NK_KEY, ": key "));
+	// "In use: key 77, no. 2": the key ID, then the keyset number (otar.md 8), the net's running count of its keys
+	sb_str(&b, TR(NK_KEY, "In use: key "));
 	sb_u32(&b, o->kid, 1);
+	sb_str(&b, TR(NK_KEYSET, ", no. "));
+	sb_u32(&b, o->keyset, 1);
 	sb_chr(&b, '\n');
 	if (o->has_next) {
 		sb_str(&b, TR(NK_NEXT_KEY, "Next: key "));
@@ -9658,9 +9659,9 @@ static void nk_select(uint16_t i, bool hold)
 		if (v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0 &&
 		    ui_svc_aes_key_there(v->ch.system, (uint8_t)(v->ch.aes_ref - 1u))) {
 			radio_req_otar(RADIO_OTAR_START, (uint8_t)(v->ch.aes_ref - 1u));
-			ui_toast(TR(NK_STARTED, "Managing this channel's keys"));
+			ui_toast(TR(NK_STARTED, "Key updates on"));
 		} else {
-			ui_toast(TR(NK_NEEDS_AES, "Manage keys on an AES channel with its key"));
+			ui_toast(TR(NK_NEEDS_AES, "Needs an AES channel with its key"));
 		}
 		break;
 	case NK_NEXT:
@@ -9696,12 +9697,12 @@ static void nk_confirmed(uint8_t row)
 {
 	if (row == NK_STOP) {
 		radio_req_otar(RADIO_OTAR_STOP, 0);
-		ui_toast(TR(NK_STOPPED, "Keys not managed now"));
+		ui_toast(TR(NK_STOPPED, "Key updates off"));
 	} else if (!nk_view()->has_next) {
 		ui_toast(TR(NK_WHY_NO_NEXT, "No next key"));
 	} else if (row == NK_NOW) {
 		radio_req_otar(RADIO_OTAR_NOW, 0);
-		ui_toast(TR(NK_CHANGED, "Changed over"));
+		ui_toast(TR(NK_CHANGED, "Key switched"));
 	} else {
 		radio_req_otar(RADIO_OTAR_CLEAR_NEXT, 0);
 	}
@@ -9793,7 +9794,7 @@ static void nk_enter(void)
 // ======================= Tools > Key fill > Net (docs/spec/otar.md 5, 6, phase 2) =======================
 // This radio's net and key pair. Not in a net: 1 Start a net (this radio net control 1), 2 Join a net (key fill with
 // the net control's radio). In a net: 1 Members, 2 Add a member (net control: its DMR ID typed, then key fill), 3 Leave.
-// The net control's rows add Rekey now, Key change (when the rekey's changeover falls: Net keys' choices, 5 min first),
+// The net control's rows add Send new key (Rekey now), Key switch (when the rekey's changeover falls: Key updates' choices, 5 min first),
 // Net status and Change over the net; a member's are Members and Leave the net
 // The fingerprint is the radio's public key's, which another radio's Members list shows for it
 enum { NET_START, NET_JOIN, NET_MEMBERS, NET_ADD, NET_REKEY, NET_RK_WHEN, NET_STATUS, NET_CHANGE_OVER, NET_ROSTER,
@@ -9917,16 +9918,16 @@ static void net_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[] = { TRN(NET_START, "Start a net"), TRN(NET_JOIN, "Join a net"),
 					 TRN(NET_MEMBERS, "Members"), TRN(NET_ADD, "Add a member"),
-					 TRN(NET_REKEY, "Rekey now"), TRN(NET_KEY_CHANGE, "Key change"),
-					 TRN(NET_STATUS, "Net status"), TRN(NET_CHANGE_OVER, "Change over the net"),
-					 TRN(NET_ROSTER, "Send the roster"), TRN(NET_TAKE_OVER, "Take over"),
-					 TRN(NET_REMOTE_WIPE, "Remote wipe"), TRN(NET_ACCEPT, "Accept the take over"),
+					 TRN(NET_REKEY, "Send new key"), TRN(NET_KEY_CHANGE, "Key switch"),
+					 TRN(NET_STATUS, "Key status"), TRN(NET_CHANGE_OVER, "Switch to new key"),
+					 TRN(NET_ROSTER, "Send member list"), TRN(NET_TAKE_OVER, "Take over"),
+					 TRN(NET_REMOTE_WIPE, "Allow wiping"), TRN(NET_ACCEPT, "Accept the take over"),
 					 TRN(NET_REFUSE, "Refuse the take over"), TRN(NET_LEAVE, "Leave the net"),
-					 TRN(NET_SCHED, "Rekey every"), TRN(NET_TIME, "Send the time"),
-					 TRN(NET_REQUEST, "Request keys"), TRN(NET_SHARE_LOC, "Share location"),
-					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Move the change"),
-					 TRN(NET_CANCEL, "Cancel the change"), TRN(NET_CHECK, "Check all members"),
-					 TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_GO, "Move the net") };
+					 TRN(NET_SCHED, "New key every"), TRN(NET_TIME, "Send the time"),
+					 TRN(NET_REQUEST, "Ask for the key"), TRN(NET_SHARE_LOC, "Allow locating"),
+					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Change switch time"),
+					 TRN(NET_CANCEL, "Cancel new key"), TRN(NET_CHECK, "Check members"),
+					 TRN(NET_REMOTE_SILENCE, "Allow silencing"), TRN(NET_GO, "Move net to channel") };
 	uint8_t row = net_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	if (row == NET_RK_WHEN) {
@@ -9981,7 +9982,7 @@ static const char *net_body(void)
 	}
 	if (net_ask == NET_CHANGE_OVER) {
 		const radio_view_t *v = ui_view();
-		sb_str(&b, TR(NET_ASK_CO, "Change over to key "));
+		sb_str(&b, TR(NET_ASK_CO, "Switch to key "));
 		sb_u32(&b, v->otar.next_kid, 1);
 		sb_str(&b, TR(NET_ASK_CO_END, "?"));
 		sb_chr(&b, '\n');
@@ -10017,11 +10018,11 @@ static const char *net_body(void)
 		}
 		sb_str(&b, TR(NET_PEND_NC, "NC "));
 		sb_u32(&b, net_ask == NET_TAKE_OVER ? net_ask_n : n.pend_lost, 1);
-		sb_str(&b, TR(NET_ASK_REVOKED, " is revoked for good"));
+		sb_str(&b, TR(NET_ASK_REVOKED, " is removed for good"));
 		return id_body;
 	}
-	if (net_ask == NET_SCHED) {	// "Rekey every: 6 hours? Up/Down changes it"
-		sb_str(&b, TR(NET_SCHED, "Rekey every"));
+	if (net_ask == NET_SCHED) {	// "New key every: 6 hours? Up/Down changes it"
+		sb_str(&b, TR(NET_SCHED, "New key every"));
 		sb_str(&b, ": ");
 		net_sched_text(&b, net_sched_days[net_ask_n]);
 		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
@@ -10033,7 +10034,7 @@ static const char *net_body(void)
 		sb_str(&b, TR(NET_REKEY_TO, "Key "));
 		sb_u32(&b, r.kid, 1);
 		if (net_ask == NET_MOVE) {
-			sb_str(&b, TR(NET_ASK_MOVE, ": change over "));
+			sb_str(&b, TR(NET_ASK_MOVE, ": switch "));
 			nk_when_text(&b, nk_mins[net_rk_when]);
 			sb_str(&b, TR(NET_ASK_MOVE_END, "? Every member is told"));
 		} else {
@@ -10096,9 +10097,9 @@ static const char *net_body(void)
 			}
 			if (n.rank == 0 && n.hello != UI_HELLO_NONE) {	// its request for keys (otar.md 9)
 				sb_chr(&b, '\n');
-				sb_str(&b, n.hello == UI_HELLO_ASKING ? TR(NET_HELLO_ASKING, "Asking for keys") :
-					   n.hello == UI_HELLO_CURRENT ? TR(NET_HELLO_CURRENT, "Keys up to date") :
-					   TR(NET_HELLO_GOT, "Keys received"));
+				sb_str(&b, n.hello == UI_HELLO_ASKING ? TR(NET_HELLO_ASKING, "Asking for the key") :
+					   n.hello == UI_HELLO_CURRENT ? TR(NET_HELLO_CURRENT, "Key up to date") :
+					   TR(NET_HELLO_GOT, "Key received"));
 			}
 		}
 	} else {
@@ -10114,10 +10115,10 @@ static const char *net_body(void)
 	if (n.in_net && n.rank != 0 && n.sched_held) {
 		// Due, and held back by a next key not changed over yet (otar.md 32): the schedule stood still, nothing said
 		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_SCHED_HELD, "Rekey due: change over first"));
+		sb_str(&b, TR(NET_SCHED_HELD, "New key due: switch first"));
 	} else if (n.in_net && n.rank != 0 && n.sched_days != 0 && n.sched_at != 0) {
 		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_SCHED_NEXT, "Next rekey: "));
+		sb_str(&b, TR(NET_SCHED_NEXT, "Next new key: "));
 		nk_time(&b, n.sched_at, true);
 	}
 	ui_roster_view_t r;
@@ -10129,7 +10130,7 @@ static const char *net_body(void)
 		else if (r.chan_only)
 			sb_str(&b, r.on ? TR(NET_CHAN_ON, "Channel: sending, ") : TR(NET_CHAN_DONE, "Channel: "));
 		else
-			sb_str(&b, r.on ? TR(NET_ROSTER_ON, "Roster: sending, ") : TR(NET_ROSTER_DONE, "Roster: "));
+			sb_str(&b, r.on ? TR(NET_ROSTER_ON, "List: sending, ") : TR(NET_ROSTER_DONE, "List: "));
 		sb_u32(&b, r.sent, 1);
 		sb_str(&b, r.move ? TR(NET_GO_MOVED, " moved") : TR(NET_ROSTER_SENT, " sent"));
 		if (r.failed != 0) {
@@ -10161,10 +10162,10 @@ static void net_confirmed(uint8_t row)
 	const radio_view_t *v = ui_view();
 	if (row == NET_CHANGE_OVER) {
 		switch (ui_svc_net_change_over(v)) {
-		case UI_NET_OK: ui_toast(TR(NET_CHANGING, "Changing the net over")); break;
+		case UI_NET_OK: ui_toast(TR(NET_CHANGING, "Switching to the new key")); break;
 		case UI_NET_NOT_NC: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
 		case UI_NET_NO_TG: ui_toast(TR(NET_WHY_TG, "Needs a talkgroup as the target")); break;
-		default: ui_toast(TR(NET_WHY_NO_NEXT, "No next key to change over to")); break;
+		default: ui_toast(TR(NET_WHY_NO_NEXT, "No new key to switch to")); break;
 		}
 	} else if (row == NET_LEAVE) {
 		ui_svc_net_leave();
@@ -10173,9 +10174,9 @@ static void net_confirmed(uint8_t row)
 		uint8_t lost = 0;
 		uint8_t r = ui_svc_net_take_over(v, &lost);
 		if (r == UI_NET_OK)
-			ui_toast(TR(NET_TOOK_OVER, "Take over sent: rekey next"));
+			ui_toast(TR(NET_TOOK_OVER, "Take over sent: send a new key"));
 		else if (r == UI_NET_BUSY)
-			ui_toast(TR(NET_WHY_BUSY, "A rekey is running"));
+			ui_toast(TR(NET_WHY_BUSY, "A new key is going out"));
 		else
 			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
 	} else if (row == NET_ACCEPT) {
@@ -10200,16 +10201,16 @@ static void net_confirmed(uint8_t row)
 		else if (r == UI_NET_NOT_FIRST)
 			ui_toast(TR(NET_WHY_CANCEL_FIRST, "Only net control 1 cancels"));
 		else if (r == UI_NET_TOO_LATE)
-			ui_toast(TR(NET_WHY_TOO_LATE, "Too close to the change over"));
+			ui_toast(TR(NET_WHY_TOO_LATE, "Too close to the key switch"));
 		else
-			ui_toast(TR(NET_NO_REKEY, "No rekey running"));
+			ui_toast(TR(NET_NO_REKEY, "No new key going out"));
 	} else if (row == NET_GO) {
 		switch (ui_svc_net_move_net(v, net_go_num)) {
 		case UI_NET_OK: ui_toast(TR(NET_GO_SENDING, "Moving the net")); break;
 		case UI_NET_NOT_AES: ui_toast(TR(NET_WHY_GO_AES, "Needs an AES channel on the net's keys")); break;
-		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Manage this channel's keys first (Net keys)")); break;
+		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Turn on Key updates first")); break;
 		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_GO_FIRST, "Only net control 1 moves the net")); break;
-		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a rekey or the roster is going out")); break;
+		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a key or the member list is going out")); break;
 		default: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
 		}
 	} else if (row == NET_CHAN) {
@@ -10217,7 +10218,7 @@ static void net_confirmed(uint8_t row)
 		case UI_NET_OK: ui_toast(TR(NET_CHAN_SENDING, "Telling every member")); break;
 		case UI_NET_NOT_DMR: ui_toast(TR(NET_WHY_CHAN_DMR, "Needs a DMR channel")); break;
 		case UI_NET_NOT_FIRST: ui_toast(TR(NET_WHY_CHAN_FIRST, "Only net control 1 sets it")); break;
-		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a rekey or the roster is going out")); break;
+		case UI_NET_BUSY: ui_toast(TR(NET_WHY_CHAN_BUSY, "Busy: a key or the member list is going out")); break;
 		default: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
 		}
 	}
@@ -10247,9 +10248,9 @@ static void net_select(uint16_t i, bool hold)
 		switch (ui_svc_net_rekey(v, nk_mins[net_rk_when])) {
 		case UI_NET_OK: ui_push(SCR_NET_STATUS, 0); break;
 		case UI_NET_NOT_NC: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
-		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Manage this channel's keys first (Net keys)")); break;
+		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Turn on Key updates first")); break;
 		case UI_NET_NO_KID: ui_toast(TR(NET_WHY_NO_KID, "No free key ID")); break;
-		default: ui_toast(TR(NET_WHY_BUSY, "A rekey is running")); break;
+		default: ui_toast(TR(NET_WHY_BUSY, "A new key is going out")); break;
 		}
 		break;
 	case NET_RK_WHEN:
@@ -10313,14 +10314,14 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_ROSTER:
 		if (ui_svc_net_roster_send(0) == UI_NET_OK)
-			ui_toast(TR(NET_ROSTER_SENDING, "Sending the roster"));
+			ui_toast(TR(NET_ROSTER_SENDING, "Sending the member list"));
 		else
-			ui_toast(TR(NET_WHY_BUSY, "A rekey is running"));
+			ui_toast(TR(NET_WHY_BUSY, "A new key is going out"));
 		break;
 	case NET_CHANGE_OVER:
 		// Nothing to change over to: said at once, not after a question
 		if (!v->otar.on || !v->otar.has_next)
-			ui_toast(TR(NET_WHY_NO_NEXT, "No next key to change over to"));
+			ui_toast(TR(NET_WHY_NO_NEXT, "No new key to switch to"));
 		else
 			net_ask = NET_CHANGE_OVER;
 		break;
@@ -10350,14 +10351,14 @@ static void net_select(uint16_t i, bool hold)
 	}
 	case NET_GO:
 		if (!v->otar.on)
-			ui_toast(TR(NET_WHY_MANAGE, "Manage this channel's keys first (Net keys)"));
+			ui_toast(TR(NET_WHY_MANAGE, "Turn on Key updates first"));
 		else
 			ui_push(SCR_NET_GO, 0);
 		break;
 	case NET_REQUEST:
 		switch (ui_svc_net_request_keys(v)) {
-		case UI_NET_OK: ui_toast(TR(NET_HELLO_ASKING, "Asking for keys")); break;
-		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Manage this channel's keys first (Net keys)")); break;
+		case UI_NET_OK: ui_toast(TR(NET_HELLO_ASKING, "Asking for the key")); break;
+		case UI_NET_NOT_MANAGED: ui_toast(TR(NET_WHY_MANAGE, "Turn on Key updates first")); break;
 		case UI_NET_BUSY: ui_toast(TR(NM_INV_BUSY, "Still asking")); break;
 		default: ui_toast(TR(NM_WHY_MEMBER, "Not for this radio")); break;
 		}
@@ -10508,7 +10509,7 @@ static void members_item(uint16_t i, ui_item_t *it)
 		sb_u32(&b, rank, 1);
 	}
 	if (ui_svc_net_member_flags(i) & UI_NET_M_REVOKED)
-		sb_str(&b, TR(NET_M_REVOKED, " revoked"));
+		sb_str(&b, TR(NET_M_REVOKED, " removed"));
 	kcv_text(fp, it->value);
 }
 
@@ -10551,10 +10552,10 @@ static uint16_t nm_count(void)
 
 static void nm_item(uint16_t i, ui_item_t *it)
 {
-	static const tr_id_t names[] = { TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Wipe its keys"),
-					 TRN(NM_INV, "Ask its keys"), TRN(NM_LOC, "Get location"),
-					 TRN(NM_WIPE_ALL, "Wipe the radio"), TRN(NM_SILENCE, "Radio silence"),
-					 TRN(NM_SREVOKE, "Silent revoke") };
+	static const tr_id_t names[] = { TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Remove"), TRN(NM_WIPE, "Wipe its keys"),
+					 TRN(NM_INV, "Check its key"), TRN(NM_LOC, "Get location"),
+					 TRN(NM_WIPE_ALL, "Wipe whole radio"), TRN(NM_SILENCE, "Radio silence"),
+					 TRN(NM_SREVOKE, "Remove silently") };
 	uint32_t id;
 	uint8_t r = 0, f = 0, fp[3];
 	(void)nm_member(&id, &r, &f, fp);
@@ -10569,7 +10570,7 @@ static void nm_item(uint16_t i, ui_item_t *it)
 			sb_u32(&b, r, 1);
 		}
 	} else if ((i == NM_REVOKE || i == NM_SREVOKE) && (f & UI_NET_M_REVOKED)) {
-		sb_str(&b, TR(NM_REVOKED, "revoked"));
+		sb_str(&b, TR(NM_REVOKED, "removed"));
 	} else if (i == NM_SILENCE) {
 		// What OK asks next: on, unless the last answer was on
 		bool asked;
@@ -10655,8 +10656,8 @@ static const char *nm_body(void)
 	if (nm_ask != NM_ROWS) {
 		sb_chr(&b, '\n');
 		// A revoked radio is sent no wipe (ui_svc_net_wipe), so the order is said before the revoke
-		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke it for good? If it's lost, wipe it first") :
-			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke? It isn't told. Can't be undone") :
+		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Remove it for good? If it's lost, wipe it first") :
+			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Remove silently? It isn't told. Can't be undone") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Wipe the whole radio? Keys and channels") :
 						   TR(NM_ASK_WIPE, "Wipe its keys? It leaves the net"));
 		return id_body;
@@ -10688,15 +10689,15 @@ static const char *nm_body(void)
 	uint8_t sr = ui_svc_net_silent_revoke_state(id);
 	if (sr != UI_SR_NONE) {
 		sb_chr(&b, '\n');
-		sb_str(&b, sr == UI_SR_SENDING ? TR(NM_SR_SENDING, "Silent revoke: sending") :
-			   sr == UI_SR_DONE ? TR(NM_SR_DONE, "Silent revoke: done") :
-			   TR(NM_SR_UNSURE, "Revoked, no key taken: rekey now"));
+		sb_str(&b, sr == UI_SR_SENDING ? TR(NM_SR_SENDING, "Removing silently") :
+			   sr == UI_SR_DONE ? TR(NM_SR_DONE, "Removed silently") :
+			   TR(NM_SR_UNSURE, "Removed, no key taken: send a new key"));
 	}
 	ui_inv_view_t q;
 	ui_svc_net_inventory_view(id, &q);
 	if (q.state != UI_INV_NONE) {
 		sb_chr(&b, '\n');
-		sb_str(&b, TR(NM_KEYS, "Keys: "));
+		sb_str(&b, TR(NM_KEYS, "Its key: "));
 		if (q.state == UI_INV_ASKING) {
 			sb_str(&b, TR(NM_KEYS_ASKING, "asking"));
 		} else if (q.state == UI_INV_NO_ANSWER) {
@@ -10707,7 +10708,7 @@ static const char *nm_body(void)
 			for (uint8_t k = 0; k < q.n && k < 2u; k++) {
 				if (k != 0)
 					sb_str(&b, ", ");
-				sb_str(&b, TR(NM_KEYSET, "keyset "));
+				sb_str(&b, TR(NM_KEYSET, "no. "));
 				sb_u32(&b, q.keyset[k], 1);
 				sb_str(&b, q.same[k] ? TR(NM_KEY_SAME, " OK") : TR(NM_KEY_OTHER, " differs"));
 			}
@@ -10731,7 +10732,7 @@ static void nm_do(uint16_t i)
 		res = ui_svc_net_set_rank(v, id, nm_rank);
 		ui_toast(res == UI_NET_OK ? TR(NM_RANK_SENT, "Rank sent to the net") :
 			 res == UI_NET_NOT_FIRST ? TR(NM_WHY_FIRST, "Only net control 1 sets ranks") :
-			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A rekey is running") : TR(NM_WHY_MEMBER, "Not for this radio"));
+			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	case NM_REVOKE: {
 		// During a rekey the radio may hold the key being sent, and a revoked radio is sent no WITHDRAW: the change
@@ -10739,10 +10740,10 @@ static void nm_do(uint16_t i)
 		ui_rekey_view_t rk;
 		ui_svc_net_rekey_view(&rk);
 		res = ui_svc_net_revoke(v, id);
-		ui_toast(res == UI_NET_OK ? (rk.on && !rk.cancel ? TR(NM_REVOKED_RK, "Revoked: cancel the change, then rekey") :
-							       TR(NM_REVOKED_T, "Revoked: rekey now to lock it out")) :
+		ui_toast(res == UI_NET_OK ? (rk.on && !rk.cancel ? TR(NM_REVOKED_RK, "Removed: cancel the new key, send another") :
+							       TR(NM_REVOKED_T, "Removed: send a new key to lock it out")) :
 			 res == UI_NET_HIGHER ? TR(NM_WHY_HIGHER, "A higher net control: use Take over") :
-			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A rekey is running") : TR(NM_WHY_MEMBER, "Not for this radio"));
+			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
 	case NM_INV:
@@ -10771,14 +10772,14 @@ static void nm_do(uint16_t i)
 	}
 	case NM_SREVOKE:
 		res = ui_svc_net_silent_revoke(v, id);
-		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Sending it a throwaway key") :
+		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Removing it silently") :
 			 res == UI_NET_HIGHER ? TR(NM_WHY_HIGHER, "A higher net control: use Take over") :
-			 res == UI_NET_NOT_MANAGED ? TR(NM_WHY_NO_KEYS, "This radio manages no keys") :
-			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A rekey is running") : TR(NM_WHY_MEMBER, "Not for this radio"));
+			 res == UI_NET_NOT_MANAGED ? TR(NM_WHY_NO_KEYS, "Key updates are off on this radio") :
+			 res == UI_NET_BUSY ? TR(NET_WHY_BUSY, "A new key is going out") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	default:
 		res = ui_svc_net_wipe(v, id, i == NM_WIPE_ALL);
-		ui_toast(res == UI_NET_OK ? TR(NM_WIPE_SENT, "Wipe sent: done if its Remote wipe is on") :
+		ui_toast(res == UI_NET_OK ? TR(NM_WIPE_SENT, "Wipe sent: done if it allows wiping") :
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
@@ -10911,7 +10912,7 @@ static const char *status_body(void)
 	sbuf_t b;
 	sb_init(&b, id_body, sizeof id_body);
 	if (!r.on) {
-		sb_str(&b, TR(NET_NO_REKEY, "No rekey running"));
+		sb_str(&b, TR(NET_NO_REKEY, "No new key going out"));
 		return id_body;
 	}
 	if (r.presses > 0) {
@@ -10937,10 +10938,10 @@ static const char *status_body(void)
 	sb_str(&b, TR(NET_REKEY_HAVE_IT, " have it"));
 	sb_chr(&b, '\n');
 	if (r.changeover != 0) {
-		sb_str(&b, TR(NET_REKEY_AT, "Change over at "));
+		sb_str(&b, TR(NET_REKEY_AT, "Key switch at "));
 		nk_time(&b, r.changeover, false);
 	} else {
-		sb_str(&b, TR(NET_REKEY_BY_HAND, "Change over by hand"));
+		sb_str(&b, TR(NET_REKEY_BY_HAND, "Key switch by hand"));
 	}
 	return id_body;
 }
@@ -10956,7 +10957,7 @@ static bool status_key(const input_event_t *ev)
 }
 
 static const ui_scr_def_t net_status_screen = {
-	.name = "net-status", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(NET_STATUS_TITLE, "Net status"),
+	.name = "net-status", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(NET_STATUS_TITLE, "Key status"),
 	.hint_fn = net_hint,
 	.count = status_count, .item = status_item, .body = status_body, .key = status_key,
 };
@@ -11021,14 +11022,14 @@ static const char *rc_body(void)
 	if (v->otar.on) {
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NET_THIS_RADIO, "This radio: "));
-		sb_str(&b, TR(NM_KEYSET, "keyset "));
+		sb_str(&b, TR(NM_KEYSET, "no. "));
 		sb_u32(&b, v->otar.keyset, 1);
 	}
 	return id_body;
 }
 
 static const ui_scr_def_t net_rollcall_screen = {
-	.name = "net-rollcall", .flags = SF_LIST, .prefix = TRN(NET_RC_TITLE, "Roll call"), .hint = TRN(HINT_BACK, "Back"),
+	.name = "net-rollcall", .flags = SF_LIST, .prefix = TRN(NET_RC_TITLE, "Check members"), .hint = TRN(HINT_BACK, "Back"),
 	.empty = TRN(NET_RC_NONE, "Nothing checked yet"), .count = rc_count, .item = rc_item, .body = rc_body,
 };
 
@@ -11039,7 +11040,7 @@ static const ui_scr_def_t net_members_screen = {
 };
 
 static const ui_scr_def_t net_keys_screen = {
-	.name = "net-keys", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NK_TITLE, "Net keys"),
+	.name = "net-keys", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NK_TITLE, "Key updates"),
 	.hint_fn = nk_hint,
 	.count = nk_count, .item = nk_item, .select = nk_select, .body = nk_body, .key = nk_key, .enter = nk_enter,
 };
@@ -11189,7 +11190,7 @@ static void wipe_item(uint16_t i, ui_item_t *it)
 {
 	(void)i;
 	str_copy(it->label, sizeof it->label, !wipe_asking() ? TR(WIPE_ROW_AGAIN, "Try again") :
-		wipe_keys_only() ? TR(WIPE_ROW_CLEAR_KEYS, "Clear keys") : TR(WIPE_ROW_NOW, "Wipe now"));
+		wipe_keys_only() ? TR(WIPE_ROW_CLEAR_KEYS, "Wipe keys") : TR(WIPE_ROW_NOW, "Wipe now"));
 	it->flags |= UI_ITEM_WARN;
 }
 
@@ -11201,10 +11202,10 @@ static const char *wipe_body(void)
 	sbuf_t b;
 	sb_init(&b, wipe_text, sizeof wipe_text);
 	if (ui_frame()->arg == WIPE_ASK_KEYS_ONLY) {
-		sb_str(&b, TR(WIPE_ASK_CLEAR_KEYS, "Erase every key now? Channels stay"));
+		sb_str(&b, TR(WIPE_ASK_CLEAR_KEYS, "Wipe every key now? Channels stay"));
 	} else if (ui_frame()->arg == WIPE_ASK) {
-		sb_str(&b, ui_svc_setting_get(UI_SET_WIPE_SCOPE) ? TR(WIPE_ASK_KEYS, "Erase the keys now?") :
-			TR(WIPE_ASK_ALL, "Erase the keys and the codeplug now?"));
+		sb_str(&b, ui_svc_setting_get(UI_SET_WIPE_SCOPE) ? TR(WIPE_ASK_KEYS, "Wipe the keys now?") :
+			TR(WIPE_ASK_ALL, "Wipe the keys and the codeplug now?"));
 	} else if (st == UI_WIPE_FAILED) {
 		// Every step ran; these didn't finish (spec 4.5)
 		static const tr_id_t parts[] = { TRN(WIPE_PART_KEYS, "keys area"), TRN(WIPE_PART_SETTINGS, "settings"),
@@ -11220,7 +11221,7 @@ static const char *wipe_body(void)
 			}
 		}
 	} else if (st == UI_WIPE_DONE) {
-		sb_str(&b, wipe_keys_only() ? TR(WIPE_BODY_KEYS_DONE, "Keys cleared. Restarting") :
+		sb_str(&b, wipe_keys_only() ? TR(WIPE_BODY_KEYS_DONE, "Keys wiped. Restarting") :
 			TR(WIPE_BODY_DONE, "Wiped. Restarting"));
 	} else {
 		sb_str(&b, TR(WIPE_BODY_RUNNING, "Wiping. Don't switch off"));
@@ -11231,7 +11232,7 @@ static const char *wipe_body(void)
 static const char *wipe_hint(void)
 {
 	uint8_t f, st = wipe_now(&f);
-	return ui_frame()->arg == WIPE_ASK_KEYS_ONLY ? TR(WIPE_HINT_CLEAR, "OK clears  Other keys cancel") :
+	return ui_frame()->arg == WIPE_ASK_KEYS_ONLY ? TR(WIPE_HINT_CLEAR, "OK wipes  Other keys cancel") :
 		ui_frame()->arg == WIPE_ASK ? TR(WIPE_HINT_CONFIRM, "OK wipes  Other keys cancel") :
 		st == UI_WIPE_FAILED ? TR(WIPE_HINT_FAILED, "OK again  Back") : "";
 }
@@ -11262,7 +11263,7 @@ static bool wipe_key(const input_event_t *ev)
 // Clear all keys is named for itself: "Emergency Wipe" over it read as if the channels went too
 static const char *wipe_title(void)
 {
-	return wipe_keys_only() ? TR(SET_LABEL_CLEAR_KEYS, "Clear all keys") : TR(WIPE_TITLE, "Emergency Wipe");
+	return wipe_keys_only() ? TR(SET_LABEL_CLEAR_KEYS, "Wipe all keys") : TR(WIPE_TITLE, "Emergency Wipe");
 }
 
 static const ui_scr_def_t wipe_screen = {
