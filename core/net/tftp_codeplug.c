@@ -182,11 +182,9 @@ static bool read_file(uint32_t off, uint8_t *buf, uint16_t len)
 	for (unsigned i = 0; i < REGIONS; i++) {
 		uint32_t lo = off > regions[i].start ? off : regions[i].start;
 		uint32_t hi = off + len < regions[i].end ? off + len : regions[i].end;
-		if (lo < hi && !flash_read(phys(lo), buf + (lo - off), hi - lo)) {
+		// Read with the keys as the cable sees them (key-pin.md 10), in one step: no rewrite of the area in between
+		if (lo < hi && !codeplug_kv_read(phys(lo), buf + (lo - off), hi - lo)) {
 			return false;
-		}
-		if (lo < hi) {
-			codeplug_kv_redact(phys(lo), buf + (lo - off), hi - lo);	// the keys as the cable sees them (key-pin.md 10)
 		}
 	}
 	return true;

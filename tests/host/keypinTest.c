@@ -183,8 +183,7 @@ static void test_backoff(void)
 	now_ms += 60000u;
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);	// the 5th: 120 s
 	CHECK(keypin_wait_ms(now_ms) == 120000u);
-	// The count survives a restart (saved soon, not when changes rest)
-	settings_poll(now_ms);
+	// The count survives a restart, with no settings poll in between (test_stored_first)
 	settings_init();
 	CHECK(keypin_wrong() == 5 && keypin_is_set());
 	// The right PIN after the wait opens and starts the count again
@@ -199,6 +198,126 @@ static void test_backoff(void)
 	CHECK(keypin_wrong() == KEYPIN_WRONG_MAX && keypin_wait_ms(now_ms) == KEYPIN_WAIT_MAX_MS);
 	CHECK(keypin_is_set());				// the bit 0 the count shares an octet with stays
 }
+
+// A restart: what the flash holds is all that is left
+static void restart(void)
+{
+	CHECK(storage_init());
+	settings_init();
+	keypin_init();
+}
+
+// A try is counted in the flash before the PIN is compared (spec 4): a power cut at the moment the radio answers, with
+// no settings poll since, finds it counted. A try that can't be stored isn't compared
+static void test_stored_first(void)
+{
+	fresh();
+	CHECK(keypin_set("2580", 4));
+	CHECK(settings_flush());
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	restart();				// the power cut on "wrong": no poll, no flush
+	CHECK(keypin_is_set() && keypin_wrong() == 1);
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	restart();
+	CHECK(keypin_wrong() == 2);
+	// The right PIN: counted first too, the count starts again at the next poll
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	CHECK(keypin_wrong() == 0);
+	settings_poll(now_ms);
+	restart();
+	CHECK(keypin_wrong() == 0);
+	// A power cut between the right PIN and that poll leaves a try counted, never one too few
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	restart();
+	CHECK(keypin_wrong() == 2);
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	settings_poll(now_ms);
+	// A settings area that takes no write: the try isn't stored, so the PIN isn't compared (the right one neither)
+	// and nothing is counted
+	sim_flash_bad_range(map.settings_addr, map.settings_size);
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_UNSAVED);
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_UNSAVED);
+	CHECK(keypin_wrong() == 0 && keypin_wait_ms(now_ms) == 0);
+	sim_flash_bad_range(0, 0);
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	// At the top of the count nothing is left to store: no write for a try
+	for (int i = 0; i < 20; i++) {
+		now_ms += KEYPIN_WAIT_MAX_MS;
+		(void)keypin_try("1111", 4, now_ms);
+	}
+	settings_stats_t before, after;
+	settings_get_stats(&before);
+	now_ms += KEYPIN_WAIT_MAX_MS;
+	CHECK(keypin_try("1111", 4, now_ms) == KEYPIN_WRONG);
+	settings_get_stats(&after);
+	CHECK(after.saves == before.saves && keypin_wrong() == KEYPIN_WRONG_MAX);
+	// A wrong try costs one save, whatever else waits
+	fresh();
+	CHECK(keypin_set("2580", 4));
+	CHECK(settings_flush());
+	settings_get_stats(&before);
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	settings_get_stats(&after);
+	CHECK(after.saves == before.saves + 1u);
+}
+
+// A radio with no settings area keeps the settings, and the PIN, in RAM: tries work as before, counted there
+static void test_no_store(void)
+{
+	static hal_flash_map_t none;
+	none = map;
+	none.settings_size = 0;
+	sim_flash_create(FLASH_SIZE, &none);
+	(void)storage_init();
+	CHECK(settings_init() == SETTINGS_RAM);
+	keypin_init();
+	CHECK(keypin_set("2580", 4));
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	CHECK(keypin_wrong() == 1);
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
+	CHECK(keypin_wrong() == 0);
+}
+
+#if CONFIG_RADIO_DETOUR
+// A detour's hold (settings_hold) saves nothing and its release puts the settings back: not the key PIN's fields. A
+// wrong try during a hold is stored during it and still counted after it
+static void test_hold(void)
+{
+	fresh();
+	CHECK(keypin_set("2580", 4));
+	CHECK(settings_flush());
+	CHECK(settings_hold());
+	settings_t *st = settings_begin();
+	st->brightness = 40;			// the hold's own change
+	settings_end(now_ms);
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);	// stored, so compared
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	settings_release(true);
+	CHECK(keypin_wrong() == 2 && keypin_is_set());		// the release doesn't start the count again
+	CHECK(SETTINGS_FIELD(brightness) == 100);		// and still drops the rest
+	CHECK(settings_flush());
+	// A power cut during the hold: the tries are in the flash, the hold's change isn't
+	CHECK(settings_hold());
+	st = settings_begin();
+	st->brightness = 40;
+	settings_end(now_ms);
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG);
+	settings_release(false);		// the test's restart: the hold is in RAM
+	restart();
+	CHECK(keypin_wrong() == 3 && SETTINGS_FIELD(brightness) == 100);
+	// A PIN cleared during a hold stays cleared
+	now_ms += KEYPIN_WAIT_MAX_MS;
+	CHECK(settings_hold());
+	keypin_clear();
+	settings_release(true);
+	CHECK(!keypin_is_set());
+	CHECK(settings_flush());
+	restart();
+	CHECK(!keypin_is_set());
+}
+#endif
 
 static void test_reset(void)
 {
@@ -220,6 +339,11 @@ int main(void)
 	test_set_check_clear();
 	test_delays();
 	test_backoff();
+	test_stored_first();
+	test_no_store();
+#if CONFIG_RADIO_DETOUR
+	test_hold();
+#endif
 	test_reset();
 	if (failures) {
 		printf("# FAILED keypinTest: %d of %d checks\n", failures, checks);

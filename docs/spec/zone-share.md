@@ -211,6 +211,31 @@ With a modes part (4.2), after the import's channels are chosen:
 
 The offer counts the channels that will come in unavailable, and the banner after the import says how many did.
 
+### 5.6 While the key PIN is locked
+
+The offer and its Import are not behind the key PIN ([key-pin.md](key-pin.md) 6): whoever holds the radio can accept a
+share. So while a PIN is set and the radio is locked (`KEYPIN_GUARD`, read once when the import starts), the import
+follows the rule of a locked cable's write ([key-pin.md](key-pin.md) 10.2): it changes no channel that has a tag and
+writes no tag, system or secret. A sender's DMR ID proves nothing, so this holds for an update "from the original
+sender" too.
+
+| Case | While locked |
+|---|---|
+| A channel of a kind in the record (it has a tag in the modes part) | left out: not written, not even as a plain channel, which would be a look-alike that talks in the clear. No system is added, so no secret either: the settings area isn't written at all |
+| An update, a channel of the earlier copy that has a stored tag (of any kind, live or stale; also one the user made an AES channel since) | kept: not replaced and not deleted, its record and tag as stored. It stays in the zone after the new channels and is still the import's own, so the next update with the PIN typed replaces it as usual |
+| An update, a channel named as a tagged channel of the zone being updated | left out: it would stand ahead of the kept one under the same name |
+| Every other channel, the contacts, the zone | imported as in 5.3 and 5.4 |
+| A kept channel that no longer fits the zone | the update is refused (`ZI_ZONE_FULL`), nothing written |
+| Nothing left to import (every channel in band is one of the above) | refused (`ZI_KEY_PIN`), nothing written. The offer stays, as after any failed import |
+
+The result counts the channels left out or kept (`zone_import_result_t.pin_kept`: the larger of the two counts, as a
+left-out channel is as a rule the new copy of a kept one). With the PIN typed (the radio unlocked) the same offer
+imports whole. Not covered: a new zone, or a plain channel under another name, that looks like an encrypted one
+([key-pin.md](key-pin.md) 9).
+
+The UI doesn't say any of this yet: the banner reads as after any import, and `ZI_KEY_PIN` shows the default failure
+text. Two strings and their wiring are open (`ui_svc_zone.c`, `ui_menus.c`): the count on the banner and the refusal.
+
 ## 6. Directory requests
 
 A radio may ask a directory service for the zone of the repeater or hotspot its request went through

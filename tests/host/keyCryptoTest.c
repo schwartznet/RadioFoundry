@@ -3,8 +3,10 @@
 // The key primitives (core/support): HMAC-SHA-256 on RFC 4231's cases, HKDF on RFC 5869's, X25519 on RFC 7748's
 // vectors (5.2 one and a thousand iterations, the 6.1 exchange) with the low-order refusal, and the key check values
 // of docs/spec/key-check.md against values computed apart from this code (Python hashlib from the spec's text)
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <ucontext.h>
 #include "config.h"
 #include "support/hkdf.h"
 #include "support/kcv.h"
@@ -148,6 +150,56 @@ static void test_x25519(void)
 	}
 }
 
+// X25519 leaves nothing of the shared secret on the stack it ran on. It runs on a stack of the test's own (ucontext),
+// filled with a pattern first and searched afterwards for the secret's limbs: 16 bits each, as the product's column
+// sums (64-bit words) and as the last reduction's difference (32-bit words) held them. Limbs 1 to 8: the canonical
+// reduction changes limb 0 and the top one only
+static ucontext_t st_main, st_run;
+static uint8_t st_stack[65536];
+static uint8_t st_out[32], st_k[32], st_u[32];
+static x25519_ws_t st_ws;
+static bool st_ok;
+
+static void st_body(void)
+{
+	st_ok = x25519(st_out, st_k, st_u, &st_ws);
+}
+
+static bool st_holds(const void *pat, size_t n)
+{
+	for (size_t at = 0; at + n <= sizeof st_stack; at++) {
+		if (memcmp(&st_stack[at], pat, n) == 0)
+			return true;
+	}
+	return false;
+}
+
+static void test_x25519_stack(void)
+{
+	unhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a", st_k, 32);
+	unhex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", st_u, 32);
+	memset(st_stack, 0xA5, sizeof st_stack);
+	CHECK(getcontext(&st_run) == 0);
+	st_run.uc_stack.ss_sp = st_stack;
+	st_run.uc_stack.ss_size = sizeof st_stack;
+	st_run.uc_link = &st_main;
+	makecontext(&st_run, st_body, 0);
+	CHECK(swapcontext(&st_main, &st_run) == 0);
+	CHECK(st_ok && same(st_out, "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742", 32));
+	size_t used = 0;
+	for (size_t i = 0; i < sizeof st_stack; i++)
+		used += st_stack[i] != 0xA5;
+	CHECK(used > 256 && used < sizeof st_stack / 2);	// it ran there, and well inside it
+	uint64_t wide[8];
+	uint32_t narrow[8];
+	for (unsigned i = 0; i < 8; i++) {
+		narrow[i] = (uint32_t)st_out[2 * (i + 1)] | (uint32_t)st_out[2 * (i + 1) + 1] << 8;
+		wide[i] = narrow[i];
+	}
+	CHECK(!st_holds(wide, sizeof wide));		// fe_mul's columns: the last product is the secret
+	CHECK(!st_holds(narrow, sizeof narrow));	// fe_to_bytes' difference
+}
+
 static void test_kcv(void)
 {
 	uint8_t v[KCV_LEN];
@@ -234,6 +286,7 @@ int main(void)
 	test_hmac();
 	test_hkdf();
 	test_x25519();
+	test_x25519_stack();
 	test_kcv();
 	test_kcv_vectors();
 	printf(failures ? "# FAILED (%d failures)\n" : "# PASSED (0 failures)\n", failures);

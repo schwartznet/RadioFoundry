@@ -25,8 +25,7 @@ static int failures, checks;
 
 #define CHECK(cond) do { checks++; if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
-void storage_lock(void) {}
-void storage_unlock(void) {}
+#include "sim/kv_race.h"	// storage_lock and storage_unlock, counted (test_keypin_race)
 void storage_quick_lock(void) {}
 void storage_quick_unlock(void) {}
 
@@ -1078,6 +1077,32 @@ static void test_keypin(void)
 	st->kp_flags = 0;
 	settings_end(0);
 }
+
+// The area rewritten by another task while a locked cable asks for its block's sum (sim/kv_race.h; SUMS hashes the
+// block a chunk at a time, the lock free in between; READ holds the shared sector buffer, which every rewrite needs).
+// Each chunk is read and redacted in one step: the sum is the one of the view before the rewrite up to the chunk
+// that set it off and of the view after it from there, never of bytes with a secret's octets in them
+static void test_keypin_race(void)
+{
+	static uint8_t before[BLOCK], after[BLOCK];
+	boot(&dm1701_map, true);
+	CHECK(kv_race_setup(CODEPLUG_KV_ADDR));
+	keypin_note(true);
+	keypin_lock();
+	kv_race_armed = false;
+	CHECK(codeplug_kv_read(CODEPLUG_KV_ADDR, before, BLOCK) && !kv_race_leak(before, BLOCK));
+	kv_race_armed = true;
+	CHECK(sums(CODEPLUG_KV_ADDR, 1) == DL_ST_OK);
+	uint32_t sum = g32(&rep[8]);
+	CHECK(codeplug_kv_read(CODEPLUG_KV_ADDR, after, BLOCK) && !kv_race_leak(after, BLOCK));
+	uint32_t cut = kv_race_end - CODEPLUG_KV_ADDR;
+	CHECK(cut > 0 && cut < BLOCK && memcmp(before, after, BLOCK) != 0);
+	memcpy(after, before, cut);
+	CHECK(sum == storage_crc32(0, after, BLOCK));
+	keypin_unlock();
+	keypin_note(false);
+	CHECK(kv_race_done());
+}
 #endif
 
 int main(void)
@@ -1094,6 +1119,7 @@ int main(void)
 	test_settings_area();
 #if CONFIG_KEY_PIN
 	test_keypin();
+	test_keypin_race();
 #endif
 	CHECK(sim_flash_violations() == 0);
 	sim_flash_free();

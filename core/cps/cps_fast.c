@@ -170,11 +170,11 @@ static bool block_hash(uint32_t off, uint32_t *crc, bool *blank)
 	uint32_t v = 0;
 	bool b = true;
 	for (uint32_t o = 0; o < CPSF_BLOCK; o += CHUNK) {
-		if (!fread_(phys(off + o), c, CHUNK)) {
+		// Read with the keys as the cable sees them (key-pin.md 10), in one step: no rewrite of the area in between
+		if (!codeplug_kv_read(phys(off + o), c, CHUNK)) {
 			return false;
 		}
 		cps_openfw_vfo_overlay(phys(off + o), c, CHUNK);
-		codeplug_kv_redact(phys(off + o), c, CHUNK);	// the keys as the cable sees them (key-pin.md 10)
 		v = storage_crc32(v, c, CHUNK);
 		for (unsigned i = 0; i < CHUNK && b; i++) {
 			b = c[i] == 0xFF;
@@ -361,10 +361,10 @@ static size_t op_read(const uint8_t *a, uint16_t len, uint8_t *out, size_t cap)
 	if (buf == NULL) {
 		return status_only(out, DL_ST_BUSY);	// a block being written, or a CPS sector pending
 	}
-	bool ok = fread_(phys(addr), buf, CPSF_BLOCK);
+	// Read with the keys as the cable sees them (key-pin.md 10), in one step: no rewrite of the area in between
+	bool ok = codeplug_kv_read(phys(addr), buf, CPSF_BLOCK);
 	if (ok) {
 		cps_openfw_vfo_overlay(phys(addr), buf, CPSF_BLOCK);
-		codeplug_kv_redact(phys(addr), buf, CPSF_BLOCK);	// the keys as the cable sees them (key-pin.md 10)
 	}
 	uint32_t crc = storage_crc32(0, buf, CPSF_BLOCK);
 	bool blank = true;

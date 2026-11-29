@@ -8,9 +8,10 @@
 #include "codeplug/zone_edit.h"
 #include "board.h"
 #include "codeplug/codeplug_modes.h"	// CODEPLUG_KIND_NONE: a share leaves channels of a kind out without the modes part
+#include "codeplug/codeplug_tag.h"	// a channel's stored tag: what a locked key PIN keeps (key-pin.md 6)
+#include "keypin/keypin.h"		// KEYPIN_GUARD
 #if CONFIG_ZONE_SHARE_MODES
 #include "codeplug/codeplug_kv.h"
-#include "codeplug/codeplug_tag.h"
 #include "codeplug/codeplug_records.h"
 #endif
 
@@ -487,15 +488,65 @@ bool zone_import_unavailable(const zsRecord_t *r, int i)
 	return false;
 }
 
-// The record's channels the radio can receive, written to free channel numbers and listed in new_zone
-static zone_import_status_t write_channels(zone_import_result_t *res)
+// Whether the record's channel i (0-based) is a channel of a kind: the modes part has a tag for it
+static bool rec_tagged(int i)
+{
+#if CONFIG_ZONE_SHARE_MODES
+	zsTag_t t;
+
+	for (int k = 0; (rec.flags & ZS_FLAG_MODES) && k < rec.tags; k++) {
+		if (zsTagAt(&rec, k, &t) && t.channel == i + 1) {
+			return true;
+		}
+	}
+#else
+	(void)i;
+#endif
+	return false;
+}
+
+static bool replaced[CODEPLUG_ZONE_MAX];	// old_zone.channels[k] is the import's, untouched: the update replaces it
+
+// An update while the key PIN is locked, before its channels are written: replaced[k] says old_zone.channels[k] has a
+// stored tag (of any kind, live or not, as a locked cable's write keeps them: key-pin.md 10.2). mark_replaced starts
+// it over afterwards
+static void mark_tagged(void)
+{
+	codeplug_tag_t t;
+
+	for (uint16_t k = 0; k < old_zone.count; k++) {
+		replaced[k] = codeplug_tag_read(old_zone.channels[k], &t);
+	}
+}
+
+// Whether the zone being updated holds a tagged channel (mark_tagged) of this name: the update would put a plain
+// channel of the same name ahead of it
+static bool stands_for_tagged(const char *name)
+{
+	channel_t have;
+
+	for (uint16_t k = 0; k < old_zone.count; k++) {
+		if (replaced[k] && codeplug_channel(old_zone.channels[k], &have) && name_eq(have.name, name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// The record's channels the radio can receive, written to free channel numbers and listed in new_zone. locked: the
+// key PIN guards the keys (KEYPIN_GUARD, key-pin.md 6), taken once for the whole import. Then nothing of the modes
+// part is written, as a locked cable adds no tag, system secret or key (key-pin.md 10.2): the record's channels of a
+// kind are left out and counted (a tag says which key a channel talks under; without it the channel would be a plain
+// look-alike), and no system is added. update (with locked, after mark_tagged): a channel named as a tagged one of
+// the zone being updated is left out too
+static zone_import_status_t write_channels(zone_import_result_t *res, bool locked, bool update)
 {
 	zsChannel_t z;
 	channel_t ch;
 
 #if CONFIG_ZONE_SHARE_MODES
 	tag_next = 0;
-	if (rec.flags & ZS_FLAG_MODES) {
+	if ((rec.flags & ZS_FLAG_MODES) && !locked) {
 		place_systems(res);
 	}
 #endif
@@ -508,6 +559,10 @@ static zone_import_status_t write_channels(zone_import_result_t *res)
 			continue;
 		}
 		channel_here(&z, i, &ch);
+		if (locked && (rec_tagged(i) || (update && stands_for_tagged(ch.name)))) {
+			res->pin_kept++;
+			continue;
+		}
 		if (new_zone.count >= codeplug_zone_capacity()) {
 			return ZI_ZONE_FULL;
 		}
@@ -521,14 +576,14 @@ static zone_import_status_t write_channels(zone_import_result_t *res)
 		}
 		added_ch[added_ch_count++] = n;
 #if CONFIG_ZONE_SHARE_MODES
-		if ((rec.flags & ZS_FLAG_MODES) && !write_tag(i, n, ch.name, res)) {
+		if ((rec.flags & ZS_FLAG_MODES) && !locked && !write_tag(i, n, ch.name, res)) {
 			return ZI_FLASH;
 		}
 #endif
 		new_zone.channels[new_zone.count++] = n;
 		res->channels++;
 	}
-	return (res->channels > 0) ? ZI_OK : ZI_NONE_IN_BAND;
+	return (res->channels > 0) ? ZI_OK : (res->pin_kept > 0) ? ZI_KEY_PIN : ZI_NONE_IN_BAND;
 }
 
 // --- Zones ---
@@ -643,7 +698,6 @@ static uint32_t list_sig(const uint16_t *list, uint16_t n)
 	return sig;
 }
 
-static bool replaced[CODEPLUG_ZONE_MAX];	// old_zone.channels[k] is the import's, untouched: the update replaces it
 static uint32_t new_hash[CODEPLUG_ZONE_MAX];	// the new channels' content hashes
 
 // Which of the earlier copy's channels the update replaces. Only the import's channels the user left as they were:
@@ -680,14 +734,36 @@ static void mark_replaced(const settings_zs_import_t *earlier)
 	}
 }
 
-// The earlier copy's channels the update doesn't replace, after the new ones (as many as fit)
-static void keep_users(void)
+// While the key PIN is locked (key-pin.md 6): the earlier copy's channels that have a stored tag (of any kind, live or
+// not, as a locked cable's write keeps them: key-pin.md 10.2) are not the update's to replace. They stay in the zone
+// with the user's (keep_users) and aren't deleted, record and tag as stored. How many
+static uint8_t keep_tagged(void)
 {
-	for (uint16_t k = 0; k < old_zone.count && new_zone.count < codeplug_zone_capacity(); k++) {
-		if (!replaced[k]) {
-			new_zone.channels[new_zone.count++] = old_zone.channels[k];
+	codeplug_tag_t t;
+	uint8_t n = 0;
+
+	for (uint16_t k = 0; k < old_zone.count; k++) {
+		if (replaced[k] && codeplug_tag_read(old_zone.channels[k], &t)) {
+			replaced[k] = false;
+			n++;
 		}
 	}
+	return n;
+}
+
+// The earlier copy's channels the update doesn't replace, after the new ones (as many as fit). False when one didn't
+static bool keep_users(void)
+{
+	for (uint16_t k = 0; k < old_zone.count; k++) {
+		if (replaced[k]) {
+			continue;
+		}
+		if (new_zone.count >= codeplug_zone_capacity()) {
+			return false;
+		}
+		new_zone.channels[new_zone.count++] = old_zone.channels[k];
+	}
+	return true;
 }
 
 static void remember(settings_zs_import_t imports[SETTINGS_ZS_IMPORTS], uint32_t key, const char *name, uint32_t sig,
@@ -759,10 +835,14 @@ zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_
 	} else if (target >= 0 && !codeplug_zone(target, &old_zone)) {
 		return ZI_FLASH;
 	}
+	bool locked = KEYPIN_GUARD();	// once: the PIN typed half way through changes nothing of this import
 	zone_import_status_t st = map_contacts(res);
 
 	if (st == ZI_OK) {
-		st = write_channels(res);
+		if (locked && target >= 0) {
+			mark_tagged();
+		}
+		st = write_channels(res, locked, target >= 0);
 	}
 	if (st != ZI_OK) {
 		undo();
@@ -775,7 +855,24 @@ zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_
 	if (target >= 0) {
 		strncpy(new_zone.name, old_zone.name, CODEPLUG_NAME_LEN);
 		mark_replaced(&imports[earlier]);
-		keep_users();
+		uint8_t kept = locked ? keep_tagged() : 0;
+
+		// The channels left out above are, as a rule, the new copies of those kept here: one count, the larger
+		if (kept > res->pin_kept) {
+			res->pin_kept = kept;
+		}
+		// A kept channel that no longer fits its zone would drop out of it: the update waits for the PIN or for room
+		if (!keep_users() && kept > 0) {
+			undo();
+			return ZI_ZONE_FULL;
+		}
+		// The kept channels are still the import's own: they follow the new ones (only the leading channels the
+		// import wrote are ever kept: one the user changed isn't replaced in the first place), so the next update,
+		// with the PIN typed, replaces them like the rest instead of leaving them beside their new copies
+		if (kept > 0) {
+			count = (uint8_t)(count + kept);
+			sig = list_sig(new_zone.channels, count);
+		}
 	} else {
 		unique_name(rec.name, -1, new_zone.name);
 	}
@@ -841,7 +938,7 @@ zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint
 	zone_import_status_t st = map_contacts(res);
 
 	if (st == ZI_OK) {
-		st = write_channels(res);
+		st = write_channels(res, KEYPIN_GUARD(), false);
 	}
 	if (st != ZI_OK) {
 		undo();

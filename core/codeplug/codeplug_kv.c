@@ -460,6 +460,21 @@ static bool keep_tagged(uint32_t addr, uint8_t *b)
 }
 #endif
 
+bool codeplug_kv_read(uint32_t addr, uint8_t *buf, uint32_t len)
+{
+	// One hold of the lock over the read and the redaction: every rewrite of the area runs under it
+	// (codeplug_kv_write, storage_sector_write), so the layout the redaction walks is the one the bytes were read in.
+	// Redacted after an unlocked read, a rewrite in between (a channel's tag saved, a key stored over the air) moved
+	// the entries, and key octets went out from where they used to be
+	storage_lock();
+	bool ok = board.flash->read(addr, buf, len);
+	if (ok) {
+		codeplug_kv_redact(addr, buf, len);
+	}
+	storage_unlock();
+	return ok;
+}
+
 bool codeplug_kv_commit(uint32_t addr, uint8_t *sector)
 {
 #if CONFIG_KEY_PIN

@@ -29,8 +29,7 @@
 static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-void storage_lock(void) {}
-void storage_unlock(void) {}
+#include "sim/kv_race.h"	// storage_lock and storage_unlock, counted (the key PIN's read race)
 
 #define RADIO_ID	10005u
 #define HOST_IP		(IPGW_PERIPHERAL_NET | RADIO_ID)
@@ -769,6 +768,17 @@ static void test_settings_area(void)
 	CHECK(memmem(img, sizeof(img), "SECRET-ARC4", 11) != NULL);
 	keypin_lock();
 	keypin_note(false);
+	// The area rewritten by another task while a locked host reads the file (sim/kv_race.h): each piece is read and
+	// redacted in one step, so no octet of a secret goes out from where it was before the rewrite
+	populate();
+	CHECK(kv_race_setup(EE + CODEPLUG_KV_ADDR));
+	keypin_note(true);
+	keypin_lock();
+	CHECK(get("codeplug.bin", NULL, img, sizeof(img), 512) == (long)TFTP_CODEPLUG_SIZE);
+	CHECK(!kv_race_leak(img, sizeof(img)));
+	keypin_unlock();
+	keypin_note(false);
+	CHECK(kv_race_done());
 #endif
 	capture = true;
 }

@@ -17,6 +17,10 @@
  *     place and the channels it no longer uses are deleted, unless another zone holds them
  *   - a new zone whose name is taken gets " 2", " 3" ... (shortened to fit 16 characters)
  *   - anything that fails part way is undone: channels and contacts added by this import are deleted again
+ *   - while the key PIN is locked (KEYPIN_GUARD, docs/spec/key-pin.md 6) an import writes no tag, system or secret and
+ *     changes no channel that has a tag: the record's channels of a kind are left out, and an update keeps the earlier
+ *     copy's tagged channels in the zone, record and tag as stored. The result counts them (pin_kept); with nothing
+ *     else to import it is refused (ZI_KEY_PIN) and the offer stays for when the PIN is typed
  */
 
 #ifndef RFOUNDRY_ZONE_IMPORT_H
@@ -38,6 +42,7 @@ typedef enum
 	ZI_NO_CHANNELS,						// not enough free channel numbers
 	ZI_NO_CONTACTS,						// not enough free contacts
 	ZI_FLASH,							// a codeplug write failed (what this import wrote was undone)
+	ZI_KEY_PIN,							// every channel the radio can receive is a channel of a kind and the key PIN is locked
 } zone_import_status_t;
 
 typedef struct
@@ -48,6 +53,7 @@ typedef struct
 	uint8_t  contacts_matched;			// already there (names kept)
 	uint8_t  systems_added;				// systems of channels of a kind the radio didn't have (zone-share.md 5.5)
 	uint8_t  unavailable;				// channels of a kind whose system the radio doesn't have: receive only, parked
+	uint8_t  pin_kept;					// channels of a kind left out, or kept as stored, because the key PIN is locked
 	bool     updated;					// replaced an earlier import of this zone
 	uint16_t zone;						// the zone's index
 	char     name[CODEPLUG_NAME_LEN + 1];	// the zone's name here

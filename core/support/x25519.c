@@ -49,11 +49,14 @@ static void fe_carry(x25519_fe o, uint64_t t[16])
 		o[i] = (uint32_t)t[i];
 }
 
-// noinline: one 248-byte column array on the stack at a time, whoever calls
-__attribute__((noinline)) static void fe_mul(x25519_fe o, const x25519_fe a, const x25519_fe b)
+// The 31 column sums of a product: 248 bytes. They hold the secret's limbs (the last product's are the shared secret
+// itself), so there is one array, x25519's own, handed down to every product and wiped once when the ladder is done:
+// a wipe in here would run three thousand times
+typedef uint64_t fe_cols[31];
+
+__attribute__((noinline)) static void fe_mul(x25519_fe o, const x25519_fe a, const x25519_fe b, fe_cols t)
 {
-	uint64_t t[31];
-	memset(t, 0, sizeof t);
+	memset(t, 0, sizeof(fe_cols));
 	for (unsigned i = 0; i < 16; i++)
 		for (unsigned j = 0; j < 16; j++)
 			t[i + j] += (uint64_t)a[i] * b[j];
@@ -94,8 +97,9 @@ static void fe_to_bytes(uint8_t b[X25519_LEN], x25519_fe a)
 				a[0] += 38u * c;
 		}
 	}
+	uint32_t m[16];		// a - p: the secret but for a constant, wiped below
 	for (unsigned round = 0; round < 2; round++) {
-		uint32_t m[16], borrow = 0;
+		uint32_t borrow = 0;
 		for (unsigned i = 0; i < 16; i++) {
 			uint32_t p = i == 0 ? 0xffedu : i == 15 ? 0x7fffu : 0xffffu;
 			uint32_t d = a[i] + 0x10000u - p - borrow;
@@ -110,16 +114,17 @@ static void fe_to_bytes(uint8_t b[X25519_LEN], x25519_fe a)
 		b[2 * i] = (uint8_t)a[i];
 		b[2 * i + 1] = (uint8_t)(a[i] >> 8);
 	}
+	crypto_wipe(m, sizeof m);
 }
 
 // o = z^(p - 2) = 1/z. p - 2 = 2^255 - 21: every bit from 254 down set but bits 4 and 2. The exponent is public
-static void fe_invert(x25519_fe o, const x25519_fe z)
+static void fe_invert(x25519_fe o, const x25519_fe z, fe_cols t)
 {
 	memcpy(o, z, sizeof(x25519_fe));
 	for (int i = 253; i >= 0; i--) {
-		fe_mul(o, o, o);
+		fe_mul(o, o, o, t);
 		if (i != 4 && i != 2)
-			fe_mul(o, o, z);
+			fe_mul(o, o, z, t);
 	}
 }
 
@@ -127,6 +132,7 @@ bool x25519(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN], const uin
 	    x25519_ws_t *ws)
 {
 	uint8_t k[X25519_LEN];
+	fe_cols t;	// every product's columns (fe_mul): on this frame, so one wipe at the end covers them all
 	memcpy(k, scalar, sizeof k);
 	k[0] &= 248u;		// 5, decodeScalar25519
 	k[31] &= 127u;
@@ -141,8 +147,8 @@ bool x25519(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN], const uin
 	z3[0] = 1;
 
 	uint32_t swap = 0;
-	for (int t = 254; t >= 0; t--) {
-		uint32_t bit = (k[t >> 3] >> (t & 7)) & 1u;
+	for (int n = 254; n >= 0; n--) {
+		uint32_t bit = (k[n >> 3] >> (n & 7)) & 1u;
 		swap ^= bit;
 		fe_cswap(x2, x3, swap);
 		fe_cswap(z2, z3, swap);
@@ -151,31 +157,32 @@ bool x25519(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN], const uin
 		fe_sub(b, x2, z2);	// B
 		fe_add(c, x3, z3);	// C
 		fe_sub(d, x3, z3);	// D
-		fe_mul(d, d, a);	// DA
-		fe_mul(c, c, b);	// CB
+		fe_mul(d, d, a, t);	// DA
+		fe_mul(c, c, b, t);	// CB
 		fe_add(x3, d, c);
-		fe_mul(x3, x3, x3);	// x_3 = (DA + CB)^2
+		fe_mul(x3, x3, x3, t);	// x_3 = (DA + CB)^2
 		fe_sub(z3, d, c);
-		fe_mul(z3, z3, z3);
-		fe_mul(z3, z3, x1);	// z_3 = x_1 * (DA - CB)^2
-		fe_mul(a, a, a);	// AA
-		fe_mul(b, b, b);	// BB
-		fe_mul(x2, a, b);	// x_2 = AA * BB
+		fe_mul(z3, z3, z3, t);
+		fe_mul(z3, z3, x1, t);	// z_3 = x_1 * (DA - CB)^2
+		fe_mul(a, a, a, t);	// AA
+		fe_mul(b, b, b, t);	// BB
+		fe_mul(x2, a, b, t);	// x_2 = AA * BB
 		fe_sub(e, a, b);	// E = AA - BB
-		fe_mul(z2, e, A24);
+		fe_mul(z2, e, A24, t);
 		fe_add(z2, z2, a);
-		fe_mul(z2, z2, e);	// z_2 = E * (AA + a24 * E)
+		fe_mul(z2, z2, e, t);	// z_2 = E * (AA + a24 * E)
 	}
 	fe_cswap(x2, x3, swap);
 	fe_cswap(z2, z3, swap);
-	fe_invert(a, z2);
-	fe_mul(x2, x2, a);
+	fe_invert(a, z2, t);
+	fe_mul(x2, x2, a, t);
 	fe_to_bytes(out, x2);
 
 	uint8_t any = 0;
 	for (unsigned i = 0; i < X25519_LEN; i++)
 		any |= out[i];
 	crypto_wipe(k, sizeof k);
+	crypto_wipe(t, sizeof t);
 	crypto_wipe(ws, sizeof *ws);
 	return any != 0;
 }

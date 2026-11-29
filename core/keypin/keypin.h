@@ -60,6 +60,7 @@ typedef enum {
 	KEYPIN_WRONG,		// not the PIN (or not 4 to 8 digits): counted
 	KEYPIN_WAIT,		// not tried: the back-off's wait isn't over
 	KEYPIN_NOT_SET,		// no PIN set
+	KEYPIN_UNSAVED,		// not tried, not counted: the try couldn't be stored first (a settings save that fails)
 } keypin_result_t;
 
 // The hash of pin under salt: the first KEYPIN_HASH_LEN octets of SHA-256("RFKP1" | UID | salt | len | pin), len one
@@ -74,7 +75,9 @@ bool keypin_is_set(void);
 uint8_t keypin_wrong(void);
 // The back-off's wait left at now_ms (0: a try may be made). After a restart the wait counts from start-up
 uint32_t keypin_wait_ms(uint32_t now_ms);
-// Try a PIN typed at now_ms (constant-time compare). A wrong one is counted and saved soon (settings_end_soon)
+// Try a PIN typed at now_ms (constant-time compare). The try is counted as wrong and stored in the flash (a settings
+// save, on the caller's task: tens of milliseconds, a sector erase now and then) before the PIN is compared; the right
+// PIN then starts the count again. So a power cut at any moment leaves the try counted
 keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms);
 // At start-up, after settings_init: the RAM copy of "a PIN is set" (keypin_note) taken from the settings store
 void keypin_init(void);

@@ -24,7 +24,8 @@ screens, and what can be done from them.
 | Which screens are guarded, the PIN screen, the Privacy row | `core/ui/ui_menus.c` (`ui_kp_guarded`, `key_pin_screen`) |
 | Debug link | `core/debuglink/debuglink_view.c` (the `link` section, 8); the refusals (10.3) in `debuglink.c`, `dl_chip.c` (`dl_keypin_refuses`), `debuglink_cpkv.c`, `debuglink_crash.c` and `core/stubentry/stub_load.c` |
 | Unlocked, for every task | `core/keypin/keypin_state.c` (`keypin_open`, `keypin_guard`; RAM only) |
-| What the cable sees and writes | `core/codeplug/codeplug_kv.c` (`codeplug_kv_redact`, `codeplug_kv_commit`), `codeplug_kv.h` (`codeplug_kv_secret`, `codeplug_kv_guarded`), `core/cps/cps_openfw.c` (areas 1 and 5) |
+| What the cable sees and writes | `core/codeplug/codeplug_kv.c` (`codeplug_kv_read`, `codeplug_kv_redact`, `codeplug_kv_commit`), `codeplug_kv.h` (`codeplug_kv_secret`, `codeplug_kv_guarded`), `core/cps/cps_openfw.c` (areas 1 and 5) |
+| A zone share while locked | `core/codeplug/zone_import.c` ([zone-share.md](zone-share.md) 5.6) |
 | Codeplug Editor | `site/static/js/codeplug/channelmodes.js` (`keyHidden`), `site/static/js/editor/modesview.js` |
 
 ## 2. The PIN and its hash
@@ -71,10 +72,27 @@ The first 3 wrong PINs in a row cost nothing. After them each further try waits,
 1, 2, 4, 8 minutes, then 15 minutes for every one after. While a wait runs, OK doesn't try the PIN at all (not even the
 right one) and says how long is left; the PIN screen says it too. The right PIN starts the count again.
 
-The count of wrong PINs is stored (`kp_flags` bits 4-7, saturating at 15) and saved at the next settings poll after
-each wrong try (`settings_end_soon`), so switching the radio off and on doesn't reset it; after a restart the wait
-counts from start-up. The debug link can inject key presses ([debuglink.md](debuglink.md) 3.4), so this back-off is
-what limits guessing through it: at 15 minutes a try, 10,000 four-digit PINs take over three months.
+The count of wrong PINs is stored (`kp_flags` bits 4-7, saturating at 15), so switching the radio off and on doesn't
+reset it; after a restart the wait counts from start-up. The debug link can inject key presses
+([debuglink.md](debuglink.md) 3.4), so this back-off is what limits guessing through it: at 15 minutes a try, 10,000
+four-digit PINs take over three months.
+
+**Counted before it is compared.** `keypin_try` counts every try as a wrong one and stores the count in the flash
+(`settings_flush`: the record written and read back, on the UI task) before it hashes and compares the PIN. Only then
+does the radio say right or wrong, on the screen and in the debug link's `keypin.unlocked`. So a rig that cuts the
+power the moment it sees "wrong" finds the try counted at the next start; cutting it during the save tells it nothing,
+the PIN not having been looked at yet. The right PIN sets the count back to 0, saved at the next settings poll: a
+power cut in that tenth of a second leaves one try counted, never one too few.
+
+| Case | What happens |
+|---|---|
+| The save fails on a radio that has a settings area | The PIN isn't compared and the try isn't counted (`KEYPIN_UNSAVED`): the UI shows it as a wrong PIN for now |
+| No settings area (the settings, and the PIN with them, are in RAM until the restart) | Counted in RAM, compared as before |
+| The count is at 15 | Nothing to store: no write |
+| A detour's hold ([debuglink.md](debuglink.md) 7.4), which saves nothing and whose release puts the settings back | The key PIN's fields are no part of it (`settings.c`, `kp_through`): a try is stored during the hold, and the release keeps the fields as they are |
+
+Flash wear: one settings save for a wrong try, two for the right PIN (the count, then its reset). The back-off limits
+the first; the second is once per unlock.
 
 ## 5. Stored
 
@@ -125,6 +143,8 @@ Not gated:
 
 - **The emergency wipe.** Its code and `#` on Home or while locked ([zeroize.md](zeroize.md) 3) open its own screen,
   which is not a key screen: a wipe never waits for a PIN, and a radio about to be lost is wiped as before.
+- **A zone share's offer.** Its Import isn't behind the PIN; while locked the import itself leaves every tagged
+  channel as it is and brings none ([zone-share.md](zone-share.md) 5.6).
 - **Anything arriving over the air.** No incoming key fill, group key or OTAR message opens a screen: receiving a key
   needs the user to open Receive a key or Receive group key first (behind the PIN), and a net control's OTAR messages
   (rekey, roster, wipe, silence, location) are handled by the OTAR service without the UI, under the net's own keys and
@@ -168,8 +188,8 @@ consecutive wrong PINs). Never the PIN or its hash.
   The PIN guards the firmware's own way into a loader (the debug link's STUB, the ROM loader, 10.3), not this one.
 - **A look-alike channel.** Neither a locked cable nor the keypad can change a channel that has a tag (6, 10.2), but
   either can add a plain channel with the same name and frequency and put it in a zone, or take the tagged one out.
-- **A zone share update.** A zone received again from the radio that shared it replaces that share's own channels
-  ([zone-share.md](zone-share.md)), tagged ones included, without the PIN. Home shows the mode and the lock of the channel selected.
+  A zone share can do the same: while locked it changes no tagged channel and brings none ([zone-share.md](zone-share.md)
+  5.6), but it can add a zone of plain channels. Home shows the mode and the lock of the channel selected.
 
 ## 10. The cable
 
@@ -197,9 +217,14 @@ without a tag, zone, contact and list of the open-firmware layout.
 
 ### 10.1 What a codeplug read sees
 
-One function shapes the area's bytes for every host path, `codeplug_kv_redact`, called where each path reads its
-image bytes from the flash (next to the live VFO's overlay): the CPS shim's area 1 and 2 reads, the fast codeplug
-protocol's READ and SUMS (also over the debug link's CODEPLUG command, 0x1C) and TFTP's `codeplug.bin`.
+One function shapes the area's bytes for every host path, `codeplug_kv_redact`. Each path reads its image bytes from
+the flash through `codeplug_kv_read`, which reads and redacts under one hold of the storage lock (the live VFO's
+overlay follows): the CPS shim's area 1 and 2 reads, the fast codeplug protocol's READ and SUMS (also over the debug
+link's CODEPLUG command, 0x1C) and TFTP's `codeplug.bin`. Every rewrite of the area runs under that lock, so the
+layout the redaction walks is the one the bytes were read in: a tag saved or a key stored by another task between
+the two would move the entries and leave a key's octets where the redaction no longer looks. The lock is held for one
+read (a chunk, at most a sector), not while the bytes go out; a rewrite between two chunks gives the host a mixed
+image whose CRC fails, each chunk still redacted.
 
 | Bytes | As the cable sees them |
 |---|---|

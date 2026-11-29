@@ -250,13 +250,13 @@ static void read_flash(uint32_t addr, uint16_t len)
 	size_t h = reply_header(c, len);
 	for (uint32_t off = 0; off < len; off += CHUNK) {
 		uint32_t n = len - off < CHUNK ? len - off : CHUNK;
-		if (!board.flash->read(addr + off, c + h, n)) {
+		// Read with the keys as the cable sees them (key-pin.md 10), in one step: no rewrite of the area in between
+		if (!codeplug_kv_read(addr + off, c + h, n)) {
 			memset(c + h, 0xFF, n);
 		}
 		if (overlay) {
 			overlay_vfo(addr + off, c + h, n, vfo);
 		}
-		codeplug_kv_redact(addr + off, c + h, n);	// the keys as the cable sees them (key-pin.md 10)
 		send(c, h + n);
 		h = 0;
 	}

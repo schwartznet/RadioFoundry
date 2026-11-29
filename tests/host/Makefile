@@ -1704,11 +1704,12 @@ run-zeroize: zeroizeTest
 .PHONY: run-zeroize
 
 # The key PIN (core/keypin, docs/spec/key-pin.md) on a simulated NOR flash with the real storage and settings store:
-# its hash, set / check / clear and the back-off
+# its hash, set / check / clear and the back-off, a try stored before it is compared. With the detour's hold
+# (CONFIG_RADIO_DETOUR), which must not undo a counted try
 KEYPIN  := $(CORE)/keypin/keypin.c $(CORE)/keypin/keypin_state.c $(CORE)/support/sha256.c $(STORE)
 TESTS   += keypinTest
 keypinTest: keypinTest.c $(KEYPIN) $(wildcard $(CORE)/keypin/*.h $(CORE)/storage/*.h $(CORE)/settings/*.h sim/sim_flash.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -o $@ keypinTest.c $(KEYPIN)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_RADIO_DETOUR=1 -o $@ keypinTest.c $(KEYPIN)
 
 run: run-keypin
 run-keypin: keypinTest

@@ -20,8 +20,7 @@ static int failures;
 
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
-void storage_lock(void) {}
-void storage_unlock(void) {}
+#include "sim/kv_race.h"	// storage_lock and storage_unlock, counted (test_keypin_race)
 void storage_quick_lock(void) {}
 void storage_quick_unlock(void) {}
 
@@ -832,6 +831,26 @@ static void test_keypin(void)
 	keypin_lock();
 	keypin_note(false);
 }
+
+// The area rewritten by another task while a locked cable reads it (sim/kv_race.h): a block's bytes are read and
+// redacted in one step, so no octet of a secret goes out from where it was before the rewrite
+static void test_keypin_race(void)
+{
+	static uint8_t view[STORAGE_SECTOR];
+	populate();
+	CHECK(kv_race_setup(EE + CODEPLUG_KV_ADDR));
+	keypin_note(true);
+	keypin_lock();
+	CHECK(control(0, 0) && control(1, 0));
+	for (uint32_t off = 0; off < STORAGE_SECTOR; off += 32) {
+		CHECK(read_block(1, EE + CODEPLUG_KV_ADDR + off, 32, view + off));
+	}
+	CHECK(control(5, 0));
+	CHECK(!kv_race_leak(view, sizeof(view)));
+	keypin_unlock();
+	keypin_note(false);
+	CHECK(kv_race_done());
+}
 #endif
 
 int main(void)
@@ -851,6 +870,7 @@ int main(void)
 	test_settings_area();
 #if CONFIG_KEY_PIN
 	test_keypin();
+	test_keypin_race();
 #endif
 	sim_flash_free();
 	test_no_map();

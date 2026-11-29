@@ -3,6 +3,7 @@
 // The key PIN (keypin.h, docs/spec/key-pin.md)
 #include "keypin/keypin.h"
 #if CONFIG_KEY_PIN
+#include <stddef.h>
 #include <string.h>
 #include "board.h"
 #include "hal_time.h"
@@ -111,6 +112,25 @@ uint32_t keypin_wait_ms(uint32_t now_ms)
 	return keypin_wait_left(keypin_wrong(), last_wrong_ms, now_ms);
 }
 
+_Static_assert(offsetof(settings_t, kp_salt) == offsetof(settings_t, kp_flags) + 4u, "kp_flags and kp_reserved: a word");
+
+// Whether the settings in force and the newest record in the flash both hold kp_flags as flags (kp_reserved is 0)
+static bool count_stored(uint8_t flags)
+{
+	const uint8_t b[4] = { flags, 0, 0, 0 };
+	uint32_t w;
+	memcpy(&w, b, sizeof(w));
+	return settings_u32_is_saved(offsetof(settings_t, kp_flags), w);
+}
+
+// A settings area to save to (none: the settings, and the PIN with them, live in RAM until the restart)
+static bool have_store(void)
+{
+	settings_stats_t s;
+	settings_get_stats(&s);
+	return s.load != SETTINGS_RAM && s.load != SETTINGS_FOREIGN;
+}
+
 keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms)
 {
 	uint8_t want[KEYPIN_HASH_LEN], got[KEYPIN_HASH_LEN];
@@ -118,15 +138,34 @@ keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms)
 	bool set = (st->kp_flags & SETTINGS_KP_SET) != 0;
 	uint8_t wrong = wrong_of(st);
 	uint32_t salt = st->kp_salt;
+	bool wait = keypin_wait_left(wrong, last_wrong_ms, now_ms) != 0;
 	memcpy(want, st->kp_hash, sizeof(want));
+	if (set && !wait) {
+		set_wrong(st, (uint8_t)(wrong + 1u));	// counted as wrong before it is looked at (below)
+	}
+	uint8_t counted = st->kp_flags;
 	settings_end(hal_millis());
 	if (!set) {
 		wipe(want, sizeof(want));
 		return KEYPIN_NOT_SET;
 	}
-	if (keypin_wait_left(wrong, last_wrong_ms, now_ms) != 0) {
+	if (wait) {
 		wipe(want, sizeof(want));
 		return KEYPIN_WAIT;	// not even hashed: the back-off is what limits the tries
+	}
+	// The try is in the flash before the PIN is compared (spec 4): whoever cuts the power the moment the radio says
+	// "wrong" (the screen, the debug link's keypin.unlocked) finds it counted at the next start. settings_flush writes
+	// and reads back before it returns; under a detour's hold it stores these fields alone and says false, so the
+	// record is what is asked. Not stored on a radio that has a settings area: not compared, and not counted either
+	(void)settings_flush();
+	if (!count_stored(counted) && have_store()) {
+		wipe(want, sizeof(want));
+		st = settings_begin();
+		if (st->kp_flags == counted) {
+			set_wrong(st, wrong);
+		}
+		settings_end(hal_millis());
+		return KEYPIN_UNSAVED;
 	}
 	uint8_t diff = 1;
 	if (keypin_valid(pin, len)) {
@@ -139,18 +178,13 @@ keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms)
 	}
 	wipe(want, sizeof(want));
 	if (diff == 0) {
-		if (wrong != 0) {	// a write only when there is something to reset
-			st = settings_begin();
-			set_wrong(st, 0);
-			settings_end(hal_millis());
-		}
+		st = settings_begin();
+		set_wrong(st, 0);
+		// At the next settings poll: a power cut before it leaves one wrong try counted, never one too few
+		settings_end_soon(hal_millis());
 		return KEYPIN_RIGHT;
 	}
-	last_wrong_ms = now_ms;
-	st = settings_begin();
-	set_wrong(st, (uint8_t)(wrong_of(st) + 1u));
-	// Saved at the next settings poll, not once changes rest: switching off right after a wrong try keeps it counted
-	settings_end_soon(hal_millis());
+	last_wrong_ms = now_ms;		// counted and stored above
 	return KEYPIN_WRONG;
 }
 #endif

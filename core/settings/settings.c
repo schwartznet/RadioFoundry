@@ -492,10 +492,38 @@ void settings_poll(uint32_t now_ms)
 	}
 }
 
+#if CONFIG_RADIO_DETOUR
+// The key PIN's fields (kp_flags to kp_hash, key-pin.md 5) are no part of a hold: a wrong PIN counted during one is
+// stored during it and stays counted after it, or a detour would be a way to try PINs for free (key-pin.md 4)
+#define KP_AT	offsetof(settings_t, kp_flags)
+#define KP_LEN	(offsetof(settings_t, kp_hash) + sizeof(((settings_t *)0)->kp_hash) - KP_AT)
+
+// Under a hold: the stored state with the live key PIN fields, saved when they differ. Nothing else of live is stored
+static void kp_through(void)
+{
+	settings_t copy;
+
+	storage_quick_lock();
+	copy = saved;
+	memcpy((uint8_t *)&copy + KP_AT, (const uint8_t *)&live + KP_AT, KP_LEN);
+	bool need = have_flash && memcmp(&copy, &saved, sizeof(copy)) != 0;
+	storage_quick_unlock();
+	if (need && save(&copy)) {
+		storage_quick_lock();
+		memcpy((uint8_t *)&saved + KP_AT, (const uint8_t *)&copy + KP_AT, KP_LEN);
+		storage_quick_unlock();
+	}
+}
+#endif
+
 bool settings_flush(void)
 {
 	if (held) {
-		return false;	// nothing is saved: what is stored is the state before the hold, the one the radio returns to
+#if CONFIG_RADIO_DETOUR
+		kp_through();
+#endif
+		// Nothing else is saved: what is stored is the state before the hold, the one the radio returns to
+		return false;
 	}
 	return save_now() && !dirty;
 }
@@ -541,8 +569,13 @@ void settings_release(bool discard)
 {
 	storage_quick_lock();
 	if (held && discard) {
+		uint8_t kp[KP_LEN];	// the key PIN's fields stay as they are now (kp_through): a hold never undoes a count
+
+		memcpy(kp, (const uint8_t *)&live + KP_AT, KP_LEN);
 		live = saved;
-		dirty = have_flash && !have_newest;	// an area claimed during the hold holds no record yet
+		memcpy((uint8_t *)&live + KP_AT, kp, KP_LEN);
+		// An area claimed during the hold holds no record yet; a PIN set or cleared during it waits for its save
+		dirty = (have_flash && !have_newest) || memcmp(&live, &saved, sizeof(live)) != 0;
 	}
 	held = false;
 	storage_quick_unlock();

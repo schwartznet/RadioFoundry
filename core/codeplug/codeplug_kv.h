@@ -198,12 +198,18 @@ static inline bool codeplug_kv_locked(uint16_t key)
 // it change to what the radio shows a cable. A secret's value octets read 0 (a traffic key's first
 // CODEPLUG_KV_TRAFFIC_META kept), the header's data CRC is the one of the area as shown, so it still checks; the bytes
 // after the data read 0xFF; an area that isn't valid (damaged, a later version) reads erased whole, since its secrets
-// can't be told apart. Nothing changes without a PIN set, unlocked, or outside the sector. Takes storage_lock
+// can't be told apart. Nothing changes without a PIN set, unlocked, or outside the sector. Takes storage_lock.
+// buf must hold the bytes as they are in the flash now: the caller holds storage_lock from before its read, or it
+// shows a host bytes read before a rewrite, redacted by the layout after it. Host paths call codeplug_kv_read
 #if CONFIG_KEY_PIN
 void codeplug_kv_redact(uint32_t addr, uint8_t *buf, uint32_t len);
 #else
 static inline void codeplug_kv_redact(uint32_t addr, uint8_t *buf, uint32_t len) { (void)addr; (void)buf; (void)len; }
 #endif
+// A host's read of the data flash (CPS shim, fast CPS, TFTP): len bytes at addr into buf, shown as codeplug_kv_redact
+// shows them, read and redacted under one hold of storage_lock so no rewrite of the area comes between the two. The
+// lock is held for this one read (a chunk, at most a sector), never while the bytes go out. False when the read fails
+bool codeplug_kv_read(uint32_t addr, uint8_t *buf, uint32_t len);
 
 // A raw write of sector (STORAGE_SECTOR bytes) at flash address addr, for every path that commits the EEPROM image's
 // sectors (CPS shim, fast CPS, TFTP): the sector is written through the journal unless codeplug_kv_keep says the
