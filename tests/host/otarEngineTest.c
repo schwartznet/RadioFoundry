@@ -1095,14 +1095,19 @@ static void test_join_plain_makes_net_channel(void)
 	      nc->color_code == 1 && nc->timeslot == 1 && strcmp(nc->name, "NET 8B16") == 0);
 	CHECK(memcmp(&chans[rpt], &was, sizeof was) == 0);	// the channel it joined on: as it was
 	CHECK(ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && ev_last.ok && ev_last.index == 2);
-	// Said once while the radio goes there
+	// Said once while the radio goes there; not there 3 s on (the radio drops a channel change while it transmits):
+	// asked to tune again, not said again (id 1)
 	run(2000);
 	CHECK(ev_n == ev0 + 1 && sys_makes == 1);
-	// There: key updates start on its key ID, and HELLO asks the net control for the net's key
+	run(1500);
+	CHECK(ev_n == ev0 + 2 && ev_last.kind == UI_EV_NET_CHAN_MADE && ev_last.id == 1 && ev_last.index == 2);
+	// There: key updates start on its key ID, and HELLO asks the net control for the net's key; no more asking
 	view.channel_number = 2;
 	view.ch = chans[2];
 	out_n = 0;
+	int ev_there = ev_n;
 	run(25000);
+	CHECK(ev_n == ev_there);
 	CHECK(otar_on(&keys) && keys.kid_active[0] == OTAR_CKRS);
 	otar_msg_t r;
 	CHECK(out_n >= 1 && outbox[0].dst == PEER_ID && last_out(&r) && r.type == OTAR_HELLO);
@@ -1131,7 +1136,7 @@ static void test_join_plain_makes_net_channel(void)
 	      chans[1].color_code == 3 && chans[1].timeslot == 2 && strcmp(chans[1].name, want) == 0);
 	CHECK(ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && ev_last.ok && ev_last.index == 1);
 	// Never tuned there (in no zone, or the user went elsewhere): given up after a while, key updates off
-	run(20000);
+	run(35000);
 	CHECK(!otar_on(&keys));
 	view.vfo = false;
 	view.channel_number = 1;
@@ -1153,7 +1158,7 @@ static void test_join_plain_makes_net_channel(void)
 	sys_make = CODEPLUG_SYSTEM_NONE;
 	ev0 = ev_n;
 	ui_svc_net_joined();
-	run(20000);
+	run(35000);
 	CHECK(chans_n == 1 && ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && !ev_last.ok && !otar_on(&keys));
 	sys_make = 2;
 	memset(&view.ch, 0, sizeof view.ch);

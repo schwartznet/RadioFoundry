@@ -246,8 +246,8 @@ msgstr "没有空间保存网络信道"
 
 #: core/ui/ui_app.c
 msgctxt "NET_CHAN_MADE_ON"
-msgid "On it now: the net's key comes next"
-msgstr "已切换到该信道：接下来接收网络密钥"
+msgid "Going there now: the net's key comes next"
+msgstr "正在切换到该信道：接下来接收网络密钥"
 
 #: core/ui/ui_app.c
 msgctxt "NET_CHAN_NOT_MADE_WHY"

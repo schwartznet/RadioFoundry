@@ -895,7 +895,7 @@ typedef enum {
 	UI_EV_NET_AWAY,		// a member is tuned away from its net's channel (otar.md 35), said once per leaving: name =
 				// the net channel's name
 	UI_EV_NET_CHAN_MADE,	// a member joined with nowhere to keep the net's key: ok = an AES channel for it saved at
-				// index (go there), else none could be
+				// index (go there), else none could be; id 1: go there again, not said again
 } ui_event_kind_t;
 
 typedef struct {

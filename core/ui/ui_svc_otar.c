@@ -735,7 +735,7 @@ static struct {
 	// A member that joined on a plain DMR channel or the VFO (a new or sanitized radio): the net channel it saves to
 	// keep the net's key on (manage_joined). state JC_*; from the channel number, 0 the VFO with these settings
 	struct {
-		uint32_t rx_hz, tx_hz, at;
+		uint32_t rx_hz, tx_hz, at, since;
 		uint16_t from, num;
 		uint16_t net_id;
 		uint8_t cc, ts, power;
@@ -3221,8 +3221,11 @@ void ui_svc_net_joined(void)
 // its active one, as Net keys > Manage keys does. Its HELLO then tells the net control which key it holds, and the net
 // control sends the net's active key if that isn't it (9). On another channel it stays unmanaged
 #if CONFIG_DMR_AES
-enum { JC_NONE, JC_SAVING, JC_SAVED, JC_FAILED, JC_WAIT };
-#define JC_WAIT_MS	15000u	// a saved net channel not tuned to by then (in no zone, or the user went elsewhere): given up
+enum { JC_NONE, JC_SAVING, JC_SAVED, JC_FAILED, JC_WAIT, JC_GAVE_UP };
+#define JC_WAIT_MS	30000u	// a saved net channel not tuned to by then (in no zone, or the user went elsewhere): given up
+#define JC_RETRY_MS	3000u	// ... asked again this often meanwhile: the radio drops a channel change while it transmits
+				// (found on the bench: the join's first messages went out just then) or before it has
+				// read the channel saved
 
 // The storage task: a copy of the channel the radio joined on (or the VFO's settings) saved as an AES channel on the
 // system Generate a key makes, under key ID OTAR_CKRS (CKR 1, the net's: key IDs 1 to 3 are other CKRs, otar.md 23.5),
@@ -3296,13 +3299,29 @@ static void manage_joined(const radio_view_t *v)
 			ev.ok = eng.jc.state == JC_SAVED;
 			ev.index = eng.jc.num;
 			if (ui_notify(&ev)) {
-				eng.jc.state = JC_WAIT;
-				eng.jc.at = now != 0 ? now : 1u;
+				eng.jc.state = ev.ok ? JC_WAIT : JC_GAVE_UP;
+				eng.jc.at = now;
+				eng.jc.since = now;
 			}
 			return;
 		}
 		case JC_WAIT:
-			if ((uint32_t)(now - eng.jc.at) < JC_WAIT_MS)
+			if ((uint32_t)(now - eng.jc.since) >= JC_WAIT_MS)
+				break;
+			if ((uint32_t)(now - eng.jc.at) >= JC_RETRY_MS) {
+				// Not there yet: the UI tunes again, without saying it again (id 1)
+				ui_event_t ev;
+				memset(&ev, 0, sizeof ev);
+				ev.kind = UI_EV_NET_CHAN_MADE;
+				ev.ok = true;
+				ev.id = 1;
+				ev.index = eng.jc.num;
+				if (ui_notify(&ev))
+					eng.jc.at = now;
+			}
+			return;
+		case JC_GAVE_UP:
+			if ((uint32_t)(now - eng.jc.since) < JC_WAIT_MS)
 				return;
 			break;
 		default:

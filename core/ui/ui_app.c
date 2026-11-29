@@ -809,10 +809,17 @@ __attribute__((noinline)) static int handle_event(const ui_event_t *ev)
 	case UI_EV_NET_CHAN_MADE: {
 		// Joined on a plain channel or the VFO (a new or sanitized radio): the net's key needs an AES channel, saved
 		// as "NET" and the net's number on the same frequencies; this radio goes there and key updates start on it
+		if (ev->id == 1) {
+			// Tuned again (the radio dropped the change while it transmitted): said already, and only from Home,
+			// so a menu the user opened meanwhile isn't closed under them
+			if (sp == 0 && ev->ok)
+				(void)ui_tune_channel(ev->index);
+			break;
+		}
 		bool went = ev->ok && ui_tune_channel(ev->index);
 		banner(UI_BANNER_INFO, false, 0,
 		       ev->ok ? TR(NET_CHAN_MADE, "Net channel saved") : TR(NET_CHAN_NOT_MADE, "No room for a net channel"),
-		       went ? TR(NET_CHAN_MADE_ON, "On it now: the net's key comes next") :
+		       went ? TR(NET_CHAN_MADE_ON, "Going there now: the net's key comes next") :
 		       ev->ok ? TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one") :
 		       TR(NET_CHAN_NOT_MADE_WHY, "Free a channel, then join again"));
 		ui_st.banner.hold = true;

@@ -244,8 +244,8 @@ msgstr "Nessuno spazio per un canale di rete"
 
 #: core/ui/ui_app.c
 msgctxt "NET_CHAN_MADE_ON"
-msgid "On it now: the net's key comes next"
-msgstr "Ora su di esso: la chiave della rete arriva dopo"
+msgid "Going there now: the net's key comes next"
+msgstr "Ci vado ora: la chiave della rete arriva dopo"
 
 #: core/ui/ui_app.c
 msgctxt "NET_CHAN_NOT_MADE_WHY"
