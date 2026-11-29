@@ -9,10 +9,7 @@ CONFIG_HOSTLINK ?= y
 ifeq ($(origin CONFIG_DMR_IP_GATEWAY)$(CONFIG_DMR_IP_GATEWAY),command linen)
 CONFIG_NET_PPP ?= n
 endif
-# This fork: off by default (upstream RadioFoundry: on with HOSTLINK and DMR), and with it the IP gateway and every
-# service riding it (TCP, the web page and web control, rigctld, APRS-IS, KISS over TCP, mDNS, TFTP, SNMP, control
-# station). CONFIG_NET_PPP=y, or its box on the installer, brings them all back. Not for an upstream pull request
-CONFIG_NET_PPP ?= n
+CONFIG_NET_PPP ?= $(if $(and $(filter y,$(CONFIG_HOSTLINK)),$(filter y,$(CONFIG_DMR))),y,n)
 # TCP connections (core/net/tcp.h, 4 elsewhere): about 1.5 KB of RAM each across TCP, HTTP and rigctld, and RAM is the
 # limit on these radios. Three hold a browser's two and rigctld (TIME_WAIT slots are reused)
 TCP_CONNS ?= 3
