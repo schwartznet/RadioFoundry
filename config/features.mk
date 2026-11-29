@@ -143,7 +143,10 @@ CONFIG_USB ?= y
 # programming cable's UART on radios without USB)
 CONFIG_HOSTLINK ?= $(CONFIG_USB)
 # USB network adapter personality (CDC-NCM, switched with the serial one at run time; needs USB)
-CONFIG_USB_NETWORK ?= $(if $(and $(filter y,$(CONFIG_USB)),$(filter y,$(CONFIG_HOSTLINK))),y,n)
+# This fork: off by default (upstream RadioFoundry: on with USB and HOSTLINK), and with it the IP gateway and every
+# service riding it. CONFIG_USB_NETWORK=y, or its box on the installer, brings them back. Not for an upstream pull
+# request
+CONFIG_USB_NETWORK ?= n
 CONFIG_USB_SERIAL_REQUEST ?= $(CONFIG_USB_NETWORK)
 # IPv4 over PPP on the serial host port, into the IP gateway and its services: for radios whose only host link is a
 # USB-serial cable, and a fallback on the USB serial port (needs HOSTLINK and DMR_IP_GATEWAY, which
@@ -344,7 +347,9 @@ CONFIG_APRS_DMR ?= $(if $(and $(filter y,$(CONFIG_APRS)),$(filter y,$(CONFIG_DMR
 # whose board.afsk can sample received audio)
 CONFIG_APRS_RX ?= $(CONFIG_APRS_AFSK)
 # APRS iGate rules, RF <-> APRS-IS through the host helper tools/aprs_gate.py (needs APRS_RX and HOSTLINK)
-CONFIG_APRS_IGATE ?= $(if $(and $(filter y,$(CONFIG_APRS_RX)),$(filter y,$(CONFIG_HOSTLINK))),y,n)
+# This fork: off by default (upstream RadioFoundry: on with APRS_RX and HOSTLINK): it needs the internet. Still
+# offered: CONFIG_APRS_IGATE=y, or its box on the installer. Not for an upstream pull request
+CONFIG_APRS_IGATE ?= n
 # P25 Phase 1 conventional (core/p25, docs/spec/p25.md): the one switch for everything P25 needs. It brings the air
 # interface (core/air: the framer, the soft modem, the shared FEC, and the board's provider behind board.air), the
 # engine and the P25 channel mode, the full-rate voice decoder and the MBE core it sits on (core/mbe). A board without
