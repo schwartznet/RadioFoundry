@@ -828,6 +828,34 @@ static void test_foreign(void)
 	free(before);
 }
 
+#if CONFIG_ZEROIZE
+// A radio sanitized (codeplug_wipe, then a reboot) is programmed again from its keypad: the first channel and contact
+// it saves make a stored codeplug, as on a new radio
+static void test_wipe_then_edit(void)
+{
+	fresh();
+	channel_t c = make("Before", 145550000, 145550000), back;
+	CHECK(codeplug_set_channel(10, &c) && codeplug_source() == CODEPLUG_OPENFW);
+	CHECK(codeplug_wipe());
+	CHECK(codeplug_source() == CODEPLUG_BUILTIN && !codeplug_foreign());
+	CHECK(codeplug_init() == CODEPLUG_BUILTIN && !codeplug_foreign());	// the reboot after
+	c = make("After", 146520000, 146520000);
+	CHECK(codeplug_set_channel(7, &c));
+	CHECK(codeplug_channel(7, &back) && same_channel(&c, &back));
+#if CONFIG_DMR
+	contact_t k, kb;
+	memset(&k, 0, sizeof(k));
+	strcpy(k.name, "TG 91");
+	k.id = 91;
+	k.type = CONTACT_GROUP;
+	CHECK(codeplug_set_contact(1, &k));
+	CHECK(codeplug_contact(1, &kb) && kb.id == 91);
+#endif
+	CHECK(codeplug_init() == CODEPLUG_OPENFW && codeplug_channel(7, &back) && same_channel(&c, &back));
+	CHECK(sim_flash_violations() == 0);
+}
+#endif
+
 int main(void)
 {
 	test_encode();
@@ -845,6 +873,9 @@ int main(void)
 	test_name_round_trip();
 	test_round_trip();
 	test_edit_cuts();
+#if CONFIG_ZEROIZE
+	test_wipe_then_edit();
+#endif
 	sim_flash_free();
 	printf("# codeplugEditTest %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
 	return failures ? 1 : 0;
