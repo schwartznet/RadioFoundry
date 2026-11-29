@@ -542,7 +542,26 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 #endif
 	if (v->aprs_tx)
 		mw = "FM";
+#if CONFIG_OTAR
+	// Off the net's channel (otar.md 35), for as long as it lasts: a new key isn't heard here. After the mode where
+	// both fit, else in the mode's place (the chips name the mode's settings; a strip with room for three letters
+	// would never say it), shorter when the padlock and other marks leave no room for that; the other words follow
+	// where there is room
+	const char *away = s->net_away ? TR(TOP_CHIP_NET_AWAY, "OFF NET") : NULL;
+	bool alone = false;
+	if (away != NULL && !strip_fits(f, x + gfx_text_width(f, mw), rx, away)) {
+		if (x + gfx_text_width(f, away) + f->w / 2 > rx)
+			away = TR(TOP_CHIP_NET_AWAY_SHORT, "NET?");
+		alone = x + gfx_text_width(f, away) + f->w / 2 <= rx;
+		if (!alone)
+			away = NULL;
+	}
+	int lx = alone ? x - f->w : gfx_text(f, x, ty, mw, sfg);
+	if (away != NULL)
+		lx = gfx_text(f, lx + f->w, ty, away, swarn);
+#else
 	int lx = gfx_text(f, x, ty, mw, sfg);
+#endif
 #if CONFIG_RADIO_SILENCE
 	// Radio silence first: the one word that says the radio won't answer or beacon (radio-silence.md 4)
 	if (v->silence && strip_fits(f, lx, rx, TR(TOP_CHIP_SILENCE, "SIL")))
@@ -3447,8 +3466,16 @@ static int wrap_text(const font_t *f, const char *t, int y, int y_end, bool draw
 	char line[64];
 	while (*t && y + f->h <= y_end) {
 		const char *next = wrap_line(f, t, gfx_width(), line, sizeof line);
-		if (*next && y + 2 * f->h > y_end)
+		if (*next && y + 2 * f->h > y_end) {
 			fit_end(f, t, gfx_width(), line, sizeof line);	// the last line that fits: never drop text silently
+			// ... and never past a line break, which drew as a box before the next line's first word ("Asking for
+			// the key", box, "This..."): the line whole, then the mark
+			char *nl = strchr(line, '\n');
+			if (nl != NULL) {
+				nl[0] = GLYPH_ELLIPSIS[0];
+				nl[1] = 0;
+			}
+		}
 		t = next;
 		if (draw)
 			gfx_text(f, 0, y, line, c);

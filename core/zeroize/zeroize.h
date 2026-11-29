@@ -81,6 +81,14 @@ enum {
 // keys_only, the old copies of a copy on write flash, then the keys in RAM. Every step runs whatever failed before
 // it. The ZEROIZE_FAIL_* bits of the steps that failed, 0 when all went
 uint8_t zeroize_run(bool keys_only);
+// A wipe owed from before a power cut (settings otar_wipe_pend, saved before the wipe starts: the Nth wrong key PIN,
+// key-pin.md 4.1, or a net control's ZEROIZE / WIPE, otar.md 7.5): 0 none, 1 the keys, 2 the whole radio
+uint8_t zeroize_owed(void);
+// At start-up, on the start-up task once the radio core runs and before the UI starts (app.c): runs the wipe owed,
+// then restarts the radio as the wipe's job does. In every build with the wipe, with OTAR or without: by the time the
+// OTAR engine looks for the mark (ui_svc_otar.c zz_follow) the wipe has run and cleared it, so nothing is wiped twice.
+// False: nothing was owed. True: the wipe ran and the restart didn't happen (a step failed, or no reboot hook)
+bool zeroize_boot(void);
 
 // A feature that keeps keys in RAM of its own zeroes them here. Weak, empty by default; key fill (CONFIG_KEY_FILL)
 // defines it in core/ui/ui_svc_keyfill.c. Called by zeroize_run on the housekeeping task after the flash steps, with no

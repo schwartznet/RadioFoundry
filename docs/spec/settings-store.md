@@ -73,6 +73,15 @@ already wrote: the walk passes over such a sector to the next one. When every se
 fails, and the set in force stays. Erases go round the ring: 8 sectors (every board's ring today) hold 128 records,
 so with three pages a sector is erased once every 42 saves.
 
+**The copy a save writes** is static (`save_copy`, 632 bytes), not on the saver's stack. On the DM-32 it is cold RAM
+in the SRAM shared with the modem ([hardware-dm32.md](hardware-dm32.md) 17.1). What the code shows: nothing in the
+firmware writes that part, resets the modem or stops its clock at run time, in FM, in DMR or in battery saving (which
+only puts the RF chip and the LNA to sleep); the copy is filled and used up inside one save, under the storage lock.
+What it can't show is that the modem itself never writes there outside DMR voice, which is all that was measured on
+a radio. So a save checks its copy: a CRC taken when the save starts, compared before page 0 is written (the record
+that puts the set in force) and once more after it. A copy that changed fails the save, the next save takes a fresh
+copy, and `settings.failures` counts it. A settings save is the only use of cold RAM this covers.
+
 ### 2.1 Pages
 
 `settings_t` is longer than one slot's payload, so it is stored as pages: page k holds bytes `236 * k` on.
@@ -115,6 +124,13 @@ its foreign region guard (5) and it goes on saving after our records.
 
 `settings.untagged` counts the valid records without our tag seen at load (the ownership mark, 5, is not one).
 
+**Lost.** `settings_stats_t.lost` says the load took the defaults though the area held something: records that
+aren't ours, records it can't read, torn slots, or (with `load=foreign`) another firmware's area, which is also what
+our own ring looks like once no record in it is valid. A blank ring, with or without the ownership mark, is not
+lost: that is a new radio. Nothing in the store acts on it. The key PIN does: settings lost while the codeplug still
+holds keys lock the radio until the keys are wiped ([key-pin.md](key-pin.md) 5.1). The debug link shows
+`settings.lost=1` when it is set.
+
 **What happens to the other firmware's records.** Nothing: they are not erased, rewritten or reported as an error.
 The radio runs on its own newest set (from before the other firmware ran) or, when the ring holds none of ours, see
 the table. The next save goes after the newest record of anyone, with a sequence number past it, and the other
@@ -136,6 +152,22 @@ saved a tagged set.
 **Going back** to a RadioFoundry without the tag: it reads our tagged records as an unknown layout and starts from
 its defaults, then saves untagged records. Updated again, the radio returns to the tagged set from before the
 downgrade, and what was set under the older firmware is not read.
+
+**A stale set.** That return brings back everything in the set as it was on the day of the downgrade. For most
+settings that is what the owner wants. For an OTAR net it is wrong: the set holds the old key pair, the old keysets
+and the net controls' counters, while under the other firmware the radio may have joined the net again (the roster
+then holds its new public key), missed rekeys, or sent messages. So the load notes it (`settings.stale`: the set in
+force is ours, and a record that isn't ours, the ownership mark aside, has a later sequence number) and drops the
+net from the set (`stale_net_drop`): the key pair and the net, the keysets, the net's channel, the net controls' IDs
+and counters, a withdrawn keyset, an open run. The radio is out of the net and joins again. Everything else is kept,
+this radio's own message number too (it only ever goes up within what this set knows), and the keys in the codeplug.
+The change is saved at the first poll; from then on our set is the newest record and nothing is stale. A stale set
+with no net in it changes nothing and writes nothing. The same holds after any other firmware that kept the record
+format ran and saved.
+
+Not done: the message number the radio used under the other firmware is not read (its records are never read), so
+after joining again its own number may be below one a net control has seen from it. The net's roster in the
+codeplug stays until the next join rewrites it. The radio shows no notice; it is simply out of the net.
 
 **When**: `settings_begin()` returns the live copy under a short RAM-only lock (`storage_quick_lock`) and
 `settings_end(now)` releases it. If anything changed, it notes the time. No flash operation happens inside, so the
@@ -231,7 +263,7 @@ callsign. The own DMR ID is always the codeplug's.
 | Randomness seed | Offsets 544-575: `entropy_seed`, a one-way hash of the randomness pool saved when a noise digest is stirred in, stirred back at the next start and credited nothing ([key-fill.md](key-fill.md) 6.1). Wiped with the keys. A record from before reads 0 |
 | OTAR net channel | Offsets 576-603: `otar_chan`, the OTAR net's channel ([otar.md](otar.md) 7.8): receive and transmit frequencies (4 + 4), color code and timeslot (1), 3 reserved, the name (16). Set when the radio starts or joins a net and by its net control's NETCHAN, cleared by Leave. A record from before reads none |
 | OTAR remote silence | Offset 604 `otar_sil` ([otar.md](otar.md) 7.11): bit 0 the user turned Net > Remote silence off (0: a net control may turn radio silence on and off, the default, also in a record from before; cleared again whenever the radio joins or starts a net), bit 1 radio silence is on because a net control turned it on (its SILENCE off may end it; cleared once silence is off). Offsets 605-606 `otar_run` ([otar.md](otar.md) 9, 31; they were reserved, so a record from before reads none): 605 is 1 while this net control holds a next keyset it made itself and its rekey run is open, 606 that keyset's key ID; set when the radio takes the key as its next keyset, cleared at the changeover, by Cancel the change, by leaving, starting or joining a net and by a wipe. A net control that restarts with it set takes the run up again. Offset 607 `otar_wipe_pend` ([otar.md](otar.md) 7.5, 32; it was reserved, so a record from before reads none): a net control's ZEROIZE or WIPE taken and not yet done, 1 the keys, 2 the whole radio, any other value nothing. Saved before the answer goes out; a radio that starts with it set wipes then; cleared by the wipe (a keys-only wipe whose key erase failed leaves it for the next start) |
-| key PIN | Offsets 608-631, appended after `otar_sil` (a record from before reads no PIN): `kp_flags` (bit 0 a key PIN is set, bits 1-3 reserved (0), bits 4-7 the consecutive wrong PINs, saturating at 15, kept so a restart doesn't reset the back-off), `kp_reserved[3]` (0), `kp_salt` and `kp_hash[16]`, the first 16 octets of SHA-256 over a label, the MCU's UID, the salt, the PIN's length and the PIN: never the PIN ([key-pin.md](key-pin.md) 2, 5). Cleared by a factory reset and the emergency wipe of keys and codeplug; the keys-only wipe keeps it |
+| key PIN | Offsets 608-631, appended after `otar_sil` (a record from before reads no PIN): `kp_flags` (bit 0 a key PIN is set, bit 1 the settings were lost with keys still stored ([key-pin.md](key-pin.md) 5.1; was reserved: an older record reads 0), bits 2-3 reserved (0), bits 4-7 the consecutive wrong PINs, saturating at 15, kept so a restart doesn't reset the back-off), `kp_wipe` (wipe the keys after this many wrong PINs, 0 off), `kp_reserved[2]` (0), `kp_salt` and `kp_hash[16]`, the first 16 octets of SHA-256 over a label, the MCU's UID, the salt, the PIN's length and the PIN: never the PIN ([key-pin.md](key-pin.md) 2, 5). Cleared by a factory reset and the emergency wipe of keys and codeplug; the keys-only wipe keeps it |
 | OTAR message number owners | Offsets 528-543: `otar_seen_id[4]`, the DMR ID each of the four counters above belongs to (0 free): a counter is a sender's, not a rank's ([otar.md](otar.md) 7.6). A record from before reads 0, and the counters start again |
 | crash report | packed into spare bits, so an older record reads as off with no target: the mode (0 off, 1 ask, 2 send at once) in `accent` bits 4-5; the target's codeplug contact number (0 none, else 1..1024, 11 bits) bits 0-5 in `theme` bits 2-7 and bits 6-10 in `updown_home` bits 2-6. `theme` and `updown_home` keep their value in bits 0-1; read and write them through `settings_theme` / `settings_updown_home` and `settings_crash_*` (`settings.h`). Firmware from before reads a `theme` or `updown_home` with these bits as out of range: the dark theme and Up/Down = channel ([crash-log.md](crash-log.md) 5.2) |
 
@@ -340,23 +372,23 @@ take 46 erases per write. At 100,000 cycles, that is about 2,000 full codeplug w
 ring is possible later. The map has room after 0x01B000.
 
 Wear under an hourly OTAR rekey (`zeroizeTest.c` `test_rekey_wear`, 600 cycles counted on the simulated flash). A
-rekey writes the codeplug settings area twice (the new key stored, the old one removed), each a journaled sector
-rewrite, and saves the settings about 5 times:
+rekey wrote the codeplug settings area twice (the new key stored, the old one removed), each a journaled sector
+rewrite, and saves the settings about 5 times. Since 2026-11-29 the old key is removed by the next key's store, in
+the same rewrite ([otar.md](otar.md) 37): one write of the area per rekey on an hourly schedule. The test counts both:
 
-| Sector | Erases per rekey | Years to 100,000 erases at one rekey an hour |
-|---|---|---|
-| the codeplug settings area (EEPROM image 0xE000) | 2 | 5.7 |
-| J0 | 2 | 5.7 |
-| J1 | 2 | 5.7 |
-| a settings ring sector (15 of the ring's 128 slots per rekey) | 0.12 | 96 |
+| Sector | Erases per rekey, before | Years | Erases per rekey, now | Years to 100,000 erases at one rekey an hour |
+|---|---|---|---|---|
+| the codeplug settings area (EEPROM image 0xE000) | 2 | 5.7 | 1 | 11.4 |
+| J0 | 2 | 5.7 | 1 | 11.4 |
+| J1 | 2 | 5.7 | 1 | 11.4 |
+| a settings ring sector (15 of the ring's 128 slots per rekey) | 0.12 | 96 | 0.12 | 96 |
 
-The three sectors at 2 per rekey fall short of ten years. Nothing in this layer brings the area's own sector down:
-a sector rewritten in place is erased once per rewrite, and so is the sector holding its copy. What does is fewer
-rewrites (the old key's removal and the next key's store as one `codeplug_kv_write` of two ops: 1 per rekey, 11.4
-years) or key records that are appended into erased space and destroyed by programming their octets to 0, with a
-sector rewrite only when the area is full (about one erase per 80 rekeys); both are changes to the callers and the
-area's format, not made here. An old key leaves no copy: after its removal its octets are in no sector, J1 included
-(J1 holds the area as last written, without the key), checked for all 600.
+Nothing in this layer brings the area's own sector further down: a sector rewritten in place is erased once per
+rewrite, and so is the sector holding its copy. What does is key records that are appended into erased space and
+destroyed by programming their octets to 0, with a sector rewrite only when their sector is full: the key log
+proposed in [codeplug-settings.md](codeplug-settings.md) 2.5 (about one erase per 89 rekeys; the ring's 96 years
+are then the limit). An old key leaves no copy: after its removal its octets are in no sector, J1 included (J1 holds
+the area as last written, without the key), checked for all 600 in both orders.
 
 **Locks**: `storage_lock()` is a recursive FreeRTOS mutex around every flash sequence of the core: the codeplug
 calls, a settings save, a CPS commit. `storage_quick_lock()` guards only RAM: the live settings copy. The radio task
@@ -436,7 +468,9 @@ send it:
 | `tests/host/settingsTest.c` | load, save, debounce, ring wrap, layout change, older and newer payload sizes; pages (a page 0 alone from an older firmware, a page newer than page 0, a save that passes over a sector holding an old page); power levels stored against another level count reset; a power cut at every flash operation of a save (the previous or the new set is in force, never neither, and never pages of two saves) |
 | the journal part of `settingsTest.c` | a power cut at every one of the 701 flash operations of a sequence of sector rewrites, then a boot: every sector holds either its old or its new content, and the replayed ones the new |
 | `settingsTest.c` `test_settings_owner` | the owner tag (2.2): an untagged set alone is read and saved again tagged at the next poll, once; another firmware's newer untagged set (528 bytes) beside a tagged one is not read, nothing is written at boot, its records stay, the next save numbers past them; someone else's tag alone gives the defaults; a tagged page 0 without its pages takes their defaults, not an older set's |
-| `settingsTest.c` `test_scrub_cuts` | the scrub (`zeroize.md` 4.1) with a power cut at every flash unit (693 to 1386 cut points per run; rings of 8 and 2 sectors, the set inside a sector, at its end, across two): the radio always comes up on its own settings, old or new, never the defaults, the region is ours, and the scrub run again leaves no copy of the secret and exactly one set |
+| `settingsTest.c` `test_settings_stale` | a stale set (2.2): records that aren't ours older than our set change nothing; newer ones set `settings.stale`, the set is kept, its OTAR net is dropped (the own message number kept) and saved at the first poll, after which nothing is stale; a stale set without a net writes nothing |
+| `settingsTest.c` `test_settings_lost` | `settings.lost` (2.2): not for a blank ring, the mark alone or a set that loads; set for records with someone else's tag alone, for the mark beside a torn slot and for a foreign area, where it stays through the claim |
+| `settingsTest.c` `test_scrub_cuts` | the scrub (`zeroize.md` 4.1) with a power cut at every flash unit (693 to 1386 cut points per run; rings of 8 and 2 sectors, the set inside a sector, at its end, across two): the radio always comes up on its own settings, old or new, never the defaults, the region is ours; a copy of the secret is left in the flash only while the set in force holds the caller's mark of a scrub owed ([zeroize.md](zeroize.md) 4.6), and the start that finds the mark scrubs again and leaves no copy and exactly one set |
 | `settingsTest.c` `test_scrub_ring`, `test_poll_backoff`, `test_utc_clock` | the ring's scrub leaves the journal and the staging area as they were and answers busy, touching nothing, under a hold and during a codeplug write; a minute of polls on a flash that fails makes 4 tries (581 before); the UTC clock read with a `now` just before its base |
 | `zeroizeTest.c` `test_rekey_wear` | 600 hourly rekeys' storage calls: erases per sector (4), one stored key at the end of each, no old key's octets in the area, the journal, the ring or the staging area |
 | `tests/host/sim/sim_flash.c` | the simulated NOR: program only clears bits (violations counted), erase per 4 KB, a power cut after N operations (a torn program or erase leaves random bits) |

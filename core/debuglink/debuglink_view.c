@@ -13,6 +13,7 @@
 #include "codeplug/codeplug.h"
 #include "codeplug/zone_edit.h"
 #include "settings/settings.h"
+#include "keypin/keypin.h"
 #include "radio/ref_trim.h"
 #include "radio/tx_limit.h"
 #include "radio/pa_keyup.h"
@@ -381,6 +382,8 @@ static void link_section(dl_text_t *t)
 	// The key PIN (docs/spec/key-pin.md 8): set, typed (the key screens open), consecutive wrong tries. Never the PIN
 	dl_text(t, "keypin.set=%u\nkeypin.unlocked=%u\nkeypin.wrong=%u\n", (unsigned)u.kp_set, (unsigned)u.kp_unlocked,
 		(unsigned)u.kp_wrong);
+	// 1: the settings were lost with keys still stored (key-pin.md 5.1): keypin.set reads 1 and no PIN unlocks
+	dl_text(t, "keypin.lost=%u\n", (unsigned)keypin_lost());
 #endif
 	dl_text(t, "input.idle_ms=%u\nui.backlight=%u\n", (unsigned)input_idle_ms(), ui_backlight());
 	if (board.display != NULL && board.display->panel != NULL) {
@@ -479,6 +482,16 @@ static void storage_section(dl_text_t *t)
 	dl_text(t, "settings.saves=%u\nsettings.erases=%u\nsettings.failures=%u\n", (unsigned)ss.saves,
 		(unsigned)ss.erases, (unsigned)ss.failures);
 	dl_text(t, "settings.sector=%u\nsettings.slot=%u\nsettings.skipped=%u\n", ss.sector, ss.slot, ss.skipped);
+	// The owner tag (settings-store.md 2.2): records without ours seen at the load, and whether the set came from them
+	dl_text(t, "settings.untagged=%u\nsettings.untagged_read=%u\n", ss.untagged, ss.untagged_read);
+	if (ss.lost) {
+		// The defaults over an area that held something (settings.h; key-pin.md 5.1). Only then: the section is
+		// near a reply's size
+		dl_text(t, "settings.lost=1\n");
+	}
+	if (ss.stale) {
+		dl_text(t, "settings.stale=1\n");	// our set is older than another firmware's records (settings.h); only then
+	}
 	// The fields shown, read in place: no copy of the whole settings on the host task's stack (its deepest path
 	// comes through here, stack-check.md), and the lock not held while formatting
 	const settings_t *sv = settings_begin();

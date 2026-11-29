@@ -207,6 +207,8 @@ WEAK bool ui_svc_wipe_start(void) { return false; }
 WEAK bool ui_svc_clear_keys_start(void) { return false; }
 WEAK bool ui_svc_wipe_all_start(void) { return false; }
 WEAK bool ui_svc_keypin_is_set(void) { return false; }
+WEAK bool ui_svc_keypin_lost(void) { return false; }
+WEAK bool ui_svc_keypin_lost_wipe(void) { return false; }
 WEAK bool ui_svc_keypin_set(const char *pin, uint8_t len) { (void)pin; (void)len; return false; }
 WEAK void ui_svc_keypin_clear(void) { }
 WEAK uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms) { (void)pin; (void)len; *wait_ms = 0; return UI_KP_WRONG; }

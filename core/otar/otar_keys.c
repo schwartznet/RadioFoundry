@@ -57,7 +57,7 @@ bool otar_set_next(otar_keys_t *k, uint8_t ckr, uint8_t kid, uint32_t changeover
 		return false;
 	if (!(k->flags & OTAR_F_NEXT)) {
 		k->flags |= OTAR_F_NEXT;
-		k->ks_next = (uint16_t)(k->ks_active + 1u);
+		k->ks_next = otar_ks_after(k->ks_active);	// after 65535 comes 2 (otar.md 36)
 		k->mask &= 0x0Fu;
 		memset(k->kid_next, 0, sizeof k->kid_next);
 	}
@@ -70,7 +70,7 @@ bool otar_set_next(otar_keys_t *k, uint8_t ckr, uint8_t kid, uint32_t changeover
 
 void otar_clear_next(otar_keys_t *k)
 {
-	k->flags &= (uint8_t)~(OTAR_F_NEXT | OTAR_F_OWN_CLOCK);
+	k->flags &= (uint8_t)~(OTAR_F_NEXT | OTAR_F_OWN_CLOCK | OTAR_F_BY_MASK);
 	k->mask &= 0x0Fu;
 	k->ks_next = 0;
 	k->changeover = 0;
@@ -88,6 +88,7 @@ bool otar_change_over(otar_keys_t *k)
 	if (!otar_on(k) || !(k->flags & OTAR_F_NEXT))
 		return false;
 	memcpy(k->kid_prev, k->kid_active, sizeof k->kid_prev);
+	k->flags &= (uint8_t)~OTAR_F_OWED;	// the caller dropped an older previous keyset's keys first (otar_drop_prev)
 	k->prev_mask = (uint8_t)(k->mask & 0x0Fu);
 	k->flags |= OTAR_F_PREV;
 	// A CKR the next keyset doesn't name keeps its active key
@@ -109,10 +110,30 @@ static bool in_use(const otar_keys_t *k, uint8_t kid)
 	return false;
 }
 
+bool otar_retire_prev(otar_keys_t *k)
+{
+	uint8_t kids[OTAR_CKRS];
+	if (!(k->flags & OTAR_F_PREV))
+		return (k->flags & OTAR_F_OWED) != 0;
+	const otar_keys_t was = *k;
+	if (otar_drop_prev(k, kids) == 0)
+		return false;	// every key of it is still in use: nothing to erase
+	memcpy(k->kid_prev, was.kid_prev, sizeof k->kid_prev);
+	k->prev_mask = was.prev_mask;
+	k->flags |= OTAR_F_OWED;
+	return true;
+}
+
+uint8_t otar_owed(const otar_keys_t *k, uint8_t out[OTAR_CKRS])
+{
+	otar_keys_t c = *k;
+	return (c.flags & OTAR_F_OWED) ? otar_drop_prev(&c, out) : 0;
+}
+
 uint8_t otar_drop_prev(otar_keys_t *k, uint8_t out[OTAR_CKRS])
 {
 	uint8_t n = 0;
-	if (k->flags & OTAR_F_PREV) {
+	if (k->flags & (OTAR_F_PREV | OTAR_F_OWED)) {
 		for (uint8_t i = 0; i < OTAR_CKRS; i++) {
 			uint8_t kid = k->kid_prev[i];
 			if (!(k->prev_mask & (1u << i)) || in_use(k, kid))
@@ -124,7 +145,7 @@ uint8_t otar_drop_prev(otar_keys_t *k, uint8_t out[OTAR_CKRS])
 				out[n++] = kid;
 		}
 	}
-	k->flags &= (uint8_t)~OTAR_F_PREV;
+	k->flags &= (uint8_t)~(OTAR_F_PREV | OTAR_F_OWED);
 	k->prev_mask = 0;
 	memset(k->kid_prev, 0, sizeof k->kid_prev);
 	return n;

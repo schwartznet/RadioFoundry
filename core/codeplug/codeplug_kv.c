@@ -689,8 +689,21 @@ static bool edit(uint8_t *b, const codeplug_kv_op_t *ops, uint8_t n, bool *chang
 	}
 	for (uint32_t at = 0; at < len; ) {
 		uint32_t next = at + ENTRY_HDR + get16(&d[at + 2]);
-		if (seen(d, at, get16(&d[at]))) {
+		uint16_t k = get16(&d[at]);
+		if (seen(d, at, k)) {
 			len = (uint16_t)cut(d, len, at, next);
+		} else if (codeplug_kv_hidden(k, &d[at + ENTRY_HDR], get16(&d[at + 2]))) {
+			// A secret stored with all-zero key octets (by a build from before 2026-11-28): no reader sees it, so no
+			// remove finds it. It goes with this rewrite, and every later entry of its key with it, absent as well
+			len = (uint16_t)cut(d, len, at, next);
+			for (uint32_t x = at; x < len; ) {
+				uint32_t nx = x + ENTRY_HDR + get16(&d[x + 2]);
+				if (get16(&d[x]) == k) {
+					len = (uint16_t)cut(d, len, x, nx);
+				} else {
+					x = nx;
+				}
+			}
 		} else {
 			at = next;
 		}

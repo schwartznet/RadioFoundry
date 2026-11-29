@@ -997,8 +997,40 @@ static void test_zero_key_read(void)
 }
 #endif
 
+// A secret stored with all-zero key octets by an older build: no reader sees it, a remove doesn't find it, and the
+// next rewrite of the area drops it with a later entry of its key (codeplug-settings.md 4)
+static void test_zero_secret_dropped(void)
+{
+	uint8_t d[200], zk[5 + 32] = { 0, 1, 9, 0, 0 }, real[5 + 32] = { 0, 1, 9, 0, 0 }, other[5 + 32] = { 0, 1, 4, 0, 0 };
+	uint8_t got[5 + 32];
+	uint16_t len = 0, l, n;
+	uint32_t ars = 3100999;
+	memset(&real[5], 0x5A, 32);
+	memset(&other[5], 0x33, 32);
+	fresh();
+	len += entry(&d[len], CODEPLUG_KEY_ARS_SERVER, &ars, 4);
+	len += entry(&d[len], CODEPLUG_KEY_TRAFFIC + 2u, zk, sizeof(zk));
+	len += entry(&d[len], CODEPLUG_KEY_TRAFFIC + 1u, other, sizeof(other));
+	len += entry(&d[len], CODEPLUG_KEY_TRAFFIC + 2u, real, sizeof(real));	// behind the all-zero one: absent too
+	raw_area(d, len, 1, 16, false);
+	CHECK(codeplug_kv_info(&l, &n) == CODEPLUG_KV_VALID && n == 4);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 2u, got, sizeof(got)) == -1);
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC + 2u, CODEPLUG_KEY_TRAFFIC + 2u);
+	CHECK(codeplug_kv_next(&c, &k, NULL, 0) < 0);	// a walk doesn't find it: an OTAR erase has no record to remove
+	// Any write of the area takes both entries out
+	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_IP_GATEWAY, 3100001));
+	CHECK(codeplug_kv_info(&l, &n) == CODEPLUG_KV_VALID && n == 3);
+	CHECK(memmem(&sim_flash_data[AREA], STORAGE_SECTOR, zk, sizeof(zk)) == NULL &&
+	      memmem(&sim_flash_data[AREA], STORAGE_SECTOR, &real[5], 32) == NULL);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 1u, got, sizeof(got)) == (int)sizeof(other) &&
+	      memcmp(got, other, sizeof(other)) == 0);
+}
+
 int main(void)
 {
+	test_zero_secret_dropped();
 	test_blank();
 	test_edits();
 	test_foreign();

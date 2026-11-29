@@ -728,12 +728,22 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 	c->done = 1;
 	return -1;
 }
+static unsigned kv_writes;	// rewrites of the area's sector asked for
 bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 {
 	if (kv_held) {
 		return false;
 	}
+	kv_writes++;
 	for (uint8_t i = 0; i < n; i++) {
+		// A traffic key stored or removed (codeplug_traffic_key_set, with the keys owed an erase: otar.md 37)
+		if (ops[i].key >= CODEPLUG_KEY_TRAFFIC && ops[i].key < 0x1D00u) {
+			if (ops[i].len == CODEPLUG_KV_REMOVE)
+				(void)codeplug_kv_remove(ops[i].key);
+			else
+				kv_t3_set(ops[i].key, ops[i].value, (uint8_t)ops[i].len);
+			continue;
+		}
 		if (!kv_set(ops[i].key, ops[i].value, ops[i].len)) {
 			return false;
 		}
@@ -4136,6 +4146,76 @@ static void test_dmr_voice_features(void)
 			radio_sm_request(&sm, &o, now);
 			run(50);
 			CHECK(sm.view.otar.kid == 7 && sm.view.otar.keyset == ks + 1u && sm.view.otar.has_next);
+			// Keyset numbers go round (otar.md 36): after 65535 comes 2, and newer is by the way round. On 65534
+			// the next keyset opens as 65535; the net's number for it, 2, is newer and is taken, 65533 is not
+			o.arg = RADIO_OTAR_RESET;
+			o.arg2 = 7u | (65534u << 8);
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 3, traffic8, sizeof traffic8);	// erased by the reset: back
+			CHECK(sm.view.otar.kid == 7 && sm.view.otar.keyset == 65534u && !sm.view.otar.has_next);
+			o.arg = RADIO_OTAR_NEXT_AT;
+			o.arg2 = 8u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.has_next && sm.view.otar.next_keyset == 65535u);
+			o.arg = RADIO_OTAR_NEXT_KS;
+			o.arg2 = 65533u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.next_keyset == 65535u);
+			o.arg2 = 2u | (3u << OTAR_NEXT_KS_BY_SHIFT);
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.next_keyset == 2u);
+			// ... with the rank of the backup net control that sent the key (3), saved with the keyset; the
+			// authority's key after it (rank 0) clears it; and it goes with the next keyset
+			settings_read(&sv);
+			CHECK((sv.otar.flags & OTAR_F_BY_MASK) == (3u << OTAR_F_BY_SHIFT) && (sv.otar.flags & OTAR_F_NEXT));
+			o.arg2 = 2u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			settings_read(&sv);
+			CHECK((sv.otar.flags & OTAR_F_BY_MASK) == 0 && sm.view.otar.next_keyset == 2u);
+			o.arg2 = 2u | (4u << OTAR_NEXT_KS_BY_SHIFT);
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_CLEAR_NEXT;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			settings_read(&sv);
+			CHECK((sv.otar.flags & (OTAR_F_BY_MASK | OTAR_F_NEXT)) == 0);
+			o.arg = RADIO_OTAR_NEXT_AT;
+			o.arg2 = 8u;
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_NEXT_KS;
+			o.arg2 = 2u | (4u << OTAR_NEXT_KS_BY_SHIFT);
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			settings_read(&sv);
+			CHECK((sv.otar.flags & OTAR_F_BY_MASK) == (4u << OTAR_F_BY_SHIFT) && sm.view.otar.next_keyset == 2u);
+			// The net's active key under 65535, taken between the two: the next keyset, 2, stays
+			o.arg = RADIO_OTAR_RESET;
+			o.arg2 = 7u | (65535u << 8) | OTAR_RESET_KEEP_NEXT;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 7 && sm.view.otar.keyset == 65535u && sm.view.otar.has_next &&
+			      sm.view.otar.next_kid == 8 && sm.view.otar.next_keyset == 2u);
+			// Changed over to keyset 2: nothing takes the radio back to 65535, which is older now
+			o.arg = RADIO_OTAR_NOW;
+			o.arg2 = 0;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 8 && sm.view.otar.keyset == 2u);
+			o.arg = RADIO_OTAR_RESET;
+			o.arg2 = 7u | (65535u << 8) | OTAR_RESET_KEEP_NEXT;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.kid == 8 && sm.view.otar.keyset == 2u);
 			// Without the flag, as before: the keysets start again from the key named and every other key goes
 			kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);
 			o.arg2 = 0u | ((uint32_t)(ks + 2u) << 8);
@@ -4147,6 +4227,172 @@ static void test_dmr_voice_features(void)
 				poll_for(200);
 			}
 			CHECK(otar_key_there(0) && !otar_key_there(7) && !otar_key_there(8));
+			{
+				// otar.md 37: in a net the old key's erase waits for the next key's store, which removes it in the
+				// same rewrite of the sector (one rewrite per rekey, not two). Until then it is saved as owed
+				const uint8_t *kb = &traffic7[CODEPLUG_TRAFFIC_HDR];
+				const uint8_t osys = traffic[0];
+				CHECK(sm.view.otar.system == osys);
+				settings_t *stn = settings_begin();
+				stn->otar_net.flags = OTAR_NET_IN;
+				settings_end(0);
+				CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 5, kb, 32));
+				o.arg = RADIO_OTAR_NEXT;
+				o.arg2 = 5;
+				radio_sm_request(&sm, &o, now);
+				o.arg = RADIO_OTAR_NOW;
+				o.arg2 = 0;
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				CHECK(sm.view.otar.kid == 5 && sm.view.otar.has_prev && sm.view.otar.prev_kid == 0);
+				poll_for(OTAR_GRACE_MS + 1000u);
+				for (int i = 0; i < 4; i++) {
+					storage_job_poll();
+					poll_for(200);
+				}
+				CHECK(!sm.view.otar.has_prev && otar_key_there(0));	// no longer heard, not yet erased
+				settings_read(&sv);
+				CHECK((sv.otar.flags & OTAR_F_OWED) && !(sv.otar.flags & OTAR_F_PREV) && sv.otar.kid_prev[0] == 0);
+				unsigned w = kv_writes;
+				CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 7, kb, 32));	// the next key's store
+				CHECK(kv_writes == w + 1u && !otar_key_there(0) && otar_key_there(5) && otar_key_there(7));
+				poll_for(200);
+				storage_job_poll();
+				settings_read(&sv);
+				CHECK(!(sv.otar.flags & OTAR_F_OWED) && kv_writes == w + 1u);
+				// No key within OTAR_OWED_MS of the overlap's end: the old key is erased alone, not before
+				o.arg = RADIO_OTAR_NEXT;
+				o.arg2 = 7;
+				radio_sm_request(&sm, &o, now);
+				o.arg = RADIO_OTAR_NOW;
+				o.arg2 = 0;
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				poll_for(OTAR_GRACE_MS + 1000u);
+				poll_for(OTAR_OWED_MS - 60000u);
+				for (int i = 0; i < 4; i++) {
+					storage_job_poll();
+					poll_for(200);
+				}
+				CHECK(sm.view.otar.kid == 7 && otar_key_there(5));
+				poll_for(120000u);
+				for (int i = 0; i < 4; i++) {
+					storage_job_poll();
+					poll_for(200);
+				}
+				settings_read(&sv);
+				CHECK(!otar_key_there(5) && otar_key_there(7) && !(sv.otar.flags & OTAR_F_OWED));
+				// A key stored for another system doesn't remove it, and leaving the net erases it at once
+				CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 9, kb, 32));
+				o.arg = RADIO_OTAR_NEXT;
+				o.arg2 = 9;
+				radio_sm_request(&sm, &o, now);
+				o.arg = RADIO_OTAR_NOW;
+				o.arg2 = 0;
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				poll_for(OTAR_GRACE_MS + 1000u);
+				CHECK(codeplug_traffic_key_set((uint8_t)(osys + 1u), DMR_AES_ALG_AES256, 1, kb, 32));
+				poll_for(200);
+				settings_read(&sv);
+				CHECK(otar_key_there(7) && (sv.otar.flags & OTAR_F_OWED));
+				stn = settings_begin();
+				stn->otar_net.flags = 0;
+				settings_end(0);
+				for (int i = 0; i < 4; i++) {
+					poll_for(200);
+					storage_job_poll();
+				}
+				settings_read(&sv);
+				CHECK(!otar_key_there(7) && otar_key_there(9) && !(sv.otar.flags & OTAR_F_OWED));
+				CHECK(codeplug_traffic_key_remove((uint8_t)(osys + 1u), DMR_AES_ALG_AES256, 1));
+				// A power cut while the erase is owed: the mark is in the settings, and the start erases the key
+				stn = settings_begin();
+				stn->otar_net.flags = OTAR_NET_IN;
+				settings_end(0);
+				kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);
+				o.arg = RADIO_OTAR_NEXT;
+				o.arg2 = 0;
+				radio_sm_request(&sm, &o, now);
+				o.arg = RADIO_OTAR_NOW;
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				poll_for(OTAR_GRACE_MS + 1000u);
+				settings_read(&sv);
+				CHECK(sm.view.otar.kid == 0 && otar_key_there(9) && (sv.otar.flags & OTAR_F_OWED));
+				radio_aes_start(sv.aes_mi_res);
+				for (int i = 0; i < 4; i++) {
+					poll_for(200);
+					storage_job_poll();
+					CHECK(settings_flush());	// (the MI positions reserved again for the overs after this)
+				}
+				settings_read(&sv);
+				CHECK(!otar_key_there(9) && otar_key_there(0) && !(sv.otar.flags & OTAR_F_OWED));
+				// Change over now asked twice with a new next key between them: both are made (the second was taken
+				// for a repeat of the first and dropped)
+				CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 20, kb, 32));
+				CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 21, kb, 32));
+				radio_aes_otar_defer(RADIO_OTAR_NEXT, 20);
+				radio_aes_otar_defer(RADIO_OTAR_NOW, 0);
+				radio_aes_otar_defer(RADIO_OTAR_NEXT, 21);
+				radio_aes_otar_defer(RADIO_OTAR_NOW, 0);
+				poll_for(200);
+				CHECK(sm.view.otar.kid == 21 && !sm.view.otar.has_next);
+				for (int i = 0; i < 4; i++) {
+					storage_job_poll();	// key 0's erase: its overlap was cut short by the second changeover
+					poll_for(200);
+				}
+				// More keys queued for an erase than one job takes (four): the rest go with the next job (they were
+				// dropped). The job slot is held while the next keyset's key is replaced six times
+				CHECK(storage_job_post(idle_job, NULL));
+				for (uint8_t id = 30; id <= 36; id++) {
+					CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, id, kb, 32));
+					o.arg = RADIO_OTAR_NEXT_AT;
+					o.arg2 = id;
+					radio_sm_request(&sm, &o, now);
+					run(50);
+				}
+				for (int i = 0; i < 8; i++) {
+					storage_job_poll();
+					poll_for(200);
+				}
+				for (uint8_t id = 30; id <= 35; id++)
+					CHECK(!otar_key_there(id));
+				CHECK(otar_key_there(36) && sm.view.otar.next_kid == 36);
+				// As it was for what follows: key 0 the active one, alone
+				kv_t3_set(CODEPLUG_KEY_TRAFFIC, traffic, sizeof traffic);
+				o.arg = RADIO_OTAR_RESET;
+				o.arg2 = 0u | ((uint32_t)(sm.view.otar.keyset + 1u) << 8);
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				for (int i = 0; i < 8; i++) {
+					storage_job_poll();
+					poll_for(200);
+				}
+				CHECK(sm.view.otar.kid == 0 && otar_key_there(0) && !otar_key_there(20) && !otar_key_there(21) &&
+				      !otar_key_there(36));
+				// ... and key 40 owed an erase when key updates are turned off below: it goes then
+				CHECK(codeplug_traffic_key_set(osys, DMR_AES_ALG_AES256, 40, kb, 32));
+				o.arg = RADIO_OTAR_NEXT;
+				o.arg2 = 40;
+				radio_sm_request(&sm, &o, now);
+				o.arg = RADIO_OTAR_NOW;
+				o.arg2 = 0;
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				o.arg = RADIO_OTAR_NEXT;
+				radio_sm_request(&sm, &o, now);
+				o.arg = RADIO_OTAR_NOW;
+				radio_sm_request(&sm, &o, now);
+				run(50);
+				poll_for(OTAR_GRACE_MS + 1000u);
+				for (int i = 0; i < 4; i++) {
+					storage_job_poll();
+					poll_for(200);
+				}
+				settings_read(&sv);
+				CHECK(sm.view.otar.kid == 0 && otar_key_there(40) && (sv.otar.flags & OTAR_F_OWED));
+			}
 			kv_t3_set(CODEPLUG_KEY_TRAFFIC + 3, traffic8, sizeof traffic8);
 		}
 		// Stop: the channel's own key reference again (key ID 0 here)
@@ -4155,6 +4401,24 @@ static void test_dmr_voice_features(void)
 		radio_sm_request(&sm, &o, now);
 		run(50);
 		CHECK(!sm.view.otar.on);
+		{
+			// The key owed an erase (otar.md 37) goes when key updates are turned off, not with them
+			for (int i = 0; i < 4; i++) {
+				storage_job_poll();
+				poll_for(200);
+			}
+			bool k40 = false, kz = false;
+			for (uint8_t i = 0; i < kv_t3_n; i++) {
+				bool key = kv_t3[i].key >= CODEPLUG_KEY_TRAFFIC && kv_t3[i].key < 0x1D00u &&
+					   kv_t3[i].len > CODEPLUG_TRAFFIC_HDR;
+				k40 = k40 || (key && kv_t3[i].v[2] == 40);
+				kz = kz || (key && kv_t3[i].v[2] == 0);
+			}
+			CHECK(!k40 && kz);
+			settings_t *stn = settings_begin();
+			stn->otar_net.flags = 0;
+			settings_end(0);
+		}
 		kv_t3_set(CODEPLUG_KEY_TRAFFIC + 1, traffic5, 0 + CODEPLUG_TRAFFIC_HDR);	// a short record: gone for the rest
 		// TIME (otar.md 7.4): a radio with no clock takes the net's, then moves it at most 48 hours; a time set by
 		// hand stays first

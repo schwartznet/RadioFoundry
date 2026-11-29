@@ -209,6 +209,7 @@ REBOOT_REASONS = {1: "wrong confirmation token (not the chip UID's low word)",
                   6: "the radio's key PIN is locked: unlock it on the radio"}
 # Added to a refusal while a key PIN is set and the radio is locked (docs/spec/key-pin.md 10.3)
 KEYPIN_LOCKED = " (the radio's key PIN is locked: unlock it on the radio)"
+KEYPIN_LOST = " (the radio lost its settings with keys still stored: hold OK on its key PIN screen to wipe the keys)"
 # STM32F405 sectors: (start, size)
 F4_SECTORS = [(0x08000000 + i * 0x4000, 0x4000) for i in range(4)] + [(0x08010000, 0x10000)] + \
     [(0x08020000 + i * 0x20000, 0x20000) for i in range(7)]
@@ -576,11 +577,12 @@ class DebugLink:
         try:
             _, _, kv = self.view_section(VIEW_SECTIONS.index("link"))
             locked = kv.get("keypin.set") == "1" and kv.get("keypin.unlocked") == "0"
+            lost = locked and kv.get("keypin.lost") == "1"      # key-pin.md 5.1: no PIN unlocks it
         except Exception:               # an older firmware, a port gone quiet: no hint, the refusal stands
-            locked = False
+            locked = lost = False
         finally:
             self._keypin_asking = False
-        return KEYPIN_LOCKED if locked else ""
+        return KEYPIN_LOST if lost else KEYPIN_LOCKED if locked else ""
 
     # ── commands ──
     def ping(self, data=b"rfoundry"):
@@ -3188,6 +3190,8 @@ def self_test():
 
     check(KeypinView({"keypin.set": "1", "keypin.unlocked": "0"}).keypin_hint() == KEYPIN_LOCKED
           and "unlock it on the radio" in KEYPIN_LOCKED, "a refusal on a radio with its key PIN locked says so")
+    check(KeypinView({"keypin.set": "1", "keypin.unlocked": "0", "keypin.lost": "1"}).keypin_hint() == KEYPIN_LOST,
+          "a refusal on a radio that lost its settings with keys stored says to wipe the keys")
     check(KeypinView({"keypin.set": "1", "keypin.unlocked": "1"}).keypin_hint() == ""
           and KeypinView({"keypin.set": "0", "keypin.unlocked": "0"}).keypin_hint() == ""
           and KeypinView({}).keypin_hint() == "" and KeypinView(None).keypin_hint() == "",

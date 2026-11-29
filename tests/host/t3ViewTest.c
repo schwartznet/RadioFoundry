@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "debuglink/debuglink.h"
+#include "debuglink/debuglink_proto.h"
 #include "debuglink/dl_frame.h"
 #include "radio/radio.h"
 #include "radio/radio_trunk.h"
@@ -84,6 +85,26 @@ int main(void)
 #endif
 #if CONFIG_DMR_TRUNK_SUPL
 	CHECK(has(text, "t3.supl_age_ms="));
+#endif
+
+#if CONFIG_DMR_TRUNK
+	// DL_T3_AUTH: a key is taken, an all-zero key is no key and is refused with the key held kept (key-pin.md 10.5),
+	// no payload clears it
+	uint8_t req[1 + T3_AUTH_KEY_LEN + 4] = { DL_T3_AUTH }, out[8];
+	memset(&staged, 0, sizeof staged);
+	memset(&req[1], 0xA5, T3_AUTH_KEY_LEN);
+	req[1 + T3_AUTH_KEY_LEN] = 7;
+	CHECK(debuglink_cmd_t3(req, sizeof req, out, sizeof out) == 1 && out[0] == DL_ST_OK);
+	CHECK(staged.cfg.auth_key_set && staged.cfg.auth_key[0] == 0xA5 && staged.cfg.psn == 7);
+	memset(&req[1], 0, T3_AUTH_KEY_LEN);
+	CHECK(debuglink_cmd_t3(req, sizeof req, out, sizeof out) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(debuglink_cmd_t3(req, 1 + T3_AUTH_KEY_LEN, out, sizeof out) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(staged.cfg.auth_key_set && staged.cfg.auth_key[0] == 0xA5 && staged.cfg.auth_key[15] == 0xA5 &&
+	      staged.cfg.psn == 7);
+	req[T3_AUTH_KEY_LEN] = 1;		// one octet set: a key
+	CHECK(debuglink_cmd_t3(req, 1 + T3_AUTH_KEY_LEN, out, sizeof out) == 1 && out[0] == DL_ST_OK);
+	CHECK(staged.cfg.auth_key_set && staged.cfg.auth_key[0] == 0 && staged.cfg.auth_key[15] == 1 && staged.cfg.psn == 0);
+	CHECK(debuglink_cmd_t3(req, 1, out, sizeof out) == 1 && out[0] == DL_ST_OK && !staged.cfg.auth_key_set);
 #endif
 
 	printf("t3ViewTest: %d failures\n", failures);

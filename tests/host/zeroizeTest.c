@@ -14,6 +14,7 @@
 #include "zeroize/zeroize.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "codeplug/codeplug_records.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
 #include "radio/radio.h"
@@ -74,7 +75,9 @@ static bool chip(hal_chip_t *c)
 	memcpy(c->uid, uid, sizeof(uid));
 	return true;
 }
-static const hal_system_t sys = { .chip = chip };
+static int reboots;
+static bool reboot(uint8_t mode) { reboots += mode == HAL_REBOOT_NORMAL; return true; }
+static const hal_system_t sys = { .chip = chip, .reboot = reboot };
 static band_t bands[] = { { 136000000, 174000000, true }, { 400000000, 480000000, true } };
 const board_t board = { .name = "test", .bands = bands, .band_count = 2, .power_count = 9, .flash = &sim_flash,
 			.system = &sys };
@@ -374,6 +377,181 @@ static void test_wipe_keys_only(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+// A wipe owed from before a power cut (settings otar_wipe_pend: the Nth wrong key PIN, key-pin.md 4.1, or a net
+// control's wipe) runs at the next start, with OTAR or without (zeroize_boot, called by the start-up task): the mark
+// was saved before the wipe started
+static void test_owed_at_start(void)
+{
+	uint8_t v[64];
+
+	// Nothing owed: nothing runs
+	fresh();
+	populate();
+	reboots = 0;
+	CHECK(zeroize_owed() == 0 && !zeroize_boot() && radio_zeroizes == 0 && reboots == 0);
+	CHECK(found(traffic_key, sizeof(traffic_key)));
+	// The mark of a keys-only wipe saved, then the power cut before the wipe ran: the next start wipes the keys,
+	// keeps the channels, clears the mark and restarts
+	settings_begin()->otar_wipe_pend = 1;
+	settings_end(1);
+	CHECK(settings_flush());
+	CHECK(storage_init());
+	settings_init();
+	codeplug_init();
+	CHECK(zeroize_owed() == 1 && zeroize_boot() && reboots == 1);
+	CHECK(!found(traffic_key, sizeof(traffic_key)) && !found(sys_secret, sizeof(sys_secret)) && records_with_key() == 0);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, v, sizeof(v)) == -1);
+	channel_t ch;
+	CHECK(codeplug_channel(5, &ch) && strcmp(ch.name, "Secret net") == 0);
+	CHECK(zeroize_code_check("2468"));		// a keys-only wipe: the settings stay
+	// The start after it: nothing owed, so the OTAR engine's look for the mark finds none (nothing is wiped twice)
+	CHECK(storage_init());
+	settings_init();
+	radio_zeroizes = 0;
+	CHECK(SETTINGS_FIELD(otar_wipe_pend) == 0 && zeroize_owed() == 0 && !zeroize_boot() && radio_zeroizes == 0 && reboots == 1);
+	// The whole radio owed (a net control's WIPE, 2): keys and codeplug
+	fresh();
+	populate();
+	settings_begin()->otar_wipe_pend = 2;
+	settings_end(1);
+	CHECK(settings_flush());
+	CHECK(storage_init());
+	settings_init();
+	codeplug_init();
+	CHECK(zeroize_owed() == 2 && zeroize_boot() && reboots == 2);
+	CHECK(!found(traffic_key, sizeof(traffic_key)) && codeplug_source() == CODEPLUG_BUILTIN);
+	CHECK(storage_init());
+	settings_init();
+	CHECK(zeroize_owed() == 0);
+	// The keys' step fails: the mark stays (the next start tries again) and the radio doesn't restart. Another value
+	// is no mark
+	fresh();
+	populate();
+	settings_begin()->otar_wipe_pend = 1;
+	settings_end(1);
+	CHECK(settings_flush());
+	sim_flash_bad_read(EE + CODEPLUG_KV_ADDR, 16);
+	CHECK(zeroize_boot() && reboots == 2);
+	sim_flash_bad_read(0, 0);
+	CHECK(zeroize_owed() == 1);
+	CHECK(zeroize_boot() && reboots == 3 && zeroize_owed() == 0);
+	settings_begin()->otar_wipe_pend = 7;
+	settings_end(1);
+	CHECK(zeroize_owed() == 0 && !zeroize_boot());
+	CHECK(sim_flash_violations() == 0);
+}
+
+static bool secret_left(void)
+{
+	return memmem(sim_flash_data, FLASH_SIZE, traffic_key, sizeof(traffic_key)) != NULL ||
+	       memmem(sim_flash_data, FLASH_SIZE, sys_secret, sizeof(sys_secret)) != NULL || records_with_key() != 0;
+}
+
+// A wipe with the power cut after every flash unit of it, then a start as the firmware makes it (zeroize_boot, and
+// nothing by hand): no copy of a key is left in the flash, whichever unit the cut fell on. The mark of the wipe owed
+// stays through the settings scrub, whose erases of the old records come after the new set is in force (zeroize.md
+// 4.6); the wipe that ran to its end leaves no mark and the key PIN's count at 0
+static void wipe_cut_run(bool keys_only)
+{
+	fresh();
+	populate();
+	settings_t *st = settings_begin();
+	st->otar_wipe_pend = keys_only ? 1 : 2;		// saved before the wipe starts, as the Nth wrong PIN does
+	st->kp_flags = (uint8_t)(SETTINGS_KP_SET | (5u << SETTINGS_KP_WRONG_SHIFT));
+	st->kp_wipe = 5;
+	settings_end(1);
+	CHECK(settings_flush());
+	uint8_t *snap = malloc(FLASH_SIZE);
+	memcpy(snap, sim_flash_data, FLASH_SIZE);
+	uint32_t u0 = sim_flash_units();
+	CHECK(zeroize_run(keys_only) == 0 && !secret_left());
+	uint32_t total = sim_flash_units() - u0;
+	CHECK(zeroize_owed() == 0 && SETTINGS_FIELD(kp_flags) == (keys_only ? SETTINGS_KP_SET : 0));
+	CHECK(storage_init());
+	settings_init();
+	CHECK(zeroize_owed() == 0 && SETTINGS_FIELD(kp_flags) == (keys_only ? SETTINGS_KP_SET : 0));	// in the flash
+
+	unsigned left = 0, resumed = 0;
+	for (uint32_t cut = 1; cut <= total; cut++) {
+		memcpy(sim_flash_data, snap, FLASH_SIZE);
+		sim_flash_power_on();
+		(void)storage_init();
+		settings_init();
+		codeplug_init();
+		sim_flash_cut_after(cut);
+		(void)zeroize_run(keys_only);
+		sim_flash_power_on();
+		(void)storage_init();
+		settings_init();
+		codeplug_init();
+		if (zeroize_owed() != 0) {
+			resumed++;
+			(void)zeroize_boot();
+		}
+		left += secret_left();
+	}
+	CHECK(left == 0 && resumed != 0);
+	if (getenv("ZZ_DEBUG"))
+		printf("  wipe cuts (%s): %u units, %u resumed, %u with a key left\n", keys_only ? "keys" : "all",
+		       (unsigned)total, resumed, left);
+	free(snap);
+}
+
+// "Settings lost, keys still stored" (settings kp_flags bit 1, key-pin.md 5.1) ends with the keys out of the flash:
+// a wipe of either scope clears the mark, one whose keys step failed keeps it, and so does a wipe on a radio whose
+// storage it can't write
+static void test_lost_mark(void)
+{
+	settings_t st;
+
+	fresh();
+	populate();
+	settings_begin()->kp_flags = SETTINGS_KP_LOST;
+	settings_end(1);
+	CHECK(settings_flush());
+	sim_flash_bad_read(EE + CODEPLUG_KV_ADDR, 16);
+	CHECK((zeroize_run(true) & ZEROIZE_FAIL_KEYS) != 0);
+	sim_flash_bad_read(0, 0);
+	CHECK(SETTINGS_FIELD(kp_flags) == SETTINGS_KP_LOST);
+	sim_flash_bad_read(EE + CODEPLUG_KV_ADDR, 16);
+	CHECK((zeroize_run(false) & ZEROIZE_FAIL_KEYS) != 0);	// the whole wipe: the settings go, the mark stays
+	sim_flash_bad_read(0, 0);
+	CHECK(SETTINGS_FIELD(kp_flags) == SETTINGS_KP_LOST && !zeroize_code_is_set());
+	CHECK(zeroize_run(true) == 0 && SETTINGS_FIELD(kp_flags) == 0);
+	settings_init();					// and in the flash
+	settings_read(&st);
+	CHECK(st.kp_flags == 0);
+	fresh();
+	populate();
+	settings_begin()->kp_flags = SETTINGS_KP_LOST | SETTINGS_KP_SET;
+	settings_end(1);
+	CHECK(zeroize_run(true) == 0 && SETTINGS_FIELD(kp_flags) == SETTINGS_KP_SET);	// the PIN itself is kept
+	settings_begin()->kp_flags = SETTINGS_KP_LOST;
+	settings_end(1);
+	CHECK(zeroize_run(false) == 0 && SETTINGS_FIELD(kp_flags) == 0);
+	// No storage this wipe can write (another firmware's settings area): the keys in the flash aren't touched, so
+	// the mark stays
+	fresh();
+	populate();
+	memset(&sim_flash_data[SETTINGS], 0x5A, SETTINGS_SIZE);
+	memset(&sim_flash_data[JOURNAL], 0x5A, 2u * SECTOR);
+	CHECK(!storage_init());
+	CHECK(settings_init() == SETTINGS_FOREIGN);
+	settings_begin()->kp_flags = SETTINGS_KP_LOST;
+	settings_end(1);
+	(void)zeroize_run(true);
+	CHECK(SETTINGS_FIELD(kp_flags) == SETTINGS_KP_LOST && found(traffic_key, sizeof(traffic_key)));
+	// ... until it is claimed. A claim asked for and not yet done is done by the wipe first (the PIN screen's wipe on
+	// such a radio, key-pin.md 5.1): the keys go, the mark with them, and the settings are saved in the claimed ring
+	CHECK(storage_claim_request());
+	CHECK(zeroize_run(true) == 0 && storage_region() == STORAGE_REGION_OURS);
+	CHECK(SETTINGS_FIELD(kp_flags) == 0 && !found(traffic_key, sizeof(traffic_key)) && !found(sys_secret, sizeof(sys_secret)));
+	CHECK(storage_init());
+	CHECK(settings_init() == SETTINGS_LOADED);
+	settings_read(&st);
+	CHECK(st.kp_flags == 0);
+}
+
 static void test_failures(void)
 {
 	// A codeplug sector that can't be read back: reported, and every other step still ran
@@ -502,21 +680,33 @@ static void wear_line(const char *what, uint32_t most, uint32_t sum)
 	       what, per, (unsigned)sum, per > 0 ? REKEY_RATED / (per * 8760.0) : 0.0, (unsigned)REKEY_RATED);
 }
 
-static void test_rekey_wear(void)
+// The key owed an erase, as the radio task names it to a store (radio_aes.c owed_ids, otar.md 37)
+static bool wear_owed_on;
+static uint8_t wear_owed_id;
+static uint8_t wear_owed(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED])
+{
+	if (!wear_owed_on || system != 0 || alg != 1) {
+		return 0;
+	}
+	ids[0] = wear_owed_id;
+	return 1;
+}
+
+// coalesce false: the old key removed by a write of its own when its overlap ends (until 2026-11-29). True: owed
+// then, and removed by the next key's store in the same rewrite. The key area's erases
+static uint32_t rekey_wear(bool coalesce)
 {
 	static uint8_t keys[REKEY_CYCLES + 1u][32];
-	uint8_t rec[5 + 32] = { 0, 1, 0, 0, 0 };	// system 0, AES-256, the key ID, flags
 	uint32_t m;
 
 	fresh();
+	codeplug_traffic_owed(wear_owed);
+	wear_owed_on = false;
 	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 3100999));	// the area holds other settings too
 	// The net's first key, active
 	uint8_t kid = 1, kid_prev;
-	uint16_t slot = 0, slot_prev;
 	rekey_key(keys[0]);
-	rec[2] = kid;
-	memcpy(&rec[5], keys[0], 32);
-	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + slot, rec, sizeof(rec)));
+	CHECK(codeplug_traffic_key_set(0, 1, kid, keys[0], 32));
 	uint32_t kv0 = erases_in(EE + 0xE000u, SECTOR, &m), kvc0 = erases_in(EE + 0xF000u, SECTOR, &m);
 	uint32_t j00 = erases_in(JOURNAL, SECTOR, &m), j10 = erases_in(JOURNAL + SECTOR, SECTOR, &m);
 	uint32_t ring0 = erases_in(SETTINGS, SETTINGS_SIZE, &m), ringmost0 = m;
@@ -528,31 +718,45 @@ static void test_rekey_wear(void)
 		rekey_save();						// REKEY taken
 		// The new key under the next free ID (an 8-bit counter that wraps) in the free record
 		kid_prev = kid;
-		slot_prev = slot;
 		kid = (uint8_t)(kid + 1u);
-		slot ^= 1u;
 		rekey_key(keys[c]);
-		rec[2] = kid;
-		memcpy(&rec[5], keys[c], 32);
-		CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + slot, rec, sizeof(rec)));
-		rekey_save();						// the next keyset
+		// The store, 45 minutes after the last changeover: with it goes the key owed since that overlap ended
+		CHECK(codeplug_traffic_key_set(0, 1, kid, keys[c], 32));
+		wear_owed_on = false;
+		rekey_save();						// the next keyset (and the owed mark cleared)
 		CHECK(traffic_records() == 2);				// the active key and the next one
+		if (c >= 2 && key_anywhere(keys[c - 2u])) {
+			leaks++;					// the key before the active one: in no sector from here on
+		}
 		rekey_save();						// the changeover: the new key active, the old one kept 30 min
 		CHECK(key_in(EE + 0xE000u, SECTOR, keys[c - 1u]) && key_in(EE + 0xE000u, SECTOR, keys[c]));
 		rekey_save();						// the overlap's end
-		CHECK(codeplug_kv_remove(CODEPLUG_KEY_TRAFFIC + slot_prev));
-		// Only the active key is stored, and the old key's octets are in no sector: not in the area, not in the
-		// journal's copy of it (J1 holds the area as last written: without the key), not in a settings record
-		CHECK(traffic_records() == 1);
-		uint8_t got[5 + 32];
-		CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + slot, got, sizeof(got)) == (int)sizeof(got) && got[2] == kid &&
-		      memcmp(&got[5], keys[c], 32) == 0);
-		if (key_anywhere(keys[c - 1u])) {
-			leaks++;
+		uint8_t got[32];
+		if (coalesce) {
+			// The old key is owed an erase: still stored, for at most 20 minutes, until the next key's store
+			wear_owed_on = true;
+			wear_owed_id = kid_prev;
+			CHECK(traffic_records() == 2);
+		} else {
+			CHECK(codeplug_traffic_key_remove(0, 1, kid_prev));
+			// Only the active key is stored, and the old key's octets are in no sector: not in the area, not in the
+			// journal's copy of it (J1 holds the area as last written: without the key), not in a settings record
+			CHECK(traffic_records() == 1);
+			if (key_anywhere(keys[c - 1u])) {
+				leaks++;
+			}
 		}
-		(void)kid_prev;
+		CHECK(codeplug_traffic_key(0, 1, kid, got, sizeof(got)) == 32 && memcmp(got, keys[c], 32) == 0);
 	}
 	CHECK(leaks == 0);
+	uint32_t kv = erases_in(EE + 0xE000u, SECTOR, &m) - kv0, kvc = erases_in(EE + 0xF000u, SECTOR, &m) - kvc0;
+	uint32_t j0 = erases_in(JOURNAL, SECTOR, &m) - j00, j1 = erases_in(JOURNAL + SECTOR, SECTOR, &m) - j10;
+	if (coalesce) {
+		// No key comes after the last one: the owed key is erased alone when its 20 minutes are over
+		CHECK(key_anywhere(keys[REKEY_CYCLES - 1u]));
+		CHECK(codeplug_traffic_key_remove(0, 1, wear_owed_id));
+		wear_owed_on = false;
+	}
 	// At the end: not one of the 600 old keys anywhere, and the area as long as after the first cycle
 	for (unsigned c = 0; c < REKEY_CYCLES; c++) {
 		if (key_anywhere(keys[c])) {
@@ -563,22 +767,33 @@ static void test_rekey_wear(void)
 	uint16_t length = 0, entries = 0;
 	CHECK(codeplug_kv_info(&length, &entries) == CODEPLUG_KV_VALID && entries == 2);	// the ARS server and one key
 
-	uint32_t kv = erases_in(EE + 0xE000u, SECTOR, &m) - kv0, kvc = erases_in(EE + 0xF000u, SECTOR, &m) - kvc0;
-	uint32_t j0 = erases_in(JOURNAL, SECTOR, &m) - j00, j1 = erases_in(JOURNAL + SECTOR, SECTOR, &m) - j10;
 	uint32_t ring = erases_in(SETTINGS, SETTINGS_SIZE, &m) - ring0, ringmost = m - ringmost0;
 	uint32_t programmed = sim_flash_units() - units0 - (kv + kvc + j0 + j1 + ring);
-	printf("WEAR %u rekeys, %u settings saves each: %u bytes programmed per rekey\n", (unsigned)REKEY_CYCLES,
-	       (unsigned)REKEY_SAVES, (unsigned)(programmed / REKEY_CYCLES));
+	printf("WEAR %s: %u rekeys, %u settings saves each: %u bytes programmed per rekey\n",
+	       coalesce ? "old key erased with the next key's store" : "old key erased by its own write",
+	       (unsigned)REKEY_CYCLES, (unsigned)REKEY_SAVES, (unsigned)(programmed / REKEY_CYCLES));
 	wear_line("key area sector (EEPROM 0xE000)", kv, kv);
 	wear_line("its continuation (0xF000)", kvc, kvc);
 	wear_line("journal J0 (header)", j0, j0);
 	wear_line("journal J1 (the sector's copy)", j1, j1);
 	wear_line("settings ring (8 sectors)", ringmost, ring);
-	// What the storage layer costs today: each write of the area is one journaled sector rewrite (J1, J0 and the
-	// sector erased once each), and a rekey makes two (the store, the erase). The ring goes round once in 128 slots
-	CHECK(kv == 2u * REKEY_CYCLES && j0 == 2u * REKEY_CYCLES && j1 == 2u * REKEY_CYCLES && kvc == 0);
+	// What the storage layer costs: each write of the area is one journaled sector rewrite (J1, J0 and the sector
+	// erased once each). A rekey made two (the store, the erase); with the erase in the store's rewrite it makes one
+	// (otar.md 37). The ring goes round once in 128 slots
+	uint32_t per = coalesce ? 1u : 2u;
+	CHECK(kv == per * REKEY_CYCLES && j0 == per * REKEY_CYCLES && j1 == per * REKEY_CYCLES && kvc == 0);
 	CHECK(ringmost <= REKEY_CYCLES * REKEY_SAVES * SETTINGS_PAGES / 128u + 2u);
 	CHECK(sim_flash_violations() == 0);
+	codeplug_traffic_owed(NULL);
+	return kv;
+}
+
+static void test_rekey_wear(void)
+{
+	uint32_t was = rekey_wear(false), is = rekey_wear(true);
+	printf("WEAR key area erases per rekey: %.2f before, %.2f now\n", (double)was / REKEY_CYCLES,
+	       (double)is / REKEY_CYCLES);
+	CHECK(is == REKEY_CYCLES && was == 2u * is);
 }
 
 int main(void)
@@ -588,6 +803,10 @@ int main(void)
 	test_sequence();
 	test_wipe_all();
 	test_wipe_keys_only();
+	test_owed_at_start();
+	test_lost_mark();
+	wipe_cut_run(true);
+	wipe_cut_run(false);
 	test_failures();
 	test_erase_guard();
 	test_rekey_wear();

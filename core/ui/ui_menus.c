@@ -2622,7 +2622,7 @@ static const ui_scr_def_t message_text_screen = {
 
 #if CONFIG_CHANNEL_LIST || CONFIG_OTAR
 // Outside the channel list's own guard: a net's move (UI_EV_NET_MOVED, ui_app.c) goes to a channel by its number on
-// a board built without the list too (rt10: OTAR on, CONFIG_CHANNEL_LIST off, didn't build)
+// a board built without the list too (a radio with no display: OTAR on, CONFIG_CHANNEL_LIST off, didn't build)
 // A channel row's label, "12 Name": a search finds it by number and name
 static void ch_label(uint16_t num, const char *name, char *buf, uint8_t len)
 {
@@ -8279,6 +8279,7 @@ static uint8_t kp_to_scr = SCR_COUNT;	// KP_ASK: where the right PIN goes (SCR_C
 static uint16_t kp_to_arg, kp_to_focus;
 static bool kp_to_focused;
 static bool kp_to_import;	// KP_ASK: the right PIN starts a zone offer's import into zone kp_to_arg (kp_ask_import)
+static bool kp_to_silence;	// KP_ASK: the right PIN ends radio silence (ui_kp_ask_silence)
 static char kp_text[64];	// the body
 static char kp_toast[48];	// a wrong PIN's toast (its own: the body is built again at every draw)
 
@@ -8321,6 +8322,7 @@ uint16_t ui_kp_target(uint8_t scr, uint16_t arg)
 	kp_to_arg = arg;
 	kp_to_focused = false;
 	kp_to_import = false;
+	kp_to_silence = false;
 	return KP_ASK;
 }
 
@@ -8336,6 +8338,14 @@ static void kp_ask_import(uint16_t zone)
 {
 	ui_kp_ask(SCR_COUNT, zone);
 	kp_to_import = true;
+}
+#endif
+
+#if CONFIG_RADIO_SILENCE
+void ui_kp_ask_silence(void)
+{
+	ui_kp_ask(SCR_COUNT, 0);
+	kp_to_silence = true;
 }
 #endif
 
@@ -8413,7 +8423,10 @@ static const char *kp_body(void)
 	switch (ui_frame()->arg) {
 	case KP_ASK: {
 		uint32_t wait = ui_svc_keypin_wait_ms();
-		if (wait != 0) {
+		if (ui_svc_keypin_lost()) {
+			// No PIN opens it (key-pin.md 5.1): the settings, and a PIN with them, were lost; the keys weren't
+			sb_str(&b, TR(KP_BODY_LOST, "Settings lost: hold OK to wipe the keys"));
+		} else if (wait != 0) {
 			sb_str(&b, TR(KP_BODY_WAIT, "Too many wrong PINs. Wait "));
 			kp_wait_text(&b, wait);
 		} else {
@@ -8456,10 +8469,11 @@ static void kp_submit_ask(void)
 	if (r == UI_KP_RIGHT) {
 		uint8_t scr = kp_to_scr;
 		uint16_t arg = kp_to_arg, focus = kp_to_focus;
-		bool focused = kp_to_focused, import = kp_to_import;
+		bool focused = kp_to_focused, import = kp_to_import, silence = kp_to_silence;
 		kp_to_scr = SCR_COUNT;
 		kp_to_focused = false;
 		kp_to_import = false;
+		kp_to_silence = false;
 		ui_kp_unlock();
 		ui_pop();
 		if (scr < SCR_COUNT) {
@@ -8473,6 +8487,15 @@ static void kp_submit_ask(void)
 		}
 #else
 		(void)import;
+#endif
+#if CONFIG_RADIO_SILENCE
+		if (silence) {	// the side key's press, now allowed: as it does it (ui_app.c)
+			ui_svc_setting_set(UI_SET_SILENCE, 0);
+			ui_svc_apply(UI_SET_SILENCE, 0);
+			ui_toast(TR(SILENCE_TOAST_OFF, "Radio silence off"));
+		}
+#else
+		(void)silence;
 #endif
 		return;
 	}
@@ -8540,6 +8563,18 @@ static void kp_select(uint16_t i, bool hold)
 	(void)hold;
 	switch (ui_frame()->arg) {
 	case KP_ASK:
+		if (ui_svc_keypin_lost()) {
+			// Settings lost with keys still stored (key-pin.md 5.1): OK held wipes the keys (the channels stay) and
+			// the radio restarts with its key screens open, no PIN set. A press says so
+			kp_forget();
+			if (hold && ui_svc_keypin_lost_wipe()) {
+				ui_go_home();
+				ui_toast(TR(KP_TOAST_LOST_WIPE, "Wiping the keys. Don't switch off"));
+			} else {
+				ui_toast(TR(KP_TOAST_HOLD_WIPE, "Hold OK to wipe the keys"));
+			}
+			break;
+		}
 		kp_submit_ask();
 		break;
 	case KP_NEW:
@@ -9311,6 +9346,12 @@ static const char *kf_body(void)
 	return id_body;
 }
 
+bool ui_kf_busy(void)
+{
+	ui_kf_view_t k;
+	return ui_svc_kf_view(&k) && k.state > KF_ST_IDLE && k.state < KF_ST_DONE;
+}
+
 static const char *kf_hint(void)
 {
 	ui_kf_view_t k;
@@ -9679,7 +9720,8 @@ static const char *nk_body(void)
 		return id_body;
 	}
 	if (nk_ask != 0) {
-		sb_str(&b, nk_ask == NK_NOW ? TR(NET_ASK_CO, "Switch to key ") : TR(NK_ASK_DROP, "Drop next key "));
+		// This radio alone: not the Net screen's question, which switches every member (NET_ASK_CO)
+		sb_str(&b, nk_ask == NK_NOW ? TR(NK_ASK_NOW, "Switch this radio to key ") : TR(NK_ASK_DROP, "Drop next key "));
 		sb_u32(&b, o->next_kid, 1);
 		sb_str(&b, TR(NET_ASK_CO_END, "?"));
 		return id_body;
@@ -9903,7 +9945,7 @@ static uint8_t net_ask_n;
 static bool net_ask_hard(void)
 {
 	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_SCHED &&
-	       net_ask != NET_GO;
+	       net_ask != NET_GO && net_ask != NET_REFUSE;
 }
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
@@ -9929,8 +9971,7 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		// A rekey run with its key made: its change moved (to Key change's choice) or cancelled (otar.md 7.9)
 		ui_rekey_view_t r;
 		ui_svc_net_rekey_view(&r);
-		ui_svc_net_rekey_view(&r);
-		run = r.on && !r.cancel && r.presses == 0;
+		run =r.on && !r.cancel && r.presses == 0;
 		for (unsigned j = 0; j < sizeof nc; j++)
 			out[k++] = nc[j];
 		out[k++] = NET_CHECK;	// every member's keys, in turn (otar.md 30): after those, so rows 1-9 stay
@@ -10015,7 +10056,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_CANCEL, "Cancel new key"), TRN(NET_CHECK, "Check members"),
 					 TRN(NET_REMOTE_SILENCE, "Allow silencing"), TRN(NET_GO, "Move net to channel") };
 	uint8_t row = net_row(i);
-	if (row == NET_MOVE || row == NET_CANCEL) {	// always listed; dimmed with no new key going out
+	if (row == NET_MOVE || row == NET_CANCEL) {	// listed while a new key goes out; dimmed in the moment the run ends
 		ui_rekey_view_t rk;
 		ui_svc_net_rekey_view(&rk);
 		if (!(rk.on && !rk.cancel && rk.presses == 0))
@@ -10097,6 +10138,11 @@ static const char *net_body(void)
 	}
 	if (net_ask == NET_LEAVE) {
 		sb_str(&b, TR(NET_ASK_LEAVE, "Leave the net? Rejoining needs a key fill"));
+		return id_body;
+	}
+	if (net_ask == NET_REFUSE) {	// "Refuse the take over?"
+		sb_str(&b, TR(NET_REFUSE, "Refuse the take over"));
+		sb_str(&b, TR(NET_ASK_CO_END, "?"));
 		return id_body;
 	}
 	if (net_ask == NET_TAKE_OVER || net_ask == NET_ACCEPT) {
@@ -10284,6 +10330,9 @@ static void net_confirmed(uint8_t row)
 			ui_toast(TR(NET_ACCEPTED, "Take over accepted"));
 		else if (r == UI_NET_BUSY)
 			ui_toast(TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+	} else if (row == NET_REFUSE) {
+		(void)ui_svc_net_accept(false);
+		ui_toast(TR(NET_REFUSED, "Take over refused"));
 	} else if (row == NET_SCHED) {
 		// By the clocks: without one nothing is changed (Off needs none)
 		if (ui_svc_net_set_schedule(v, net_sched_days[net_ask_n]) == UI_NET_NO_CLOCK)
@@ -10387,10 +10436,8 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	}
 	case NET_ACCEPT: net_ask = NET_ACCEPT; break;
-	case NET_REFUSE:
-		(void)ui_svc_net_accept(false);
-		ui_toast(TR(NET_REFUSED, "Take over refused"));
-		break;
+	// Asked too, with a press: it is the last row, so Up from the first row and OK refused a take over unread
+	case NET_REFUSE: net_ask = NET_REFUSE; break;
 	case NET_SCHED: {
 		ui_net_view_t n;
 		net_view_now(&n);
@@ -10684,7 +10731,9 @@ static void nm_item(uint16_t i, ui_item_t *it)
 			sb_str(&b, TR(NM_NC, "NC "));
 			sb_u32(&b, r, 1);
 		}
-	} else if ((i == NM_REVOKE || i == NM_SREVOKE) && (f & UI_NET_M_REVOKED)) {
+	} else if (i == NM_REVOKE && (f & UI_NET_M_REVOKED)) {
+		// On Remove alone: beside Remove silently it left no room for the label on the DM-32UV ("Remove ...lently");
+		// the body says how it was removed
 		sb_str(&b, TR(NM_REVOKED, "removed"));
 	} else if (i == NM_SILENCE) {
 		// What OK asks next: on, unless the last answer was on
@@ -10773,10 +10822,16 @@ static const char *nm_body(void)
 		// A radio told it is removed erases its key pair, and no wipe reaches it after that (ui_svc_net_wipe: "no
 		// answer"), so the order is said before the revoke
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Remove it for good? If it's lost, wipe it first") :
-			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Remove silently? It isn't told. Can't be undone") :
+			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Remove silently for good? It isn't told") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Wipe the whole radio? Keys and channels") :
 						   TR(NM_ASK_WIPE, "Wipe its keys? It leaves the net"));
 		return id_body;
+	}
+	// Removed, told or silently: out for good, whatever key it is sent. Said for as long as it is listed, with the
+	// toast's advice and after it has gone (a removed radio was expected back by itself). One line on every display
+	if (f & UI_NET_M_REVOKED) {
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_REJOIN, "Must join again"));
 	}
 	if (ui_svc_net_out_of_sync(id)) {	// its message numbers from this radio are ahead (otar.md 7.6)
 		sb_chr(&b, '\n');

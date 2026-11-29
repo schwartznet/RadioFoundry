@@ -60,6 +60,7 @@
 //   wipefail:<bits>     the next emergency wipe fails with these UI_WIPE_FAIL_* bits (0: it works)
 //   keypin:<digits>     the key PIN is set to these 4 to 8 digits (CONFIG_KEY_PIN); expect keypin, kpopen, kpwrong
 //   kpsavefail          the settings save fails from now on: a PIN try can't be stored first, so it isn't compared
+//   kplost              the settings were lost with keys still stored (key-pin.md 5.1): locked, no PIN opens it
 //   zonekept:<n>        the next zone import says n channels were left out or kept for the key PIN (zone-share.md 5.6)
 //   zonekeypin          the next zone import is refused for the key PIN (nothing else in it to import)
 //   aeskeys             system 3 is a DMR AES one holding traffic keys 0 and 7 (the channel editor's AES key row)
@@ -2702,7 +2703,10 @@ static uint8_t sim_kp_len, sim_kp_wrong;	// sim_kp_len 0: no PIN
 static uint8_t sim_kp_stored;			// the wrong count the simulated flash holds
 static uint32_t sim_kp_last;			// the last wrong try
 static bool sim_kp_save_fails;			// kpsavefail: the settings save fails from now on
-bool ui_svc_keypin_is_set(void) { return sim_kp_len != 0; }
+static bool sim_kp_lost;			// kplost: settings lost, keys still stored (key-pin.md 5.1)
+bool ui_svc_keypin_is_set(void) { return sim_kp_len != 0 || sim_kp_lost; }
+bool ui_svc_keypin_lost(void) { return sim_kp_lost; }
+bool ui_svc_keypin_lost_wipe(void) { return ui_svc_clear_keys_start(); }
 bool ui_svc_keypin_set(const char *pin, uint8_t len)
 {
 	if (!keypin_valid(pin, len))
@@ -3811,6 +3815,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_keypin_clear();
 	sim_kp_last = 0;
 	sim_kp_save_fails = false;
+	sim_kp_lost = false;
 	sim_wipes = 0;
 	sim_key_clears = 0;
 #if CONFIG_GROUP_KEY_FILL
@@ -4942,6 +4947,22 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "netawaysaid") == 0) {	// ... for 3 s: the engine says so once (UI_EV_NET_AWAY)
+		ui_event_t ev;
+		net_sim.away = true;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_AWAY;
+		snprintf(ev.name, sizeof ev.name, "NET CH");
+		ui_notify(&ev);
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netback") == 0) {	// ... and back on it
+		net_sim.away = false;
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netpend") == 0) {	// net control 2 says net control 1 is lost: a take over to accept or refuse
 		net_sim.pend = true;
 		changed();
@@ -5014,6 +5035,13 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "kpsavefail") == 0) {
 		sim_kp_save_fails = true;
+		return true;
+	}
+	if (strcmp(t, "kplost") == 0) {
+		sim_kp_lost = true;
+#if CONFIG_KEY_PIN
+		keypin_note(true);
+#endif
 		return true;
 	}
 	if (strcmp(t, "aprs") == 0 && arg != NULL) {	// aprs:off (not built), aprs:nocall, aprs:nopos, aprs:custom (a custom frequency set)

@@ -240,6 +240,40 @@ A step that fails doesn't stop the others: every step runs, RAM is cleared, and 
 wiped without saying so. OK on that screen runs the wipe again. A radio whose storage isn't usable (no flash map, a
 foreign region: settings-store.md 5) has stored no key, so only RAM is cleared.
 
+### 4.6 A wipe owed at the start
+
+A wipe must not be lost to a power cut, so a mark is saved before anything is erased (`settings_t.otar_wipe_pend`: 1
+the keys, 2 the whole radio). The Nth wrong key PIN ([key-pin.md](key-pin.md) 4.1; in every build with the wipe) and
+a net control's wipe ([otar.md](otar.md) 7.5, 32) save it before they answer. Every other wipe (the wipe code, Wipe
+all keys) saves it as its first step (`zeroize_run`). A whole wipe owed stays a whole one.
+
+The mark stays through the wipe. The settings scrub (4.1) puts the new set in force first and erases the old
+records after, so the new set holds the mark too. The wipe clears it with one more save after its last flash step,
+and only when every flash step went. A power cut anywhere before that leaves a radio that starts with the mark.
+Until 2026-11-29 the mark was cleared before the scrub: a cut during the scrub's erases left old records, keys in
+them, behind a valid new set, and nothing finished the job. The key PIN's count of wrong tries is set to 0 by the
+same last save ([key-pin.md](key-pin.md) 4.1).
+
+A radio that starts with the mark wipes then (`zeroize_boot`, called by the start-up task in `app.c`): after the
+radio core is up, so it can drop its keys (4.2), and before the keypad, the UI and the cable start. Then it restarts,
+as after any wipe. The display stays blank for that second. It doesn't depend on OTAR: until 2026-11-29 only the
+OTAR engine looked for the mark, so a build without OTAR never ran a wipe the key PIN owed.
+
+| Case | What happens |
+|---|---|
+| A build with OTAR | The wipe has run and cleared the mark before the OTAR engine looks for it (`zz_follow`), so nothing is wiped twice |
+| A flash step failed | No restart: the radio comes up. The mark stays, and the next start tries again. The radio core not answering in time (4.2) is not such a step |
+| The power is cut during this wipe | The mark is still there: the next start wipes again, from the first step |
+| The power is cut during the save that clears the mark | The set before it is in force, with the mark: one more wipe of a radio that holds no key |
+| A detour's hold ([debuglink.md](debuglink.md) 7.4) | The mark is stored during the hold with the key PIN's fields, and the release keeps it (`settings.c`, `kp_through`) |
+| A value other than 1 or 2 | No mark: nothing runs |
+
+The mark of lost settings (`kp_flags` bit 1, [key-pin.md](key-pin.md) 5.1) is cleared by a wipe of either scope when
+the keys' step went. It stays when that step failed, and on a radio whose storage the wipe can't write. A claim of
+the settings area that was asked for and hasn't run yet ([settings-store.md](settings-store.md) 5) is done by the
+wipe first, so the wipe the PIN screen starts on such a radio (key-pin.md 5.1) erases the keys whichever of the two
+the housekeeping task reaches first.
+
 ## 5. Settings store fields
 
 Page 1, appended after `reserved11` (an older record reads no code and the defaults):
@@ -268,6 +302,12 @@ Page 1, appended after `reserved11` (an older record reads no code and the defau
   calibration window, the ID database, the voice prompts and the custom data survive, no old settings record or
   journal copy keeps a key, the staging area is empty, the settings that remain are kept (keys only), the codeplug
   reads as the built-in set (keys + codeplug); RAM copies cleared, the hook called, a failed erase reported.
+  `test_owed_at_start`: a wipe owed (4.6) runs at the start in both scopes and restarts, nothing runs without the
+  mark or at the start after it, a failed keys' step keeps the mark. `test_lost_mark`: the mark of lost settings
+  goes with the keys and stays when the keys' step failed or the storage isn't ours. `wipe_cut_run`: a wipe of each
+  scope with the power cut after every flash unit of it (9,602 and 1,402 cut points), then a start as the firmware
+  makes it: no copy of a key is left in the flash, and the wipe that ran to its end leaves no mark and the PIN's
+  count at 0.
 - `tests/host/keyFillTest.c`: key fill's hook with no session, a listening receiver and a receiver whose store job
   hasn't run: the session zeroed in place, nothing sent after, the port closed, the low power override given back, the
   block freed by the UI task's next tick, nothing stored; the randomness pool as at power on.

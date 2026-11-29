@@ -324,7 +324,9 @@ typedef struct {
 	// The key PIN (docs/spec/key-pin.md 5), appended: an older record reads no PIN. kp_flags: bit 0 a PIN is set
 	// (SETTINGS_KP_SET), bits 4-7 the consecutive wrong tries (saturating at 15; kept so a restart doesn't reset the
 	// back-off). The PIN itself is never stored: kp_hash is the first 16 octets of
-	// SHA-256("RFKP1" | UID | kp_salt | length | PIN). Cleared by a factory reset and a full wipe, kept by a keys-only one
+	// SHA-256("RFKP1" | UID | kp_salt | length | PIN). Cleared by a factory reset and a full wipe, kept by a keys-only one.
+	// Bit 1 (SETTINGS_KP_LOST; was reserved: an older record reads 0): the settings, and a PIN with them, were lost
+	// while the codeplug still held keys (key-pin.md 5.1); cleared by a wipe of the keys
 	uint8_t kp_flags;
 	uint8_t kp_wipe;		// wipe the keys after this many wrong PINs in a row (key-pin.md 4.1): 0 off, 5 or 10. Was
 					// kp_reserved[0]: an older record reads off
@@ -351,6 +353,7 @@ typedef struct {
 #define SETTINGS_ZZ_NO_CONFIRM		0x04u	// ... no confirmation press (clear: OK confirms)
 #define SETTINGS_ZZ_TRIES_SHIFT		4	// ... bits 4-7: wrong codes while locked before a wipe, 0 = off
 #define SETTINGS_KP_SET			0x01u	// kp_flags: a key PIN is set
+#define SETTINGS_KP_LOST		0x02u	// ... the settings were lost with keys still stored: locked until they are wiped
 #define SETTINGS_KP_WRONG_SHIFT		4	// ... bits 4-7: consecutive wrong PINs (the back-off, key-pin.md 4)
 
 #define SETTINGS_ZONE_JRN_NONE		0u	// zone_jrn_kind
@@ -593,6 +596,10 @@ typedef struct {
 	uint16_t skipped;	// unusable slots seen at load (torn writes)
 	uint16_t untagged;	// valid records without our owner tag seen at load (another firmware's, or ours from before the tag)
 	bool untagged_read;	// the set in force came from such records (no tagged one existed): saved again, tagged, at the next poll
+	bool stale;		// at load: the set in force is ours, but records that aren't ours were written after it (another
+				// firmware ran since): the state from before it. Its OTAR net is dropped (settings-store.md 2.2)
+	bool lost;		// at load: the defaults, though the area held something (another firmware's data, records that
+				// can't be read, torn slots): settings may have been lost. False for a blank ring (a new radio)
 } settings_stats_t;
 
 void settings_defaults(settings_t *s);

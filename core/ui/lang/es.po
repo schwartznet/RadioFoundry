@@ -752,7 +752,7 @@ msgctxt "SILENCE_TOAST_ON"
 msgid "Radio silence: only PTT transmits"
 msgstr "Silencio de radio: solo PTT transmite"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SILENCE_TOAST_OFF"
 msgid "Radio silence off"
 msgstr "Silencio de radio desactivado"
@@ -4708,6 +4708,11 @@ msgid "Again"
 msgstr "Otra vez"
 
 #: core/ui/ui_menus.c
+msgctxt "KP_BODY_LOST"
+msgid "Settings lost: hold OK to wipe the keys"
+msgstr "Sin ajustes: mantenga OK para borrar claves"
+
+#: core/ui/ui_menus.c
 msgctxt "KP_BODY_WAIT"
 msgid "Too many wrong PINs. Wait "
 msgstr "Demasiados PIN erróneos. Espera "
@@ -4776,6 +4781,16 @@ msgstr "No coinciden: escribe el PIN otra vez"
 msgctxt "KP_TOAST_SET"
 msgid "Key PIN set"
 msgstr "PIN de claves fijado"
+
+#: core/ui/ui_menus.c
+msgctxt "KP_TOAST_LOST_WIPE"
+msgid "Wiping the keys. Don't switch off"
+msgstr "Borrando claves. No apagues"
+
+#: core/ui/ui_menus.c
+msgctxt "KP_TOAST_HOLD_WIPE"
+msgid "Hold OK to wipe the keys"
+msgstr "Mantenga OK para borrar las claves"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_HOLD_OFF"
@@ -5300,7 +5315,7 @@ msgstr "Cambio: "
 #: core/ui/ui_menus.c
 msgctxt "NK_NOW"
 msgid "Switch to next key"
-msgstr "Cambiar ahora"
+msgstr "Cambiar a la siguiente"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_DROP"
@@ -5338,9 +5353,9 @@ msgid "Turn off key updates?"
 msgstr "¿Desactivar los cambios de clave?"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO"
-msgid "Switch to key "
-msgstr "¿Cambiar a la clave "
+msgctxt "NK_ASK_NOW"
+msgid "Switch this radio to key "
+msgstr "¿Cambiar esta radio a la clave "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_DROP"
@@ -5611,6 +5626,11 @@ msgstr "Mover la red de canal"
 msgctxt "NET_ON"
 msgid "On"
 msgstr "Sí"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO"
+msgid "Switch to key "
+msgstr "¿Cambiar a la clave "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
@@ -5888,6 +5908,11 @@ msgid "Take over accepted"
 msgstr "Toma aceptada"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_REFUSED"
+msgid "Take over refused"
+msgstr "Toma rechazada"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_SENDING"
 msgid "Telling every member"
 msgstr "Avisando a cada miembro"
@@ -5936,11 +5961,6 @@ msgstr "Requiere un canal DMR"
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "No hay ID de clave libre"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_REFUSED"
-msgid "Take over refused"
-msgstr "Toma rechazada"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
@@ -6104,7 +6124,7 @@ msgstr "¿Retirarla para siempre? Si se perdió, bórrela antes"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
-msgid "Remove silently? It isn't told. Can't be undone"
+msgid "Remove silently for good? It isn't told"
 msgstr "¿Retirar en silencio? No se avisa. Sin vuelta atrás"
 
 #: core/ui/ui_menus.c
@@ -6116,6 +6136,11 @@ msgstr "¿Borrar toda la radio? Claves y canales"
 msgctxt "NM_ASK_WIPE"
 msgid "Wipe its keys? It leaves the net"
 msgstr "¿Borrar sus claves? Sale de la red"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_REJOIN"
+msgid "Must join again"
+msgstr "Debe unirse de nuevo"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SYNC"
@@ -6235,7 +6260,7 @@ msgstr "Cambios de clave desactivados en esta radio"
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENT"
 msgid "Wipe sent: done if it allows wiping"
-msgstr "Borrado enviado: si su borrado remoto está activo"
+msgstr "Borrado enviado: si permite el borrado"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_CHANGED"
@@ -6736,6 +6761,16 @@ msgstr "LIBRE"
 msgctxt "TOP_STATE_NO_TX"
 msgid "NO TX"
 msgstr "NO TX"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY"
+msgid "OFF NET"
+msgstr "SIN RED"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY_SHORT"
+msgid "NET?"
+msgstr "RED?"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_SILENCE"

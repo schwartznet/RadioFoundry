@@ -17,7 +17,8 @@ screens, and what can be done from them.
 
 | Item | Where |
 |---|---|
-| The PIN's hash, set / check / clear, the back-off | `core/keypin/keypin.c` (`keypin.h`; the back-off's times are header only) |
+| The PIN's hash, set / check / clear, the back-off, settings lost with keys stored (5.1) | `core/keypin/keypin.c` (`keypin.h`; the back-off's times are header only) |
+| At start-up: the look for lost settings (5.1), a wipe owed (4.1) | `core/app/app.c` (`keys_stored`, `keypin_lost_check`, `zeroize_boot`) |
 | Stored | `settings_t.kp_*` (`core/settings/settings.h`, [settings-store.md](settings-store.md) 3) |
 | For the UI | `core/ui/ui_svc_keypin.c` (`ui_svc_keypin_*`, `ui_svc.h`) |
 | The gates, the unlock and its lifetime | `core/ui/ui_app.c` (`ui_push`, `kp_key`, `kp_open`) |
@@ -58,7 +59,11 @@ The radio is locked at start-up. Typing the right PIN unlocks it; it locks again
 
 - the Home screen shown (Back to Home, long Back, or anything else that goes Home);
 - the key lock engaging (long `*`, a side key, auto lock);
-- 5 minutes without a key press (PTT is not one: talking doesn't keep it unlocked);
+- 5 minutes without a key press (PTT is not one: talking doesn't keep it unlocked). A key fill that waits for the
+  other radio or for the code's answer counts as use (`ui_kf_busy`): each of its waits has its own time-out
+  ([key-fill.md](key-fill.md) 5: 5 minutes listening, 2 minutes at the code), so the 5 minutes start when it ends.
+  Until 2026-11-29 the lock ended a receiver left waiting, without saying why. A fill still asking for random key
+  presses waits for the user alone and doesn't count;
 - a restart.
 
 When it locks with a key screen on top (the 5 minutes, the key lock), the radio goes Home: the stored keys' check
@@ -93,7 +98,7 @@ power cut in that tenth of a second leaves one try counted, never one too few.
 | The save fails on a radio that has a settings area | The PIN isn't compared and the try isn't counted (`KEYPIN_UNSAVED`): the PIN screen says "Couldn't save: try again", not "Wrong PIN" |
 | No settings area (the settings, and the PIN with them, are in RAM until the restart) | Counted in RAM, compared as before |
 | The count is at 15 | Nothing to store: no write |
-| A detour's hold ([debuglink.md](debuglink.md) 7.4), which saves nothing and whose release puts the settings back | The key PIN's fields are no part of it (`settings.c`, `kp_through`): a try is stored during the hold, and the release keeps the fields as they are |
+| A detour's hold ([debuglink.md](debuglink.md) 7.4), which saves nothing and whose release puts the settings back | The key PIN's fields are no part of it (`settings.c`, `kp_through`): a try is stored during the hold, and the release keeps the fields as they are. The mark of a wipe owed (4.1) goes with them |
 
 Flash wear: one settings save for a wrong try, two for the right PIN (the count, then its reset). The back-off limits
 the first; the second is once per unlock.
@@ -104,14 +109,17 @@ Settings > Privacy > **PIN wipe after**: Off (the default), 5 wrong or 10 wrong 
 Key PIN, behind the PIN like the rest of Privacy; in a build with the emergency wipe, `CONFIG_ZEROIZE`). With it set,
 the Nth wrong PIN in a row wipes every key and keeps the channels: the keys-only wipe, the one Wipe all keys and the
 wipe code's Wipe after run ([zeroize.md](zeroize.md) 3.2), then the restart. The radio says "Too many wrong PINs:
-wiping the keys" and goes Home. The PIN and this setting stay (the keys-only wipe keeps them, 5); the count starts
-again at 0.
+wiping the keys" and goes Home. The PIN and this setting stay (the keys-only wipe keeps them, 5). The count stays at
+N until the wipe is done: the wipe's last save sets it to 0 with the mark below. Until 2026-11-29 the Nth try set it
+to 0 itself, so a power cut before the wipe could buy N fresh tries with no wait.
 
 | Case | What happens |
 |---|---|
 | The right PIN before the Nth wrong one | The count starts again, as for the back-off |
+| A further wrong PIN before the wipe has run (it failed, or the power was cut and the start's wipe failed too) | The back-off's wait first, then "wipe" again |
+| The Nth wrong PIN under a detour's hold | The mark is stored with the count during the hold and kept by the release (4) |
 | The back-off | Unchanged: 5 wrong PINs take at least 1.5 minutes, 10 about 45 minutes |
-| Power cut at the moment of the Nth wrong PIN | In a build with OTAR, `keypin_try` sets the mark of a keys-only wipe owed (`otar_wipe_pend`, [otar.md](otar.md) 32) and the count to 0 in one save, flushed before it answers: a radio that starts with the mark wipes then. In a build without OTAR the mark isn't read at the start: cutting the power in that instant keeps the keys and costs the next N tries |
+| Power cut at the moment of the Nth wrong PIN | `keypin_try` sets the mark of a keys-only wipe owed (`otar_wipe_pend`, [otar.md](otar.md) 32; the field is in every build) in the save that stores the count, flushed before it answers. A radio that starts with the mark wipes then, with OTAR or without: the start-up task runs the wipe before the UI, the keypad and the cable start (`zeroize_boot`, [zeroize.md](zeroize.md) 4.6), then the radio restarts. Until 2026-11-29 only a build with OTAR read the mark at the start; without OTAR, cutting the power in that instant kept the keys |
 | The right PIN at count N-1, then a power cut within the settings poll (a tenth of a second) | One try stays counted (4), so the count reads N-1 + 1 at the start: nothing is wiped by the count alone, only by a wrong try |
 | Turning the PIN off | The setting stays, and counts again once a PIN is set |
 
@@ -121,7 +129,7 @@ Injected key presses (the debug link) meet the same rule: with it set, guessing 
 
 | Field | Octets | Value |
 |---|---|---|
-| `kp_flags` | 1 | Bit 0 a PIN is set; bits 1-3 reserved (0); bits 4-7 consecutive wrong PINs (4), saturating at 15 |
+| `kp_flags` | 1 | Bit 0 a PIN is set; bit 1 the settings were lost with keys still stored (5.1; was reserved, an older record reads 0); bits 2-3 reserved (0); bits 4-7 consecutive wrong PINs (4), saturating at 15 |
 | `kp_wipe` | 1 | Wipe the keys after this many wrong PINs in a row (4.1): 0 off, 5 or 10. Was reserved: an older record reads off |
 | `kp_reserved` | 2 | 0 |
 | `kp_salt` | 4 | The salt (2) |
@@ -137,9 +145,59 @@ reset asks for the PIN first, also on a radio that is unlocked right now (a PIN 
 question says "The key PIN goes too; keys and channels stay", and the question is a key screen (`ui_kp_guarded`):
 left open when the PIN locks, the radio goes Home. Until 2026-11-29 two presses removed the PIN and left the keys,
 from the keypad or by injected keys. An owner who forgot the PIN wipes the radio (the emergency wipe, or the vendor's
-update mode) and loads the keys again. Not closed here: a settings ring found damaged or another firmware's at the
-start reads as defaults (`settings.c`), no PIN, with the codeplug's keys still there; that is the other side of 9
-(whoever can write the flash raw can read it too).
+update mode) and loads the keys again.
+
+### 5.1 Settings lost with keys still stored
+
+The PIN is in the settings store, the keys are in the codeplug. A settings ring found damaged, or holding only
+another firmware's records, reads as the defaults: no PIN. Until 2026-11-29 the radio then came up with its keys and
+no lock. Now it never drops the PIN silently while keys remain.
+
+**When.** At start-up, after the settings are read (`app.c`):
+
+| The settings load | Keys in the codeplug settings area (a system secret or a traffic key, 10) | The radio |
+|---|---|---|
+| A set of ours (`loaded`, `upgraded`) | any | As stored: the PIN that is set, or none |
+| The defaults over a blank ring (a new radio, a ring just claimed: only the ownership mark) | any | No PIN, open. Nothing was lost |
+| The defaults over a ring that holds something: records that aren't ours, records of a layout it can't read, torn slots (`settings.lost`, [settings-store.md](settings-store.md) 2.2) | none | No PIN, open: nothing to guard |
+| The same | some | **Locked** |
+| Another firmware's settings area, or ours damaged until no record is valid (`settings.load=foreign`) | none | No PIN, open |
+| The same | some | **Locked** |
+
+**Locked** means what a set PIN means while it isn't typed: the key screens ask (6), the cable is guarded
+(`keypin_guard`, 10), Factory reset asks for the PIN (5). But no PIN opens it: there is none, and a new one can't be
+set (`keypin_set` refuses). The PIN screen says "Settings lost: hold OK to wipe the keys". A press says "Hold OK to
+wipe the keys". OK held runs the keys-only wipe ([zeroize.md](zeroize.md) 3.2): every key goes, the channels stay,
+the radio restarts open with no PIN, and the owner sets a PIN and loads the keys again. The emergency wipe of keys
+and codeplug ends it too. Nothing else does: the firmware has no settings restore that could bring the old PIN back.
+
+**Stored.** `kp_flags` bit 1 (`SETTINGS_KP_LOST`), set at that start and saved at the next settings poll, so the
+first record written after the loss carries it and every later start is locked by the record. A power cut before
+that save changes nothing: the ring still reads as lost. A wipe clears the bit only when the keys' step went
+(`zeroize_run`). At a start where the bit is set and no key is stored any more, it is cleared. A detour's hold keeps
+it (the key PIN's fields are no part of a hold, 4).
+
+**Another firmware's settings area.** The radio saves nothing there until it is claimed
+([settings-store.md](settings-store.md) 5), so the mark stays in RAM and each start finds the same again. A wipe
+can't write that storage either. So OK held on the PIN screen claims the area first, then wipes the keys: the owner
+asked for it under "Settings lost", and the claim erases only the settings ring and the journal. `rfoundry_debug.py
+storage claim` reads the ring before it claims, and a locked radio refuses that read (10.3): on such a radio the
+wipe from the PIN screen is the way.
+
+**What can't be told apart, and which way it fails.**
+
+- A ring erased blank and a new radio's. Both read as "nothing lost": open. Whoever can erase the flash raw can read
+  the keys raw too (9), so this guards nothing an attacker hasn't got already.
+- A radio that lost its settings and had a PIN, and one that lost them and never had one. Both lock when keys are
+  stored: an owner who never set a PIN wipes the keys and loads them again. The safe side.
+- A new radio whose very first save was cut by the power (the mark and one torn slot) with keys already loaded by
+  cable. It locks. The safe side again, and a rare one.
+
+**Builds.** Only with the emergency wipe (`CONFIG_ZEROIZE`), which is the way out. A build with the key PIN and
+without the wipe behaves as before: lost settings come up with no PIN.
+
+**Debug link.** `keypin.lost=1` in the `link` section (8); `keypin.set` reads 1 and `keypin.unlocked` 0.
+`rfoundry_debug.py` then says to wipe the keys on the radio, not to unlock it.
 
 ## 6. The gates
 
@@ -169,6 +227,7 @@ asks for the PIN too (injected key presses meet the same gates):
 | The channel editor on a plain channel | Edited and saved as ever. The AES key and Encrypted only rows ask first; a channel the Mode row made one of a kind asks at the save |
 | The quick menu's Privacy | On at once. Off goes to Settings > Privacy through the PIN screen, whatever the unlock (Home is always locked) |
 | Back on Home ("Changes undone") | Doesn't turn privacy off |
+| The Radio silence side key ([radio-silence.md](radio-silence.md) 4) | On at once, on any screen. Off opens the PIN screen over the screen the key was pressed on: Radio silence is a Privacy row, and ending it makes the radio answer and beacon again. The right PIN ends silence with no second press ("Radio silence off") and goes back to that screen; Back or a wrong PIN leaves silence on. Unlocked (inside the key screens), off at once. Until 2026-11-29 the side key ended silence with no PIN |
 
 Not reachable, so not gated: the radio has no delete for a channel; a temporary mode change, the VFO copy and the debug
 link's RADIO ops for them are refused by the radio core on a channel of a kind; saving temporary changes keeps the
@@ -210,8 +269,9 @@ PIN", and once the back-off runs "Wrong PIN. Wait 30 s". The row is dimmed on a 
 ## 8. Debug link
 
 The `link` section of GET_VIEW ([debuglink.md](debuglink.md) 3.7) has `keypin.set` (1 a PIN is set),
-`keypin.unlocked` (1 while the right PIN has been typed and it hasn't locked again) and `keypin.wrong` (the
-consecutive wrong PINs). Never the PIN or its hash.
+`keypin.unlocked` (1 while the right PIN has been typed and it hasn't locked again), `keypin.wrong` (the
+consecutive wrong PINs) and `keypin.lost` (1 when the settings were lost with keys still stored, 5.1: `keypin.set`
+reads 1 then, and no PIN unlocks). Never the PIN or its hash.
 
 ## 9. What it doesn't protect
 
@@ -234,7 +294,8 @@ consecutive wrong PINs). Never the PIN or its hash.
 
 ## 10. The cable
 
-While a PIN is set **and** the radio is locked (`keypin_guard`), no host path hands out key material, takes new keys,
+While a PIN is set (or the settings were lost with keys still stored, 5.1, where nothing unlocks but a wipe of the
+keys) **and** the radio is locked (`keypin_guard`), no host path hands out key material, takes new keys,
 changes who gets the keys or which channels use them, or hands the cable the radio's memory or its processor. With no
 PIN set, or once the right PIN is typed on the radio (until it locks again, 3), every path works as before, so the
 owner can back up and load keys, and flash, on purpose. Secrets are the system secrets (keys 0x0300-0x03FF) and the
@@ -358,6 +419,7 @@ What each path can do to keys while locked. "Use" means what a person holding th
 | STORAGE INFO, CLAIM | CLAIM erases only a settings region another firmware left, never one of ours. Open |
 | REBOOT mode 0, RX2 RESTART, WATCHDOG tests | A restart: the radio starts locked. Open |
 | CPKV | GET of a secret refused always; SET and REMOVE of a secret or guarded record refused (10.3); SET of an all-zero key `DL_ST_BAD_ARG` always (10.5); the rest open |
+| T3 op 14 (AUTH) with an all-zero key | `DL_ST_BAD_ARG` always, locked or not (10.5): the key held in RAM stays |
 | CODEPLUG (fast protocol), the CPS shim's area 1, 2 reads and writes, TFTP `codeplug.bin` | Read hidden (10.1), written merged (10.2) |
 | CPS shim area 5 | Refused (10.3) |
 | CPS shim area 9 (radio info), area 10 (the flash chip's security registers: calibration), the control commands (screen text, save, a normal reboot) | No key material. Open |
@@ -381,6 +443,7 @@ metadata octets are all 0; an empty value or a traffic key's metadata alone is n
 | Every codeplug write (`codeplug_kv_commit`: the CPS shim, the fast protocol direct and staged, TFTP, a commit finished at start-up), locked or not | A hidden secret in the file's area keeps the radio's stored value, whole (its metadata too). When the radio holds no such record, or holds an all-zero one itself, the record is dropped, with any later entry of its key |
 | Every write of one key (`codeplug_kv_write`: the radio's own key entry, key fill, OTAR, zone import, the debug link's CPKV) | A set that would leave a secret with all-zero key octets fails, and the batch with it. CPKV SET answers `DL_ST_BAD_ARG` |
 | Every reader (`codeplug_kv_next`, `codeplug_kv_get`: the key store, the traffic key look-up, a system's secret) | A stored secret with all-zero key octets is passed as if absent, a later entry of its key too: a radio that took such a key from an earlier firmware doesn't use it, and its next codeplug write drops it |
+| The debug link's T3 op 14 (AUTH: a staged Tier III system's authentication key, in RAM) | A key of 16 zero octets answers `DL_ST_BAD_ARG` and the key held stays as it is. The empty payload still clears the key. Until 2026-11-29 an all-zero key was taken |
 
 The Codeplug Editor marks a key hidden by the same octets, so the mark lasts through a saved codeplug file and no
 file from a locked read is taken for real keys. Unlocked, a write of such a file changes everything else and leaves
@@ -388,3 +451,10 @@ the radio's keys as they were; the check after the write then differs in the set
 the file's keys are hidden, that the radio kept its own, and to read the radio again.
 
 One limit: a key whose octets are really all 0 can't be stored. No such key should be used.
+
+That holds for a Tier III system's authentication key too (the system secret, [dmr-trunking.md](dmr-trunking.md)
+7.10, 12.3). Nothing in the standard's procedure or in this repository's trunking documents names an all-zero K as a
+network's default, and a network that authenticates with a key anyone can guess authenticates nobody. So the refusal
+stays: the debug link's T3 AUTH refuses 16 zero octets whatever the PSN, and a system whose stored secret is all 0
+reads as having no key (the radio answers a challenge "not supported"). One gap is left as found: a stored secret of
+16 zero key octets followed by a PSN that isn't 0 is not all 0 and is still read as a key.

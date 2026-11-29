@@ -754,7 +754,7 @@ msgctxt "SILENCE_TOAST_ON"
 msgid "Radio silence: only PTT transmits"
 msgstr "无线电静默：仅 PTT 发射"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SILENCE_TOAST_OFF"
 msgid "Radio silence off"
 msgstr "无线电静默已关闭"
@@ -4710,6 +4710,11 @@ msgid "Again"
 msgstr "再输入"
 
 #: core/ui/ui_menus.c
+msgctxt "KP_BODY_LOST"
+msgid "Settings lost: hold OK to wipe the keys"
+msgstr "设置已失效。长按 OK 清除密钥"
+
+#: core/ui/ui_menus.c
 msgctxt "KP_BODY_WAIT"
 msgid "Too many wrong PINs. Wait "
 msgstr "密码不对次数过多。请等 "
@@ -4778,6 +4783,16 @@ msgstr "不一致：请重新输入"
 msgctxt "KP_TOAST_SET"
 msgid "Key PIN set"
 msgstr "密钥密码已设"
+
+#: core/ui/ui_menus.c
+msgctxt "KP_TOAST_LOST_WIPE"
+msgid "Wiping the keys. Don't switch off"
+msgstr "正在清除密钥。请保持开机"
+
+#: core/ui/ui_menus.c
+msgctxt "KP_TOAST_HOLD_WIPE"
+msgid "Hold OK to wipe the keys"
+msgstr "长按 OK 清除密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_HOLD_OFF"
@@ -5302,7 +5317,7 @@ msgstr "更换: "
 #: core/ui/ui_menus.c
 msgctxt "NK_NOW"
 msgid "Switch to next key"
-msgstr "现在更换"
+msgstr "切换到下一密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_DROP"
@@ -5340,9 +5355,9 @@ msgid "Turn off key updates?"
 msgstr "停用密钥更新？"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO"
-msgid "Switch to key "
-msgstr "切换到密钥 "
+msgctxt "NK_ASK_NOW"
+msgid "Switch this radio to key "
+msgstr "本机切换到密钥 "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_DROP"
@@ -5613,6 +5628,11 @@ msgstr "网络迁移信道"
 msgctxt "NET_ON"
 msgid "On"
 msgstr "开"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO"
+msgid "Switch to key "
+msgstr "切换到密钥 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
@@ -5890,6 +5910,11 @@ msgid "Take over accepted"
 msgstr "已接受接任"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_REFUSED"
+msgid "Take over refused"
+msgstr "已拒绝接任"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_SENDING"
 msgid "Telling every member"
 msgstr "正在发给全部电台"
@@ -5938,11 +5963,6 @@ msgstr "仅限 DMR 信道"
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "无空闲密钥 ID"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_REFUSED"
-msgid "Take over refused"
-msgstr "已拒绝接任"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
@@ -6106,7 +6126,7 @@ msgstr "移出？无法恢复。电台失联请先擦除"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
-msgid "Remove silently? It isn't told. Can't be undone"
+msgid "Remove silently for good? It isn't told"
 msgstr "静默移出？对方不会收到。无法撤消"
 
 #: core/ui/ui_menus.c
@@ -6118,6 +6138,11 @@ msgstr "擦除电台的密钥和信道？"
 msgctxt "NM_ASK_WIPE"
 msgid "Wipe its keys? It leaves the net"
 msgstr "擦除其密钥？其会退出网络"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_REJOIN"
+msgid "Must join again"
+msgstr "需重新加入"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SYNC"
@@ -6237,7 +6262,7 @@ msgstr "本电台未启用密钥更新"
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_SENT"
 msgid "Wipe sent: done if it allows wiping"
-msgstr "擦除已发送"
+msgstr "擦除已发送: 需其允许擦除"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WHY_CHANGED"
@@ -6738,6 +6763,16 @@ msgstr "空闲"
 msgctxt "TOP_STATE_NO_TX"
 msgid "NO TX"
 msgstr "禁发"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY"
+msgid "OFF NET"
+msgstr "离网"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY_SHORT"
+msgid "NET?"
+msgstr "网？"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_SILENCE"

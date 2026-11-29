@@ -32,6 +32,10 @@ static dmrAesSeq_t aes_seq;		// the radio's MI sequence, every key
 static otar_keys_t otar;
 static bool prev_live;			// the previous keyset is in its overlap (RAM: a restart ends it)
 static uint32_t prev_end_ms;
+// The previous keyset's keys after its overlap (OTAR_F_OWED, otar.md 37). owed_live: waiting for the next key's store
+// to remove them, since owed_ms; owed_wait: given to the erase queue. Neither (after a restart): erased at once
+static bool owed_live, owed_wait;
+static uint32_t owed_ms;
 static uint32_t gps_ms;			// when the GPS time was last taken
 static uint8_t rtc_check;		// the board's clock after a start: 0 not read, 1 read once, 2 done
 static int64_t rtc_first_s;		// its first read, and when
@@ -79,8 +83,12 @@ static void otar_save(uint32_t now_ms)
 static uint8_t erase_q[OTAR_CKRS * 2u];
 static uint8_t erase_qn;
 
+static uint8_t erase_sys;	// the system the queued keys are of: kept when key updates are turned off with keys queued
+
 static void erase_later(uint8_t kid)
 {
+	if (otar_on(&otar))
+		erase_sys = otar_system(&otar);
 	for (uint8_t i = 0; i < erase_qn; i++)
 		if (erase_q[i] == kid)
 			return;
@@ -123,16 +131,69 @@ static void drop_prev(uint32_t now_ms)
 {
 	uint8_t kids[OTAR_CKRS];
 	prev_live = false;
+	owed_live = owed_wait = false;
 	uint8_t n = otar_drop_prev(&otar, kids);
 	otar_save(now_ms);
 	for (uint8_t i = 0; i < n; i++)
 		erase_later(kids[i]);
 }
 
+static bool erase_poll(uint32_t now_ms);
+
+// The keys owed are gone from the codeplug: the saved mark goes
+static void owed_clear(uint32_t now_ms)
+{
+	uint8_t kids[OTAR_CKRS];
+	owed_live = owed_wait = false;
+	(void)otar_drop_prev(&otar, kids);
+	otar_save(now_ms);
+}
+
+// The keys owed an erase (OTAR_F_OWED) erased now, alone. The mark stays in the settings until they are gone
+// (otar_poll), so a power cut on the way can't leave them: the next start erases them
+static void owed_now(void)
+{
+	uint8_t kids[OTAR_CKRS];
+	uint8_t n = otar_owed(&otar, kids);
+	for (uint8_t i = 0; i < n; i++)
+		erase_later(kids[i]);
+	owed_live = false;
+	owed_wait = true;
+}
+
+// The previous keyset's overlap ends: no call is heard under it from now. Its keys are owed an erase, saved as such
+// (otar.md 37). wait: the erase may wait OTAR_OWED_MS for the next key's store, which then removes them in its own
+// rewrite of the sector (owed_ids), one rewrite per rekey on an hourly schedule instead of two; else they go now
+static void retire_prev(uint32_t now_ms, bool wait)
+{
+	prev_live = false;
+	owed_live = owed_wait = false;
+	if (otar_retire_prev(&otar)) {
+		(void)codeplug_traffic_owed_done();	// nothing left over from an earlier store
+		owed_live = true;
+		owed_ms = now_ms;
+		if (!wait)
+			owed_now();
+	}
+	otar_save(now_ms);
+}
+
+// codeplug_traffic_owed: what a store may remove with its own write, from the saved keysets as they are at the store
+// (a wipe or a keyset started again in between leaves nothing owed). Runs on the housekeeping task
+static uint8_t owed_ids(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED])
+{
+	settings_t *st = settings_begin();
+	const otar_keys_t k = st->otar;
+	settings_end(0);
+	if (alg != DMR_AES_ALG_AES256 || !otar_on(&k) || otar_system(&k) != system)
+		return 0;
+	return otar_owed(&k, ids);
+}
+
 static void change_over(uint32_t now_ms)
 {
-	if (otar.flags & OTAR_F_PREV)
-		drop_prev(now_ms);	// an older previous keyset: its overlap is cut short
+	if (otar.flags & (OTAR_F_PREV | OTAR_F_OWED))
+		drop_prev(now_ms);	// an older previous keyset: its overlap is cut short, its keys go now
 	if (!otar_change_over(&otar))
 		return;
 	prev_live = true;
@@ -194,21 +255,38 @@ static bool otar_poll(uint32_t now_ms)
 #endif
 	utc_clock_keep(now_ms);		// carried over the millisecond clock's wrap (49.7 days)
 	if (!otar_on(&otar))
-		return false;
+		return erase_poll(now_ms);	// keys queued when key updates were turned off still go
 	uint32_t min = 0;
 	bool clock_ok = clock_minutes(now_ms, &min);
 	if (otar_due(&otar, clock_ok, min)) {
 		change_over(now_ms);
 		return true;
 	}
+	// The overlap's end. In a net the old key's erase waits for the next key's store (retire_prev); a radio in no net
+	// (key updates by hand, or it left) has no key coming: its old key goes now
 	if (prev_live && (int32_t)(now_ms - prev_end_ms) >= 0) {
-		drop_prev(now_ms);
+		retire_prev(now_ms, (SETTINGS_FIELD(otar_net.flags) & OTAR_NET_IN) != 0);
 		return true;
 	}
 	if (!prev_live && (otar.flags & OTAR_F_PREV)) {
-		drop_prev(now_ms);	// held from before a restart
+		retire_prev(now_ms, false);	// held from before a restart
 		return true;
 	}
+	if (otar.flags & OTAR_F_OWED) {
+		if (!owed_live && !owed_wait) {
+			owed_now();	// owed from before a restart (a power cut between the overlap's end and the erase)
+		} else if (owed_live && codeplug_traffic_owed_done()) {
+			owed_clear(now_ms);	// the next key's store removed them
+		} else if (owed_live && ((uint32_t)(now_ms - owed_ms) >= OTAR_OWED_MS ||
+					 !(SETTINGS_FIELD(otar_net.flags) & OTAR_NET_IN))) {
+			owed_now();	// no key came in time, or the radio left its net: erased alone
+		}
+	}
+	return erase_poll(now_ms);
+}
+
+static bool erase_poll(uint32_t now_ms)
+{
 	// A finished job: its failed keys queued again; the saved withdrawn key cleared once erased (nothing queued for it)
 	if (erase.done && !erase.posted) {
 		erase.done = false;
@@ -226,17 +304,23 @@ static bool otar_poll(uint32_t now_ms)
 	}
 	// Keys queued by DROP_NEXT and NEXT_AT (erase_later), one erase at a time; a key a keyset names again stays
 	if (erase_qn != 0 && !erase.posted) {
-		erase.system = otar_system(&otar);
+		erase.system = erase_sys;
 		erase.n = 0;
-		for (uint8_t i = 0; i < erase_qn && erase.n < OTAR_CKRS; i++) {
+		// One job takes OTAR_CKRS keys; the rest stay queued for the job after it (until 2026-11-29 they were dropped)
+		uint8_t left = 0;
+		for (uint8_t i = 0; i < erase_qn; i++) {
 			uint8_t k = erase_q[i], have;
 			bool named = (otar_kid(&otar, OTAR_ACTIVE, 1, &have) && have == k) ||
 				     (otar_kid(&otar, OTAR_NEXT, 1, &have) && have == k) ||
 				     (otar_kid(&otar, OTAR_PREV, 1, &have) && have == k);
-			if (!named)
+			if (named)
+				continue;
+			if (erase.n < OTAR_CKRS)
 				erase.kids[erase.n++] = k;
+			else
+				erase_q[left++] = k;
 		}
-		erase_qn = 0;
+		erase_qn = left;
 		if (erase.n != 0) {
 			erase.posted = true;
 			if (!storage_job_post(erase_job, NULL)) {
@@ -247,6 +331,9 @@ static bool otar_poll(uint32_t now_ms)
 			}
 		}
 	}
+	// The keys owed, erased alone: the mark goes once nothing of it is queued, running or failed
+	if (owed_wait && (otar.flags & OTAR_F_OWED) && erase_qn == 0 && !erase.posted && !erase.done)
+		owed_clear(now_ms);
 	return false;
 }
 
@@ -281,10 +368,12 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		if (ch->kind != CODEPLUG_KIND_DMR_AES)
 			return false;
 		prev_live = false;
+		owed_now();	// keys still owed an erase go now: the keysets below forget them
 		otar_start(&otar, ch->system, (uint8_t)value);
 		break;
 	case RADIO_OTAR_STOP:
 		prev_live = false;
+		owed_now();
 		otar_stop(&otar);
 		break;
 	case RADIO_OTAR_NEXT: {
@@ -321,9 +410,13 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 	case RADIO_OTAR_NEXT_KS:
 		// The net's keyset number for the next keyset (otar.md 7.1): only above the active one, so a radio never goes
 		// back to an older keyset
-		if (!(otar.flags & OTAR_F_NEXT) || value <= otar.ks_active || value > 0xFFFFu)
+		// ... with the rank of the backup net control that sent the key (bits 16-18, OTAR_F_BY_MASK; otar.md 36)
+		if (!(otar.flags & OTAR_F_NEXT) || (value >> OTAR_NEXT_KS_BY_SHIFT) > 7u ||
+		    !otar_ks_newer((uint16_t)value, otar.ks_active))
 			return false;
 		otar.ks_next = (uint16_t)value;
+		otar.flags = (uint8_t)((otar.flags & (uint8_t)~OTAR_F_BY_MASK) |
+				       ((value >> OTAR_NEXT_KS_BY_SHIFT) << OTAR_F_BY_SHIFT));
 		break;
 	case RADIO_OTAR_NOW:
 		if (!(otar.flags & OTAR_F_NEXT))
@@ -343,9 +436,9 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		const otar_keys_t was = otar;
 		bool keep = false;
 		if (value & OTAR_RESET_KEEP_NEXT) {
-			if (ks < was.ks_active)
+			if (otar_ks_newer(was.ks_active, ks))
 				return false;
-			keep = (was.flags & OTAR_F_NEXT) && was.ks_next > ks && was.kid_next[0] != kid;
+			keep = (was.flags & OTAR_F_NEXT) && otar_ks_newer(was.ks_next, ks) && was.kid_next[0] != kid;
 		}
 		static const uint8_t which[] = { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
 		for (unsigned i = 0; i < sizeof which; i++)
@@ -353,6 +446,7 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 				erase_later(old);
 		uint8_t system = otar_system(&otar);
 		prev_live = false;
+		owed_now();	// (the queue never erases a key a keyset names: not kid)
 		otar_start(&otar, system, kid);
 		otar.ks_active = ks;
 		if (keep) {
@@ -363,10 +457,12 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 	}
 	case RADIO_OTAR_DROP_PREV:
 		// A silent revoke (otar.md 7.12): the key this radio changed over from goes at once, not after the overlap
+		if (otar.flags & OTAR_F_OWED)
+			owed_now();	// its overlap was over and its erase waited for the next key (otar.md 37): now
 		if (!(otar.flags & OTAR_F_PREV))
 			return false;
-		drop_prev(now_ms);
-		return true;	// saved by drop_prev
+		retire_prev(now_ms, false);
+		return true;	// saved by retire_prev
 	case RADIO_OTAR_CLOCK:
 		utc_clock_set((int64_t)value, now_ms, UTC_SRC_HAND);
 		rtc_keep((int64_t)value, now_ms);
@@ -433,6 +529,8 @@ void radio_aes_start(uint32_t saved)
 	uint8_t pk = st->otar_erase[1];
 	settings_end(0);
 	prev_live = false;	// a previous keyset kept over a restart is dropped at the first poll
+	owed_live = owed_wait = false;	// ... and keys owed an erase go then
+	codeplug_traffic_owed(owed_ids);
 	if (pend)
 		erase_later(pk);	// a withdrawn key whose erase a power loss cut short (radio_aes_poll checks no keyset names it)
 #endif
@@ -589,9 +687,10 @@ bool radio_aes_data_config(const channel_t *ch, bool monitor, dmrDataPrivacy_t *
 // debug link's otar.defer_lost): the engine asks again for what it needs made (otar.md 32)
 void radio_aes_otar_defer(uint8_t op, uint32_t value)
 {
-	for (uint8_t i = 0; i < deferred_n; i++)
-		if (deferred[i].op == op && deferred[i].value == value)
-			return;
+	// Only the same request as the last one held is a repeat. One held earlier with others after it is asked for again
+	// on purpose: change over now, a new next key, change over now (until 2026-11-29 the second was dropped)
+	if (deferred_n != 0 && deferred[deferred_n - 1u].op == op && deferred[deferred_n - 1u].value == value)
+		return;
 	if (deferred_n < OTAR_DEFER) {
 		deferred[deferred_n].op = op;
 		deferred[deferred_n].value = value;

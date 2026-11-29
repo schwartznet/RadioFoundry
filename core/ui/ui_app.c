@@ -805,6 +805,7 @@ static void handle_event(const ui_event_t *ev)
 		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
 		// the Net screen says where the net is all along
 		sb_str(&b, TR(NET_AWAY_BANNER, "Off the net channel"));
+		ui_st.net_away = true;	// the strip's mark, once the banner has gone, until the radio is back (app_tick)
 		{
 			char text[40];
 			sbuf_t tb;
@@ -2519,6 +2520,15 @@ void ui_app_key(const input_event_t *ev)
 			// Radio silence (radio-silence.md): saved like Settings > Privacy > Radio silence, so it holds over a
 			// restart (nothing registers at power-on while it is on)
 			bool on = ui_svc_setting_get(UI_SET_SILENCE) == 0;
+#if CONFIG_KEY_PIN
+			// Off is the weaker way, and the setting is a Privacy row: with a key PIN set and locked the PIN comes
+			// first, then silence ends without a second press (key-pin.md 6). On stays one key away
+			if (!on && kp_set() && !keypin_open()) {
+				if (stack[sp].scr != SCR_KEY_PIN)
+					ui_kp_ask_silence();
+				return;
+			}
+#endif
 			ui_svc_setting_set(UI_SET_SILENCE, on);
 			ui_svc_apply(UI_SET_SILENCE, on);
 			ui_toast(on ? TR(SILENCE_TOAST_ON, "Radio silence: only PTT transmits") :
@@ -2807,6 +2817,14 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	}
 #endif
 
+#if CONFIG_OTAR
+	// Off the net's channel (UI_EV_NET_AWAY set the mark): it goes when the radio is back on it, or the net's channel
+	// is this one now or gone with the net
+	if (ui_st.net_away && ui_svc_net_on_chan(v)) {
+		ui_st.net_away = false;
+		dirty = true;
+	}
+#endif
 #if CONFIG_USB_NETWORK && CONFIG_HOSTLINK
 	uint8_t usb_net = usb_net_state();
 	if (usb_net != ui_st.usb_net) {
@@ -2975,7 +2993,10 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 		set_locked(true);
 	}
 #if CONFIG_KEY_PIN
-	// The key PIN locks again on Home and after KP_IDLE_MS without a key press (key-pin.md 3)
+	// The key PIN locks again on Home and after KP_IDLE_MS without a key press (key-pin.md 3). A key fill waiting
+	// for the other radio counts as use: the lock ended it after 5 minutes without saying why
+	if (ui_kf_busy())
+		kp_key_ms = now;
 	if (keypin_open() && (sp == 0 || now - kp_key_ms >= KP_IDLE_MS)) {
 		keypin_lock();
 		kp_hide();

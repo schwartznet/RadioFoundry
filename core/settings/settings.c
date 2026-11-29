@@ -50,7 +50,8 @@ static bool at_start;			// the next record goes to slot 0 of stats.sector, which
 // copy alone. That nests only this way round: the quick lock is never held across anything that takes the storage
 // lock (storage.h; every settings_begin .. settings_end section in the core was read for it, they only touch RAM),
 // and settings_scrub has always taken them in this order. Cold RAM (config.h): only task code doing a save or a
-// scrub touches it, under the storage lock; no interrupt, no audio or modem path; no initial value
+// scrub touches it, under the storage lock; no interrupt, no audio or modem path; no initial value. It is filled and
+// used up within one save, and save() checks it didn't change meanwhile
 static settings_t save_copy RFOUNDRY_COLD_RAM;
 static uint8_t poll_fails;		// settings_poll's saves that failed in a row (5 at most), and when it tries again
 static uint32_t poll_retry_ms;
@@ -165,6 +166,38 @@ static uint16_t rec_owner(const uint8_t *r) { return (uint16_t)(((r[8] | (r[9] <
 // The ownership mark (storage.c mark): layout 0, no payload, no tag. Nobody's settings
 static bool rec_is_mark(const uint8_t *r) { return (r[8] | (r[9] << 8) | r[10] | (r[11] << 8)) == 0; }
 
+#if CONFIG_OTAR
+// A stale set (settings_stats_t.stale) is not trusted for its OTAR net: while the other firmware ran, the radio may
+// have joined again under a new key pair, missed rekeys, or sent under message numbers this set knows nothing of.
+// The net's state goes, as a keys-only wipe clears it from the settings (zeroize.c): the key pair and the net, the
+// keysets, the net's channel, the net controls' IDs and counters, an open run. The radio is out of the net and
+// joins again. Kept: this radio's own message number (it only ever goes up) and the keys in the codeplug. Saved at
+// the first poll when it changed anything
+static void stale_net_drop(void)
+{
+	// A key pair held (or a scrub already owed): its copies in the ring's older records are owed the scrub Leave
+	// owes (otar.md 36, OTAR_NET_SCRUB), which the engine runs. A set with no key pair owes nothing and isn't changed
+	uint8_t owed = live.otar_net.flags & OTAR_NET_SCRUB;
+	for (unsigned i = 0; i < sizeof(live.otar_net.priv); i++) {
+		if (live.otar_net.priv[i] != 0) {
+			owed = OTAR_NET_SCRUB;
+		}
+	}
+	memset(&live.otar_net, 0, sizeof(live.otar_net));
+	live.otar_net.flags = owed;
+	memset(&live.otar, 0, sizeof(live.otar));
+	memset(&live.otar_chan, 0, sizeof(live.otar_chan));
+	live.otar_seen = 0;
+	memset(live.otar_seen_nc, 0, sizeof(live.otar_seen_nc));
+	memset(live.otar_seen_id, 0, sizeof(live.otar_seen_id));
+	memset(live.otar_cut, 0, sizeof(live.otar_cut));
+	live.otar_cut_kid = 0;
+	memset(live.otar_run, 0, sizeof(live.otar_run));
+	dirty = memcmp(&live, &saved, sizeof(live)) != 0;
+	changed_ms = 0;
+}
+#endif
+
 settings_load_t settings_init(void)
 {
 	const hal_flash_map_t *m = storage_map();
@@ -182,6 +215,7 @@ settings_load_t settings_init(void)
 	if (!have_flash) {
 		saved = live;
 		stats.load = storage_region() == STORAGE_REGION_FOREIGN ? SETTINGS_FOREIGN : SETTINGS_RAM;
+		stats.lost = stats.load == SETTINGS_FOREIGN;	// not a blank area: ours damaged past reading looks the same
 		return (settings_load_t)stats.load;
 	}
 	sectors = (uint16_t)(m->settings_size / STORAGE_SECTOR);
@@ -193,6 +227,9 @@ settings_load_t settings_init(void)
 	// every save here was tagged, so an untagged record beside it is another firmware's (one that kept the record
 	// format: its fields mean something else) however new it is, and it is never read
 	bool have0 = false, own0 = false;
+	bool held_any = false;		// the ring isn't blank: a record (but the ownership mark) or a torn slot
+	bool have_u = false;		// a record that isn't ours (the mark aside), and the newest such
+	uint32_t seq_u = 0;
 	uint32_t seq0 = 0, seq_any = 0;
 	uint16_t sec0 = 0, sl0 = 0;
 	storage_lock();
@@ -201,11 +238,13 @@ settings_load_t settings_init(void)
 			slot_state_t st = read_slot(sec, sl, r);
 			if (st == SLOT_BAD) {
 				stats.skipped++;
+				held_any = true;
 				continue;
 			}
 			if (st != SLOT_VALID) {
 				continue;
 			}
+			held_any = held_any || !rec_is_mark(r);
 			uint32_t q = get32(&r[4]);
 			if (!have_newest || (int32_t)(q - seq_any) > 0) {
 				have_newest = true;
@@ -216,6 +255,10 @@ settings_load_t settings_init(void)
 			bool own = rec_owner(r) == SETTINGS_OWNER;
 			if (!own && !rec_is_mark(r) && stats.untagged != UINT16_MAX) {
 				stats.untagged++;
+			}
+			if (!own && !rec_is_mark(r) && (!have_u || (int32_t)(q - seq_u) > 0)) {
+				have_u = true;
+				seq_u = q;
 			}
 			if (rec_page(r) != 0 || (!own && (own0 || rec_owner(r) != 0))) {
 				continue;	// not a page 0; or one without our tag beside a tagged one, or with someone else's tag
@@ -282,10 +325,21 @@ settings_load_t settings_init(void)
 		// saves the set with the tag, and from then on an untagged record is someone else's
 		retag = !own0;
 		stats.untagged_read = !own0;
+		// Our set is older than records that aren't ours: another firmware (an older RadioFoundry too) ran and saved
+		// after it, and this is the state from before that (settings-store.md 2.2 "Going back"). True until our
+		// next save, which numbers past them
+		stats.stale = own0 && have_u && (int32_t)(seq_u - seq0) > 0;
 	}
+	// The defaults over a ring that held something: settings may have been lost, a key PIN with them (key-pin.md 5.1)
+	stats.lost = stats.load == SETTINGS_DEFAULTS && held_any;
 	storage_unlock();
 	saved = live;
 	dirty = false;
+#if CONFIG_OTAR
+	if (stats.stale) {
+		stale_net_drop();
+	}
+#endif
 	return (settings_load_t)stats.load;
 }
 
@@ -452,16 +506,24 @@ static bool save(const settings_t *s)
 	bool ok = true;
 
 	storage_lock();
+	// The copy as taken. On a board whose cold RAM is the SRAM shared with the modem (save_copy), nothing in this
+	// firmware touches that part or switches it off in any mode, but that the modem never does is shown on a radio
+	// only for DMR voice (hardware-dm32.md 17.1). So the copy is checked before page 0 puts the set in force and once
+	// more after: a copy that changed under the save fails it, nothing of it comes into force, and the next save
+	// takes a fresh copy (settings.failures counts it)
+	uint32_t sum = storage_crc32(0, (const uint8_t *)s, sizeof(*s));
 	save_mask = 0;
 	for (unsigned k = SETTINGS_PAGES; ok && k-- > 0;) {
-		ok = put_record((uint16_t)k, (const uint8_t *)s + k * SETTINGS_PAGE_BYTES, page_len(k));
+		ok = (k != 0 || storage_crc32(0, (const uint8_t *)s, sizeof(*s)) == sum) &&
+		     put_record((uint16_t)k, (const uint8_t *)s + k * SETTINGS_PAGE_BYTES, page_len(k));
 	}
 	if (ok) {
-		valid_mask = save_mask;
+		valid_mask = save_mask;	// (in force, whatever the last check says: its sectors are the ones to keep)
 		stats.seq = next_seq - 1u;
 		retag = false;		// the set in force has the owner tag now
 		poll_fails = 0;
 	}
+	ok = ok && storage_crc32(0, (const uint8_t *)s, sizeof(*s)) == sum;
 	save_mask = 0;
 	storage_unlock();
 	if (ok) {
@@ -557,25 +619,36 @@ void settings_poll(uint32_t now_ms)
 
 #if CONFIG_RADIO_DETOUR
 // The key PIN's fields (kp_flags to kp_hash, key-pin.md 5) are no part of a hold: a wrong PIN counted during one is
-// stored during it and stays counted after it, or a detour would be a way to try PINs for free (key-pin.md 4)
-#define KP_AT	offsetof(settings_t, kp_flags)
+// stored during it and stays counted after it, or a detour would be a way to try PINs for free (key-pin.md 4). The
+// mark of a wipe owed (otar_wipe_pend, the octet before them) goes with them: the Nth wrong PIN sets it with the
+// count, and a hold must not drop a wipe that is owed (key-pin.md 4.1)
+#define KP_AT	offsetof(settings_t, otar_wipe_pend)
 #define KP_LEN	(offsetof(settings_t, kp_hash) + sizeof(((settings_t *)0)->kp_hash) - KP_AT)
+_Static_assert(offsetof(settings_t, kp_flags) == offsetof(settings_t, otar_wipe_pend) + 1u, "the mark, then the PIN's fields");
 
-// Under a hold: the stored state with the live key PIN fields, saved when they differ. Nothing else of live is stored
+// Under a hold: the stored state with the live key PIN fields, saved when they differ. Nothing else of live is stored.
+// The record is built in save_copy, as save_now's: until 2026-11-29 it was a settings_t in this frame, 632 bytes on
+// the UI task's stack when a key PIN try is flushed during a hold
 static void kp_through(void)
 {
-	settings_t copy;
-
 	storage_quick_lock();
-	copy = saved;
-	memcpy((uint8_t *)&copy + KP_AT, (const uint8_t *)&live + KP_AT, KP_LEN);
-	bool need = have_flash && memcmp(&copy, &saved, sizeof(copy)) != 0;
+	bool need = have_flash &&
+		memcmp((const uint8_t *)&live + KP_AT, (const uint8_t *)&saved + KP_AT, KP_LEN) != 0;
 	storage_quick_unlock();
-	if (need && save(&copy)) {
+	if (!need) {
+		return;		// (the storage lock is not taken: as save_now)
+	}
+	storage_lock();		// save_copy; then the quick lock inside it, for the copy alone (the order: see save_copy)
+	storage_quick_lock();
+	save_copy = saved;
+	memcpy((uint8_t *)&save_copy + KP_AT, (const uint8_t *)&live + KP_AT, KP_LEN);
+	storage_quick_unlock();
+	if (save(&save_copy)) {
 		storage_quick_lock();
-		memcpy((uint8_t *)&saved + KP_AT, (const uint8_t *)&copy + KP_AT, KP_LEN);
+		memcpy((uint8_t *)&saved + KP_AT, (const uint8_t *)&save_copy + KP_AT, KP_LEN);
 		storage_quick_unlock();
 	}
+	storage_unlock();
 }
 #endif
 

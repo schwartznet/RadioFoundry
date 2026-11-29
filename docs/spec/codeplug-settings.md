@@ -91,6 +91,84 @@ names. A version 1 reader of today ignores the reserved bytes, so it sees only t
 in a continuation read as absent, and the radio keeps its own values (4). A writer that doesn't know the
 continuation keeps the reserved bytes and the header length as it found them.
 
+### 2.5 Key log (proposal 2026-11-29, not built)
+
+For a net that sends a new key every hour ([otar.md](otar.md) 9, 37). Today a rekey rewrites the area's sector once
+(11.4 years to 100,000 erases, [settings-store.md](settings-store.md) 4). The key log stores the keys OTAR delivers
+in a sector of their own, where a key is added by programming erased bytes and destroyed by programming its octets
+to 0. NOR flash programs 1 to 0 without an erase. The sector is erased only when it is full.
+
+**Where.** EEPROM image 0xF000-0xFFFF, one sector, at a fixed address with its own magic, as the area (1). The
+continuation (2.4) is named by an offset and goes elsewhere when it is built. The area at 0xE000 does not change:
+version 1, the same header, CRC and entries. Nothing in it points to the log.
+
+**Header (8 bytes).**
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | Magic: the bytes `52 46 4B 4C` ("RFKL") |
+| 4 | 1 | Version: 1. A reader that finds a later version reads the log as empty and never writes it |
+| 5 | 1 | Slot size: 44 |
+| 6 | 2 | 0 |
+
+**Slots.** 92 slots of 44 bytes from offset 8 (8 + 92 x 44 = 4056; the last 40 bytes stay erased). Fixed size, so a
+write cut short damages one slot and never the way to the next.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | State: 0xFF free, 0x0F live, anything else dead |
+| 1 | 1 | Value length n, 6 to 40 |
+| 2 | 40 | Value: a traffic key record as in the area (0x1900 family): system, algorithm, key ID (2), flags, then the key octets. Bytes after n stay 0xFF |
+| 42 | 2 | CRC-16/CCITT of bytes 1 to 41 |
+
+- **Store.** The first free slot: bytes 1 to 43 are programmed, read back, then the state is programmed to 0x0F.
+  A live slot of the same system, algorithm and key ID is retired after that. A key longer than 35 octets, or one
+  that finds no log, goes to the area as today.
+- **Retire.** Bytes 1 to 43 are programmed to 0, read back, then the state to 0. No erase, no journal, no copy.
+- **Read.** A slot is a key when its state is 0x0F and its CRC matches. Of two live slots with one key ID the later
+  one counts. `codeplug_traffic_key` and `codeplug_traffic_keys` read the area first, then the log. A key in the
+  area holds over the same key ID in the log: something that did not know the log wrote it later.
+- **Power cut.** At each start, and before each store, every slot that is neither free nor a key is programmed to 0
+  whole (a store or a retire cut short), and so is a live slot behind a later one of its key ID. A retire cut short
+  leaves at most the octets not yet programmed until that sweep.
+- **Full.** No free slot: the live slots are packed to the front in one journaled rewrite of the sector, and J1 is
+  erased after it. J1 would otherwise hold a copy of the keys that were live then, after they are retired. With an
+  active, a previous and a next key that is one erase of the log per 89 rekeys, one of J0 and two of J1.
+- **Who writes it.** Only OTAR's store (`codeplug_traffic_key_set` from the engine). Key fill, the menu and the
+  cable write the area. So the log holds only keys a net manages, and at each start a live slot of the managed
+  system that no keyset names (active, next, previous) is retired.
+- **OTAR.** The old key is retired when its overlap ends, at once: the 20 minutes of [otar.md](otar.md) 37 go, and
+  with them the saved mark. The first store after the update goes to the log; the old key still in the area is
+  removed by one last rewrite.
+
+**Compatibility.**
+
+| Who | What happens |
+|---|---|
+| Firmware from before the log | Reads the area as before. The net's keys in the log are absent: no transmission on those channels, the member asks for the key and stores the answer in the area. It never writes 0xF000. Back on a build with the log, the key in the area holds, and the log's slot of that key ID and every slot no keyset names are retired at the start |
+| Codeplug Editor, `kv.js` | No change. It reads and writes the area. OTAR's keys are no longer in its Traffic keys list |
+| qdmr | Never reaches 0xF000 (it stops at 0xB000) |
+| The cable (CPS shim to 0x10000, fast protocol, TFTP) | The log's sector reads erased, locked or not, and a write to it is acknowledged and dropped, as a kept area is (6). `codeplug_kv_redact`, `codeplug_kv_commit` and the merge (`keep_hidden`, `keep_secrets`, `keep_tagged`) work on the area and do not change. A backup holds no key of the net: after a restore the radio asks for the key |
+| Start new, the full wipe | Erase both sectors already (`codeplug.c`) |
+| The keys-only wipe, Wipe all keys, ZEROIZE | Every slot programmed to 0, then the sector erased, with the area's secrets ([zeroize.md](zeroize.md) 4.1) |
+| A raw flash backup and restore | Brings the log back as it was, retired slots as zeros |
+
+**Cost.** A program-in-place call in the storage layer (under the storage lock, refused on a region that isn't
+ours), the log's reader and writer, the start-up sweep, the wipe and the cable guard: estimated 1.5 to 2 KB of
+flash, no RAM beyond a 44-byte slot on the stack.
+
+**Wear, at one rekey an hour.** The log 1/89 erase per rekey (about 1,000 years), J1 2/89 (about 500), the area 0.
+The settings ring (0.12 per rekey, 96 years) is then the first to wear.
+
+**Why it is not built yet.**
+
+- Programming bytes a second time without an erase is what serial NOR does, but each radio's flash part must be
+  checked on a bench first (a slot programmed, then programmed to 0, read back over many cycles and after a
+  restart). The simulated flash allows it; that proves nothing about the part.
+- "No copy of a retired key" must be tested with a power cut at every flash unit of a store, a retire and a
+  pack, as the scrub is (`test_scrub_cuts`).
+- The cable guard is on three transfer paths, and the wipe must be right the first time.
+
 ## 3. Keys
 
 | Key | Name | Type | Value | Radio's own copy | Requires |
@@ -219,7 +297,9 @@ it had them, and the other five follow):
 - **An all-zero key is no key.** A secret (0x0300-0x03FF, 0x1900-0x1CFF) whose key octets are all 0 (a traffic
   key's octets after its 5 metadata octets) is what a locked radio shows a cable in place of a key
   ([key-pin.md](key-pin.md) 10.5). A writer never stores one (the set fails, and its batch), and a reader passes a
-  stored one, and any later entry of its key, as absent.
+  stored one, and any later entry of its key, as absent. One stored by a build from before that rule stays in the
+  sector, unseen: a remove that looks for it by walking the keys (an OTAR erase) finds nothing and reports it gone.
+  The next rewrite of the area, for any key, takes it out with every later entry of its key (2026-11-29).
 - **Order.** A writer replaces a value in place, appends a new key at the end and closes the gap when it removes one.
 - **Removing** takes out every entry of the key. Removing a key that is absent changes nothing and writes nothing. A
   set to the value the key already has writes nothing either.

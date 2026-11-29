@@ -274,10 +274,20 @@ static void test_stored_first(void)
 	now_ms += 16u * 60u * 1000u;
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE);
 	restart();
-	CHECK(keypin_wrong() == 0 && keypin_is_set() && keypin_wipe_after() == 5);
-#if CONFIG_OTAR
+	// The count stays at N until the wipe has run (zeroize_run starts it again, zeroizeTest): a power cut before the
+	// wipe buys no fresh tries, and a further wrong try says wipe again
+	CHECK(keypin_wrong() == 5 && keypin_is_set() && keypin_wipe_after() == 5);
+#if CONFIG_ZEROIZE
+	// In every build with the wipe, OTAR or not (keypinTestNoOtar): zeroize_boot wipes at that start
 	CHECK(SETTINGS_FIELD(otar_wipe_pend) == 1u);
 #endif
+	now_ms += 16u * 60u * 1000u;
+	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WIPE && keypin_wrong() == 6);
+	settings_t *wd = settings_begin();	// the wipe done, as zeroize_run ends: the mark and the count go
+	wd->otar_wipe_pend = 0;
+	wd->kp_flags &= (uint8_t)~(0x0Fu << SETTINGS_KP_WRONG_SHIFT);
+	settings_end(now_ms);
+	CHECK(settings_flush());
 	// A try is still stored before it is compared with the limit set (the stored word holds the limit too)
 	now_ms += 16u * 60u * 1000u;
 	CHECK(keypin_try("0000", 4, now_ms) == KEYPIN_WRONG && keypin_wrong() == 1);
@@ -350,6 +360,26 @@ static void test_hold(void)
 	settings_release(false);		// the test's restart: the hold is in RAM
 	restart();
 	CHECK(keypin_wrong() == 3 && SETTINGS_FIELD(brightness) == 100);
+#if CONFIG_ZEROIZE
+	// The Nth wrong PIN during a hold: the mark of the wipe owed is stored with the count, and the release keeps it
+	CHECK(keypin_try("2580", 4, now_ms + KEYPIN_WAIT_MAX_MS) == KEYPIN_RIGHT);
+	CHECK(keypin_set_wipe_after(5) && settings_flush());
+	CHECK(settings_hold());
+	for (int i = 0; i < 5; i++) {
+		now_ms += 16u * 60u * 1000u;
+		CHECK(keypin_try("0000", 4, now_ms) == (i < 4 ? KEYPIN_WRONG : KEYPIN_WIPE));
+	}
+	settings_release(true);
+	CHECK(SETTINGS_FIELD(otar_wipe_pend) == 1u && keypin_wrong() == 5);
+	restart();				// a power cut then: both are in the flash
+	CHECK(SETTINGS_FIELD(otar_wipe_pend) == 1u && keypin_wrong() == 5);
+	settings_t *wd = settings_begin();
+	wd->otar_wipe_pend = 0;
+	wd->kp_wipe = 0;
+	wd->kp_flags &= (uint8_t)~(0x0Fu << SETTINGS_KP_WRONG_SHIFT);
+	settings_end(now_ms);
+	CHECK(settings_flush());
+#endif
 	// A PIN cleared during a hold stays cleared
 	now_ms += KEYPIN_WAIT_MAX_MS;
 	CHECK(settings_hold());
@@ -359,6 +389,105 @@ static void test_hold(void)
 	CHECK(settings_flush());
 	restart();
 	CHECK(!keypin_is_set());
+}
+#endif
+
+#if CONFIG_ZEROIZE
+// Every settings record in the ring made another firmware's: its owner tag changed, its CRC right again. The ring
+// still holds valid records, none of them ours: the load takes the defaults (settings-store.md 2.2)
+static void ring_retag(void)
+{
+	for (uint32_t a = map.settings_addr; a < map.settings_addr + map.settings_size; a += STORAGE_SLOT_SIZE) {
+		uint8_t *r = &sim_flash_data[a];
+		uint16_t n = (uint16_t)(r[10] | (r[11] << 8));
+		if (storage_slot_check(r) != STORAGE_SLOT_VALID || n == 0) {
+			continue;	// free, or the ownership mark
+		}
+		uint16_t f = (uint16_t)(((r[8] | (r[9] << 8)) & 0xF00Fu) | (0x33u << SETTINGS_OWNER_SHIFT));
+		r[8] = (uint8_t)f;
+		r[9] = (uint8_t)(f >> 8);
+		uint32_t crc = storage_crc32(0, r, STORAGE_SLOT_HDR + n);
+		for (unsigned i = 0; i < 4; i++) {
+			r[STORAGE_SLOT_HDR + n + i] = (uint8_t)(crc >> (8 * i));
+		}
+	}
+}
+
+// What app.c does at start-up after keypin_init: `keys`, whether the codeplug settings area holds a key
+static settings_load_t restart_lost(bool keys)
+{
+	(void)storage_init();
+	settings_load_t load = settings_init();
+	keypin_init();
+	if (keypin_lost_suspect()) {
+		keypin_lost_check(keys);
+	}
+	return load;
+}
+
+// Settings lost with keys still stored (spec 5.1): the radio never comes up with its keys open and no PIN
+static void test_lost(void)
+{
+	settings_stats_t s;
+
+	// A new radio (a blank ring), keys loaded before anything was saved: nothing was lost, nothing locks
+	sim_flash_create(FLASH_SIZE, &map);
+	CHECK(restart_lost(true) == SETTINGS_DEFAULTS);
+	settings_get_stats(&s);
+	CHECK(!s.lost && !keypin_lost_suspect() && !keypin_lost() && !keypin_guard());
+	// A PIN set and stored; then the ring holds only records that aren't ours (another firmware ran and saved):
+	// the defaults, no PIN. With keys still stored the radio is locked, and no PIN opens it or can be set
+	CHECK(keypin_set("2580", 4));
+	CHECK(settings_flush());
+	ring_retag();
+	CHECK(restart_lost(true) == SETTINGS_DEFAULTS);
+	settings_get_stats(&s);
+	CHECK(s.lost && !keypin_is_set());
+	CHECK(keypin_lost() && keypin_guard());
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_NOT_SET && keypin_guard());
+	CHECK(!keypin_set("1111", 4) && !keypin_is_set() && keypin_guard());
+	// A power cut before the first save: the load says the same again
+	CHECK(restart_lost(true) == SETTINGS_DEFAULTS && keypin_lost() && keypin_guard());
+	// The first save holds the mark: from then on the record loads, and the radio stays locked at every start
+	settings_poll(now_ms);
+	CHECK(restart_lost(true) == SETTINGS_LOADED);
+	settings_get_stats(&s);
+	CHECK(!s.lost && keypin_lost() && keypin_guard() && !keypin_is_set());
+	keypin_clear();				// (not reachable from the UI then) doesn't clear it either
+	CHECK(keypin_lost());
+	(void)storage_init();
+	settings_init();
+	keypin_init();				// on its own, before the look for keys: locked
+	CHECK(keypin_guard());
+	// The keys wiped (zeroize_run clears the mark, zeroizeTest) or none left: open again, and a PIN can be set
+	CHECK(restart_lost(false) == SETTINGS_LOADED);
+	CHECK(!keypin_lost() && !keypin_guard());
+	settings_poll(now_ms);
+	CHECK(restart_lost(true) == SETTINGS_LOADED && !keypin_lost() && !keypin_guard());
+	CHECK(keypin_set("2580", 4) && keypin_guard());
+	// Lost with no key stored: nothing to guard, the radio is as new
+	CHECK(settings_flush());
+	ring_retag();
+	CHECK(restart_lost(false) == SETTINGS_DEFAULTS);
+	settings_get_stats(&s);
+	CHECK(s.lost && !keypin_lost() && !keypin_guard() && !keypin_is_set());
+	// A ring damaged past reading looks like another firmware's area (no valid record: SETTINGS_FOREIGN, nothing
+	// saved until it is claimed): locked with keys, at every start
+	fresh();
+	CHECK(keypin_set("2580", 4));
+	CHECK(settings_flush());
+	memset(&sim_flash_data[map.settings_addr], 0x5A, map.settings_size);
+	CHECK(restart_lost(true) == SETTINGS_FOREIGN);
+	settings_get_stats(&s);
+	CHECK(s.lost && keypin_lost() && keypin_guard() && !keypin_is_set());
+	CHECK(restart_lost(true) == SETTINGS_FOREIGN && keypin_guard());
+	CHECK(restart_lost(false) == SETTINGS_FOREIGN && !keypin_guard());
+	// A PIN that is set is the lock itself: an ordinary start is never "lost"
+	fresh();
+	CHECK(keypin_set("2580", 4));
+	CHECK(settings_flush());
+	CHECK(restart_lost(true) == SETTINGS_LOADED && !keypin_lost_suspect() && !keypin_lost() && keypin_guard());
+	CHECK(keypin_try("2580", 4, now_ms) == KEYPIN_RIGHT);
 }
 #endif
 
@@ -388,6 +517,9 @@ int main(void)
 	test_hold();
 #endif
 	test_reset();
+#if CONFIG_ZEROIZE
+	test_lost();
+#endif
 	if (failures) {
 		printf("# FAILED keypinTest: %d of %d checks\n", failures, checks);
 		return 1;

@@ -86,6 +86,20 @@ uint32_t keypin_wait_ms(uint32_t now_ms);
 keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms);
 // At start-up, after settings_init: the RAM copy of "a PIN is set" (keypin_note) taken from the settings store
 void keypin_init(void);
+#if CONFIG_ZEROIZE
+// The settings were lost while the codeplug held keys (spec 5.1; settings kp_flags bit 1): a PIN may have been set, so
+// the radio is locked as with one (keypin_guard, the key screens) and no PIN opens it, until the keys are wiped (the
+// keys-only wipe or the whole one clears the mark). Only in a build with the wipe: without it there is no way out
+bool keypin_lost(void);
+// At start-up, after keypin_init and before anything reads a key for the cable. Suspect: the settings load found the
+// defaults over an area that wasn't blank (settings_stats_t.lost), or the mark is stored. Then the caller looks for
+// keys in the codeplug settings area and says so: with keys the mark is set (saved at the next settings poll; until
+// then the load says the same at every start) and the radio locked; without keys the mark is cleared
+bool keypin_lost_suspect(void);
+void keypin_lost_check(bool keys);
+#else
+static inline bool keypin_lost(void) { return false; }
+#endif
 
 // --- The RAM state (keypin_state.c: no dependencies, safe from any task; spec 3, 10) ---
 // Unlocked: the right PIN typed on the radio, not locked again since (Home, key lock, 5 minutes, restart). The UI sets

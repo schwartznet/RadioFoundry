@@ -1690,7 +1690,8 @@ run-cpedit: codeplugEditTest
 # The emergency wipe (core/zeroize, docs/spec/zeroize.md) on a simulated NOR flash with the real storage, settings store
 # and codeplug: the code's hash, the key sequence, whole wipes in both scopes (no copy of a key left, exactly the
 # expected sectors erased, the calibration and the rest byte for byte), failures reported
-ZEROIZE := $(CORE)/zeroize/zeroize.c $(CORE)/support/sha256.c $(CORE)/settings/settings.c $(CPEDIT)
+ZEROIZE := $(CORE)/zeroize/zeroize.c $(CORE)/support/sha256.c $(CORE)/settings/settings.c $(CPEDIT) \
+           $(CORE)/codeplug/codeplug_records.c
 TESTS   += zeroizeTest
 
 # Built without the __attribute__ override: the test's zeroize_ram_hook takes the weak default's place, as key fill's
@@ -1710,10 +1711,15 @@ KEYPIN  := $(CORE)/keypin/keypin.c $(CORE)/keypin/keypin_state.c $(CORE)/support
 TESTS   += keypinTest
 keypinTest: keypinTest.c $(KEYPIN) $(wildcard $(CORE)/keypin/*.h $(CORE)/storage/*.h $(CORE)/settings/*.h sim/sim_flash.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_RADIO_DETOUR=1 -o $@ keypinTest.c $(KEYPIN)
+# The same without OTAR (CONFIG_OTAR=0): the Nth wrong PIN still saves the mark of the wipe owed (key-pin.md 4.1)
+TESTS   += keypinTestNoOtar
+keypinTestNoOtar: keypinTest.c $(KEYPIN) $(wildcard $(CORE)/keypin/*.h $(CORE)/storage/*.h $(CORE)/settings/*.h sim/sim_flash.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_RADIO_DETOUR=1 -DCONFIG_OTAR=0 -o $@ keypinTest.c $(KEYPIN)
 
 run: run-keypin
-run-keypin: keypinTest
+run-keypin: keypinTest keypinTestNoOtar
 	./keypinTest
+	./keypinTestNoOtar
 .PHONY: run-keypin
 
 # The codeplug settings area: keyed values, unknown keys kept, invalid and newer areas, power cuts during a write

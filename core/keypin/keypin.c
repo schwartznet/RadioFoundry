@@ -67,8 +67,8 @@ static bool have_store(void);
 
 bool keypin_set(const char *pin, uint8_t len)
 {
-	if (!keypin_valid(pin, len)) {
-		return false;
+	if (!keypin_valid(pin, len) || keypin_lost()) {
+		return false;	// (lost: no new PIN over keys an older one guarded, spec 5.1; the UI never comes here then)
 	}
 	uint8_t h[KEYPIN_HASH_LEN], old_hash[KEYPIN_HASH_LEN];
 	settings_t *st = settings_begin();
@@ -105,7 +105,7 @@ bool keypin_set(const char *pin, uint8_t len)
 void keypin_clear(void)
 {
 	settings_t *st = settings_begin();
-	st->kp_flags = 0;
+	st->kp_flags &= SETTINGS_KP_LOST;	// (only a wipe of the keys clears that one, spec 5.1)
 	st->kp_salt = 0;
 	memset(st->kp_hash, 0, sizeof(st->kp_hash));
 	settings_end(hal_millis());
@@ -116,8 +116,38 @@ void keypin_clear(void)
 void keypin_init(void)
 {
 	keypin_lock();
-	keypin_note(keypin_is_set());
+	keypin_note(keypin_is_set() || keypin_lost());
 }
+
+#if CONFIG_ZEROIZE
+// The settings were lost with keys still stored (spec 5.1): locked as with a PIN set, and no PIN opens it
+bool keypin_lost(void)
+{
+	return (SETTINGS_FIELD(kp_flags) & SETTINGS_KP_LOST) != 0;
+}
+
+bool keypin_lost_suspect(void)
+{
+	settings_stats_t s;
+	settings_get_stats(&s);
+	return s.lost || keypin_lost();
+}
+
+void keypin_lost_check(bool keys)
+{
+	settings_stats_t s;
+	settings_get_stats(&s);
+	settings_t *st = settings_begin();
+	if (!keys) {
+		st->kp_flags &= (uint8_t)~SETTINGS_KP_LOST;	// nothing left to guard: a radio as new
+	} else if (s.lost) {
+		st->kp_flags |= SETTINGS_KP_LOST;	// in the first record saved after such a load: it outlives the restart
+	}
+	bool lost = (st->kp_flags & SETTINGS_KP_LOST) != 0;
+	settings_end_soon(hal_millis());
+	keypin_note(keypin_is_set() || lost);
+}
+#endif
 
 // A read, not a change: the UI asks every frame (its status) and at every push into the key screens
 bool keypin_is_set(void)
@@ -225,17 +255,20 @@ keypin_result_t keypin_try(const char *pin, uint8_t len, uint32_t now_ms)
 		return KEYPIN_RIGHT;
 	}
 	last_wrong_ms = now_ms;		// counted and stored above
-	// Wipe after N wrong PINs (spec 4.1): this was the Nth in a row. The count starts again, so the wipe (which
-	// restarts the radio and keeps the PIN) isn't asked for at every try from here; and where the radio has the mark
-	// of a keys-only wipe owed (settings otar_wipe_pend: a radio that starts with it wipes then, and only the wipe
-	// clears it) the mark is in the flash before the caller is told, so cutting the power now doesn't save the keys
+	// Wipe after N wrong PINs (spec 4.1): this was the Nth in a row. The mark of a keys-only wipe owed (settings
+	// otar_wipe_pend, in every build with the wipe: a radio that starts with it wipes then, zeroize_boot, and only
+	// the wipe clears it) is in the flash before the caller is told, so cutting the power now doesn't save the keys.
+	// A whole wipe a net control is owed (2) stays one. The count stays at N: the wipe starts it again when it is
+	// done (zeroize_run), not this try, so a cut before the wipe can't buy N fresh tries with no wait (until
+	// 2026-11-29 the count went to 0 here; under a detour's hold the mark is stored with the count, settings.c)
 	st = settings_begin();
 	uint8_t limit = st->kp_wipe;
 	bool wipe_now = limit != 0 && wrong_of(st) >= limit;
 	if (wipe_now) {
-		set_wrong(st, 0);
-#if CONFIG_OTAR
-		st->otar_wipe_pend = 1u;
+#if CONFIG_ZEROIZE
+		if (st->otar_wipe_pend != 2u) {
+			st->otar_wipe_pend = 1u;
+		}
 #endif
 	}
 	settings_end(hal_millis());

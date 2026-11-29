@@ -19,8 +19,43 @@
 #define OTAR_F_NEXT		0x01u	// a next keyset is held
 #define OTAR_F_PREV		0x02u	// the previous keyset is held (until the overlap ends, or the next start)
 #define OTAR_F_OWN_CLOCK	0x04u	// the next keyset may become active by this radio's clock at changeover
+// The previous keyset's overlap is over and its keys are still to erase from the codeplug (otar.md 37): kid_prev and
+// prev_mask name them, no call is heard under them any more (OTAR_F_PREV is clear). Erased with the next key's store,
+// or alone OTAR_OWED_MS later, or at the next start. A record from before reads none; a build from before ignores it
+#define OTAR_F_OWED		0x08u
+#define OTAR_OWED_MS		(20u * 60u * 1000u)	// an old key stays at most this long after its overlap
+// Bits 5-7: the rank (1-4) of the backup net control whose REKEY gave this radio its next keyset; 0: the authority's,
+// this radio's own, or not known (a record from before). Between two backups' keys under one number the
+// better-ranked one's is the net's (otar.md 10, 36). Gone with the next keyset (otar_clear_next, a changeover)
+#define OTAR_F_BY_MASK		0xE0u
+#define OTAR_F_BY_SHIFT		5u
+// With the radio task's next-keyset-number request: the number in bits 0-15, that rank in bits 16-18
+#define OTAR_NEXT_KS_BY_SHIFT	16u
 
 enum { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
+
+// Keyset numbers go round (otar.md 36): after 65535 comes 2. 0 stays "none", and 1 stays the number a radio starts
+// on (otar_start): a net is on keyset 1 only until its first rekey, so a radio on keyset 1 has taken no key since it
+// started and is behind every other number, as it always was. From 2 to 65535 a number is newer than another when
+// it is 1 to 32767 steps further round, so "only go up" holds across the top: a radio that was off sees the net's
+// number as newer as long as it missed fewer than 32768 rekeys. Anything is newer than none
+#define OTAR_KS_MAX		0xFFFFu
+#define OTAR_KS_FIRST		1u
+static inline uint16_t otar_ks_after(uint16_t ks) { return ks >= OTAR_KS_MAX ? 2u : (uint16_t)(ks + 1u); }
+// How many steps a is past b: 0 the same number. Round the ring when a is the lower one (neither is keyset 1 then)
+static inline uint16_t otar_ks_ahead(uint16_t a, uint16_t b)
+{
+	return a >= b ? (uint16_t)(a - b) : (uint16_t)(a + (OTAR_KS_MAX - 1u - b));
+}
+static inline bool otar_ks_newer(uint16_t a, uint16_t b)
+{
+	if (a == 0 || b == 0)
+		return a != 0;
+	if (a == OTAR_KS_FIRST || b == OTAR_KS_FIRST)
+		return a != OTAR_KS_FIRST;
+	uint16_t d = otar_ks_ahead(a, b);
+	return d != 0 && d < 0x8000u;
+}
 
 // With the radio task's reset request (its value: the key ID, the keyset number from bit 8): the next keyset stays when
 // its number is above the new active one's and it names another key (otar.md 7.1: the net's active key taken by a radio
@@ -29,7 +64,7 @@ enum { OTAR_ACTIVE, OTAR_NEXT, OTAR_PREV };
 
 typedef struct {
 	uint32_t changeover;		// UTC minutes the next keyset becomes active; 0: by hand (or net control) only
-	uint16_t ks_active;		// keyset numbers: only go up; 0 = none
+	uint16_t ks_active;		// keyset numbers: only go up, round the ring (otar_ks_newer); 0 = none
 	uint16_t ks_next;
 	uint8_t system;			// the managed system + 1; 0 = OTAR off
 	uint8_t flags;			// OTAR_F_*
@@ -44,6 +79,8 @@ typedef struct {
 // private key. In the settings record, never the codeplug (which is shared) or a file; the emergency wipe clears it
 #define OTAR_NET_IN		0x01u	// flags: in a net
 #define OTAR_NET_REMOVED	0x02u	// ... and a net control told this radio it is revoked (otar.md 7.5)
+#define OTAR_NET_SCRUB		0x04u	// the settings ring still holds older copies of a key pair zeroed at Leave or at
+					// "Removed": the ring's scrub is owed, also over a restart and in no net (otar.md 36)
 typedef struct {
 	uint16_t net_id;
 	uint8_t rank;
@@ -73,7 +110,7 @@ uint8_t otar_ckr(uint16_t aes_ref);
 // Manage system (0..254) with kid as CKR 1's active key: keyset 1, nothing next or previous
 void otar_start(otar_keys_t *k, uint8_t system, uint8_t kid);
 void otar_stop(otar_keys_t *k);
-// Hold kid as CKR ckr's key in the next keyset (opened as active + 1 if none is held), changing over at UTC minute
+// Hold kid as CKR ckr's key in the next keyset (opened as the next number if none is held), changing over at UTC minute
 // changeover (0: by hand), by this radio's clock when own_clock. False: OTAR off or a bad CKR
 bool otar_set_next(otar_keys_t *k, uint8_t ckr, uint8_t kid, uint32_t changeover, bool own_clock);
 // Drop the next keyset
@@ -83,9 +120,14 @@ bool otar_due(const otar_keys_t *k, bool clock_ok, uint32_t now_min);
 // The next keyset becomes the active one; the active one becomes the previous one (replacing an older previous).
 // False when there is no next keyset
 bool otar_change_over(otar_keys_t *k);
-// The previous keyset dropped. Its key IDs that neither the active nor the next keyset uses go into out (one per CKR,
-// in CKR order): their count. Those keys can be erased
+// The previous keyset dropped, held or owed. Its key IDs that neither the active nor the next keyset uses go into out
+// (one per CKR, in CKR order): their count. Those keys can be erased
 uint8_t otar_drop_prev(otar_keys_t *k, uint8_t out[OTAR_CKRS]);
+// The previous keyset's overlap ends: it is no keyset any more, and its keys that no keyset uses stay named as owed
+// an erase (OTAR_F_OWED). True when one is owed
+bool otar_retire_prev(otar_keys_t *k);
+// The key IDs owed an erase that no keyset uses now: their count. Nothing changes
+uint8_t otar_owed(const otar_keys_t *k, uint8_t out[OTAR_CKRS]);
 // UTC seconds since 1970 as OTAR minutes (0 before 2026, or when the clock isn't set)
 uint32_t otar_minutes(int64_t unix_s);
 // OTAR minutes as a UTC date and time (year 2026..), and back: 0 when the date isn't a real one from 2026 to 2099

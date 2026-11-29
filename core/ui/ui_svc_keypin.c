@@ -6,11 +6,30 @@
 #include "ui/ui_svc.h"
 #include "hal_time.h"
 #include "keypin/keypin.h"
+#include "storage/storage.h"
 
+// Also true once the settings were lost with keys still stored (key-pin.md 5.1): every gate that asks this locks,
+// the PIN screen says why (ui_svc_keypin_lost) and no PIN opens it
 bool ui_svc_keypin_is_set(void)
 {
-	return keypin_is_set();
+	return keypin_is_set() || keypin_lost();
 }
+
+bool ui_svc_keypin_lost(void)
+{
+	return keypin_lost();
+}
+
+#if CONFIG_ZEROIZE
+bool ui_svc_keypin_lost_wipe(void)
+{
+	// A settings area found as another firmware's (or ours, damaged past reading) takes no write, the wipe's
+	// neither: claimed first, by the housekeeping task before the wipe's first step (settings_poll, or the wipe
+	// itself). The owner asked for it with OK held under "Settings lost"
+	(void)storage_claim_request();
+	return ui_svc_clear_keys_start();
+}
+#endif
 
 bool ui_svc_keypin_set(const char *pin, uint8_t len)
 {

@@ -1203,11 +1203,11 @@ static const flow_t flows[] = {
 	{ "O change over needs a next key", NK_ON, "3", "toast=No_next_key", 1, false },
 	// Change over now, Drop the next key and Stop managing keys ask first: OK says yes, Back no, a digit never does
 	{ "O change over now asks first", NK_NEXT77, "3",
-	  "shows=Switch_to_key_77? hides=Key_switched hides=,_no._2", 1, false },
+	  "shows=Switch_this_radio_to hides=Key_switched hides=,_no._2", 1, false },
 	{ "O change over now", NK_NEXT77, "3 ok",
 	  "toast=Key_switched shows=In_use:_key_77,_no._2 shows=Old_key_heard:_1 shows=No_next_key", 2, false },
 	{ "O a digit doesn't say yes to change over now", NK_NEXT77, "3 3 1",
-	  "shows=Switch_to_key_77? hides=Key_switched hides=,_no._2", 3, false },
+	  "shows=Switch_this_radio_to hides=Key_switched hides=,_no._2", 3, false },
 	{ "O back keeps the key in use", NK_NEXT77, "3 back",
 	  "shows=In_use:_key_1,_no._1 shows=Next:_key_77 hides=Key_switched hides=Switch_to_key", 2, false },
 	{ "O drop the next key asks first", NK_NEXT77, "4", "shows=Drop_next_key_77? hides=No_next_key", 1, false },
@@ -1291,8 +1291,14 @@ static const flow_t flows[] = {
 	{ "O ... and the lost net control revoked", NET_PEND " 8 long:ok", "1", "screen=net-members shows=removed", 1,
 	  false },
 	{ "O back leaves the take over waiting", NET_PEND, "8 back", "toast=none shows=NC_2_says_NC_1", 2, false },
-	{ "O the take over refused", NET_PEND, "9", "toast=Take_over_refused hides=NC_2_says", 1, false },
-	{ "O ... and the net control stays after a refusal", NET_PEND " 9", "1", "screen=net-members hides=removed", 1,
+	// Refuse is the last row (Up from the first): it asks too, with a press, so Up and OK refuse nothing
+	{ "O refuse the take over asks first", NET_PEND, "9",
+	  "toast=none screen=net shows=Refuse_the_take_over? shows=OK_yes", 1, false },
+	{ "O Up and OK from the first row refuse nothing", NET_PEND, "up ok back",
+	  "toast=none screen=net shows=NC_2_says_NC_1", 3, false },
+	{ "O a digit doesn't refuse the take over", NET_PEND, "9 9 1", "toast=none shows=Refuse_the_take_over?", 3, false },
+	{ "O the take over refused", NET_PEND, "9 ok", "toast=Take_over_refused hides=NC_2_says", 2, false },
+	{ "O ... and the net control stays after a refusal", NET_PEND " 9 ok", "1", "screen=net-members hides=removed", 1,
 	  false },
 	// Take over on net control 2 (netnc2: this radio, joined, made net control 2): row 9. It names the net control it
 	// revokes and takes a held OK
@@ -1322,6 +1328,14 @@ static const flow_t flows[] = {
 	{ "O away from the net channel", NET_JOINED, "netaway", "shows=The_net_is_on_NET_CH", 0, false },
 	{ "O asking for keys away from the net channel", NET_JOINED " nethello", "netaway",
 	  "shows=The_net_is_on_NET_CH", 0, false },
+	// Off it for 3 s (otar.md 35): the banner once, then OFF NET on the status strip for as long as it lasts
+	{ "O off the net channel: the banner", NET_JOINED " long:back", "netawaysaid",
+	  "screen=home shows=Off_the_net_channel shows=The_net_is_on_NET_CH", 0, false },
+	{ "O off the net channel: Home says so after the banner", NET_JOINED " long:back netawaysaid", "wait:20000",
+	  "screen=home shows=OFF_NET hides=Off_the_net_channel", 0, false },
+	{ "O back on the net channel: the mark goes", NET_JOINED " long:back netawaysaid wait:20000", "netback",
+	  "screen=home hides=OFF_NET", 0, false },
+	{ "O on the net channel: no mark", NET_JOINED, "long:back", "screen=home hides=OFF_NET", 1, false },
 	{ "O asking for keys on the net channel", NET_JOINED, "nethello",
 	  "shows=Asking_for_the_key hides=The_net_is_on", 0, false },
 	{ "O net channel asks first", "aeschan " NET_STARTED, "up up ok",
@@ -1421,7 +1435,7 @@ static const flow_t flows[] = {
 	{ "O change over the net asks first", NET_ADDED " 3 rk:ack back", "6",
 	  "toast=none shows=Switch_to_key_2? shows=1_of_1_have_it hides=Others_can't_hear", 1, false },
 	{ "O change over before every member has it", NET_ADDED " 3 back", "6",
-	  "toast=none shows=0_of_1_have_it shows=Others_can't_hear_the_net", 1, false },
+	  "toast=none shows=0_of_1_have_it shows=Others_can't_hear_the", 1, false },
 	{ "O change over the net", NET_ADDED " 3 rk:ack back", "6 long:ok", "toast=Switching_to_the_new_key", 2, false },
 	{ "O a press of OK doesn't change the net over", NET_ADDED " 3 rk:ack back", "6 ok ok",
 	  "toast=Hold_OK_yes shows=Switch_to_key_2?", 3, false },
@@ -1503,6 +1517,10 @@ static const flow_t flows[] = {
 	{ "O a press of OK doesn't revoke", NET_ADDED " 1 down ok", "2 ok ok",
 	  "toast=Hold_OK_yes shows=Remove_it_for_good? hides=removed", 3, false },
 	{ "O a member revoked", NET_ADDED " 1 down ok", "2 long:ok", "toast=Removed:_send_a_new_key shows=removed", 2, false },
+	// ... and its screen says it stays out until it joins again, also once the toast has gone
+	{ "O a removed member must join again", NET_ADDED " 1 down ok 2 long:ok", "wait:6000",
+	  "toast=none shows=Must_join_again", 0, false },
+	{ "O a member not removed: no such line", NET_ADDED " 1 down", "ok", "hides=Must_join", 1, false },
 	{ "O a member revoked during a rekey", NET_ADDED " 3 back 1 down ok", "2 long:ok",
 	  "toast=Removed:_cancel_the_new_key shows=removed", 2, false },
 	{ "O back keeps the member", NET_ADDED " 1 down ok", "2 back", "toast=none hides=Remove_it hides=removed", 2,
@@ -1536,14 +1554,14 @@ static const flow_t flows[] = {
 	  2, false },
 	{ "O a member's radio silence on", NET_ADDED " 1 down ok", "7", "toast=Silence_on_sent shows=Silence:_On", 1, false },
 	{ "O ... and off again", NET_ADDED " 1 down ok 7", "7", "toast=Silence_off_sent shows=Silence:_Off", 1, false },
-	{ "O silent revoke asks first", NET_ADDED " 1 down ok", "8", "toast=none shows=Remove_silently? hides=removed", 1,
+	{ "O silent revoke asks first", NET_ADDED " 1 down ok", "8", "toast=none shows=Remove_silently_for hides=removed", 1,
 	  false },
 	{ "O a press of OK doesn't revoke in silence", NET_ADDED " 1 down ok", "8 ok ok",
-	  "toast=Hold_OK_yes shows=Remove_silently? hides=removed", 3, false },
+	  "toast=Hold_OK_yes shows=Remove_silently_for hides=removed", 3, false },
 	{ "O a member revoked in silence", NET_ADDED " 1 down ok", "8 long:ok",
 	  "toast=Removing_it_silently shows=Removed_silently", 2, false },
 	{ "O back keeps the member from a silent revoke", NET_ADDED " 1 down ok", "8 back",
-	  "toast=none hides=Remove_silently? hides=removed", 2, false },
+	  "toast=none hides=Remove_silently_for hides=removed", 2, false },
 	{ "O remote silence off", NET_JOINED, "5", "screen=net shows=Allow_silencing toast=none", 1, false },
 	{ "O get a member's location", NET_ADDED " 1 down ok", "5",
 	  "toast=none screen=net-location shows=4675810 shows=Location:_asking", 1, false },
@@ -1602,8 +1620,9 @@ static const flow_t flows[] = {
 	{ "O label: Get location", NET_ADDED " 1 down ok down down down down", "", "shows=Get_location", 0, false },
 	{ "O label: Wipe whole radio", NET_ADDED " 1 down ok up up up", "", "shows=Wipe_whole_radio", 0, false },
 	{ "O label: Radio silence", NET_ADDED " 1 down ok 7 up up", "", "shows=Radio_silence shows=On", 0, false },
-	{ "O label: Remove silently, removed", NET_ADDED " 1 down ok 8 long:ok", "", "shows=Remove_silently shows=removed", 0,
-	  false },
+	// The row's label whole on every display (its value "removed" left "Remove ...lently" on the DM-32UV: the body says it)
+	{ "O label: Remove silently, removed", NET_ADDED " 1 down ok 8 long:ok", "",
+	  "shows=Remove_silently shows=Removed_silently", 0, false },
 	{ "G a copy that fails says so", "gk:aes ok 6 up ok 2 ok down ok", "gk:fail",
 	  "shows=Couldn't_send", 0, false },
 	// Other digits do what they did: channel entry, the VFO's frequency; # after them too, and the code isn't either
@@ -1681,10 +1700,38 @@ static const flow_t flows[] = {
 	{ "K Home locks it again", KP_IN " long:back", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
 	// 5 minutes without a key: locked, and the key screen left open goes (Home), so nothing of it stays on the display
 	{ "K 5 minutes without a key lock it again", KP_IN, "wait:301000", "screen=home kpopen=0", 0, false },
+#if CONFIG_KEY_FILL
+	// A key fill waiting for the other radio counts as use (key-pin.md 3): the lock doesn't end it. Not while the
+	// randomness pool still wants key presses, which waits for nobody but the user
+	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 ok 6 up ok 1 2 3 4 ok 1 kf:full",
+	  "wait:301000", "screen=key-fill kpopen=1 shows=Ready._This_radio:", 0, false },
+	{ "K ... a key fill still asking for key presses is", "keypin:1234 ok 6 up ok 1 2 3 4 ok 1", "wait:301000",
+	  "screen=home kpopen=0", 0, false },
+#endif
 	{ "K locked again: Privacy asks for the PIN", KP_IN " wait:301000", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
 	{ "K locked again: the PIN opens Privacy", KP_IN " wait:301000", "ok 7 4 1 2 3 4 ok",
 	  "screen=group kpopen=1", 8, false },
 	{ "K the key lock locks it again", "autolock:30 " KP_IN, "wait:31000", "locked=1 kpopen=0", 0, false },
+#if CONFIG_RADIO_SILENCE
+	// The Radio silence side key (key-pin.md 6): on at once; off is a Privacy setting made weaker, so the PIN first,
+	// and the right PIN ends silence with no second press. Unlocked, or with no PIN, off at once as ever
+	{ "K the silence side key turns silence on without the PIN", "keypin:1234", "silencekey",
+	  "set165=1 screen=home toast=Radio_silence:_only_PTT kpopen=0", 1, false },
+	{ "K the silence side key asks for the PIN to turn it off", "keypin:1234 silencekey", "silencekey",
+	  "set165=1 screen=key-pin shows=Type_the_key_PIN kpopen=0", 1, false },
+	{ "K the right PIN ends radio silence", "keypin:1234 silencekey silencekey", "1 2 3 4 ok",
+	  "set165=0 screen=home toast=Radio_silence_off hides=SIL", 5, false },
+	{ "K a wrong PIN leaves radio silence on", "keypin:1234 silencekey silencekey", "1 1 1 1 ok",
+	  "set165=1 screen=key-pin toast=Wrong_PIN", 5, false },
+	{ "K Back from the PIN leaves radio silence on", "keypin:1234 silencekey silencekey", "back",
+	  "set165=1 screen=home shows=SIL", 1, false },
+	{ "K the silence side key again on the PIN screen does nothing", "keypin:1234 silencekey silencekey", "silencekey back",
+	  "set165=1 screen=home", 2, false },
+	{ "K a PIN typed for Privacy later doesn't end silence", "keypin:1234 silencekey silencekey back ok 7 4",
+	  "1 2 3 4 ok", "set165=1 screen=group", 5, false },
+	{ "K unlocked: the silence side key turns it off at once", KP_IN " silencekey", "silencekey",
+	  "set165=0 toast=Radio_silence_off screen=group", 1, false },
+#endif
 	// The back-off (key-pin.md 4): 3 wrong tries free, then 30 s, doubling; the right PIN isn't even tried meanwhile
 	{ "K three wrong PINs, then a wait", "keypin:1234 ok 7 4 1 1 1 1 ok 1 1 1 1 ok", "1 1 1 1 ok",
 	  "screen=key-pin kpwrong=3 toast=Wrong_PIN._Wait_30_s shows=Wait_30_s", 5, false },
@@ -1700,6 +1747,18 @@ static const flow_t flows[] = {
 	  "screen=key-pin toast=Couldn't_save:_try_again kpwrong=0 kpopen=0", 5, false },
 	{ "K ... nor counted as wrong", "keypin:1234 kpsavefail ok 7 4", "1 1 1 1 ok",
 	  "screen=key-pin toast=Couldn't_save:_try_again kpwrong=0", 5, false },
+#if CONFIG_ZEROIZE
+	// Settings lost with keys still stored (key-pin.md 5.1): the key screens stay shut, the PIN screen says why, no
+	// PIN opens them, and OK held there wipes the keys (a press doesn't)
+	{ "K settings lost: Privacy asks and says why", "kplost", "ok 7 4",
+	  "screen=key-pin shows=Settings_lost: shows=wipe_the_keys kpopen=0", 3, false },
+	{ "K settings lost: Key fill is shut too", "kplost", "ok 6 up ok", "screen=key-pin shows=Settings_lost:", 4,
+	  false },
+	{ "K settings lost: no PIN opens it, a press wipes nothing", "kplost ok 7 4", "1 2 3 4 ok",
+	  "screen=key-pin toast=Hold_OK_to_wipe_the_keys kpopen=0 keyclears=0", 5, false },
+	{ "K settings lost: OK held wipes the keys", "kplost ok 7 4", "long:ok",
+	  "screen=home toast=Wiping_the_keys keyclears=1 kpopen=0", 1, false },
+#endif
 #if CONFIG_ZONE_SHARE
 	// A zone offer while locked (zone-share.md 5.6): Import asks for the PIN when the offer has a channel of a kind
 	// (the simulator's zone has a trunked one), and the right PIN starts the import, whole. An offer of plain channels
@@ -2196,6 +2255,14 @@ static const flow_t satellite_small_detail_flows[] = {
 // GD-77 key map on its 128x64 monochrome screen only (it has the Left / Right arrow keys)
 static const flow_t flows_mono[] = {
 	LONG_MESSAGE_FLOWS
+#if CONFIG_OTAR
+	// A screen's lines cut at the third: the line ends there with the mark, and the line break isn't drawn (it was a
+	// box, then the next line's first word). A member's question whole in the two lines under its ID
+	{ "O a body cut at a line break ends the line", NET_JOINED " nethello netaway", "",
+	  "screen=net shows=Asking_for_the_key hides=This", 0, false },
+	{ "O remove silently asks in two lines", NET_ADDED " 1 down ok", "8", "shows=Remove_silently_for shows=It_isn't_told",
+	  1, false },
+#endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },
 	{ "2 Left steps back a zone", "right", "left", "zone=0 screen=home", 1, false },
 	// The talk line on the smallest display (#336): an icon, not "PTT->" or "Reply->", so the label keeps its room
@@ -3377,6 +3444,11 @@ int main(void)
 		for (size_t i = 0; i < sizeof flows / sizeof flows[0]; i++)
 			run_flow(&flows[i], g, runs[r].map, runs[r].name);
 	}
+	// The key, net and key PIN flows ("O ", "K ") once more on the DM-32UV's display: 240x320 behind a bezel, in the
+	// big font, where a row has the fewest characters of the color displays (a label cut short shows there first)
+	for (size_t i = 0; i < sizeof flows / sizeof flows[0]; i++)
+		if ((flows[i].name[0] == 'O' || flows[i].name[0] == 'K') && flows[i].name[1] == ' ')
+			run_flow(&flows[i], sim_geom_find("240x320i10x5"), SIM_MAP_K, "K DM-32UV");
 #if CONFIG_SATELLITE_TLE
 	const sim_geom_t *satellite_geom = sim_geom_find("240x320");
 	for (size_t i = 0; i < sizeof satellite_detail_flows / sizeof satellite_detail_flows[0]; i++)

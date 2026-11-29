@@ -162,10 +162,21 @@ void ui_wipe_open(bool confirm);
 // Unlocked by the right PIN (ui_kp_unlock), in RAM only; locked again on Home, by the key lock, after 5 minutes
 // without a key press and at start-up (ui_app.c)
 bool ui_kp_guarded(uint8_t scr, uint16_t arg);
+// A key fill session waiting for the other radio or for the code's answer (not while the randomness pool fills, not
+// once it is over): each such state has its own time-out (key-fill.md 5), and the key PIN's idle lock waits for it
+#if CONFIG_KEY_FILL
+bool ui_kf_busy(void);
+#else
+static inline bool ui_kf_busy(void) { return false; }
+#endif
 // The PIN screen, then scr with arg once the PIN is right (scr SCR_COUNT: back to the screen under it)
 void ui_kp_ask(uint8_t scr, uint16_t arg);
 // Settings > Privacy, through the PIN screen while locked: where a quick way to weaken privacy sends the user instead
 void ui_kp_open_privacy(void);
+#if CONFIG_RADIO_SILENCE
+// The PIN screen over wherever the Radio silence side key was pressed: the right PIN goes back there and ends silence
+void ui_kp_ask_silence(void);
+#endif
 // The same target kept for the PIN screen ui_push opens itself; returns that screen's arg
 uint16_t ui_kp_target(uint8_t scr, uint16_t arg);
 // The row the screen ui_kp_ask continues to opens on (a setting opened through Find)

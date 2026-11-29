@@ -752,7 +752,7 @@ msgctxt "SILENCE_TOAST_ON"
 msgid "Radio silence: only PTT transmits"
 msgstr "Silence radio : seul le PTT émet"
 
-#: core/ui/ui_app.c
+#: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SILENCE_TOAST_OFF"
 msgid "Radio silence off"
 msgstr "Silence radio désactivé"
@@ -4708,6 +4708,11 @@ msgid "Again"
 msgstr "Encore"
 
 #: core/ui/ui_menus.c
+msgctxt "KP_BODY_LOST"
+msgid "Settings lost: hold OK to wipe the keys"
+msgstr "Paramètres perdus : OK long efface les clés"
+
+#: core/ui/ui_menus.c
 msgctxt "KP_BODY_WAIT"
 msgid "Too many wrong PINs. Wait "
 msgstr "Trop de PIN faux. Attendez "
@@ -4776,6 +4781,16 @@ msgstr "Différent : retapez le PIN"
 msgctxt "KP_TOAST_SET"
 msgid "Key PIN set"
 msgstr "PIN des clés défini"
+
+#: core/ui/ui_menus.c
+msgctxt "KP_TOAST_LOST_WIPE"
+msgid "Wiping the keys. Don't switch off"
+msgstr "Effacement des clés. N'éteignez pas"
+
+#: core/ui/ui_menus.c
+msgctxt "KP_TOAST_HOLD_WIPE"
+msgid "Hold OK to wipe the keys"
+msgstr "Maintenez OK pour effacer les clés"
 
 #: core/ui/ui_menus.c
 msgctxt "KP_TOAST_HOLD_OFF"
@@ -5300,7 +5315,7 @@ msgstr "Bascule : "
 #: core/ui/ui_menus.c
 msgctxt "NK_NOW"
 msgid "Switch to next key"
-msgstr "Basculer maintenant"
+msgstr "Basculer sur la suivante"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_DROP"
@@ -5338,9 +5353,9 @@ msgid "Turn off key updates?"
 msgstr "Désactiver les changements de clé ?"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ASK_CO"
-msgid "Switch to key "
-msgstr "Basculer sur la clé "
+msgctxt "NK_ASK_NOW"
+msgid "Switch this radio to key "
+msgstr "Basculer cette radio sur la clé "
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ASK_DROP"
@@ -5613,6 +5628,11 @@ msgid "On"
 msgstr "Oui"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_ASK_CO"
+msgid "Switch to key "
+msgstr "Basculer sur la clé "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_REKEY_OF"
 msgid " of "
 msgstr " sur "
@@ -5780,7 +5800,7 @@ msgstr "Nouvelle clé perdue : envoyez-en une autre"
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_HELD"
 msgid "New key due: switch first"
-msgstr "Changement dû : basculez d'abord"
+msgstr "Nouvelle clé due : basculez d'abord"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_SCHED_NEXT"
@@ -5888,6 +5908,11 @@ msgid "Take over accepted"
 msgstr "Prise acceptée"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_REFUSED"
+msgid "Take over refused"
+msgstr "Prise refusée"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_CHAN_SENDING"
 msgid "Telling every member"
 msgstr "Chaque membre est prévenu"
@@ -5936,11 +5961,6 @@ msgstr "Il faut un canal DMR"
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "Aucun ID de clé libre"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_REFUSED"
-msgid "Take over refused"
-msgstr "Prise refusée"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
@@ -6104,7 +6124,7 @@ msgstr "La retirer pour de bon ? Perdue : effacez-la d'abord"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_ASK_SREVOKE"
-msgid "Remove silently? It isn't told. Can't be undone"
+msgid "Remove silently for good? It isn't told"
 msgstr "Retirer en silence ? Non averti. Irréversible"
 
 #: core/ui/ui_menus.c
@@ -6116,6 +6136,11 @@ msgstr "Effacer toute la radio ? Clés et canaux"
 msgctxt "NM_ASK_WIPE"
 msgid "Wipe its keys? It leaves the net"
 msgstr "Effacer ses clés ? Il quitte le réseau"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_REJOIN"
+msgid "Must join again"
+msgstr "Doit rejoindre à nouveau"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SYNC"
@@ -6736,6 +6761,16 @@ msgstr "IDLE"
 msgctxt "TOP_STATE_NO_TX"
 msgid "NO TX"
 msgstr "NO TX"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY"
+msgid "OFF NET"
+msgstr "HORS RÉS"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY_SHORT"
+msgid "NET?"
+msgstr "RÉS ?"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_SILENCE"

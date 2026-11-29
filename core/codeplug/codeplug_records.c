@@ -190,14 +190,34 @@ int codeplug_traffic_keys(uint8_t system, uint8_t alg, codeplug_traffic_fn fn, v
 	return seen;
 }
 
+// Keys owed an erase: asked of their owner at each store (codeplug_traffic_owed) and removed in its sector rewrite
+static codeplug_traffic_owed_fn owed_fn;
+static volatile uint8_t owed_done;
+
+void codeplug_traffic_owed(codeplug_traffic_owed_fn fn)
+{
+	owed_fn = fn;
+}
+
+bool codeplug_traffic_owed_done(void)
+{
+	bool done = owed_done != 0;
+	owed_done = 0;
+	return done;
+}
+
 bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, const uint8_t *key, uint8_t len)
 {
 	uint8_t v[CODEPLUG_TRAFFIC_HDR + 64u];
 	codeplug_kv_cursor_t c;
 	uint16_t k, hit = 0, top = 0;
 	int n;
+	codeplug_kv_op_t ops[CODEPLUG_TRAFFIC_OWED + 1u];
+	uint8_t nops = 0, owed[CODEPLUG_TRAFFIC_OWED];
 	if (len == 0 || len > 64u)
 		return false;
+	uint8_t drop = owed_fn != NULL ? owed_fn(system, alg, owed) : 0;
+	drop = drop > CODEPLUG_TRAFFIC_OWED ? CODEPLUG_TRAFFIC_OWED : drop;
 	// The record of this key if there is one, and the highest record in use. The area keeps its entries in the order
 	// they were written, not sorted (codeplug-settings.md 5), so a jump in the keys walked is no gap: a new key goes
 	// above the highest, and only when that is the last one a gap is looked for record by record
@@ -206,6 +226,17 @@ bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, cons
 		top = k > top ? k : top;
 		if (hit == 0 && n >= (int)CODEPLUG_TRAFFIC_HDR && v[0] == system && v[1] == alg && rec_rd16(&v[2]) == key_id)
 			hit = k;
+		// A key owed an erase goes in this rewrite (the one under key_id is written over)
+		for (uint8_t i = 0; i < drop; i++) {
+			if (n >= (int)CODEPLUG_TRAFFIC_HDR && v[0] == system && v[1] == alg && rec_rd16(&v[2]) == owed[i] &&
+			    owed[i] != key_id && nops < CODEPLUG_TRAFFIC_OWED) {
+				ops[nops].key = k;
+				ops[nops].len = CODEPLUG_KV_REMOVE;
+				ops[nops].value = NULL;
+				nops++;
+				break;
+			}
+		}
 	}
 	uint16_t at = hit;
 	if (at == 0 && top == 0)
@@ -227,8 +258,13 @@ bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, cons
 	v[3] = (uint8_t)(key_id >> 8);
 	v[4] = 0;	// flags
 	memcpy(&v[CODEPLUG_TRAFFIC_HDR], key, len);
-	bool ok = codeplug_kv_set(at, v, (uint16_t)(CODEPLUG_TRAFFIC_HDR + len));
+	ops[nops].key = at;
+	ops[nops].len = (uint16_t)(CODEPLUG_TRAFFIC_HDR + len);
+	ops[nops].value = v;
+	bool ok = codeplug_kv_write(ops, (uint8_t)(nops + 1u));
 	memset(v, 0, sizeof v);
+	if (ok && drop != 0)
+		owed_done = 1;	// erased (or not there): their owner clears its mark
 	return ok;
 }
 

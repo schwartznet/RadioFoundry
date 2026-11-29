@@ -48,6 +48,16 @@ static bool add_chan(radio_t3_setup_t *s, const t3_chan_t *c)
 	s->chans[s->nchans++] = *c;
 	return true;
 }
+
+// An authentication key of all-zero octets
+static bool zero_key(const uint8_t *k)
+{
+	uint8_t any = 0;
+	for (unsigned i = 0; i < T3_AUTH_KEY_LEN; i++) {
+		any |= k[i];
+	}
+	return any == 0;
+}
 #endif
 
 size_t debuglink_cmd_t3(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap)
@@ -264,6 +274,12 @@ size_t debuglink_cmd_t3(const uint8_t *req, uint16_t len, uint8_t *out, size_t c
 			break;
 		}
 		if (n != T3_AUTH_KEY_LEN && n != T3_AUTH_KEY_LEN + 4u) {
+			out[0] = DL_ST_BAD_ARG;
+			break;
+		}
+		// An all-zero key is no key (key-pin.md 10.5: what a locked radio shows for a hidden one, and a key anyone
+		// can guess): refused, the key held stays as it is. No key at all is the empty payload above
+		if (zero_key(a)) {
 			out[0] = DL_ST_BAD_ARG;
 			break;
 		}

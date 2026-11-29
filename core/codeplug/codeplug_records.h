@@ -105,6 +105,15 @@ bool codeplug_traffic_key_remove(uint8_t system, uint8_t alg, uint16_t key_id);
 // Store a traffic key of system under this algorithm and key ID: over that record, else in the first free one (an OTAR
 // REKEY's TEK, otar.md 7.1). Writes flash: the housekeeping task's. False when the family is full or the write fails
 bool codeplug_traffic_key_set(uint8_t system, uint8_t alg, uint16_t key_id, const uint8_t *key, uint8_t len);
+// Keys owed an erase (otar.md 37): every store of a traffic key asks fn for up to CODEPLUG_TRAFFIC_OWED key IDs of
+// that system and algorithm (their count) and removes those records in the same sector rewrite, so an hourly rekey
+// rewrites the sector once, not twice. fn runs on the housekeeping task, at the store: it names what is owed then.
+// The owner keeps its own saved mark and a time limit, and erases alone when no store comes
+#define CODEPLUG_TRAFFIC_OWED	4u
+typedef uint8_t (*codeplug_traffic_owed_fn)(uint8_t system, uint8_t alg, uint8_t ids[CODEPLUG_TRAFFIC_OWED]);
+void codeplug_traffic_owed(codeplug_traffic_owed_fn fn);
+// True once after a store removed the keys fn named (or found none of them stored)
+bool codeplug_traffic_owed_done(void);
 // Each traffic key of system with this algorithm, in the area's order, to fn: its key id, octets (at most 64 shown)
 // and length. fn returns false to stop the walk. The keys seen. The octets are wiped when fn returns: fn copies them
 typedef bool (*codeplug_traffic_fn)(uint16_t key_id, const uint8_t *key, int len, void *ctx);

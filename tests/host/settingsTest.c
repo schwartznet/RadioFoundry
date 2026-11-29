@@ -1386,6 +1386,136 @@ static void test_settings_owner(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+// settings_stats_t.lost: the load took the defaults though the area held something (key-pin.md 5.1). Not for a blank
+// ring, a claimed one, or a set that loads
+static void test_settings_lost(void)
+{
+	settings_t other;
+	settings_stats_t st;
+
+	// A new radio: a blank ring (storage_init writes its ownership mark, nobody's settings)
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_DEFAULTS && !st.lost);
+	boot();						// the mark alone, again
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_DEFAULTS && !st.lost);
+	// A set saved and loaded
+	settings_begin()->squelch = 3;
+	settings_end(1);
+	CHECK(settings_flush());
+	boot();
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_LOADED && !st.lost);
+	// Only records with someone else's tag: the defaults, lost
+	sim_flash_create(FLASH_SIZE, &map);
+	memset(&other, 0x5A, sizeof(other));
+	put_set(1, 0, 7, (uint16_t)(SETTINGS_LAYOUT | (0x33u << SETTINGS_OWNER_SHIFT)), &other, sizeof(other));
+	boot();
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_DEFAULTS && st.lost);
+	// ... until a set of ours is saved over them
+	settings_begin()->squelch = 2;
+	settings_end(1);
+	CHECK(settings_flush());
+	boot();
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_LOADED && !st.lost);
+	// The mark and a torn slot (a first save cut, or a set damaged): lost
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	junk(map.settings_addr + 256u, 64, 9);
+	boot();
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_DEFAULTS && st.skipped == 1 && st.lost);
+	// No valid record at all beside other bytes: another firmware's area (or ours damaged past reading), lost; after
+	// the claim the ring is blank and ours, and the mark of the load stays for this run
+	sim_flash_create(FLASH_SIZE, &map);
+	junk(map.settings_addr, 512, 3);
+	sim_flash_power_on();
+	CHECK(!storage_init());
+	CHECK(settings_init() == SETTINGS_FOREIGN);
+	settings_get_stats(&st);
+	CHECK(st.lost);
+	CHECK(storage_claim_request());
+	settings_poll(0);
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_DEFAULTS && st.lost && st.saves == 1);
+	boot();
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_LOADED && !st.lost);
+	CHECK(sim_flash_violations() == 0);
+}
+
+// A set of ours with records that aren't ours written after it (settings_stats_t.stale, 2.2 "Going back"): flashed
+// back to a firmware without the tag, which saved, and forward again. The settings come back as they were before; an
+// OTAR net in them doesn't (the key pair, the keysets, the counters are from before the other firmware ran)
+static void test_settings_stale(void)
+{
+	settings_t mine, other, s;
+	settings_stats_t st;
+
+	sim_flash_create(FLASH_SIZE, &map);
+	settings_defaults(&mine);
+	mine.power_levels = board.power_count;
+	mine.squelch = 4;
+	mine.otar_net.net_id = 0x1234;
+	mine.otar_net.flags = OTAR_NET_IN;
+	memset(mine.otar_net.priv, 0x77, sizeof(mine.otar_net.priv));
+	mine.otar_msgnum = 4000;
+	mine.otar_seen = 55;
+	mine.otar_seen_id[0] = 4674131u;
+	mine.otar_chan.rx_hz = 446006250u;
+	mine.otar_run[0] = 1;
+	// Records that aren't ours, older than the set: nothing ran after it
+	memset(&other, 0x5A, sizeof(other));
+	put_set(0, 0, 3, SETTINGS_LAYOUT, &other, 528);
+	put_set(0, SETTINGS_PAGES, 10, SETTINGS_LAYOUT_TAGGED, &mine, sizeof(mine));
+	boot();
+	settings_read(&s);
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_LOADED && !st.stale && !st.dirty && memcmp(&s, &mine, sizeof(s)) == 0);
+	// ... and newer: the other firmware ran and saved since. The set is kept, its net is not
+	put_set(0, 2u * SETTINGS_PAGES, 100, SETTINGS_LAYOUT, &other, 528);
+	boot();
+	settings_read(&s);
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_LOADED && st.stale && st.seq == 9u + SETTINGS_PAGES && s.squelch == 4);
+#if CONFIG_OTAR
+	static const uint8_t zero[32];
+	// Out of the net, the key pair gone; its copies in the ring's older records are owed a scrub (the engine's)
+	CHECK(st.dirty && s.otar_net.flags == OTAR_NET_SCRUB && s.otar_net.net_id == 0 &&
+	      memcmp(s.otar_net.priv, zero, 32) == 0);
+	CHECK(s.otar_seen == 0 && s.otar_seen_id[0] == 0 && s.otar_chan.rx_hz == 0 && s.otar_run[0] == 0);
+	CHECK(s.otar_msgnum == 4000);		// this radio's own message number never goes back
+	// Saved at the first poll; from then on our set is the newest and nothing is stale
+	settings_poll(SETTINGS_SAVE_DELAY_MS);
+	settings_get_stats(&st);
+	CHECK(st.saves == 1 && !st.dirty);
+	boot();
+	settings_read(&s);
+	settings_get_stats(&st);
+	CHECK(st.load == SETTINGS_LOADED && !st.stale && !st.dirty && s.squelch == 4 &&
+	      s.otar_net.flags == OTAR_NET_SCRUB &&
+	      s.otar_msgnum == 4000);
+#endif
+	// A stale set without a net: nothing to drop, nothing written
+	sim_flash_create(FLASH_SIZE, &map);
+	settings_defaults(&mine);
+	mine.power_levels = board.power_count;
+	mine.squelch = 6;
+	put_set(0, 0, 10, SETTINGS_LAYOUT_TAGGED, &mine, sizeof(mine));
+	put_set(0, SETTINGS_PAGES, 100, SETTINGS_LAYOUT, &other, 528);
+	boot();
+	uint32_t u0 = sim_flash_units();
+	settings_poll(SETTINGS_SAVE_DELAY_MS);
+	settings_read(&s);
+	settings_get_stats(&st);
+	CHECK(st.stale && !st.dirty && sim_flash_units() == u0 && memcmp(&s, &mine, sizeof(s)) == 0);
+	CHECK(sim_flash_violations() == 0);
+}
+
 #if CONFIG_ZEROIZE
 // --- the scrub (settings_scrub, zeroize.md 4.1): power-safe ---
 
@@ -1433,6 +1563,9 @@ static void scrub_cut_run(const hal_flash_map_t *m, unsigned saves, bool ring)
 		w->squelch = 3;
 		w->kp_salt = 0x600DF00Du;	// stands for the key PIN and the wipe code: must survive
 		w->privacy_key[0] = SCRUB_SECRET;
+		// The caller's mark of a scrub owed, saved before the scrub starts and cleared with one more save after it
+		// (the wipe's otar_wipe_pend, zeroize.md 4.6; Leave has its own bit): the set a cut leaves in force holds it
+		w->otar_wipe_pend = i == saves;
 		w->vfo_rx_hz = 1000u + i;
 		settings_end(i);
 		CHECK(settings_flush());
@@ -1454,7 +1587,7 @@ static void scrub_cut_run(const hal_flash_map_t *m, unsigned saves, bool ring)
 	CHECK(st.load == SETTINGS_LOADED && s.squelch == 3 && s.kp_salt == 0x600DF00Du && s.privacy_key[0] == 0 &&
 	      s.vfo_rx_hz == 1000u + saves);
 
-	int with = 0, without = 0, defaults = 0;
+	int with = 0, without = 0, defaults = 0, leftover = 0;
 	for (uint32_t cut = 1; cut <= total; cut++) {
 		memcpy(sim_flash_data, snapshot, FLASH_SIZE);
 		boot();
@@ -1481,16 +1614,30 @@ static void scrub_cut_run(const hal_flash_map_t *m, unsigned saves, bool ring)
 			CHECK(s.privacy_key[0] == 0);
 			without++;
 		}
-		// The owner does it again (Leave is still there to do; the net job tries the scrub again): done, no copy left
+		// Nothing is done by hand here: old copies may be in the flash only while the set in force says a scrub is
+		// owed. With the new set in force and its old sectors not erased yet that is the mark's whole job (until
+		// 2026-11-29 the wipe cleared it before the scrub, and nothing finished such a scrub)
+		if (secret_found()) {
+			leftover++;
+			CHECK(s.otar_wipe_pend == 1);
+		}
+		if (s.otar_wipe_pend == 0) {
+			continue;	// (never: the scrub doesn't clear the caller's mark)
+		}
+		// The start that finds the mark runs it again (zeroize_boot; the net job for Leave), then clears the mark
 		settings_begin()->privacy_key[0] = 0;
 		settings_end(20000);
 		CHECK(scrub(ring));
 		CHECK(!secret_found() && ring_records(m) == SETTINGS_PAGES);
+		settings_begin()->otar_wipe_pend = 0;
+		settings_end(20001);
+		CHECK(settings_flush());
 		boot();
 		settings_read(&s);
-		CHECK(s.squelch == 3 && s.kp_salt == 0x600DF00Du && s.privacy_key[0] == 0);
+		CHECK(s.squelch == 3 && s.kp_salt == 0x600DF00Du && s.privacy_key[0] == 0 && s.otar_wipe_pend == 0);
+		CHECK(!secret_found());
 	}
-	CHECK(with > 0 && without > 0);
+	CHECK(with > 0 && without > 0 && leftover > 0);
 	printf("%s scrub flash-cut count after %u saves on %u sectors: %u cut points, old set %d, new set %d, defaults %d\n",
 	       ring ? "ring" : "wipe", saves, (unsigned)(m->settings_size / STORAGE_SECTOR), total, with, without, defaults);
 	free(snapshot);
@@ -1722,6 +1869,8 @@ int main(void)
 	test_settings_worn_sector();
 	test_write_across_sectors();
 	test_settings_owner();
+	test_settings_lost();
+	test_settings_stale();
 #if CONFIG_ZEROIZE
 	test_scrub_cuts();
 	test_scrub_ring();

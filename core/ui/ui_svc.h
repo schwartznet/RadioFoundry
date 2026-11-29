@@ -622,6 +622,11 @@ bool ui_svc_wipe_set(uint8_t id, int32_t value);
 // --- The key PIN (CONFIG_KEY_PIN; ui_svc_keypin.c over core/keypin, docs/spec/key-pin.md). Weak stubs: not in this
 // build (no PIN, never asked) ---
 bool ui_svc_keypin_is_set(void);
+// The settings were lost while keys were still stored (key-pin.md 5.1): ui_svc_keypin_is_set says true, no PIN
+// opens the key screens, and the PIN screen offers the keys-only wipe (OK held), which ends it. The wipe claims a
+// settings area that takes no write first; it restarts the radio when done, as ui_svc_clear_keys_start
+bool ui_svc_keypin_lost(void);
+bool ui_svc_keypin_lost_wipe(void);
 // Store a new PIN (4 to 8 digits, '0'..'9') as a salted hash, the wrong count 0; false when not stored
 bool ui_svc_keypin_set(const char *pin, uint8_t len);
 void ui_svc_keypin_clear(void);

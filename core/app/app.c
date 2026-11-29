@@ -22,6 +22,7 @@
 #include "board.h"
 #include "hal_time.h"
 #include "codeplug/codeplug.h"
+#include "codeplug/codeplug_kv.h"
 #include "storage/storage.h"
 #include "settings/settings.h"
 #include "radio/radio.h"
@@ -39,6 +40,7 @@
 #include "cps/cps_openfw.h"
 #endif
 #include "keypin/keypin.h"		// header only without CONFIG_KEY_PIN
+#include "zeroize/zeroize.h"		// ... and without CONFIG_ZEROIZE
 #if CONFIG_CRASH_LOG
 #include "crash/crash.h"
 #endif
@@ -94,6 +96,23 @@ static void accept_sync(void)
 	settings_end(hal_millis());
 }
 
+#if CONFIG_KEY_PIN && CONFIG_ZEROIZE
+// A secret in the codeplug settings area: a system secret or a traffic key (key-pin.md 10). An all-zero one is no key
+// and isn't passed. noinline: the walk's cursor and its flash reads not in the start-up task's frame for good
+static __attribute__((noinline)) bool keys_stored(void)
+{
+	codeplug_kv_cursor_t c;
+	uint16_t key;
+
+	codeplug_kv_begin(&c, CODEPLUG_KEY_SYS_KEY, CODEPLUG_KEY_SYS_KEY + 0xFFu);
+	if (codeplug_kv_next(&c, &key, NULL, 0) >= 0) {
+		return true;
+	}
+	codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_ZONE_TAG - 1u);
+	return codeplug_kv_next(&c, &key, NULL, 0) >= 0;
+}
+#endif
+
 static void startup_task(void *arg)
 {
 	(void)arg;
@@ -107,6 +126,13 @@ static void startup_task(void *arg)
 	// Locked, and whether a PIN is set, before the commits below: a commit a power cut interrupted is finished with
 	// the settings area's keys merged as for any locked write, so a cut can't load or delete keys (key-pin.md 10.2)
 	keypin_init();
+#if CONFIG_ZEROIZE
+	// Settings lost (a damaged ring, another firmware's) with keys still in the codeplug: locked, PIN or no PIN,
+	// until the keys are wiped (key-pin.md 5.1). Before the commits below too, so they merge as for a locked write
+	if (keypin_lost_suspect()) {
+		keypin_lost_check(keys_stored());
+	}
+#endif
 #endif
 	bool written = false;		// a commit below wrote a new codeplug
 #if CONFIG_CPS_FAST
@@ -125,6 +151,12 @@ static void startup_task(void *arg)
 	codeplug_init();
 	board.radio->init();
 	radio_core_start();
+#if CONFIG_ZEROIZE
+	// A wipe owed from before a power cut (the Nth wrong key PIN, a net control's wipe: the mark was saved before the
+	// wipe started) runs now, in every build, before a key or the cable can do anything: the radio core is up to
+	// drop its keys, the UI and the input are not. It ends in a restart (zeroize.h)
+	(void)zeroize_boot();
+#endif
 	input_start();
 	ui_start();
 #if CONFIG_HOSTLINK

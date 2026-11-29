@@ -46,6 +46,14 @@ static const struct { const char *name, *script; } gallery[] = {
 #if CONFIG_RADIO_SILENCE
 	{ "home_radio_silence", "silencekey wait:2500" },	// SIL on the status strip (radio-silence.md 4)
 #endif
+#if CONFIG_OTAR
+	// A member off its net's channel: OFF NET on the status strip (otar.md 35), alone and with radio silence
+	{ "home_off_net", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000" },
+#if CONFIG_RADIO_SILENCE
+	{ "home_off_net_silence", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
+		"silencekey wait:2500" },
+#endif
+#endif
 #if CONFIG_DMR_AES
 	{ "home_encrypted", "aeschan" },	// an AES channel: its type in a badge on the name's line
 	{ "home_no_key", "aeschangone" },	// an AES channel whose key is gone: NO KEY in the warning color
@@ -316,6 +324,10 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_status_marks", "msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 quick 5 6 back ok 6 1 power:3 "
 		"battery:5 long:quick" },
 	{ "w_fm_marks", "down quick 5 7 1 back battery:100" },
+#if CONFIG_OTAR
+	{ "w_status_marks_off_net", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
+		"msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 gps:fix power:3 battery:100 long:quick" },
+#endif
 	{ "w_tx", "power:3 pttdown" },
 	{ "w_tx_private", "9 9 9 9 9 9 9 ok wait:5000 pttdown" },
 	{ "w_banner_message", "msg:9999999," LONG_MSG },
@@ -395,6 +407,66 @@ static const struct { const char *name, *script; } worst_screens[] = {
 		"kf:peer back 8 rc:behind" },
 	{ "w_net_rollcall_next", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 8 rc:next" },
+	// Every key, net and key PIN screen, its rows scrolled to the end and each question open: a label or a body cut
+	// short shows here (otar.md 12, key-pin.md 7)
+#define SIM_NC	"aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
+#define SIM_MB	"ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back"
+	{ "key_fill_menu_end", "ok 6 up ok" DOWN12 },
+	{ "net_none", "ok 6 up ok 6" },
+	{ "net_starting", "ok 6 up ok 6 1" },
+	{ "net_mb_end", SIM_MB DOWN12 },
+	{ "net_mb_away", SIM_MB " nethello netaway" },
+	{ "net_mb_leave", SIM_MB " 7" },
+	{ "net_pend", SIM_MB " netpend up" },
+	{ "net_accept", SIM_MB " netpend 8" },
+	{ "net_refuse", SIM_MB " netpend 9" },
+	{ "net_take_over", SIM_MB " netnc2 9" },
+	{ "net_nc", SIM_NC },
+	{ "net_nc_mid", SIM_NC " down down down down down down down" },
+	{ "net_nc_end", SIM_NC DOWN12 },
+	{ "net_nc_last", SIM_NC " 1 back up" },
+	{ "net_nc_run", "utc:2611231405 " SIM_NC " 3 rk:ack back 1 back up" },
+	{ "net_nc_held", SIM_NC " netheld" },
+	{ "net_ask_switch", SIM_NC " 3 rk:ack back 6" },
+	{ "net_ask_switch_few", SIM_NC " 3 back 6" },
+	{ "net_ask_move", "utc:2611231405 " SIM_NC " 3 rk:ack back 1 back up up ok" },
+	{ "net_ask_cancel", "utc:2611231405 " SIM_NC " 3 rk:ack back 1 back up ok" },
+	{ "net_ask_every", "utc:2611231405 " SIM_NC " 9" },
+	{ "net_ask_chan", SIM_NC " 1 back up up ok" },
+	{ "net_go", SIM_NC " 1 back up up up ok" },
+	{ "net_status", SIM_NC " 3" },
+	{ "net_status_ack", SIM_NC " 3 rk:ack" },
+	{ "net_status_refused", SIM_NC " 3 rk:refuse" },
+	{ "net_status_none", SIM_NC " 5" },
+	{ "net_members", SIM_NC " 1" },
+	{ "net_member_end", SIM_NC " 1 down ok" DOWN12 },
+	{ "net_member_rank", SIM_NC " 1 down ok 1" },
+	{ "net_member_remove", SIM_NC " 1 down ok 2" },
+	{ "net_member_removed", SIM_NC " 1 down ok 2 long:ok wait:6000" DOWN12 },
+	{ "net_member_wipe", SIM_NC " 1 down ok 3" },
+	{ "net_member_wiped", SIM_NC " 1 down ok 3 long:ok wait:6000" },
+	{ "net_member_check", SIM_NC " 1 down ok 4 wait:6000" },
+	{ "net_member_wipe_all", SIM_NC " 1 down ok 6" },
+	{ "net_member_silence", SIM_NC " 1 down ok 7 wait:6000" },
+	{ "net_member_sremove", SIM_NC " 1 down ok 8" },
+	{ "net_member_sremoved", SIM_NC " 1 down ok 8 long:ok wait:6000" DOWN12 },
+	{ "net_keys_off", "aeschan ok 6 up ok 5" },
+	{ "net_keys_on", "aeschan ok 6 up ok 5 ok" DOWN12 },
+	{ "net_keys_ask_now", "aeschan ok 6 up ok 5 ok 1 7 7 ok 3" },
+	{ "net_keys_ask_drop", "aeschan ok 6 up ok 5 ok 1 7 7 ok 4" },
+	{ "net_keys_ask_off", "aeschan ok 6 up ok 5 ok 1 7 7 ok up ok" },
+	{ "net_keys_entry", "aeschan ok 6 up ok 5 ok 1 7" },
+	{ "net_keys_clock", "aeschan ok 6 up ok 5 ok 1 7 7 ok 5 2 6" },
+	{ "banner_net_away", SIM_MB " long:back netawaysaid" },
+	{ "banner_net_moved", SIM_MB " long:back netmoved:5" },
+	{ "banner_net_moved_none", SIM_MB " long:back netmoved:0" },
+#endif
+#if CONFIG_KEY_PIN
+	{ "key_pin_ask", "keypin:1234 ok 7 4 1 2" },
+	{ "key_pin_wait", "keypin:1234 ok 7 4 1 1 1 1 ok 1 1 1 1 ok 1 1 1 1 ok wait:6000" },
+	{ "key_pin_new", "ok 7 4 up up up ok 1 2 3 4 5 6 7 8" },
+	{ "key_pin_again", "ok 7 4 up up up ok 1 2 3 4 ok" },
+	{ "key_pin_manage", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down" },
 #endif
 	{ "w_hotspot_tx", "hotspot:on pttdown" },
 };

@@ -462,14 +462,20 @@ question (Remove, Wipe, a rank) is answered for the member it named: its DMR ID 
 a member list rewritten meanwhile gets "The member list changed: ask again".
 
 Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
-first row of Net is its last row, Leave the net, and "Up, OK, OK", once by hand and once from a script, left a net:
-a second OK no longer does. A long press of OK from the debug link is a held OK.
+first row of Net is its last row: Leave the net, or Refuse the take over while one waits, or Cancel new key while a
+new key goes out. Each asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
+net: a second OK no longer does; until 2026-11-29 Refuse the take over acted on the first OK). A long press of OK from
+the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Change switch time, Cancel new key, Net channel, New key every | Leave the net, Switch to new key, Take over, Accept the take over | Members, Add a member, Send new key, Key switch, Key status, Send member list, Check members, Send the time, Ask for the key, Refuse the take over, and the radio's own switches Allow wiping, Allow locating, Allow silencing |
+| Net | Change switch time, Cancel new key, Net channel, New key every, Move net to channel, Refuse the take over | Leave the net, Switch to new key, Take over, Accept the take over | Members, Add a member, Send new key, Key switch, Key status, Send member list, Check members, Send the time, Ask for the key, and the radio's own switches Allow wiping, Allow locating, Allow silencing |
 | A member | Rank | Remove, Wipe its keys, Wipe whole radio, Remove silently | Check its key, Get location, Radio silence |
 | Key updates | Switch to next key, Drop the next key, Turn off key updates | | Turn on key updates, Next key, Key switch, Set the clock |
+
+Key updates > Switch to next key asks for this radio alone ("Switch this radio to key 77?"); Net > Switch to new key
+asks for the whole net ("Switch to key 77?", with how many members hold it). Refuse the take over is put right by the
+net control asking again, so a press answers it.
 
 What acts at once is harmless, often used, or put right by the same row: Send new key opens Key status, where the run
 shows, and its change can be moved or cancelled; Radio silence is turned off by the row that turned it on.
