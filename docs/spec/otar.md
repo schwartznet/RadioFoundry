@@ -1414,7 +1414,7 @@ The review's items 5 to 9, 11 and 12. Each was checked against the code first; a
 
 Open points:
 
-- The scrub after Leave erases the whole settings ring and then saves the settings again. A power cut in that second leaves no settings record: the radio starts with its defaults (the key PIN and the wipe code gone too). The emergency wipe has the same window. A scrub that writes the new record into a fresh sector first and erases the others after would close it (`settings.c`).
+- (Done since, 43.5.) The scrub after Leave erased the whole settings ring and then saved the settings again; a power cut in that second left no settings record. The emergency wipe had the same window.
 - (Done 2026-11-28, 34.) A member behind the active key that was reached by the run's REKEY before its HELLO held the run's key as its next and got no catch-up: it heard nothing until the changeover. It now takes the authority's active key between its own active and next keysets (7.1).
 - (Done 2026-11-28.) A wiped radio stayed in an open run and was tried every minute until the changeover. Its "wiped"
   answer now takes it out of the run (`rk_drop_id`), as a revoke does; it stays on the roster until it joins again.
@@ -2045,3 +2045,17 @@ as this one does, so an older net control ignores LEFT and nothing changes for i
 
 Tests: `otarEngineTest` (`test_left`: Leave sends LEFT sealed under the pair's key; the authority revokes, marks and tells
 the net; a LEFT under another MAC key changes nothing). Each new check fails with its fix taken out.
+
+### 43.5 The scrub's power-cut window (34's open point): already closed
+
+Reviewed on 2026-11-30: the open point of 34 was closed by f2003c918 and is struck there. Both scrubs write the live
+settings into a freshly erased sector of the ring first, with page 0's commit word putting them in force, and only then
+erase the old set's sectors and the rest (`scrub_in_place`, `settings.c`): Leave and "Removed from the net"
+(`settings_scrub_ring`, the ring alone) and the emergency wipe (`settings_scrub`, the journal and staging area too). A
+power cut at any moment leaves the old set or the scrubbed one in force, never the defaults. `settingsTest`
+(`test_scrub_cuts`) cuts the power after every flash unit of both scrubs, on rings of 8 and 2 sectors and with the set
+at a sector's end, start and round the ring: about 700 cut points each, defaults 0.
+
+The one window left is the wipe's own: when the power-safe way fails (a sector that won't erase), `settings_scrub`
+erases the whole ring and saves the settings after, because the wipe's promise (no old copy left) comes first. Leave's
+scrub has no such fallback: it fails, stays owed (36) and is tried again.
