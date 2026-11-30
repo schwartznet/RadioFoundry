@@ -76,6 +76,11 @@ _Static_assert(DMR_DATA_TX_PREAMBLES >= IP_PREAMBLES, "more preambles where they
 // A confirmed packet again from the same radio with the N(S) and the data we last ACKed this soon is a retry (our ACK
 // was lost). The data counts too: some senders (BrandMeister's services) send N(S) 0 on every packet (gotcha 5.6)
 #define CNF_RX_DUPLICATE_MS		20000
+// A link response heard again within this of its last copy is the same one: a repeater carries a lone header on for
+// the rest of its transmission, about 12 frames (720 ms) after a response's one burst (found on air 2026-11-30: each
+// copy reached the sender as a response of its own, counted as unmatched). A real repeat of a response answers a
+// retry, which comes after the ACK wait (3 s or more)
+#define RESPONSE_REPEAT_MS		1000
 #define CNF_PEERS				4		// radios whose N(S) we keep (ours to them, theirs to us)
 
 static dmrDataEnv_t env;
@@ -586,6 +591,34 @@ static bool rxDuplicate(const dmrDataPacket_t *p)
 	peers[i].rxSum = sum;
 	peers[i].rxAt = now;
 	return dup;
+}
+
+static struct {
+	bool used, group;
+	uint32_t src, dst, at;
+	uint8_t response, sap, length;
+	uint8_t data[8];
+} lastResponse;
+
+// A link response that is a copy of the last one heard (RESPONSE_REPEAT_MS): every copy moves the time on
+static bool rxResponseRepeat(const dmrDataPacket_t *p)
+{
+	uint8_t n = (p->length > 0) ? (uint8_t)((p->length < 8) ? p->length : 8) : 0;
+	bool same = lastResponse.used && (lastResponse.src == p->src) && (lastResponse.dst == p->dst) &&
+			(lastResponse.group == p->group) && (lastResponse.response == p->response) && (lastResponse.sap == p->sap) &&
+			(lastResponse.length == n) && (memcmp(lastResponse.data, p->data, n) == 0) &&
+			((now - lastResponse.at) < RESPONSE_REPEAT_MS);
+
+	lastResponse.used = true;
+	lastResponse.group = p->group;
+	lastResponse.src = p->src;
+	lastResponse.dst = p->dst;
+	lastResponse.response = p->response;
+	lastResponse.sap = p->sap;
+	lastResponse.length = n;
+	memcpy(lastResponse.data, p->data, n);
+	lastResponse.at = now;
+	return same;
 }
 
 // The Data Terminator LC after a confirmed packet in direct mode (TS 102 361-3 5.4.1, TS 102 361-1 Figure 8.18): it
@@ -2466,6 +2499,11 @@ static void handlePacket(const dmrDataPacket_t *packet)
 	bool confirmed = (packet->dpf == DMR_DPF_CONFIRMED) && !packet->group;
 
 	stats.rxPackets++;
+	if ((packet->dpf == DMR_DPF_RESPONSE) && rxResponseRepeat(packet))
+	{
+		stats.rxResponseRepeats++;
+		return;
+	}
 	// Confirmed data to us must be acknowledged, whatever it carries, or the sender keeps retrying
 	pendingReply_t reply = {
 			.queuedAt = now,

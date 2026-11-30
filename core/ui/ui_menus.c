@@ -10563,6 +10563,18 @@ static const char *net_body(void)
 			sb_u32(&b, r.no_chan, 1);
 		}
 	}
+	ui_time_view_t tv;
+	ui_svc_net_time_view(&tv);
+	if (n.in_net && n.rank != 0 && tv.shown) {	// Send the time: how many members' radios took it
+		sb_chr(&b, '\n');
+		sb_str(&b, tv.on ? TR(NET_TIME_ON, "Time: sending, ") : TR(NET_TIME_DONE, "Time: "));
+		sb_u32(&b, tv.sent, 1);
+		sb_str(&b, TR(NET_TIME_SENT_N, " delivered"));
+		if (tv.failed != 0) {
+			sb_str(&b, TR(NET_TIME_FAILED, ", not delivered "));
+			sb_u32(&b, tv.failed, 1);
+		}
+	}
 	return id_body;
 }
 

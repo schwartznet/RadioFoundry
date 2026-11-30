@@ -1309,6 +1309,8 @@ static void test_zeroize_member(void)
 }
 
 // ===================== ZEROIZE retried until answered (otar.md 7.5): the engine net control 1, the test a member
+static void inv_answer(uint32_t id, const uint8_t km[32], uint32_t echo, uint8_t result, uint32_t keyset,
+		       const uint8_t kcv[3]);
 static void test_zeroize_nc(void)
 {
 	setup(1);
@@ -1317,6 +1319,18 @@ static void test_zeroize_nc(void)
 	run(3000);
 	uint8_t buf[OTAR_MSG_MAX];
 	otar_msg_t m, r;
+	// Its keys asked first: the answer shown until it says it has wiped them (found on air 2026-11-30: "Zeroized"
+	// over "Its key: keyset 3 OK")
+	ui_inv_view_t q;
+	out_n = 0;
+	CHECK(ui_svc_net_inventory(v_now(), PEER_ID) == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_INVENTORY);
+	inv_answer(PEER_ID, kmac, r.msgnum, OTAR_ACK_HELD, 3, NULL);
+	run(1000);
+	ui_svc_net_inventory_view(PEER_ID, &q);
+	CHECK(q.state == UI_INV_GOT && q.n == 1 && q.keyset[0] == 3);
+	run(30000);
 	out_n = 0;
 	CHECK(ui_svc_net_wipe(v_now(), PEER_ID, false) == UI_NET_OK);
 	CHECK(ui_svc_net_wipe(v_now(), PEER_ID, false) == UI_NET_BUSY);
@@ -1336,6 +1350,8 @@ static void test_zeroize_nc(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
 	run(500);
 	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_WIPED);
+	ui_svc_net_inventory_view(PEER_ID, &q);
+	CHECK(q.state == UI_INV_NONE && q.n == 0);
 	run(90000);
 	CHECK(out_n == 1);
 
@@ -6904,6 +6920,53 @@ static void test_time_after_ack(void)
 	CHECK(raw_to(PEER_ID, OTAR_TIME) == 2);
 }
 
+// Send the time on the Net screen says how many members' radios took it (found on air 2026-11-30: only a toast said it
+// was being sent). A TIME isn't answered: taken is its link ACK. The catch-up TIME to a HELLO isn't counted, nor shown
+static void test_time_results(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	uint32_t b;
+	uint8_t b_pub[32], b_km[32];
+	ui_time_view_t tv;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, &b, b_pub, b_km);
+	roster_add(b, 0, b_pub);
+	keys_on(77, 0x10, 4);
+	run(3000);
+	ui_svc_net_time_view(&tv);
+	CHECK(!tv.shown);
+	out_n = 0;
+	CHECK(ui_svc_net_send_time(v_now()) == UI_NET_OK);
+	ui_svc_net_time_view(&tv);
+	CHECK(tv.shown && tv.on && tv.sent == 0);
+	run(20000);
+	ui_svc_net_time_view(&tv);
+	CHECK(raw_to(PEER_ID, OTAR_TIME) == 1 && raw_to(b, OTAR_TIME) == 1);
+	CHECK(tv.shown && !tv.on && tv.sent == 2 && tv.failed == 0);
+	// A HELLO without a clock gets its catch-up TIME: not one of Send the time's
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.flags = OTAR_HELLO_NO_CLOCK;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(60000);
+	CHECK(raw_to(PEER_ID, OTAR_TIME) >= 2);
+	ui_svc_net_time_view(&tv);
+	CHECK(tv.sent == 2 && tv.failed == 0);
+	// Not delivered: counted so
+	send_state = OTAR_SEND_FAILED;
+	CHECK(ui_svc_net_send_time(v_now()) == UI_NET_OK);
+	ui_svc_net_time_view(&tv);
+	CHECK(tv.sent == 0 && tv.failed == 0 && tv.on);
+	run(20000);
+	ui_svc_net_time_view(&tv);
+	CHECK(!tv.on && tv.sent == 0 && tv.failed == 2);
+	send_state = OTAR_SEND_SENT;
+}
+
 // ===================== a new key every hour for years (otar.md 36)
 // Run the engine for ms, a tick every step ms, with the radio task's part (sim_poll) when radio_sim is on
 static void run_by(uint32_t ms, uint32_t step)
@@ -7602,6 +7665,7 @@ int main(void)
 	test_resume_kept();
 	test_nc_asks();
 	test_time_after_ack();
+	test_time_results();
 	test_long_uptime();
 	test_one_at_a_time();
 	test_forged_header();

@@ -321,6 +321,13 @@ void ui_svc_net_locate_view(uint32_t id, ui_loc_view_t *r);
 // A net control: TIME to the talkgroup (otar.md 7.4), from a clock that isn't the net's. UI_NET_OK, NOT_NC, NO_TG,
 // NO_CLOCK, BUSY
 uint8_t ui_svc_net_send_time(const radio_view_t *v);
+// Send the time's results, for the Net screen: shown after a Send the time there (not after the automatic ones at a
+// rekey), until the radio leaves the net. sent: TIMEs a member's radio link-ACKed; failed: TIMEs that got no ACK
+typedef struct {
+	bool shown, on;
+	uint16_t sent, failed;
+} ui_time_view_t;
+void ui_svc_net_time_view(ui_time_view_t *r);
 // A net control: rekey every `days` days (0 by hand; otar.md 9), the first that many days from now by the clock.
 // UI_NET_OK, NOT_NC, NO_CLOCK
 uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days);

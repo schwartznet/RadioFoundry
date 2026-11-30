@@ -160,8 +160,8 @@ counters:
 		(unsigned)s.rxCsbk, (unsigned)s.rxHeaders, (unsigned)s.rxBlocks);
 	dl_text(t, "data.rx_blocks_stale=%u\ndata.rx_crc_errors=%u\ndata.rx_crc_flag_mismatch=%u\n",
 		(unsigned)s.rxBlocksStale, (unsigned)s.rxCrcErrors, (unsigned)s.rxCrcFlagMismatch);
-	dl_text(t, "data.rx_packets=%u\ndata.rx_for_us=%u\ndata.rx_confirmed=%u\n", (unsigned)s.rxPackets,
-		(unsigned)s.rxForUs, (unsigned)s.rxConfirmed);
+	dl_text(t, "data.rx_packets=%u\ndata.rx_for_us=%u\ndata.rx_confirmed=%u\ndata.rx_response_repeats=%u\n",
+		(unsigned)s.rxPackets, (unsigned)s.rxForUs, (unsigned)s.rxConfirmed, (unsigned)s.rxResponseRepeats);
 	dl_text(t, "data.sms_received=%u\ndata.sms_duplicates=%u\ndata.sms_sent=%u\ndata.sms_acked=%u\n"
 		"data.sms_failed=%u\n", (unsigned)s.smsReceived, (unsigned)s.smsDuplicates, (unsigned)s.smsSent,
 		(unsigned)s.smsAcked, (unsigned)s.smsFailed);

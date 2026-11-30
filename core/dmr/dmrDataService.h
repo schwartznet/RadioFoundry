@@ -160,6 +160,7 @@ typedef struct
 	uint32_t rxCrcErrors;					// headers / CSBKs failing their CRC, packets failing the CRC-32
 	uint32_t rxCrcFlagMismatch;				// headers / CSBKs whose CRC checks but the modem flagged (or the reverse)
 	uint32_t rxPackets;						// complete packets
+	uint32_t rxResponseRepeats;				// ... a link response again within RESPONSE_REPEAT_MS: dropped
 	uint32_t rxForUs;						// ... addressed to us (or a group we listen to)
 	uint32_t rxConfirmed;					// ... confirmed data to us
 	uint32_t rxPrivacy;						// packets decrypted with the channel's privacy key

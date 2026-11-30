@@ -3184,14 +3184,20 @@ static bool sim_loc_token(const char *arg)
 	return true;
 }
 // TIME, the schedule, INVENTORY: the time goes out at once; a member asked holds keyset 1, the same key
+// Send the time's results: the simulator has no air, so its one member took it at once
+static ui_time_view_t time_sim;
 uint8_t ui_svc_net_send_time(const radio_view_t *v)
 {
 	if (!net_sim.in || net_sim.rank == 0)
 		return UI_NET_NOT_NC;
 	if (v->dmr.target_private || v->dmr.target_id == 0)
 		return UI_NET_NO_TG;
-	return v->otar.clock_ok && v->otar.clock_src != UTC_SRC_NET ? UI_NET_OK : UI_NET_NO_CLOCK;
+	if (!v->otar.clock_ok || v->otar.clock_src == UTC_SRC_NET)
+		return UI_NET_NO_CLOCK;
+	time_sim = (ui_time_view_t){ .shown = true, .sent = 1 };
+	return UI_NET_OK;
 }
+void ui_svc_net_time_view(ui_time_view_t *r) { *r = time_sim; }
 uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days)
 {
 	if (!net_sim.in || net_sim.rank == 0)
@@ -4059,6 +4065,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	wn_self = 0;
 	memset(&rk_sim, 0, sizeof rk_sim);
 	memset(&ros_sim, 0, sizeof ros_sim);
+	memset(&time_sim, 0, sizeof time_sim);
 	memset(&rc_sim, 0, sizeof rc_sim);
 	memset(&view.otar, 0, sizeof view.otar);
 #endif

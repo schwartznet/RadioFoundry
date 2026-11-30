@@ -713,6 +713,9 @@ static struct {
 	uint16_t tm_left;	// roster entries still to look at (one TIME to each member, otar.md 7.4)
 	uint16_t tm_i;		// the next roster entry
 	uint32_t tm_next;
+	// ... their results, for the Net screen after Send the time (tm_show): TIMEs delivered and not, one in the transport
+	uint16_t tm_sent, tm_failed;
+	bool tm_inflight, tm_show;
 	// A net control: INVENTORY to send, and what the member answered (otar.md 9)
 	uint32_t inv_to;
 	struct {
@@ -887,6 +890,14 @@ static void rk_drop(rekey_t *rk, uint8_t i)
 }
 
 // ... by its DMR ID, when a run is open and it is in it
+// A member that answered "wiped": the key it said it held before is gone, so its screen no longer shows it (found on
+// air 2026-11-30: "Zeroized" over "Its key: keyset 3 OK"). An inventory under way to it stays
+static void inv_forget(uint32_t id)
+{
+	if (eng.inv.id == id && eng.inv.state != UI_INV_ASKING)
+		memset(&eng.inv, 0, sizeof eng.inv);
+}
+
 static void rk_drop_id(uint32_t id)
 {
 	rekey_t *rk = eng.rk;
@@ -932,6 +943,7 @@ static void sched_next(const radio_view_t *v, uint32_t now);
 static void sr_end(uint8_t state);
 static void put_and_tell(const otar_member_t *m, bool to_it);
 static bool untold_step(void);
+static uint8_t time_start(const radio_view_t *v);
 static void rk_free(void);
 static bool co_start(const radio_view_t *v, uint8_t kid, uint32_t keyset, uint16_t net_id, uint8_t rank, bool then_local);
 
@@ -2115,6 +2127,7 @@ static __attribute__((noinline)) void tm_send(const radio_view_t *v, const otar_
 			break;
 	}
 	time_out(v, n, d->id, now);
+	eng.tm_inflight = eng.out_len != 0;	// counted for Send the time; a HELLO's catch-up TIME isn't
 }
 
 // A net control: the INVENTORY asked for (ui_svc_net_inventory), once the transport is free
@@ -2728,6 +2741,7 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		if (eng.zz.id == src)
 			eng.zz.state = UI_ZZ_WIPED;
 		rk_drop_id(src);
+		inv_forget(src);
 		return;
 	}
 	if (m.type == OTAR_ACK && src == eng.zz.id && eng.zz.id != 0 &&
@@ -2736,8 +2750,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		eng.zz.state = m.result == OTAR_ACK_WIPED ? UI_ZZ_WIPED : UI_ZZ_REFUSED;
 		// Wiped: it holds no key pair, so it is out of an open rekey run (it was tried every minute until the
 		// changeover). It stays on the roster: a join brings it back
-		if (m.result == OTAR_ACK_WIPED)
+		if (m.result == OTAR_ACK_WIPED) {
 			rk_drop_id(src);
+			inv_forget(src);
+		}
 		return;
 	}
 	// A SILENCE's: on, off, or refused (its Remote silence off, or this radio not above it)
@@ -2906,7 +2922,7 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 		rk->changeover = v->otar.now_min + rk->mins;
 		radio_req_otar(RADIO_OTAR_NEXT_AT, rk->kid | (rk->changeover << 8));
 		run_again(rk, now);
-		(void)ui_svc_net_send_time(v);
+		(void)time_start(v);
 		return true;
 	}
 	if (rk->cancel) {
@@ -4045,6 +4061,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.ch_to = 0;
 		eng.inv_next = false;
 		eng.tm_left = 0;
+		eng.tm_inflight = false;
+		eng.tm_show = false;
 		memset(&eng.inv, 0, sizeof eng.inv);
 		memset(&eng.wda, 0, sizeof eng.wda);
 		eng.cut_resume = in;	// a cancel run pending from before a restart (cut_resume)
@@ -4093,6 +4111,14 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				eng.zz.ack_by = now;
 			if (st == OTAR_SEND_FAILED && ty == OTAR_LOCATE && eng.loc.waiting)
 				eng.loc.ans_by = now;
+			if (ty == OTAR_TIME && eng.tm_inflight) {	// a TIME isn't answered: delivered is its link ACK
+				eng.tm_inflight = false;
+				if (st == OTAR_SEND_FAILED)
+					eng.tm_failed++;
+				else
+					eng.tm_sent++;
+				changed = true;
+			}
 
 		}
 	}
@@ -4492,7 +4518,7 @@ static __attribute__((noinline)) bool rk_resume(const radio_view_t *v, const ota
 			eng.rk = rk;
 			eng.co_hand = false;
 			if (rk->changeover != 0)
-				(void)ui_svc_net_send_time(v);	// as at a rekey by the clocks: the members without a clock (7.4)
+				(void)time_start(v);	// as at a rekey by the clocks: the members without a clock (7.4)
 			eng.run_wait = 0;
 			return true;
 		}
@@ -4576,7 +4602,7 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	eng.rk = rk;
 	eng.co_hand = false;
 	if (rk->mins != 0)
-		(void)ui_svc_net_send_time(v);	// the members without a clock get this one first (7.4)
+		(void)time_start(v);	// the members without a clock get this one first (7.4)
 	return UI_NET_OK;
 }
 
@@ -4671,7 +4697,7 @@ uint8_t ui_svc_net_move(const radio_view_t *v, uint16_t mins)
 	run_again(rk, now);
 	eng.co_hand = false;
 	if (mins != 0)
-		(void)ui_svc_net_send_time(v);	// the members without a clock get this one first (7.4)
+		(void)time_start(v);	// the members without a clock get this one first (7.4)
 	return UI_NET_OK;
 }
 
@@ -5316,7 +5342,7 @@ void ui_svc_net_locate_view(uint32_t id, ui_loc_view_t *r)
 #endif
 }
 
-uint8_t ui_svc_net_send_time(const radio_view_t *v)
+static uint8_t time_start(const radio_view_t *v)
 {
 	if (own_rank() == 0)
 		return UI_NET_NOT_NC;
@@ -5330,7 +5356,31 @@ uint8_t ui_svc_net_send_time(const radio_view_t *v)
 	eng.tm_i = 0;
 	eng.tm_left = total;	// each member in turn (7.4)
 	eng.tm_next = hal_millis();
+	eng.tm_sent = 0;
+	eng.tm_failed = 0;
+	eng.tm_show = false;
 	return UI_NET_OK;
+}
+
+// Send the time on the Net screen: as time_start, its results shown there. Until 2026-11-30 only a toast said it was
+// being sent, and nothing whether it arrived
+uint8_t ui_svc_net_send_time(const radio_view_t *v)
+{
+	uint8_t r = time_start(v);
+	if (r == UI_NET_OK)
+		eng.tm_show = true;
+	return r;
+}
+
+void ui_svc_net_time_view(ui_time_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	if (!eng.tm_show)
+		return;
+	r->shown = true;
+	r->on = eng.tm_left != 0 || eng.tm_inflight;
+	r->sent = eng.tm_sent;
+	r->failed = eng.tm_failed;
 }
 
 uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days)

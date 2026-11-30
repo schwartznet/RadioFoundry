@@ -1274,6 +1274,22 @@ static void testIpTx(void)
 	                            (1UL << 22)));
 	respond(RADIO_A, DMR_SAP_UDPIP_COMPRESSION, DMR_RESPONSE_ACK(ns), NULL);
 	CHECK(!dmrDataServiceIpBusy() && dmrDataServiceIpResult() == DMR_REQ_OK);
+	// The repeater's copies of that ACK (it carries a lone header on for about 12 frames, found on air 2026-11-30):
+	// dropped as the same response, not each counted as one we didn't take. Once a second has passed, it counts again
+	dmrDataServiceGetStats(&st);
+	other = st.ipCnfOther;
+	uint32_t repeats = st.rxResponseRepeats, forUs = st.rxForUs;
+	for (int k = 0; k < 3; k++)
+	{
+		runMainTask(60);
+		respond(RADIO_A, DMR_SAP_UDPIP_COMPRESSION, DMR_RESPONSE_ACK(ns), NULL);
+	}
+	dmrDataServiceGetStats(&st);
+	CHECK(st.ipCnfOther == other && st.rxResponseRepeats == repeats + 3 && st.rxForUs == forUs);
+	runMainTask(1100);
+	respond(RADIO_A, DMR_SAP_UDPIP_COMPRESSION, DMR_RESPONSE_ACK(ns), NULL);
+	dmrDataServiceGetStats(&st);
+	CHECK(st.ipCnfOther == other + 1 && st.rxResponseRepeats == repeats + 3);
 
 	// The bench's rate override: the same packet confirmed at rate 1/2 (10 octets a block: 8), then back to 3/4
 	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_3_4);
