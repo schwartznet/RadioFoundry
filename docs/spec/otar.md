@@ -1902,3 +1902,64 @@ is still stored, nothing owed, no erase mark; fails without `otar_stored`; then 
 before), `uiFlowTest` (Stored keys: "Key in use" by toast and body, until the next key; Turn on OTAR on a channel whose key is gone, a net control and a member; a key no keyset names asks
 "Zeroize NXDN Ops #5?"; the O label flows walk every relabelled row on every display), `uiSim --layout` (0
 problems).
+
+## 42. Through a repeater, and a net that starts and runs by itself (as built, 2026-11-29 night)
+
+Found on air through a repeater (a member in the field, the net control indoors) and on the bench, then an
+independent review of the night's changes.
+
+**A radio with nothing set up joins.** A member that joins on a plain DMR channel or the VFO (a new radio, or one
+sanitized over the air) has nowhere to keep the net's key. It saves an AES channel "NET" and the net's number on the
+same frequencies, color code and timeslot, on the system Generate a key makes, under key ID 4 (CKR 1: key IDs 1-3
+are other CKRs, 23.5); one saved before on the same frequencies is used again, not saved twice. The channel it joined
+on stays as it was. The radio goes there (asked again every 3 s for 30 s, from Home only: a channel change is dropped
+while the radio transmits), and key updates start on it. A member in the net with key updates off on the net's
+channel, an AES channel on the net's key, starts them by itself at most every 10 s, so a net channel reached later
+(in no zone at first, the radio in a menu) works too. Add to roster answered from Receive a key says "The other radio
+isn't joining: pick Net > Join a net on it". `ui_svc_otar.c` `manage_joined`, `jc_job`; a join's leftovers are reset
+at the next join and when the radio leaves (`join_state_reset`).
+
+**A new net's keys.** A net control's Rekey with key updates off, on an AES channel on the net's key, turns them on
+there under the channel's key ID (held or not) and runs: the run hands every member a new key. A member answered
+"not managed" asks again, more slowly each time (1, 5, then 15 minutes), instead of stopping. Neither a member nor a
+net control in a net is offered Turn off OTAR any more: a net control turned off and on again starts its keysets from
+1 under the members' numbers, and every member refuses its next key as a keyset it holds already. Leave the net or
+Sanitize the net ends a net.
+
+**Answers a radio can't give twice.** A member that wipes (ZEROIZE, WIPE) or goes silent (SILENCE on) can't answer
+the net control's later tries, so one lost answer used to read "no answer". It now sends its WIPED or SILENT twice,
+2.5 s apart (not under radio silence), before it acts. The net control takes such an answer to any of its tries, also
+after the last try's wait, for LATE_MS (5 minutes); when none came the member's screen says "sent, unconfirmed" (and
+for silence "on sent, unconfirmed" or "off sent, unconfirmed"), and Radio silence's row reads "On?" after an
+unanswered on, so OK sends off (before, it sent on again and a silenced radio couldn't be given its voice back).
+Sanitize the net keeps the first members' tries (UI_WN_SHOW) and counts a late WIPED as wiped; the last one within
+WN_GRACE_MS (1 minute) of the run's end still starts the net control's own wipe, later it is only counted.
+
+**Revokes.** A revoke during a roster run is stored at once and dropped from any rekey run, and told to the net by a
+run of its own after the one going on (up to four queued, `eng.rq`; in RAM: a restart forgets the queue, the entries
+stay revoked). The revoked radio's own notice gets one try, not three: its tries held the channel while the net
+needed it.
+
+**Speed.** The authority is found from one walk of the roster (`otar_roster_each`) and kept until the roster
+changes (`codeplug_kv_serial`) or 2 s: the Net screen asked for it many times a draw, each a walk per member, and the
+net control's UI task stayed in flash reads past the watchdog's 3 s.
+
+**The data link through a repeater.** A confirmed packet's ACK is waited for 4.5 s after each try on a channel through
+a repeater (3 s otherwise): ACKs through the repeater came after 3 s and were thrown away. The debug link shows
+`ip.cnf_ack_ms`, `ip.cnf_ack_ms_max` and `ip.cnf_late_ms` ([dmr-data.md](dmr-data.md)).
+
+**Radio silence on a DM-32.** SIL showed on no DM-32 (the strip's GPS mark and battery percent left no room after the
+mode): it now takes the mode's place when it doesn't fit, and wins over OFF NET. Silence kept over a restart was not
+applied at the start, so a radio switched on under silence (its user's, or the net control's) transmitted as if it
+had none; `radio_sm_init` now applies it ([radio-silence.md](radio-silence.md)). The debug link's view has
+`silence=`.
+
+What the repeater test showed beyond the firmware: a radio's own USB charging cable raised the noise on 451.650 by
+about 20 dB, and a radio a metre from the transmitting net control can't hear the repeater's answer (its receiver is
+swamped by the net control's 456.650). From a pool house about 100 ft out, the member heard the net control through
+the repeater every time but woke the repeater with 2 of 5 key-ups: a weak path into the repeater's input, not the
+firmware.
+
+Tests: `otarEngineTest` (each item above, each failing without its fix), `uiFlowTest` (no Turn off OTAR in a net; the
+new wording), `radioCoreTest` (silence from the start after a restart), `dmrDataServiceTest` (the repeater's ACK
+wait), `codeplugEditTest` (a sanitized radio's first contact).
