@@ -563,6 +563,21 @@ bool otar_send(uint32_t dst, bool group, const uint8_t *msg, int len)
 	}
 	return true;
 }
+// The messages sent but SAYHELLO, the ask of a net control waiting for a clock (43.3); and those
+static int not_sayhello(void)
+{
+	int k = 0;
+	for (int i = 0; i < out_n; i++)
+		k += outbox[i].m[2] != OTAR_SAYHELLO;
+	return k;
+}
+static int sayhellos_to(uint32_t id)
+{
+	int k = 0;
+	for (int i = 0; i < out_n; i++)
+		k += outbox[i].m[2] == OTAR_SAYHELLO && outbox[i].dst == id && !outbox[i].group;
+	return k;
+}
 static otar_send_state_t send_state = OTAR_SEND_SENT;	// what the transport says of the last message
 otar_send_state_t otar_send_state(void) { return send_state; }
 void otar_note_ack(otar_ack_note_t what, uint8_t result) { (void)what; (void)result; }
@@ -665,6 +680,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_WITHDRAW: return otar_withdraw_build(out, &a, kmac, m);
 	case OTAR_WIPE: return otar_wipe_build(out, &a, kmac, m);
 	case OTAR_SILENCE: return otar_silence_build(out, &a, kmac, m);
+	case OTAR_SAYHELLO: return otar_sayhello_build(out, &a, kmac, m);
 	default: return 0;
 	}
 }
@@ -4735,7 +4751,7 @@ static void test_restart_nc(void)
 	out_n = 0;
 	run(30000);
 	ui_svc_net_rekey_view(&rv);
-	CHECK(!rv.on && out_n == 0 && live.otar_run[0] == 1);
+	CHECK(!rv.on && not_sayhello() == 0 && live.otar_run[0] == 1);
 	no_clock = false;
 	run(5000);
 	ui_svc_net_rekey_view(&rv);
@@ -6641,13 +6657,14 @@ static void test_nc_asks(void)
 	out_n = 0;
 	run(8000);
 	ui_svc_net_rekey_view(&rv);
-	CHECK(!rv.on && out_n == 0 && keys.kid_active[0] == 77);
+	CHECK(!rv.on && not_sayhello() == 0 && keys.kid_active[0] == 77);
+	CHECK(sayhellos_to(PEER_ID) >= 1);	// it asks the member for the HELLO that would prove the switch (43.3)
 	// A call "under the run's key" with a member's DMR ID as its source is a voice header anybody can send, with no
 	// key: nothing (until 2026-11-29 this one count changed the net control over and sent the CHANGEOVER)
 	view.dmr.last.src = PEER_ID;
 	next_heard_n++;
 	run(8000);
-	CHECK(keys.kid_active[0] == 77 && changeovers() == 0 && live.otar_run[0] == 1 && out_n == 0);
+	CHECK(keys.kid_active[0] == 77 && changeovers() == 0 && live.otar_run[0] == 1 && not_sayhello() == 0);
 	// A HELLO naming the run's keyset as the active one, under a wrong MAC key: nothing
 	uint8_t bad[32];
 	otar_msg_t h;
@@ -7751,6 +7768,47 @@ static void test_far_behind(void)
 	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && hello_state() != UI_HELLO_REJOIN);
 }
 
+// A member asked by its net control for its HELLO (SAYHELLO, 43.3) says one, with its keysets, the check value and
+// its clock's flag; at most one a minute however often it is asked; a SAYHELLO under another MAC key is nothing
+static void test_sayhello_member(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], bad[32];
+	otar_msg_t m, r;
+	otar_addr_t pa = { PEER_ID, ENGINE_ID };
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	run(120000);		// its own HELLO at the start, answered or not, is over
+	hello_up_to_date();
+	run(5000);
+	out_n = 0;
+	memset(bad, 0xEE, sizeof bad);
+	memset(&m, 0, sizeof m);
+	m.net_id = NET_ID;
+	m.msgnum = ++peer_msgnum;
+	m.rank = 1;
+	deliver(PEER_ID, ENGINE_ID, false, buf, otar_sayhello_build(buf, &pa, bad, &m));
+	run(10000);
+	CHECK(out_n == 0);
+	memset(&m, 0, sizeof m);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SAYHELLO, &m, buf));
+	run(10000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO && r.keyset == 4 && (r.flags & OTAR_HELLO_KCV));
+	hello_up_to_date();
+	run(2000);
+	int was = out_n;
+	memset(&m, 0, sizeof m);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SAYHELLO, &m, buf));
+	run(10000);
+	CHECK(out_n == was);		// a minute hasn't passed
+	run(60000);
+	memset(&m, 0, sizeof m);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SAYHELLO, &m, buf));
+	run(10000);
+	CHECK(out_n == was + 1 && last_out(&r) && r.type == OTAR_HELLO);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -7835,6 +7893,7 @@ int main(void)
 	test_away_bounds();
 	test_keyset_top();
 	test_far_behind();
+	test_sayhello_member();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);

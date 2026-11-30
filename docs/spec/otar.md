@@ -1641,7 +1641,7 @@ Open points:
 
 - The net control that made a key by the clock and restarted with no clock waits for a clock, or for a member's HELLO
   that names the new keyset and its key (38). Members that changed over don't say HELLO for that reason alone, so it
-  may wait until one restarts or asks. A time request would end the wait; it would be a new message.
+  waited until one restarted or asked. Done in 43.3: it asks them (SAYHELLO).
 - A member's HELLO isn't checked for a newer message number (19): a recorded one works as proof. Since 38 it names
   the key: it can only have been recorded after that member changed over to that very key, which is what it proves.
 - (Changed 2026-11-29, 38.) A forger that sent two forged HELLOs in every 2 s kept members not among the four kept
@@ -2005,3 +2005,24 @@ radio a few rekeys behind across the top (65,534 against 5) is still "behind".
 
 Tests: `otarEngineTest` (`test_far_behind`: the member stops asking, the roll call row, one a few behind across the top
 untouched), `uiFlowTest` (the row's text). Each new check fails with its fix taken out.
+
+### 43.3 A net control that restarted without a clock asks for HELLOs
+
+A net control that made the next key, its switch by the clock, and restarted with no clock waits: it can't tell whether
+the switch time has passed (31, 38). Its proof is a member's HELLO naming the new keyset with that key's check value
+and a clock from GPS or the net (`run_proof`), but members that changed over say no HELLO for that reason alone, so the
+wait lasted until one restarted or asked. While it waits it now asks: SAYHELLO (type 17, 18 octets: the header and the
+MAC, under the pair's MAC key) to one member a minute, round the roster, never to itself or a revoked radio
+(`sh_step`). A member that gets one, its MAC checked and its number fresh, says its HELLO as it would by itself (the
+usual wait, `hello_jit`), at most one a minute (`on_sayhello`); not under radio silence, not from a radio off its
+roster or revoked, and never on the authority. The proof is unchanged: a member's clock is not taken, only its HELLO,
+whose key and clock flag decide as before.
+
+Not a time request: the member's time would be taken from one radio, which 38 refuses for the HELLO's own proof. And
+not INVENTORY: its answer names the key but not where the member's clock came from.
+
+A build before this one drops type 17 unread, as it drops every type it doesn't know (checked against 743be97f:
+`len_of` gives -1 and `otar_peek` refuses the message), so with older members the net control waits as it did.
+
+Tests: `otarEngineTest` (`test_sayhello_member`: the HELLO, nothing under another MAC key, one a minute; the
+no-clock restart now sends SAYHELLO and nothing else). Each new check fails with its fix taken out.

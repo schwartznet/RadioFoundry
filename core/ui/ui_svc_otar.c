@@ -728,6 +728,10 @@ static struct {
 	uint32_t tm_next;
 	// ... their results, for the Net screen after Send the time (tm_show): TIMEs delivered and not, one in the transport
 	uint16_t tm_sent, tm_failed;
+	// SAYHELLO (43.3). A net control waiting for a clock to take its run up again: the next ask's time and the roster
+	// entry it goes to. A member: when it last answered one
+	uint32_t sh_at;
+	uint16_t sh_i;
 	bool tm_inflight, tm_show;
 	uint32_t tm_done_at;	// when its last TIME was answered or given up (0 while it runs)
 	// A net control: INVENTORY to send, and what the member answered (otar.md 9)
@@ -947,6 +951,7 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 #define MSGNUM_SKIP_MAX	65536u	// a net control skips its numbers past a member's at most this far (oos_got)
 #define ROS_SCAN	4u	// roster pairs looked at per tick
 #define SCHED_LOOK_MS	10000u	// the rekey schedule is looked at this often
+#define SH_GAP_MS	60000u	// SAYHELLO: one member asked a minute, round the roster; a member answers one a minute
 #define ROS_RETRY_MS	20000u	// a member that answered ROSTER: its REKEY again this long after the take over's entry went
 #define SCHED_CO_MIN	60u	// a scheduled rekey's changeover: this many minutes after it starts, by the clocks
 #define SCHED_AGAIN_MS	600000u	// a scheduled rekey whose key this radio didn't take is tried again after this
@@ -962,6 +967,8 @@ static uint8_t time_start(const radio_view_t *v);
 static uint8_t own_rank(void);
 static bool roster_busy(void);
 static uint32_t took_over_from(void);
+static bool quiet(void);
+static uint32_t hello_jit(uint32_t own);
 static void rk_free(void);
 static bool co_start(const radio_view_t *v, uint8_t kid, uint32_t keyset, uint16_t net_id, uint8_t rank, bool then_local);
 
@@ -2370,6 +2377,67 @@ __attribute__((noinline)) static void on_changeover(const radio_view_t *v, const
 		radio_req_otar(RADIO_OTAR_NOW, 0);
 		(void)now;
 	}
+}
+
+// The net control that restarted without a clock, waiting to take its run up (engine_tick): one member a minute, round
+// the roster, is asked for its HELLO (SAYHELLO). The HELLO of one that changed over proves it (run_proof); before
+// 2026-11-30 the net control waited until a member restarted or asked by itself (38's open point)
+static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+{
+	if ((int32_t)(now - eng.sh_at) < 0 || eng.out_len != 0 || eng.sending || !quiet())
+		return false;
+	eng.sh_at = now + SH_GAP_MS;
+	otar_member_t *d = &eng.ros_d;
+	uint16_t total = 0;
+	for (unsigned k = 0; k < OTAR_ROSTER_MAX; k++) {
+		if (otar_roster_window(eng.sh_i, d, 1, &total) != 1) {
+			eng.sh_i = 0;	// round again
+			if (total == 0 || otar_roster_window(0, d, 1, &total) != 1)
+				return false;
+		}
+		eng.sh_i++;
+		if (d->id == v->dmr.own_id || (d->flags & OTAR_M_REVOKED))
+			continue;
+		uint8_t kmac[OTAR_KEY_LEN];
+		if (!nc_kmac(v->dmr.own_id, d->id, n->net_id, false, now, kmac))
+			return false;
+		otar_msg_t *m = &eng.ros_m;
+		memset(m, 0, sizeof *m);
+		m->net_id = n->net_id;
+		m->rank = n->rank;
+		m->msgnum = next_msgnum(now);
+		otar_addr_t a = { v->dmr.own_id, d->id };
+		out_set(d->id, false, otar_sayhello_build(eng.out, &a, kmac, m));
+		crypto_wipe(kmac, sizeof kmac);
+		return true;
+	}
+	return false;
+}
+
+// A member: a net control asks for its HELLO (SAYHELLO, 43.3). It says one now, as it would by itself (the usual
+// wait before it, hello_jit), to its net control; at most one a minute, so a recording replayed can't make it talk
+static __attribute__((noinline)) void on_sayhello(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
+						   const otar_net_t *n, uint32_t now)
+{
+	otar_member_t nc;
+	if (radio_silent() || !v->otar.on || eng.hello.on || !otar_roster_find(src, &nc) || nc.rank == 0 ||
+	    (nc.flags & OTAR_M_REVOKED) || (eng.sh_at != 0 && (uint32_t)(now - eng.sh_at) < SH_GAP_MS))
+		return;
+	if (!eng.pair_ok || eng.pair_id != src) {
+		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
+		eng.pair_id = src;
+		if (!eng.pair_ok)
+			return;
+	}
+	otar_addr_t a = { src, v->dmr.own_id };
+	otar_msg_t *m = &eng.ros_m;
+	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
+		return;
+	eng.sh_at = now | 1u;
+	eng.hello.on = true;
+	eng.hello.asked = false;
+	eng.hello.n = 0;
+	eng.hello.due = now + hello_jit(v->dmr.own_id);
 }
 
 // The net control that made the next key and restarted without a clock, its key switch by the clock: it can't tell
@@ -4267,6 +4335,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_time(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_LOCATE && !group && src != v->dmr.own_id)
 				on_locate(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_SAYHELLO && !group && src != v->dmr.own_id && authority() != v->dmr.own_id)
+				on_sayhello(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_POSITION && !group && n.rank != 0)
 				on_position(v, msg, len, src, &n, now);
 			else if ((h.type == OTAR_NETCHAN || h.type == OTAR_MOVE) && !group && src != v->dmr.own_id)
@@ -4316,6 +4386,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			eng.cut_resume = false;
 			if (eng.rk == NULL)
 				cut_resume(v, now);
+		} else if (!v->otar.clock_ok && v->otar.has_next && v->otar.changeover != 0) {
+			changed = sh_step(v, &n, now) || changed;	// no clock: ask a member for the HELLO that proves it (38)
 		}
 	}
 	if (eng.manage_due && n.rank == 0)
