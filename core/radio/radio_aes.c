@@ -6,6 +6,7 @@
 #include "board.h"
 #include "codeplug/codeplug_records.h"
 #include "dmr/dmrAes.h"
+#include "dmr/dmrArc4.h"
 #include "dmr/dmrData.h"
 #include "dmr/dmrPrivacy.h"
 #include "radio/radio.h"
@@ -23,6 +24,7 @@
 
 static dmrAesState_t channel_keys;
 static uint16_t channel_key_ref;
+static uint8_t channel_key_alg;
 static uint8_t channel_key_system;
 static bool channel_tx_allowed;
 static dmrAesSeq_t aes_seq;		// the radio's MI sequence, every key
@@ -623,6 +625,12 @@ static bool load_slot(uint8_t slot, uint8_t system, uint8_t kid)
 }
 #endif
 
+
+static uint8_t radio_aes_alg(const channel_t *ch)
+{
+	return ch->aes_alg == DMR_ARC4_ALG || ch->aes_alg == DMR_AES_ALG_AES128 ? ch->aes_alg : DMR_AES_ALG_AES256;
+}
+
 void radio_aes_start(uint32_t saved)
 {
 	dmrAesSeqStart(&aes_seq, saved);	// TX waits for the next reservation
@@ -661,7 +669,8 @@ void radio_aes_test_reset(void)
 
 uint8_t radio_aes_tx_deny(const channel_t *ch)
 {
-	if (!ch->aes_ref || channel_key_ref != ch->aes_ref || channel_key_system != ch->system || !channel_tx_allowed)
+	if (!ch->aes_ref || channel_key_ref != ch->aes_ref || channel_key_alg != radio_aes_alg(ch) ||
+	    channel_key_system != ch->system || !channel_tx_allowed)
 		return TXDENY_AES_KEY;
 	return aes_seq.left == 0 ? TXDENY_AES_WAIT : TXDENY_NONE;
 }
@@ -685,6 +694,7 @@ static bool call_hook(uint8_t ambe27[27], const struct dmr_crypt_pos *pos, bool 
 typedef struct {
 	int tx_id;		// the channel's TX key ID, -1 = none
 	uint8_t next;		// the next free slot for another key
+	uint8_t alg;		// the keys' algorithm (the channel's)
 } load_ctx_t;
 
 static bool load_key(uint16_t key_id, const uint8_t *key, int len, void *ctx)
@@ -692,12 +702,12 @@ static bool load_key(uint16_t key_id, const uint8_t *key, int len, void *ctx)
 	load_ctx_t *l = (load_ctx_t *)ctx;
 
 	// The PI header carries 8 bits of key ID: a key past them can't be named by a call
-	if (len != DMR_AES_KEY_BYTES || key_id > 0xFF)
+	if (len != (int)dmrAesKeyBytes(l->alg) || key_id > 0xFF)
 		return true;
 	if ((int)key_id == l->tx_id) {
-		dmrAesSetKey(&channel_keys, 0, DMR_AES_ALG_AES256, (uint8_t)key_id, key);
+		dmrAesSetKey(&channel_keys, 0, l->alg, (uint8_t)key_id, key);
 	} else if (l->next < DMR_AES_KEY_SLOTS) {
-		dmrAesSetKey(&channel_keys, l->next++, DMR_AES_ALG_AES256, (uint8_t)key_id, key);
+		dmrAesSetKey(&channel_keys, l->next++, l->alg, (uint8_t)key_id, key);
 	}
 	// Full: walk on only while the TX key may be still to come
 	return l->next < DMR_AES_KEY_SLOTS || (l->tx_id >= 0 && channel_keys.keys[0].alg == 0);
@@ -720,13 +730,16 @@ bool radio_aes_configure(const channel_t *ch, dmr_call_config_t *cfg)
 
 	codeplug_system_t sys;
 	uint8_t block[CODEPLUG_SYS_HDR];
+	uint8_t alg = radio_aes_alg(ch);
 	channel_tx_allowed = false;
 	channel_key_ref = 0;
+	channel_key_alg = alg;
 	channel_key_system = ch->system;
 	dmrAesClearKeys(&channel_keys);
 	bool sys_ok = codeplug_system(ch->system, &sys, block, 0) >= 0 && sys.type == CODEPLUG_SYSTYPE_DMR_AES;
 #if CONFIG_OTAR
-	if (sys_ok && ch->aes_ref && ch->aes_ref <= 256 && otar_on(&otar) && otar_system(&otar) == ch->system) {
+	if (sys_ok && alg == DMR_AES_ALG_AES256 && ch->aes_ref && ch->aes_ref <= 256 && otar_on(&otar) &&
+	    otar_system(&otar) == ch->system) {
 		// A managed system (otar.md 8): the channel's reference is a CKR; TX with the active keyset's key, RX with
 		// the active, the next and, through the overlap, the previous one, chosen by each call's key ID
 		uint8_t ckr = otar_ckr(ch->aes_ref), kid;
@@ -742,10 +755,11 @@ bool radio_aes_configure(const channel_t *ch, dmr_call_config_t *cfg)
 	} else
 #endif
 	if (sys_ok) {
-		// Every AES-256 key of the system: slot 0 for the channel's TX key, the rest heard by the PI header's
-		// key ID
-		load_ctx_t l = { .tx_id = ch->aes_ref && ch->aes_ref <= 256 ? (int)ch->aes_ref - 1 : -1, .next = 1 };
-		codeplug_traffic_keys(ch->system, DMR_AES_ALG_AES256, load_key, &l);
+		// Every key of the system of the channel's algorithm (AES-256, AES-128 or ARC4): slot 0 for the channel's
+		// TX key, the rest heard by the PI header's key ID
+		load_ctx_t l = { .tx_id = ch->aes_ref && ch->aes_ref <= 256 ? (int)ch->aes_ref - 1 : -1, .next = 1,
+				 .alg = alg };
+		codeplug_traffic_keys(ch->system, alg, load_key, &l);
 		if (dmrAesSetTx(&channel_keys, 0)) {
 			channel_key_ref = ch->aes_ref;
 			channel_tx_allowed = (sys.flags & CODEPLUG_SYS_TX) != 0;
@@ -791,7 +805,8 @@ bool radio_aes_data_config(const channel_t *ch, bool monitor, dmrDataPrivacy_t *
 	// Encrypted only: clear packets dropped even without the key (13.3); digital monitor turns it off
 	p->rxClearDrop = radio_aes_enc_only(ch, monitor);
 	uint8_t alg, kid;
-	if (!dmrAesTxKey(&channel_keys, &alg, &kid)) {
+	// Packet data has an AES-256 form only: on an AES-128 or ARC4 channel it is held back, never sent in the clear
+	if (!dmrAesTxKey(&channel_keys, &alg, &kid) || alg != DMR_AES_ALG_AES256) {
 		p->mode = DMR_DATA_PRIVACY_BLOCK;
 		return true;
 	}

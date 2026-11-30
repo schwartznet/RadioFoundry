@@ -61,6 +61,7 @@ typedef struct {
 #if CONFIG_DMR_AES
 	uint16_t aes_ref;  // 1 + the eight-bit PI key ID, zero for a missing or malformed reference
 	uint8_t aes_opts;  // the parameter block's options byte as stored: CODEPLUG_AES_ENC_ONLY, other bits kept
+	uint8_t aes_alg;   // its PI algorithm ID: 0x25 AES-256, 0x24 AES-128 or 0x21 ARC4 (0 = 0x25)
 #endif
 } channel_t;
 

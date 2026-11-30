@@ -41,6 +41,7 @@
 #if CONFIG_DMR_AES
 #include "codeplug/codeplug_records.h"
 #include "dmr/dmrAes.h"
+#include "dmr/dmrArc4.h"
 #endif
 #if CONFIG_DMR_PRIVACY
 #include "dmr/dmrPrivacy.h"
@@ -846,9 +847,15 @@ static void save_channel_job(void *ctx);
 // made), at key ID UI_AES_NEW_ID, so a net's first key can start on the radio; then None again
 void ui_svc_next_aes_key(channel_t *c)
 {
-	uint32_t current = c->kind == CODEPLUG_KIND_DMR_AES ? (uint32_t)c->system * 256 + c->aes_ref : 0;
-	uint32_t best = 0x10000u;
-	uint8_t keyed = 0;	// the systems 0-7 holding a DMR AES-256 key
+	// Keys by system, then algorithm (AES-256, AES-128, ARC4), then PI key ID. Read only the public record headers
+	static const uint8_t algs[] = { DMR_AES_ALG_AES256, DMR_AES_ALG_AES128, DMR_ARC4_ALG };
+	uint32_t at = 0;
+	for (uint32_t a = 0; a < sizeof algs; a++)
+		if (c->aes_alg == algs[a])
+			at = a;
+	uint32_t current = c->kind == CODEPLUG_KIND_DMR_AES ? (uint32_t)c->system * 1024 + at * 256 + c->aes_ref : 0;
+	uint32_t best = 0x40000u;
+	uint8_t keyed = 0;	// the systems 0-7 holding a key
 	codeplug_kv_cursor_t cursor;
 	uint8_t hdr[CODEPLUG_TRAFFIC_HDR];
 	uint16_t record;
@@ -857,27 +864,32 @@ void ui_svc_next_aes_key(channel_t *c)
 	uint8_t block[CODEPLUG_SYS_HDR];
 	codeplug_kv_begin(&cursor, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_TRAFFIC + 1023);
 	while ((len = codeplug_kv_next(&cursor, &record, hdr, sizeof hdr)) >= 0) {
-		if (len != CODEPLUG_TRAFFIC_HDR + DMR_AES_KEY_BYTES || hdr[0] == CODEPLUG_SYSTEM_NONE ||
-		    hdr[1] != DMR_AES_ALG_AES256 || hdr[3] != 0)
+		uint32_t a = 0;
+		while (a < sizeof algs && algs[a] != hdr[1])
+			a++;
+		if (a == sizeof algs || len != (int)(CODEPLUG_TRAFFIC_HDR + dmrAesKeyBytes(hdr[1])) ||
+		    hdr[0] == CODEPLUG_SYSTEM_NONE || hdr[3] != 0)
 			continue;
 		if (codeplug_system(hdr[0], &sys, block, 0) < 0 || sys.type != CODEPLUG_SYSTYPE_DMR_AES)
 			continue;
 		if (hdr[0] < 8u)
 			keyed |= (uint8_t)(1u << hdr[0]);
-		uint32_t rank = (uint32_t)hdr[0] * 256 + hdr[2] + 1;
+		uint32_t rank = (uint32_t)hdr[0] * 1024 + a * 256 + hdr[2] + 1;
 		if (rank > current && rank < best)
 			best = rank;
 	}
 	for (uint8_t n = 0; n < CODEPLUG_SYSTEMS_RUN; n++) {
 		if (codeplug_system(n, &sys, block, 0) < 0 || sys.type != CODEPLUG_SYSTYPE_DMR_AES)
 			continue;
-		uint32_t rank = (uint32_t)n * 256 + UI_AES_NEW_ID + 1;
+		uint32_t rank = (uint32_t)n * 1024 + UI_AES_NEW_ID + 1;	// a new AES-256 key
 		if (!(keyed & (1u << n)) && rank > current && rank < best)
 			best = rank;
 	}
-	c->kind = best == 0x10000u ? CODEPLUG_KIND_NONE : CODEPLUG_KIND_DMR_AES;
-	c->system = best == 0x10000u ? CODEPLUG_SYSTEM_NONE : (uint8_t)((best - 1) >> 8);
-	c->aes_ref = best == 0x10000u ? 0 : (uint16_t)(1u + ((best - 1) & 255));
+	bool none = best == 0x40000u;
+	c->kind = none ? CODEPLUG_KIND_NONE : CODEPLUG_KIND_DMR_AES;
+	c->system = none ? CODEPLUG_SYSTEM_NONE : (uint8_t)((best - 1) >> 10);
+	c->aes_ref = none ? 0 : (uint16_t)(1u + ((best - 1) & 255));
+	c->aes_alg = none ? 0 : algs[((best - 1) >> 8) & 3u];
 }
 
 #endif

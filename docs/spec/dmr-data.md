@@ -878,7 +878,7 @@ computed over the ciphertext, so a receiver without the key still checks and ack
 - RX: a packet with a privacy header is decrypted when the key's scheme takes its algorithm (and, for AES, holds its
   key ID). Otherwise (no key, another algorithm) it is dropped and never shown; confirmed data is still acknowledged.
   A wrong BP key gives garbage that the IP checks drop.
-- RX on an encrypted-only AES channel ([dmr-voice.md](dmr-voice.md) 5.2, `dmrDataPrivacy_t.rxClearDrop`, unless
+- RX on an encrypted-only AES channel ([dmr-voice.md](dmr-voice.md) 5.3, `dmrDataPrivacy_t.rxClearDrop`, unless
   digital monitor is on): a packet without a privacy header is dropped as if not heard, not passed on and not
   acknowledged, with or without the channel's key. Key fill's and OTAR's clear packets and link responses are still
   taken, as on any channel that encrypts data (13.5). CSBKs are not affected. With digital monitor on, the channel

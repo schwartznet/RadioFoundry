@@ -44,11 +44,19 @@ test("an NXDN key record as the editor encodes it", async () => {
 });
 
 test("an AES key record as the editor encodes it: AES's check value, as the radio's", async () => {
-	// The Key check column passes traffic.kcv === "aes" (modesview.js); without it the record would get the hashed
-	// form, which never matches what the radio shows for an AES key (kcv.c AES_ALGS: system type 5, algorithm 0x25)
-	assert.equal(aesSystem.traffic.kcv, "aes");
+	// The Key check column asks traffic.kcv(record) (modesview.js): "aes" for an AES-256 record, else the hashed form
+	// would never match what the radio shows for it (kcv.c AES_ALGS: system type 5, algorithm 0x25)
 	const [[key, want]] = vectors("aes");
 	const rec = aesSystem.traffic.encode(0, { id: 7, key });
-	assert.equal(await kcvTrafficRecord(aesSystem.id, rec, aesSystem.traffic.kcv === "aes"), want);
+	assert.equal(aesSystem.traffic.kcv(rec), "aes");
+	assert.equal(await kcvTrafficRecord(aesSystem.id, rec, aesSystem.traffic.kcv(rec) === "aes"), want);
 	assert.notEqual(await kcvTrafficRecord(aesSystem.id, rec, false), want);
+});
+
+test("AES-128 and ARC4 key records: the hashed check value, as the radio's for every algorithm but AES-256", async () => {
+	for (const [alg, key] of [[0x24, "64EE897F9A16607DA56344041D0B716C"], [0x21, "B43902F706"]]) {
+		const rec = aesSystem.traffic.encode(0, { id: 9, alg, key });
+		assert.equal(aesSystem.traffic.kcv(rec), "hash");
+		assert.match(await kcvTrafficRecord(aesSystem.id, rec, false), /^[0-9A-F]{6}$/);
+	}
 });

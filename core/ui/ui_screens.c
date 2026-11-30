@@ -306,7 +306,7 @@ static const char *mode_word(const radio_view_t *v)
 	if (v->ch.kind == CODEPLUG_KIND_DMR_AES && codeplug_kind_built(v->ch.kind))
 		return ui_mode_name(RADIO_MODE_DMR);
 	if (v->ch.kind != CODEPLUG_KIND_NONE) {
-		return codeplug_kind_name(v->ch.kind);
+		return codeplug_channel_kind_name(&v->ch);
 	}
 	return v->ch.mode == RADIO_MODE_FM && v->am ? "AM" : ui_mode_name(v->ch.mode);
 }
@@ -1191,7 +1191,7 @@ static const char *enc_badge_text(const radio_view_t *v)
 		return NULL;
 #if CONFIG_DMR_AES
 	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
-		return "AES256";
+		return codeplug_channel_cipher_name(&v->ch);	// AES256, AES128 or ARC4
 #endif
 	return bp_name();
 }
@@ -2113,7 +2113,7 @@ static void draw_chips_dmr(const radio_view_t *v, const ui_state_t *s)
 		return;
 	}
 	if (v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0)
-		enc = home_badge_drawn ? NULL : "AES256";	// the name's badge says it already
+		enc = home_badge_drawn ? NULL : codeplug_channel_cipher_name(&v->ch);	// the name's badge says it already
 	else
 #endif
 	if (s->privacy || v->dmr.privacy) {

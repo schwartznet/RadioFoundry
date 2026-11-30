@@ -163,16 +163,21 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 
 A conventional AES channel uses the normal DMR frequencies, contact, color code and timeslot. Its base record is receive-only.
 The type 5 system block starts with one identity byte. Provision each traffic key in the traffic-key family with its
-system index, algorithm 0x25, an eight-bit PI key ID in the low byte of the ID field, and exactly 32 key bytes.
-The channel tag parameter block starts with algorithm 0x25 and the PI key ID. Byte 2 is the channel's options: bit 0
-encrypted only (calls and packet data in the clear are ignored, [dmr-voice.md](dmr-voice.md) 5.2), bits 1-7
-reserved and kept as found. A two-byte block reads all off. Missing keys inhibit PTT and data. AES applies to
-voice and to packet data ([dmr-data.md](dmr-data.md) 13.4). The editor keeps them in the system's traffic key table (`aesSystem.traffic`, masked until shown, with
-**Generate** filling a key from `crypto.getRandomValues()`) and omits traffic keys when saving an image without keys. On the radio the AES key row cycles
-through provisioned system number/key ID pairs, then each AES system without a key yet at key ID 1 (one a zone share
-brought, or Generate a key made: [group-key-fill.md](group-key-fill.md) 8.1), and None. Save applies the selection. With a key chosen, the
-Encrypted only row (the editor's **Encrypted only** box) sets bit 0 of the options byte; with the bit clear the editor
-keeps a two-byte block as it is.
+system index, its algorithm, an eight-bit PI key ID in the low byte of the ID field, and the key: algorithm 0x25
+(AES-256, [dmr-voice.md](dmr-voice.md) 5.1) with exactly 32 key bytes, 0x24 (AES-128, 5.1) with exactly 16, or 0x21
+(ARC4, 5.2) with exactly 5. The channel tag parameter block starts with the algorithm (0x25, 0x24 or 0x21; another
+reads as no key) and the PI key ID. Byte 2 is the channel's options: bit 0 encrypted only (calls and packet data in
+the clear are ignored, [dmr-voice.md](dmr-voice.md) 5.3), bits 1-7 reserved and kept as found. A two-byte block reads
+all off. A missing key, or one of another algorithm or length, inhibits PTT and data. Encryption applies to voice; packet
+data is encrypted on AES-256 channels ([dmr-data.md](dmr-data.md) 13.4) and held back on AES-128 and ARC4 ones. The
+editor keeps the keys in the system's traffic key table (`aesSystem.traffic`, masked until shown, with **Generate**
+filling a key of the row's algorithm from `crypto.getRandomValues()`), keeps key IDs unique in a system whatever their
+algorithm, writes a channel's tag with the algorithm of the key it names, and omits traffic keys when saving an image
+without keys. On the radio the AES key row cycles through provisioned system number/key ID pairs (AES-256 first, then
+AES-128 and ARC4, shown with "AES128" and "ARC4"), then each AES system without a key yet at key ID 1 (one a zone
+share brought, or Generate a key made: [group-key-fill.md](group-key-fill.md) 8.1), and None. Save applies the
+selection. With a key chosen, the Encrypted only row (the editor's **Encrypted only** box) sets bit 0 of the options
+byte; with the bit clear the editor keeps a two-byte block as it is.
 
 A mode claims an id by adding a row to all three in one change, with its spec: the parameter block, the type's
 system block and channel tail, its targets' address format, its traffic keys' algorithm ids and its radio-wide

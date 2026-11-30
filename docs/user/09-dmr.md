@@ -307,6 +307,14 @@ to the radio. Both radios must have the same key bytes and ID. The system and ch
 
 Reception accepts AES-256 PI algorithm IDs **0x25** and **0x05** with that key ID. Transmissions use **0x25**.
 
+For **AES-128** (the stock firmware's AES128, and radios of other makes that have only 128-bit keys), add the key in
+the same table with **Algorithm** set to **AES-128**: 32 hexadecimal digits. Prefer AES-256 where every radio has it.
+
+For **ARC4** (the "enhanced privacy" of other makes, and the stock firmware's ARC4), add the key in the same table
+with **Algorithm** set to **ARC4**: 10 hexadecimal digits, the key ID being the other radio's key ID (on some radios
+the "Encryption ID"). A channel that names it talks ARC4. Use it only to talk to radios that have nothing better: a
+40-bit key can be found by trying them all, so ARC4 keeps out casual listeners, not a determined one.
+
 On the handset, open the DMR channel editor and press **OK** on **AES key** to cycle through the provisioned
 system number/key ID pairs. **None** removes channel AES. Save the channel to keep the choice across restarts.
 The channel transmits with the key you select and plays calls made with any key of its system: the radio picks the

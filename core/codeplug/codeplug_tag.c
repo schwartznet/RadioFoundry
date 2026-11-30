@@ -186,7 +186,9 @@ void codeplug_tag_apply(uint16_t number, channel_t *ch)
 	if (t.kind == CODEPLUG_KIND_DMR_AES) {
 		uint8_t block[CODEPLUG_TAG_HEAD_MAX + 3];
 		int n = codeplug_tag_params(number, ch, block, 3);
-		ch->aes_ref = n >= 2 && block[0] == 0x25 ? (uint16_t)(1u + block[1]) : 0;
+		bool ok = n >= 2 && (block[0] == 0x25 || block[0] == 0x24 || block[0] == 0x21);
+		ch->aes_ref = ok ? (uint16_t)(1u + block[1]) : 0;
+		ch->aes_alg = ok ? block[0] : 0x25;
 		ch->aes_opts = n >= 3 ? block[2] : 0;	// a block written before the options byte: all off
 	}
 #endif
@@ -220,7 +222,8 @@ bool codeplug_tag_after_write(uint16_t number, const channel_t *ch, uint8_t acti
 #if CONFIG_DMR_AES
 	if (ch->kind == CODEPLUG_KIND_DMR_AES && ch->aes_ref >= 1 && ch->aes_ref <= 256) {
 		codeplug_tag_t aes = { .kind = ch->kind, .system = ch->system, .flags = ch->rx_only ? 0 : CODEPLUG_TAG_TX };
-		uint8_t params[] = { 0x25, (uint8_t)(ch->aes_ref - 1), ch->aes_opts };
+		uint8_t params[] = { ch->aes_alg == 0x21 || ch->aes_alg == 0x24 ? ch->aes_alg : 0x25, (uint8_t)(ch->aes_ref - 1),
+				     ch->aes_opts };
 		if (action == CODEPLUG_TAG_W_FOLLOW)
 			return rewrite_checked(number, t->check, ch->name, &aes, params, sizeof params);
 		return codeplug_tag_write(number, ch->name, &aes, params, sizeof params);
