@@ -1936,9 +1936,13 @@ Sanitize the net keeps the first members' tries (UI_WN_SHOW) and counts a late W
 WN_GRACE_MS (1 minute) of the run's end still starts the net control's own wipe, later it is only counted.
 
 **Revokes.** A revoke during a roster run is stored at once and dropped from any rekey run, and told to the net by a
-run of its own after the one going on (up to four queued, `eng.rq`; in RAM: a restart forgets the queue, the entries
-stay revoked). The revoked radio's own notice gets one try, not three: its tries held the channel while the net
-needed it.
+run of its own after the one going on. The revoked radio's own notice gets one try, not three: its tries held the
+channel while the net needed it. Waiting revokes were first kept in RAM (up to four), so a net control switched off
+before their runs kept them revoked but never told the net. Since 2026-11-30 a revoke is stored with a mark of the
+net control's own, `OTAR_M_UNTOLD` (0x02 in the roster record's flags, never sent: a ROSTER's entry carries
+`OTAR_M_REVOKED` alone, and a member keeps no other flag from one). Between runs, and at the start, the net control
+looks for a marked entry, runs it, and clears the mark once the run is over (`untold_step`); its member screen says
+"Net not told yet" meanwhile. There is no limit on waiting revokes.
 
 **Speed.** The authority is found from one walk of the roster (`otar_roster_each`) and kept until the roster
 changes (`codeplug_kv_serial`) or 2 s: the Net screen asked for it many times a draw, each a walk per member, and the

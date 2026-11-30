@@ -136,7 +136,9 @@ revoked radio gets the switches back.
 
 A revoked radio shows "Must join again" on the roster. Revoking tells every member, one at a time. A second revoke
 made meanwhile takes effect on the net control at once and is told to the net after the first; only for a moment,
-while the roster is being written, does it say "Busy: the roster is going out".
+while the roster is being written, does it say "Busy: the roster is going out". Until the net has been told, the
+member's screen on the net control says "Net not told yet"; a net control switched off before then tells the net
+when it is back on.
 
 A radio told to go silent, or to zeroize or sanitize, can't answer once it has, so its last reply can be lost: the
 member screen then says "sent, unconfirmed" (for silence "on sent, unconfirmed", and the row reads **On?**: **OK** then
