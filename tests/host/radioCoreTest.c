@@ -9,6 +9,7 @@
 #include "support/utc_clock.h"
 #include "radio/radio_sm.h"
 #include "radio/radio_aes.h"
+#include "radio/silence.h"
 #include "codeplug/codeplug_modes.h"
 #if CONFIG_APRS
 #include "aprs/aprs_beacon.h"	// APRS_WHY_*
@@ -1214,6 +1215,24 @@ static void start(void)
 	rx_signal(120, true);
 	now = 1000;
 	radio_sm_init(&sm, now);
+}
+
+// Radio silence is kept over a restart (radio-silence.md: a radio switched on under silence mustn't answer)
+static void test_silence_kept(void)
+{
+#if CONFIG_RADIO_SILENCE
+	setup_codeplug();
+	start();
+	radio_settings_t rs = sm.set;
+	rs.silence = true;
+	radio_sm_set_settings(&sm, &rs, now);
+	radio_silence_set(false);	// a restart: nothing of the last run's state in RAM
+	boot();
+	CHECK(sm.set.silence && sm.view.silence && radio_silent());
+	rs = sm.set;
+	rs.silence = false;
+	radio_sm_set_settings(&sm, &rs, now);
+#endif
 }
 
 static void test_startup(void)
@@ -13445,6 +13464,7 @@ int main(void)
 #endif
 	test_tx_limit_op();
 	test_startup();
+	test_silence_kept();
 #if CONFIG_SATELLITE_TLE
 	test_satellite_override();
 #if CONFIG_FM_TX_TONES

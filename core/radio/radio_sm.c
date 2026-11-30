@@ -8697,6 +8697,11 @@ __attribute__((noinline)) static void sm_init_settings(radio_sm_t *sm, uint32_t 
 	sm->base_squelch = RADIO_SQUELCH_DEFAULT;
 	sm->view.squelch = RADIO_SQUELCH_DEFAULT;
 	settings_to_radio(&st, &sm->set);	// as saved (docs/spec/settings-store.md 3)
+	// Radio silence is kept over a restart (radio-silence.md): in effect from the start, for the services that transmit
+	// by themselves and for Home. Until 2026-11-29 only a change applied it (use_settings): a radio switched on under
+	// silence, the user's or a net control's, answered and beaconed as if none (found on the bench)
+	radio_silence_set(sm->set.silence);
+	sm->view.silence = sm->set.silence;
 #if CONFIG_DMR
 	sm->dmr_killed = (st.t3_kill & SETTINGS_T3_KILLED) != 0;	// a kill holds in a build without trunking too
 	sm->view.dmr.killed = sm->dmr_killed;
