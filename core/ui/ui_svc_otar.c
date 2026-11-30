@@ -1630,14 +1630,14 @@ static struct {
 	bool ok;
 	uint8_t serial, rank;
 	uint32_t id, at;
-} auth;
+} auth_c;
 
 static bool auth_scan(const otar_member_t *m, void *ctx)
 {
 	(void)ctx;
-	if (m->rank != 0 && !(m->flags & OTAR_M_REVOKED) && (auth.rank == 0 || m->rank < auth.rank)) {
-		auth.rank = m->rank;
-		auth.id = m->id;
+	if (m->rank != 0 && !(m->flags & OTAR_M_REVOKED) && (auth_c.rank == 0 || m->rank < auth_c.rank)) {
+		auth_c.rank = m->rank;
+		auth_c.id = m->id;
 	}
 	return true;
 }
@@ -1646,17 +1646,17 @@ static uint32_t authority_rank(uint8_t *rank)
 {
 	uint8_t s = codeplug_kv_serial();
 	uint32_t now = hal_millis();
-	if (!auth.ok || auth.serial != s || (uint32_t)(now - auth.at) >= AUTH_KEEP_MS) {
-		auth.rank = 0;
-		auth.id = 0;
+	if (!auth_c.ok || auth_c.serial != s || (uint32_t)(now - auth_c.at) >= AUTH_KEEP_MS) {
+		auth_c.rank = 0;
+		auth_c.id = 0;
 		(void)otar_roster_each(auth_scan, NULL);
-		auth.serial = s;
-		auth.at = now;
-		auth.ok = true;
+		auth_c.serial = s;
+		auth_c.at = now;
+		auth_c.ok = true;
 	}
 	if (rank != NULL)
-		*rank = auth.rank;
-	return auth.id;
+		*rank = auth_c.rank;
+	return auth_c.id;
 }
 
 static uint32_t authority(void)
