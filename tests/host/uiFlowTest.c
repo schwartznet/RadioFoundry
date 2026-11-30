@@ -1455,6 +1455,8 @@ static const flow_t flows[] = {
 	// Rekeying (otar.md 9): the net control's rows. NET_ADDED: this radio manages the AES channel's keys (key 1), runs
 	// net 1A2B and added 4675810; the simulator's rekey sends key 2, rk:ack is the next member's ACK
 #define NET_ADDED	"aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
+	// A net control in a net has no Turn off OTAR either: turned on again its keysets would start under the members'
+	{ "O a net control's net keys: no Turn off OTAR", NET_ADDED " back 5 ok", "", "shows=Next_key hides=Turn_off_OTAR", 0, false },
 	{ "O the rekey's key change: 5 min first", NET_STARTED, "down down down", "shows=Changeover_delay shows=5_min", 3, false },
 	{ "O key change needs a clock", NET_STARTED, "down down down ok", "toast=No_clock", 4,
 	  false },

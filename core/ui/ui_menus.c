@@ -9785,7 +9785,19 @@ static bool nk_member(void)
 }
 // A member in a net keeps key updates on: the net decides (otar.md 40), and on the net's channel they would start again
 // by themselves (ui_svc_otar.c engine_tick). Leave the net is the way out; Turn off OTAR is for a radio in no net
-static uint16_t nk_count(void) { return !nk_view()->on ? 1 : nk_member() ? (ui_svc_net_decides() ? 2 : 3) : 6; }
+// A net control in a net doesn't either: turned on again its keysets start from 1 under the members' numbers, and every
+// member refuses its next key as a keyset it holds already (found on the bench, 2026-11-29). Leave the net, or Sanitize
+// the net, ends a net
+static bool nk_nc_in_net(void)
+{
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	return n.in_net && n.rank != 0;
+}
+static uint16_t nk_count(void)
+{
+	return !nk_view()->on ? 1 : nk_member() ? (ui_svc_net_decides() ? 2 : 3) : nk_nc_in_net() ? 5 : 6;
+}
 static uint8_t nk_row(uint16_t i)
 {
 	static const uint8_t member_rows[3] = { NK_NOW, NK_CLOCK, NK_STOP };
