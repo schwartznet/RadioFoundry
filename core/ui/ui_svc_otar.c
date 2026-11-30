@@ -3073,7 +3073,11 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		if ((int32_t)(now - eng.ros.ack_by) < 0)
 			return false;
 		eng.ros.waiting = false;
-		if (++eng.ros.tries >= ROS_TRIES) {
+		// The radio a revoke is about, told it is out: one try. It may be lost or out of reach, and its tries held the
+		// channel for a minute while the net needed it (found through a repeater, 2026-11-29); the other members, who
+		// must learn of the revoke, get all their tries
+		uint8_t tries = eng.ros.one && eng.ros.to_it && eng.ros.dst == eng.ros.only ? 1u : ROS_TRIES;
+		if (++eng.ros.tries >= tries) {
 			eng.ros.failed++;
 			eng.ros.ent_i++;
 			eng.ros.tries = 0;

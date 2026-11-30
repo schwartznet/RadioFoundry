@@ -4340,7 +4340,7 @@ static void test_revoke_queued(void)
 	run(600000);
 	ui_svc_net_roster_view(&rv);
 	CHECK(!rv.on && rv.done);
-	CHECK(raw_to(b, OTAR_ROSTER) >= 1);	// b's own run: Removed from the net (7.5)
+	CHECK(raw_to(b, OTAR_ROSTER) == 1);	// b's own run: Removed from the net (7.5), one try (it doesn't answer)
 	int to_c = raw_to(c, OTAR_ROSTER);
 	CHECK(to_c >= 2);			// both revokes told to c
 	run(600000);
