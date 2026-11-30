@@ -2074,3 +2074,18 @@ still refused. With 43.1 this closes the gap: the member asks for the roster, ge
 Tests: `otarEngineTest` (`test_missed_takeover_roster`: the member asking the lost net control for keys gets the take
 over's entry, answers ASKED and, accepted, revokes it; a new entry ranked 1 from net control 2 is still refused). The new
 check fails with the fix taken out.
+
+### 43.7 Pair keys after a member joins again (found on air)
+
+A member zeroized and joined again has a new key pair under the same DMR ID. A net control keeps the pair keys it
+worked out last (`eng.ukek`, `eng.kmac`, for `eng.pair_id`) and checked only the DMR ID before using them again, so until
+it restarted it sealed that member's ROSTER entries, the net's channel, INVENTORY and the rest under the old key pair;
+the member dropped them unread (a MAC that doesn't check is never answered). On air: a roll call after a zeroize and
+rejoin got "no answer" while the member had taken the net's key (the REKEY and the HELLO's answer use keys worked out
+afresh); the join's own roster run showed "no answer" for every entry; a restart of the net control (a flash) cleared
+it. The pair keys are now used again only while the roster is unchanged since they were worked out (`pair_fresh`:
+`codeplug_kv_serial`, which every roster write moves on, a join's too). Earlier, on 2026-11-30, the old build was
+blamed for this on a member: the member was never at fault.
+
+Tests: `otarEngineTest` (`test_rejoin_pair_keys`: an INVENTORY to a member before and after its entry gets a new public
+key opens under the new pair keys). It fails with the fix taken out.

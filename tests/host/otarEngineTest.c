@@ -7904,6 +7904,41 @@ static void test_missed_takeover_roster(void)
 	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && !otar_roster_find(x, &e));
 }
 
+// Found on air 2026-11-30: a member zeroized and joined again has a new key pair under the same DMR ID. The net
+// control that had worked out the pair keys with its old one went on sealing INVENTORY (and ROSTER, LOCATE...) under
+// them until it restarted, and the member dropped them unread: a roll call after the rejoin got no answer
+static void test_rejoin_pair_keys(void)
+{
+	uint32_t b;
+	uint8_t pub[32], km[32], pub2[32], uk2[32], km2[32], priv2[32];
+	x25519_ws_t ws;
+	otar_msg_t r;
+	otar_member_t e;
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	other_member(3, &b, pub, km);
+	roster_add(b, 0, pub);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_inventory(v_now(), b) == UI_NET_OK);
+	run(3000);
+	CHECK(out_n >= 1 && open_to(out_n - 1, b, km, &r) && r.type == OTAR_INVENTORY);
+	run(30000);
+	// The member joins again: a new key pair, its entry replaced as a join replaces it
+	for (int i = 0; i < 32; i++)
+		priv2[i] = (uint8_t)(i * 7 + 99);
+	x25519_public(pub2, priv2, &ws);
+	CHECK(otar_pair_keys(priv2, eng_pub, NET_ID, b, ENGINE_ID, uk2, km2, &ws));
+	e = (otar_member_t){ .id = b, .rank = 0 };
+	memcpy(e.pub, pub2, 32);
+	CHECK(otar_roster_put(&e));
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_inventory(v_now(), b) == UI_NET_OK);
+	run(3000);
+	CHECK(out_n >= 1 && open_to(out_n - 1, b, km2, &r) && r.type == OTAR_INVENTORY);	// under the new pair keys
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -7991,6 +8026,7 @@ int main(void)
 	test_sayhello_member();
 	test_left();
 	test_missed_takeover_roster();
+	test_rejoin_pair_keys();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
