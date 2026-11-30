@@ -51,6 +51,24 @@ uint16_t otar_roster_window(uint16_t first, otar_member_t *out, uint16_t max, ui
 	return filled;
 }
 
+uint16_t otar_roster_each(bool (*fn)(const otar_member_t *m, void *ctx), void *ctx)
+{
+	uint8_t rec[OTAR_REC_LEN];
+	codeplug_kv_cursor_t c;
+	uint16_t k, n = 0;
+	int len;
+	codeplug_kv_begin(&c, ROSTER_LO, ROSTER_HI);
+	while ((len = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		otar_member_t m;
+		if (!otar_member_unpack(rec, len, &m))
+			continue;
+		n++;
+		if (!fn(&m, ctx))
+			break;
+	}
+	return n;
+}
+
 // The record key of this DMR ID, else 0; *free_key the first key without a record (0: none)
 static uint16_t key_of(uint32_t id, uint16_t *free_key, otar_member_t *found)
 {

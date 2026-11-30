@@ -162,6 +162,7 @@ static void fingerprint(const otar_net_t *n)
 
 static void eng_view(ui_net_view_t *v);
 static uint32_t authority(void);
+static uint32_t authority_rank(uint8_t *rank);
 
 void ui_svc_net_view(ui_net_view_t *v)
 {
@@ -188,9 +189,9 @@ void ui_svc_net_view(ui_net_view_t *v)
 	if (v->in_net)
 		chan_get(&v->chan);
 	// The authority (Wipe the net is its alone, otar.md 40): the best-ranked net control left is of this radio's rank
-	static otar_member_t a;
-	uint32_t aid = v->in_net && v->rank != 0 ? authority() : 0u;
-	v->senior = aid != 0 && otar_roster_find(aid, &a) && a.rank == v->rank;
+	uint8_t arank = 0;
+	uint32_t aid = v->in_net && v->rank != 0 ? authority_rank(&arank) : 0u;
+	v->senior = aid != 0 && arank == v->rank;
 	eng_view(v);
 	crypto_wipe(&n, sizeof n);
 }
@@ -1545,18 +1546,48 @@ static __attribute__((noinline)) void wd_answer(const radio_view_t *v, const ota
 }
 
 // The best-ranked net control not revoked on this radio's roster (0: none)
+// The best-ranked net control not revoked (its rank in *rank), from one walk; kept until the roster changes
+// (codeplug_kv_serial) and at most AUTH_KEEP_MS. Asked many times a screen draw (the Net screen's rows, the engine):
+// until 2026-11-29 each asked walked the codeplug area once per member, and on a net of six with a roster run going on
+// the UI task stayed in flash reads past the watchdog (found on the bench: the net control restarted while an ID was
+// typed into Add to roster)
+#define AUTH_KEEP_MS	2000u
+static struct {
+	bool ok;
+	uint8_t serial, rank;
+	uint32_t id, at;
+} auth;
+
+static bool auth_scan(const otar_member_t *m, void *ctx)
+{
+	(void)ctx;
+	if (m->rank != 0 && !(m->flags & OTAR_M_REVOKED) && (auth.rank == 0 || m->rank < auth.rank)) {
+		auth.rank = m->rank;
+		auth.id = m->id;
+	}
+	return true;
+}
+
+static uint32_t authority_rank(uint8_t *rank)
+{
+	uint8_t s = codeplug_kv_serial();
+	uint32_t now = hal_millis();
+	if (!auth.ok || auth.serial != s || (uint32_t)(now - auth.at) >= AUTH_KEEP_MS) {
+		auth.rank = 0;
+		auth.id = 0;
+		(void)otar_roster_each(auth_scan, NULL);
+		auth.serial = s;
+		auth.at = now;
+		auth.ok = true;
+	}
+	if (rank != NULL)
+		*rank = auth.rank;
+	return auth.id;
+}
+
 static uint32_t authority(void)
 {
-	static otar_member_t c;
-	uint32_t id = 0;
-	uint8_t best = 0;
-	uint16_t total = 0;
-	for (uint16_t i = 0; otar_roster_window(i, &c, 1, &total) == 1; i++)
-		if (c.rank != 0 && !(c.flags & OTAR_M_REVOKED) && (best == 0 || c.rank < best)) {
-			best = c.rank;
-			id = c.id;
-		}
-	return id;
+	return authority_rank(NULL);
 }
 
 // A ROSTER (7.5) from a net control: one roster entry, stored (net.member, the housekeeping task), then ACKed. Refused:
@@ -3362,16 +3393,20 @@ static __attribute__((noinline)) uint32_t hello_jit(uint32_t own)
 	return slots < 2u ? 0u : ((own * 2654435761u) >> 16) % slots * HELLO_GAP_MS;
 }
 
+static bool nc_best(const otar_member_t *c, void *ctx)
+{
+	otar_member_t *nc = ctx;
+	if (c->rank != 0 && !(c->flags & OTAR_M_REVOKED) && (nc->rank == 0 || c->rank < nc->rank))
+		*nc = *c;
+	return true;
+}
+
 // The net control a member's HELLO goes to (below) in *nc: false when the roster names none (a codeplug restored or
 // erased since the join: only a join fills the roster again)
 static bool nc_pick(otar_member_t *nc)
 {
-	otar_member_t *c = &eng.ros_e;
 	nc->rank = 0;
-	uint16_t total = 0;
-	for (uint16_t i = 0; otar_roster_window(i, c, 1, &total) == 1; i++)
-		if (c->rank != 0 && !(c->flags & OTAR_M_REVOKED) && (nc->rank == 0 || c->rank < nc->rank))
-			*nc = *c;
+	(void)otar_roster_each(nc_best, nc);
 	return nc->rank != 0;
 }
 
@@ -4720,21 +4755,30 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	return UI_NET_OK;
 }
 
+typedef struct {
+	uint8_t own;
+	bool found;
+	otar_member_t *best;
+} tow_t;
+
+static bool tow_scan(const otar_member_t *m, void *ctx)
+{
+	tow_t *t = ctx;
+	if (m->rank != 0 && m->rank < t->own && !(m->flags & OTAR_M_REVOKED) && (!t->found || m->rank < t->best->rank)) {
+		*t->best = *m;
+		t->found = true;
+	}
+	return true;
+}
+
 // The net control a take over by this radio (rank own) revokes: the best-ranked one above it that isn't revoked
 static bool take_over_who(uint8_t own, otar_member_t *best)
 {
-	otar_member_t m;
-	uint16_t total = 0;
-	bool found = false;
-	for (uint16_t i = 0; own >= 2u && i < OTAR_ROSTER_MAX; i++) {
-		if (otar_roster_window(i, &m, 1, &total) != 1)
-			break;
-		if (m.rank != 0 && m.rank < own && !(m.flags & OTAR_M_REVOKED) && (!found || m.rank < best->rank)) {
-			*best = m;
-			found = true;
-		}
-	}
-	return found;
+	if (own < 2u)
+		return false;
+	tow_t t = { own, false, best };
+	(void)otar_roster_each(tow_scan, &t);
+	return t.found;
 }
 
 uint8_t ui_svc_net_take_over_who(void)

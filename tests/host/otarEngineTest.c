@@ -137,8 +137,10 @@ static struct { uint16_t key; uint16_t len; uint8_t v[64]; } kv[KV_MAX];
 static int kv_n;
 static uint8_t kv_ser;
 uint8_t codeplug_kv_serial(void) { return kv_ser; }
+static int kv_walks;	// walks of the area begun (each reads it whole on a radio)
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 {
+	kv_walks++;
 	memset(c, 0, sizeof *c);
 	c->lo = lo;
 	c->hi = hi;
@@ -4200,6 +4202,47 @@ static void test_revoke_queued(void)
 	CHECK(raw_to(c, OTAR_ROSTER) == to_c);	// and nothing more queued
 }
 
+// The Net screen asks its net view many times a draw: the authority found from one walk and kept until the roster
+// changes (found on the bench: a walk per member per ask kept the net control's UI task past the watchdog's 3 s)
+static void test_view_walks(void)
+{
+	uint32_t b, c, d;
+	uint8_t pub[32], km[32];
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, &b, pub, km);
+	roster_add(b, 0, pub);
+	other_member(2, &c, pub, km);
+	roster_add(c, 2, pub);
+	other_member(3, &d, pub, km);
+	roster_add(d, 0, pub);
+	run(1000);
+	ui_net_view_t nv;
+	ui_svc_net_view(&nv);
+	CHECK(nv.senior);
+	kv_walks = 0;
+	for (int i = 0; i < 20; i++)
+		ui_svc_net_view(&nv);
+	CHECK(nv.senior && kv_walks == 0);
+	// A roster change: walked again, once
+	otar_member_t e;
+	CHECK(otar_roster_find(c, &e));
+	e.rank = 1;
+	CHECK(otar_roster_put(&e));
+	kv_walks = 0;
+	ui_svc_net_view(&nv);
+	CHECK(kv_walks <= 2);
+	ui_svc_net_view(&nv);
+	CHECK(kv_walks <= 2);
+	// ... and none after a while either: kept at most 2 s, then walked again
+	run(2500);
+	kv_walks = 0;
+	ui_svc_net_view(&nv);
+	ui_svc_net_view(&nv);
+	CHECK(kv_walks <= 1);
+}
+
 // Joining a net (otar.md 6): the roster is that net's alone, not the last net's with one more
 static void test_join_roster(void)
 {
@@ -7248,6 +7291,7 @@ int main(void)
 	test_join_without_key();
 	test_join_plain_makes_net_channel();
 	test_revoke_queued();
+	test_view_walks();
 	test_zeroize_member();
 	test_zeroize_nc();
 	test_wipe_radio();

@@ -33,6 +33,10 @@ bool otar_member_unpack(const uint8_t *rec, int len, otar_member_t *m);
 // The roster, in record order: members first .. first + max - 1 into out (max may be 0) and the count into *total,
 // from one walk of the codeplug area. Its count
 uint16_t otar_roster_window(uint16_t first, otar_member_t *out, uint16_t max, uint16_t *total);
+// Every member in record order, from one walk of the codeplug area, until fn returns false. The count walked. A loop of
+// otar_roster_window(i, .., 1) walks the whole area once per member: found on the bench, the Net screen's many such
+// loops kept the UI task in flash reads past the watchdog's 3 s
+uint16_t otar_roster_each(bool (*fn)(const otar_member_t *m, void *ctx), void *ctx);
 // The member with this DMR ID: true and *m
 bool otar_roster_find(uint32_t id, otar_member_t *m);
 // Store m: over the record of its DMR ID, else in the first free one. False when the roster is full or the write
