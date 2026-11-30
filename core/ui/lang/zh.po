@@ -6130,6 +6130,26 @@ msgid "No free key ID"
 msgstr "无空闲密钥 ID"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_TIME_ON"
+msgid "Time: sending, "
+msgstr "时间：发送中，"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_TIME_DONE"
+msgid "Time: "
+msgstr "时间："
+
+#: core/ui/ui_menus.c
+msgctxt "NET_TIME_SENT_N"
+msgid " delivered"
+msgstr " 台已送达"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_TIME_FAILED"
+msgid ", not delivered "
+msgstr "，未送达 "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
 msgid "Sending the time"
 msgstr "正在发送时间"

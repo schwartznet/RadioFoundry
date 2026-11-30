@@ -6128,6 +6128,26 @@ msgid "No free key ID"
 msgstr "No hay ID de clave libre"
 
 #: core/ui/ui_menus.c
+msgctxt "NET_TIME_ON"
+msgid "Time: sending, "
+msgstr "Hora: enviando, "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_TIME_DONE"
+msgid "Time: "
+msgstr "Hora: "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_TIME_SENT_N"
+msgid " delivered"
+msgstr " entregados"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_TIME_FAILED"
+msgid ", not delivered "
+msgstr ", no entregados "
+
+#: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
 msgid "Sending the time"
 msgstr "Enviando la hora"
