@@ -1593,11 +1593,10 @@ So: every radio of a net is updated before the net reaches keyset 65,535.
 
 Open points:
 
-- A member that missed 32,767 rekeys or more has to join again; nothing on its screen says so, it goes on showing
-  "Asking for the key".
+- A member that missed 32,767 rekeys or more has to join again; nothing on its screen said so (done in 43.2).
 - The Net keys screen shows the keyset number ("no. 2"): after the top it starts again from 2.
-- Who is "behind" in Check all members is by the way round too: a member 32,767 or more behind is shown as
-  holding another key.
+- Who is "behind" in Check all members is by the way round too: a member 32,767 or more behind was shown as
+  holding another key (done in 43.2).
 - The fallbacks "the number after the active one" for a next keyset with no number (`rk_resume`,
   `ui_svc_net_change_over`) can't be reached with a keyset from this build and have no test.
 - Key fill's join (`ui_svc_keyfill.c`) has no host test with OTAR built in; that a join keeps the scrub owed is tested
@@ -1993,3 +1992,16 @@ is answered ROSTER too; with no take over behind it the backup has no entry to s
 
 Tests: `otarEngineTest` (`test_takeover_roster`: the entry sent, the key again, no second roster; five earlier checks of
 a backup's refused key now expect ROSTER). Each new check fails with its fix taken out.
+
+### 43.2 A member 32,767 rekeys or more behind
+
+Past half the ring a member can't tell the net's key from an old one (36), so it answers the authority's active key
+"old" and could only join again; its Net screen went on saying "Requesting rekey". A member that gets the authority's
+active key (flagged now) under a number its own keyset looks 16,384 to 32,767 steps ahead of (`ks_far_ahead`; no
+radio is that far ahead of the net, so it is that far behind) stops asking (`UI_HELLO_REJOIN`) and its Net screen says
+"Join the net again". Keyset 1 is never far: it is always behind and takes the net's key. On the authority, Check all
+members shows a member whose keyset looks that far ahead as "must join again" (`UI_RC_REJOIN`), not "other key". A
+radio a few rekeys behind across the top (65,534 against 5) is still "behind".
+
+Tests: `otarEngineTest` (`test_far_behind`: the member stops asking, the roll call row, one a few behind across the top
+untouched), `uiFlowTest` (the row's text). Each new check fails with its fix taken out.

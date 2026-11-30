@@ -163,7 +163,7 @@ typedef struct {
 	otar_chan_t chan;	// the net's channel (otar.md 7.8; rx_hz 0: none)
 } ui_net_view_t;
 // Asking (no answer yet), up to date (the net control's ACK), keys received (its REKEY)
-enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT };
+enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_REJOIN };	// REJOIN: too far behind (36)
 void ui_svc_net_view(ui_net_view_t *v);
 // Whether v is on the net's channel (otar.md 7.8): its frequencies, color code and timeslot; true when there is none
 bool ui_svc_net_on_chan(const radio_view_t *v);
@@ -351,7 +351,7 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r);
 uint8_t ui_svc_net_rollcall(const radio_view_t *v);
 // Each member's result: waiting, asking, OK (this radio's active keyset, the same key), behind (an older keyset), another
 // key (the same number with another key, or ahead), no keys (it manages none), no answer after the tries
-enum { UI_RC_WAIT, UI_RC_ASKING, UI_RC_OK, UI_RC_BEHIND, UI_RC_OTHER, UI_RC_NO_KEYS, UI_RC_NO_ANSWER };
+enum { UI_RC_WAIT, UI_RC_ASKING, UI_RC_OK, UI_RC_BEHIND, UI_RC_OTHER, UI_RC_NO_KEYS, UI_RC_NO_ANSWER, UI_RC_REJOIN };
 typedef struct {
 	bool on, done;		// running; finished (its answers kept until the next check)
 	uint8_t members, ok;	// members asked; members OK

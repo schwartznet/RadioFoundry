@@ -6585,6 +6585,11 @@ msgid "other key: "
 msgstr "不同： "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_RC_REJOIN"
+msgid "must join again"
+msgstr "须重新加入"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_RC_NO_KEYS"
 msgid "no keys"
 msgstr "无密钥"

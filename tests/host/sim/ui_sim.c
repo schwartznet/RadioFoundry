@@ -3302,7 +3302,7 @@ static bool rc_sim_token(const char *arg)
 		m->next = strcmp(arg, "next") == 0 ? 2u : 0u;
 		m->state = strcmp(arg, "ok") == 0 || strcmp(arg, "next") == 0 ? UI_RC_OK :
 			   strcmp(arg, "behind") == 0 ? UI_RC_BEHIND : strcmp(arg, "other") == 0 ? UI_RC_OTHER :
-			   strcmp(arg, "nokeys") == 0 ? UI_RC_NO_KEYS : UI_RC_NO_ANSWER;
+			   strcmp(arg, "nokeys") == 0 ? UI_RC_NO_KEYS : strcmp(arg, "rejoin") == 0 ? UI_RC_REJOIN : UI_RC_NO_ANSWER;
 		rc_sim_next();
 		changed();
 		return true;

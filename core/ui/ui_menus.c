@@ -10487,7 +10487,10 @@ static const char *net_body(void)
 			bool no_key = n.rank == 0 && n.hello != UI_HELLO_ASKING && n.hello != UI_HELLO_CURRENT &&
 				      (!rv->otar.on || (ui_home_no_key(rv) && rv->ch.system == rv->otar.system &&
 							ui_svc_net_on_chan(rv)));
-			if (no_key) {
+			if (n.rank == 0 && n.hello == UI_HELLO_REJOIN) {	// 32,767 rekeys or more behind (otar.md 36)
+				sb_chr(&b, '\n');
+				sb_str(&b, TR(NET_REJOIN, "Join the net again"));
+			} else if (no_key) {
 				sb_chr(&b, '\n');
 				sb_str(&b, n.has_key ? TR(NET_NO_TRAFFIC_KEY, "No key: request rekey") : TR(NET_REJOIN, "Join the net again"));
 			} else if (n.rank == 0 && n.hello != UI_HELLO_NONE) {	// its request for keys (otar.md 9)
@@ -11547,6 +11550,7 @@ static void rc_item(uint16_t i, ui_item_t *it)
 		sb_u32(&b, m.keyset, 1);
 		break;
 	case UI_RC_NO_KEYS: sb_str(&b, TR(NET_RC_NO_KEYS, "no keys")); break;
+	case UI_RC_REJOIN: sb_str(&b, TR(NET_RC_REJOIN, "must join again")); break;	// 32,767 rekeys or more behind
 	case UI_RC_NO_ANSWER: sb_str(&b, TR(NET_ST_FAIL, "no answer")); break;
 	case UI_RC_ASKING: sb_str(&b, TR(NET_RC_ASKING, "asking...")); break;
 	default: sb_str(&b, TR(NET_ST_WAIT, "waiting")); break;

@@ -435,6 +435,17 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 #define CO_COPIES	3u		// CHANGEOVER copies to the talkgroup
 #define CO_GAP_MS	2000u
 #define KEYSET_STEP_MAX	8u	// a REKEY's keyset at most this far above the active one (7.1)
+// Keysets this far apart by the way round (36) can't be one radio a few rekeys ahead of another: the one that looks
+// ahead is 32,767 or more behind, past where the ring tells newer from older, and has to join again
+#define KS_FAR		0x4000u
+// a looks KS_FAR to half way round (32,767) ahead of b: in fact far behind. Keyset 1 is always behind (36), never far
+static bool ks_far_ahead(uint16_t a, uint16_t b)
+{
+	if (a <= OTAR_KS_FIRST || b <= OTAR_KS_FIRST)
+		return false;
+	uint16_t d = otar_ks_ahead(a, b);
+	return d >= KS_FAR && d <= 0x7FFFu;
+}
 #define HELLO_GAP_MS	2000u	// a net control works on at most one HELLO this often
 #define CU_GAP_MS	120000u	// ... and answers one member's HELLO at most this often
 #define HELLO_ANS_N	8u	// ... keeping the last members answered: at most this many answers per CU_GAP_MS
@@ -1536,6 +1547,15 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 		eng.tek_by = auth || nc.rank > 7u ? 0u : nc.rank;	// whose key the next keyset is (above; tek_stored)
 		crypto_wipe(&m, sizeof m);
 		return;
+	}
+	// The authority's active key (flagged now) that this radio's keyset looks far ahead of: this radio missed 32,767
+	// rekeys or more, and can't take it (36). It stops asking and says it must join again; until 2026-11-30 it went on
+	// showing "Requesting rekey"
+	if (res == OTAR_ACK_OLD && auth && now_ks && n->rank == 0 && m.keyset <= OTAR_KS_MAX &&
+	    ks_far_ahead(o->keyset, (uint16_t)m.keyset)) {
+		eng.hello.on = false;
+		eng.hello.asked = false;
+		eng.hello.state = UI_HELLO_REJOIN;
 	}
 	crypto_wipe(&m, sizeof m);
 	if (res == OTAR_ACK_HELD)
@@ -3997,6 +4017,9 @@ static void rc_result(const radio_view_t *v, rc_member_t *mm)
 		unsigned b = 1u - a;
 		if (eng.inv.n == 2u && eng.inv.same[b] && v->otar.has_next && eng.inv.keyset[b] == v->otar.next_keyset)
 			mm->next = eng.inv.keyset[b];
+	} else if (v->otar.on && authority() == v->dmr.own_id && mm->keyset != v->otar.next_keyset &&
+		   ks_far_ahead((uint16_t)mm->keyset, v->otar.keyset)) {
+		mm->state = UI_RC_REJOIN;	// far "ahead" of the authority: 32,767 or more behind (36)
 	} else {
 		mm->state = v->otar.on && otar_ks_newer(v->otar.keyset, mm->keyset) ? UI_RC_BEHIND : UI_RC_OTHER;
 	}

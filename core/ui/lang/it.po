@@ -6583,6 +6583,11 @@ msgid "other key: "
 msgstr "altra chiave: "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_RC_REJOIN"
+msgid "must join again"
+msgstr "deve rientrare"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_RC_NO_KEYS"
 msgid "no keys"
 msgstr "nessuna chiave"

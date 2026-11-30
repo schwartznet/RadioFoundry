@@ -7704,6 +7704,53 @@ static void test_rekey_soak(void)
 	view.dmr.target_id = 0;
 }
 
+// A member 32,767 rekeys or more behind (36): it can't take the net's key, so it says it must join again instead of
+// "Requesting rekey", and Check all members shows it so instead of "other key". Found by review, 2026-11-30
+static void test_far_behind(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], b_km[32], kcv_a[3], kcv_n[3];
+	uint32_t b;
+	otar_msg_t m, r;
+	ui_rc_member_t mr;
+	// The net control on keyset 5: a member that says 30,000 looks 29,995 ahead, so it is far behind; one on 65,534
+	// (7 behind, across the top) is behind
+	nc_two(&b, b_km);
+	keys_on(77, 0x10, 5);
+	kcv_of(0x10, kcv_a);
+	kcv_of(0x78, kcv_n);
+	run(3000);
+	rollcall_two(b, b_km, 5, 0, 30000, kcv_a, kcv_n);
+	CHECK(rc_of(PEER_ID, &mr) && mr.state == UI_RC_OK);
+	CHECK(rc_of(b, &mr) && mr.state == UI_RC_REJOIN && mr.keyset == 30000);
+	nc_two(&b, b_km);
+	keys_on(77, 0x10, 5);
+	run(3000);
+	rollcall_two(b, b_km, 5, 0, 65534, kcv_a, kcv_n);
+	CHECK(rc_of(b, &mr) && mr.state == UI_RC_BEHIND);
+	// The engine a member on keyset 30,000: the authority's active key, keyset 5 flagged now, is "old" to it; it stops
+	// asking and says it must join again
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 30000);
+	run(1000);
+	rekey_msg(&m, 5, 80, 0x24, OTAR_RK_NOW);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_OLD && keys.ks_active == 30000);
+	CHECK(hello_state() == UI_HELLO_REJOIN);
+	// ... while one a few behind across the top takes it
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 65533);
+	run(1000);
+	rekey_msg(&m, 3, 80, 0x24, OTAR_RK_NOW);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && hello_state() != UI_HELLO_REJOIN);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -7787,6 +7834,7 @@ int main(void)
 	test_forged_header();
 	test_away_bounds();
 	test_keyset_top();
+	test_far_behind();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);

@@ -1539,6 +1539,7 @@ static const flow_t flows[] = {
 	{ "O a member behind", NET_ADDED " 8", "rc:behind", "shows=behind:_0 shows=4675810 shows=0_of_1_OK", 0, false },
 	{ "O a member with another key", NET_ADDED " 8", "rc:other", "shows=other_key:_1 shows=4675810", 0, false },
 	{ "O a member with no keys", NET_ADDED " 8", "rc:nokeys", "shows=no_keys", 0, false },
+	{ "O a member far behind", NET_ADDED " 8", "rc:rejoin", "shows=must_join_again shows=4675810", 0, false },
 	{ "O a member that doesn't answer the check", NET_ADDED " 8", "rc:none", "shows=no_answer shows=0_of_1_OK", 0,
 	  false },
 	{ "O back leaves the check running", NET_ADDED " 8 back", "8", "screen=net-rollcall shows=asking...", 1, false },
