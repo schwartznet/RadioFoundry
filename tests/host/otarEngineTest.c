@@ -1144,8 +1144,11 @@ static void test_join_plain_makes_net_channel(void)
 	view.channel_number = 1;
 	view.ch = chans[1];
 	run(2000);
-	CHECK(!otar_on(&keys));		// a join later starts it again (manage_joined is for the join)
+	// ... but once the radio is on that net channel, key updates start there all the same (the review's 5: in no
+	// zone then, or the user in a menu, they used to stay off for good)
+	CHECK(otar_on(&keys) && keys.kid_active[0] == OTAR_CKRS);
 	// Joined again on the VFO: the net channel saved before is gone to again, not saved twice (the review's 6)
+	otar_stop(&keys);
 	view.vfo = true;
 	view.channel_number = 0;
 	view.ch = chans[1];
@@ -2130,7 +2133,9 @@ static void test_key_lost(void)
 	run(2000);
 	CHECK(keys.ks_active == 51 && keys.kid_active[0] == 127 && tek[127].used);
 	// No net control on the roster (the codeplug erased since the join), or no key pair: only a join helps, and it
-	// says so
+	// says so (on a plain channel: on the net's AES channel key updates start by themselves, test_join_plain_...)
+	channel_t was_ch = view.ch;
+	view.ch.kind = CODEPLUG_KIND_NONE;
 	otar_stop(&keys);
 	run(15000);
 	kv_n = 0;
@@ -2138,6 +2143,7 @@ static void test_key_lost(void)
 	roster_add(PEER_ID, 1, peer_pub);
 	memset(live.otar_net.priv, 0, sizeof live.otar_net.priv);
 	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_REJOIN);
+	view.ch = was_ch;
 	memset(&view.ch, 0, sizeof view.ch);
 }
 
@@ -4380,6 +4386,61 @@ static void test_view_walks(void)
 	ui_svc_net_view(&nv);
 	ui_svc_net_view(&nv);
 	CHECK(kv_walks <= 1);
+}
+
+// A net just started (found on the bench, 2026-11-29): the net control's first Rekey turns key updates on, on an AES
+// channel on the net's key, and runs; a member told "not managed" keeps asking, more slowly, instead of stopping
+static void test_new_net_keys(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	// The member: its HELLO answered "not managed", then asked again a minute on
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_start(&keys, 0, 77);
+	out_n = 0;
+	run(25000);
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_NOT_MANAGED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	ui_net_view_t nv;
+	ui_svc_net_view(&nv);
+	CHECK(nv.hello == UI_HELLO_ASKING);
+	out_n = 0;
+	run(70000);
+	int hellos = 0;
+	for (int i = 0; i < out_n; i++)
+		hellos += out_open(i, &r) && r.type == OTAR_HELLO;
+	CHECK(hellos >= 1);
+
+	// The net control: key updates off. On a plain channel Rekey still says so; on an AES channel on the net's key it
+	// starts them under the channel's key ID, then the run goes to the member
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	otar_stop(&keys);
+	memset(&view.ch, 0, sizeof view.ch);
+	view.ch.mode = RADIO_MODE_DMR;
+	run(3000);
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_NOT_MANAGED);
+	view.ch.kind = CODEPLUG_KIND_DMR_AES;
+	view.ch.aes_ref = 2;	// key ID 1: CKR 2, not the net's
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_NOT_MANAGED);
+	view.ch.aes_ref = 78;
+	out_n = 0;
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK);
+	run(3000);
+	CHECK(otar_on(&keys) && keys.kid_active[0] == 77);
+	ui_rekey_view_t rv;
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == 1);
+	CHECK(raw_to(PEER_ID, OTAR_REKEY) >= 1);
+	memset(&view.ch, 0, sizeof view.ch);
 }
 
 // Joining a net (otar.md 6): the roster is that net's alone, not the last net's with one more
@@ -7431,6 +7492,7 @@ int main(void)
 	test_join_plain_makes_net_channel();
 	test_revoke_queued();
 	test_view_walks();
+	test_new_net_keys();
 	test_zeroize_member();
 	test_zeroize_nc();
 	test_wipe_radio();

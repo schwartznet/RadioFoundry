@@ -9783,7 +9783,9 @@ static bool nk_member(void)
 	ui_svc_net_view(&n);
 	return n.in_net && n.rank == 0;
 }
-static uint16_t nk_count(void) { return !nk_view()->on ? 1 : nk_member() ? 3 : 6; }
+// A member in a net keeps key updates on: the net decides (otar.md 40), and on the net's channel they would start again
+// by themselves (ui_svc_otar.c engine_tick). Leave the net is the way out; Turn off OTAR is for a radio in no net
+static uint16_t nk_count(void) { return !nk_view()->on ? 1 : nk_member() ? (ui_svc_net_decides() ? 2 : 3) : 6; }
 static uint8_t nk_row(uint16_t i)
 {
 	static const uint8_t member_rows[3] = { NK_NOW, NK_CLOCK, NK_STOP };

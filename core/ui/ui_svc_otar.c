@@ -741,6 +741,11 @@ static struct {
 	} lans[4];
 	bool inv_next;		// a member: the next keyset's ACK of an INVENTORY still to send
 	bool manage_due;	// a member just joined: manage the channel's keys if it doesn't yet (ui_svc_net_joined)
+	uint32_t start_at;	// a member: when key updates were last started on the net's channel (engine_tick)
+	// A net control's Rekey with key updates off: started first, the rekey once they are on (ui_svc_net_rekey)
+	bool rk_after_start;
+	uint16_t rk_after_mins;
+	uint32_t rk_after_at;
 #if CONFIG_DMR_AES
 	// A member that joined on a plain DMR channel or the VFO (a new or sanitized radio): the net channel it saves to
 	// keep the net's key on (manage_joined). state JC_*; from the channel number, 0 the VFO with these settings
@@ -3342,6 +3347,7 @@ static void join_state_reset(void)
 	eng.sil_due = false;
 	eng.sil_again = 0;
 	crypto_wipe(eng.sil_ack, sizeof eng.sil_ack);
+	eng.rk_after_start = false;
 }
 
 void ui_svc_net_joined(void)
@@ -3605,10 +3611,19 @@ static __attribute__((noinline)) bool on_hello_ack(const radio_view_t *v, const 
 		eng.hello.due = now + HELLO_GAP_MS;
 		return true;
 	}
+	// The net control manages no keys yet (a net just started): asked again, more slowly each time (hello_gap), until it
+	// does. Until 2026-11-29 the member stopped asking, and once the net control turned key updates on it waited for
+	// someone to press Request rekey (found on the bench)
+	if (m->result == OTAR_ACK_NOT_MANAGED) {
+		eng.hello.due = now + hello_gap(eng.hello.n);
+		eng.hello.state = UI_HELLO_ASKING;
+		eng.hello_differ = false;
+		return true;
+	}
 	eng.hello.on = false;
 	eng.hello.asked = false;
 	eng.hello_differ = false;
-	eng.hello.state = m->result == OTAR_ACK_CURRENT ? UI_HELLO_CURRENT : UI_HELLO_NONE;
+	eng.hello.state = UI_HELLO_CURRENT;
 	return true;
 }
 
@@ -4196,6 +4211,25 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	if (eng.manage_due && n.rank == 0)
 		manage_joined(v);
+	// A member without key updates on the net's channel, an AES channel on the net's key: they start there, as at a join.
+	// The net channel saved at a join may be reached only later (in no zone then, or the radio in a menu), and until
+	// 2026-11-29 key updates then never started (the review's 5). At most every 10 s: the radio takes the request at
+	// its next turn
+	else if (n.rank == 0 && !(n.flags & OTAR_NET_REMOVED) && !v->otar.on && v->ch.mode == RADIO_MODE_DMR &&
+		 v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0 && otar_ckr(v->ch.aes_ref) == 1u &&
+		 ui_svc_net_on_chan(v) && (eng.start_at == 0 || (uint32_t)(now - eng.start_at) >= 10000u)) {
+		radio_req_otar(RADIO_OTAR_START, (uint8_t)(v->ch.aes_ref - 1u));
+		eng.start_at = now != 0 ? now : 1u;
+	}
+	if (eng.rk_after_start && n.rank != 0) {
+		if (v->otar.on) {
+			eng.rk_after_start = false;
+			(void)ui_svc_net_rekey(v, eng.rk_after_mins);
+			changed = true;
+		} else if ((uint32_t)(now - eng.rk_after_at) >= 10000u) {
+			eng.rk_after_start = false;	// the radio didn't start them (another channel meanwhile): not asked again
+		}
+	}
 	// A MOVE taken (7.13): once its ACK has gone (or can't, under radio silence), the UI goes there and says so
 	if (eng.mv.due && ((eng.out_len == 0 && !eng.sending) || radio_silent())) {
 		eng.mv.due = false;
@@ -4482,8 +4516,20 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	crypto_wipe(&n, sizeof n);
 	if (!nc)
 		return UI_NET_NOT_NC;
-	if (!v->otar.on)
-		return UI_NET_NOT_MANAGED;
+	if (!v->otar.on) {
+		// Key updates off (a net just started): on an AES channel on the net's key (CKR 1) they start there, under the
+		// channel's key ID whether or not this radio holds that key, and the rekey follows once they have (engine_tick).
+		// The run hands every member a new key; until 2026-11-29 a new net control was told "Turn on OTAR first", then
+		// "Channel has no key: load or generate one" (found on the bench)
+		if (v->ch.mode != RADIO_MODE_DMR || v->ch.kind != CODEPLUG_KIND_DMR_AES || v->ch.aes_ref == 0 ||
+		    otar_ckr(v->ch.aes_ref) != 1u)
+			return UI_NET_NOT_MANAGED;
+		radio_req_otar(RADIO_OTAR_START, (uint8_t)(v->ch.aes_ref - 1u));
+		eng.rk_after_start = true;
+		eng.rk_after_mins = mins;
+		eng.rk_after_at = hal_millis();
+		return UI_NET_OK;
+	}
 	// A cancel run gives way to a new run (the new keyset replaces the withdrawn one where a member still holds it), but
 	// only once the new run exists: a refusal below leaves the cancel run going
 	if ((eng.rk != NULL && !eng.rk->cancel) || eng.tek_due || eng.tek_job || eng.ros.on || eng.wn.on)
