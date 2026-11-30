@@ -327,7 +327,7 @@ default) makes the channel ignore everything sent in the clear, as if it were on
 - A clear call is not played and not shown, not even as "not played". A scan doesn't stay on it.
 - Clear text messages, positions and other data on the channel are dropped, even while the radio lacks the
   channel's key.
-- Key fill and OTAR still work on the channel: they protect themselves.
+- Key fill and [OTAR](09-encrypted-nets.md) still work on the channel: they protect themselves.
 - Radio check, call alert and emergency alarms still work: they carry only radio IDs.
 - [Digital monitor](#digital-monitor) still plays everything, clear calls included, while it is on.
 - Encrypted calls the radio has no key for still show as "Encrypted: not played".
