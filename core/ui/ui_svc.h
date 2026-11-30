@@ -236,6 +236,7 @@ typedef struct {
 void ui_svc_net_roster_view(ui_roster_view_t *r);
 // Phase 4 (otar.md 10, 7.5). Member i's flags (UI_NET_M_*, otar_net.h OTAR_M_*), 0 when there is none
 #define UI_NET_M_REVOKED	0x01u
+#define UI_NET_M_UNTOLD		0x02u	// a net control's revoke not told to the net yet
 uint8_t ui_svc_net_member_flags(uint16_t i);
 // Net control 1: member id's rank (0 member, 2-4 net control), sent to the net. UI_NET_OK, NOT_NC, NOT_FIRST,
 // NO_MEMBER (not on the roster, this radio, revoked, or rank 1), BUSY

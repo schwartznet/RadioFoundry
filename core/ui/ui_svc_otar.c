@@ -620,12 +620,12 @@ static struct {
 		uint16_t sent, failed, asked;
 		uint32_t sent_num;	// the message number of the ROSTER waiting for its ACK
 	} ros;
-	// Revokes made while a roster run went on: stored at once, each told to the net by a run of its own after it
-	// (ui_svc_net_revoke). Until 2026-11-29 a second revoke was refused for as long as the first's run took, minutes
-	// with members out of reach (found on the bench)
-#define ROS_QUEUE	4u
-	uint32_t rq[ROS_QUEUE];
-	uint8_t rq_n;
+	// Revokes not told to the net yet: stored at once with OTAR_M_UNTOLD, each told by a run of its own when no other
+	// run goes on (ui_svc_net_revoke, untold_step). Until 2026-11-29 a second revoke was refused for as long as the
+	// first's run took, minutes with members out of reach (found on the bench); until 2026-11-30 the waiting ones were
+	// kept in RAM, so a restart left them stored here but never told
+	bool untold_look;	// the roster to be looked at for one
+	uint32_t untold_done;	// a one-entry run just over: its entry's OTAR_M_UNTOLD to be cleared
 	// A member: a take over to ask the user about (otar.md 10): the lost net control's entry, revoked, and who says so
 	struct {
 		bool on;
@@ -931,6 +931,7 @@ static void sil_set(bool on);
 static void sched_next(const radio_view_t *v, uint32_t now);
 static void sr_end(uint8_t state);
 static void put_and_tell(const otar_member_t *m, bool to_it);
+static bool untold_step(void);
 static void rk_free(void);
 static bool co_start(const radio_view_t *v, uint8_t kid, uint32_t keyset, uint16_t net_id, uint8_t rank, bool then_local);
 
@@ -1692,8 +1693,10 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	eng.ack_to = src;
 	otar_member_t *e = &eng.ros_e, *old = &eng.ros_d;
 	bool ok = otar_member_unpack(m->rec, OTAR_ROSTER_REC, e) && e->id != 0;
-	if (ok)
+	if (ok) {
+		e->flags &= OTAR_M_REVOKED;	// a net control's own flags are never taken from another
 		otar_fingerprint(e->pub, eng.ack.kcv);
+	}
 	bool found = ok && otar_roster_find(e->id, old);
 	bool same = found && old->rank == e->rank && old->flags == e->flags && memcmp(old->pub, e->pub, X25519_LEN) == 0;
 	bool higher = found && !same && old->rank != 0 && old->rank < nc.rank;
@@ -3092,6 +3095,8 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		if (otar_roster_window(eng.ros.dst_i, d, 1, &total) != 1) {
 			eng.ros.on = false;	// every member done
 			eng.ros.done = true;
+			if (eng.ros.one)
+				eng.untold_done = eng.ros.only;	// a revoke's run: told (untold_step)
 			if (eng.ros.move) {	// 7.13: every member told, this radio follows last
 				otar_chan_t c;
 				chan_get(&c);
@@ -3145,6 +3150,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		m->net_id = n->net_id;
 		m->rank = n->rank;
 		m->msgnum = next_msgnum(now);
+		e->flags &= OTAR_M_REVOKED;	// this radio's own flags stay here
 		otar_member_pack(e, m->rec);
 		otar_addr_t a = { v->dmr.own_id, d->id };
 		out_set(d->id, false, otar_roster_build(eng.out, &a, eng.kmac, m));
@@ -4025,7 +4031,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.oos_id = 0;
 		eng.pair_ok = false;
 		memset(&eng.ros, 0, sizeof eng.ros);
-		eng.rq_n = 0;
+		eng.untold_look = true;	// a revoke not told before the restart is told now
+		eng.untold_done = 0;
 		eng.ros_due = false;
 		eng.pend.on = false;
 		memset(&eng.zz, 0, sizeof eng.zz);
@@ -4392,14 +4399,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
-		// A revoke queued behind a run: its own run once that one is over and its entry is stored
-		if (!eng.ros.on && eng.rq_n != 0 && !net.want_put && !net.job_running) {
-			uint32_t id = eng.rq[0];
-			eng.rq_n--;
-			memmove(&eng.rq[0], &eng.rq[1], eng.rq_n * sizeof eng.rq[0]);
-			ros_start(id, true, true);	// the radio is told too: Removed from the net (7.5)
-			changed = true;
-		}
+		changed = untold_step() || changed;
 		changed = ros_step(v, &n, now) || changed;
 		changed = rc_step(v, now) || changed;
 	}
@@ -4880,6 +4880,46 @@ static void ros_start(uint32_t only, bool one, bool to_it)
 	eng.ros.to_it = to_it;
 }
 
+static bool untold_scan(const otar_member_t *m, void *ctx)
+{
+	if ((m->flags & (OTAR_M_REVOKED | OTAR_M_UNTOLD)) != (OTAR_M_REVOKED | OTAR_M_UNTOLD))
+		return true;
+	*(uint32_t *)ctx = m->id;
+	return false;
+}
+
+// A net control's revokes not told to the net yet (OTAR_M_UNTOLD): a run just over has its mark cleared (one roster
+// write), then the next one found gets its run. Only between runs and roster writes, and the roster is walked only
+// when something may have changed (a revoke, a run over, a start)
+static bool untold_step(void)
+{
+	if (eng.ros.on || net.want_put || net.job_running)
+		return false;
+	if (eng.untold_done != 0) {
+		otar_member_t m;
+		uint32_t id = eng.untold_done;
+		eng.untold_done = 0;
+		eng.untold_look = true;
+		if (!otar_roster_find(id, &m) || !(m.flags & OTAR_M_UNTOLD))
+			return false;
+		m.flags &= (uint8_t)~OTAR_M_UNTOLD;
+		net.member = m;
+		net.put_done = false;
+		net.want_put = true;
+		net.page_ok = false;
+		return true;
+	}
+	if (!eng.untold_look)
+		return false;
+	uint32_t id = 0;
+	(void)otar_roster_each(untold_scan, &id);
+	eng.untold_look = id != 0;
+	if (id == 0)
+		return false;
+	ros_start(id, true, true);
+	return true;
+}
+
 // m into this radio's roster (the housekeeping task), then its entry to the net
 static void put_and_tell(const otar_member_t *m, bool to_it)
 {
@@ -4922,26 +4962,22 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	// REKEYs (ros_step). A key it took before the revoke it keeps: Cancel the change or the next rekey answers that
 	// A roster run going on (another revoke's, minutes with members out of reach): this one is stored at once and
 	// told after it, in turn. Only the roster write itself (a second or so) and a silent revoke are waited for
-	bool queue = eng.ros.on;
-	if (net.want_put || net.job_running || eng.sr.state == UI_SR_SENDING || eng.sr.revoke_due ||
-	    (queue && eng.rq_n >= ROS_QUEUE))
+	if (net.want_put || net.job_running || eng.sr.state == UI_SR_SENDING || eng.sr.revoke_due)
 		return UI_NET_BUSY;
 	otar_member_t m;
 	if (id == v->dmr.own_id || !otar_roster_find(id, &m) || (m.flags & OTAR_M_REVOKED))
 		return UI_NET_NO_MEMBER;
 	if (m.rank != 0 && m.rank <= own)
 		return UI_NET_HIGHER;
-	m.flags |= OTAR_M_REVOKED;
+	// Stored as not told; untold_step starts its run once the entry is written and no other run goes on, here or after
+	// a restart, and clears the mark when the run is over. The radio is told too: Removed from the net (7.5)
+	m.flags |= OTAR_M_REVOKED | OTAR_M_UNTOLD;
 	rk_drop_id(id);
-	if (queue) {
-		net.member = m;
-		net.put_done = false;
-		net.want_put = true;
-		net.page_ok = false;
-		eng.rq[eng.rq_n++] = id;
-	} else {
-		put_and_tell(&m, true);		// the radio is told too: Removed from the net (7.5)
-	}
+	net.member = m;
+	net.put_done = false;
+	net.want_put = true;
+	net.page_ok = false;
+	eng.untold_look = true;
 	return UI_NET_OK;
 }
 

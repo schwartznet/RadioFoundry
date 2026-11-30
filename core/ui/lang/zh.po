@@ -6305,6 +6305,11 @@ msgid "Must join again"
 msgstr "需重新加入"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_UNTOLD"
+msgid "Net not told yet"
+msgstr "尚未通知网络"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_SYNC"
 msgid "Out of sync: rejoin"
 msgstr "不同步: 需重新加入"

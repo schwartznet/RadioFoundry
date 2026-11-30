@@ -4347,6 +4347,51 @@ static void test_revoke_queued(void)
 	CHECK(raw_to(c, OTAR_ROSTER) == to_c);	// and nothing more queued
 }
 
+// A net control restarted with revokes not told yet (found 2026-11-30: they waited in RAM, so a power cut left them
+// stored here and never told). Each is marked in the roster, told after the restart, and the mark, which never goes
+// over the air, cleared once its run is over
+static void restart(void);
+static void test_revoke_untold_restart(void)
+{
+	uint32_t b, c;
+	uint8_t b_pub[32], b_km[32], c_pub[32], c_km[32];
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, &b, b_pub, b_km);
+	roster_add(b, 0, b_pub);
+	other_member(2, &c, c_pub, c_km);
+	roster_add(c, 0, c_pub);
+	run(3000);
+	otar_member_t e;
+	CHECK(ui_svc_net_revoke(v_now(), PEER_ID) == UI_NET_OK);
+	run(500);
+	CHECK(ui_svc_net_revoke(v_now(), b) == UI_NET_OK);
+	run(500);
+	CHECK(otar_roster_find(b, &e) && e.flags == (OTAR_M_REVOKED | OTAR_M_UNTOLD));
+	CHECK(otar_roster_find(PEER_ID, &e) && e.flags == (OTAR_M_REVOKED | OTAR_M_UNTOLD));
+	// The power goes during the first run, nobody having answered
+	run(10000);
+	restart();
+	out_n = 0;
+	run(1200000);
+	ui_roster_view_t rv;
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.on);
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) == 1 && raw_to(b, OTAR_ROSTER) == 1);	// each told: Removed from the net
+	int to_c = raw_to(c, OTAR_ROSTER);
+	CHECK(to_c >= 2);			// both revokes told to c
+	CHECK(otar_roster_find(b, &e) && e.flags == OTAR_M_REVOKED);	// told: the mark cleared
+	CHECK(otar_roster_find(PEER_ID, &e) && e.flags == OTAR_M_REVOKED);
+	// The mark never went over the air: the entry the test's radio got says revoked alone
+	otar_msg_t r;
+	CHECK(last_of(OTAR_ROSTER, &r));
+	otar_member_t got;
+	CHECK(otar_member_unpack(r.rec, OTAR_ROSTER_REC, &got) && got.id == PEER_ID && got.flags == OTAR_M_REVOKED);
+	run(600000);
+	CHECK(raw_to(c, OTAR_ROSTER) == to_c);	// and nothing more
+}
+
 // The Net screen asks its net view many times a draw: the authority found from one walk and kept until the roster
 // changes (found on the bench: a walk per member per ask kept the net control's UI task past the watchdog's 3 s)
 static void test_view_walks(void)
@@ -7491,6 +7536,7 @@ int main(void)
 	test_join_without_key();
 	test_join_plain_makes_net_channel();
 	test_revoke_queued();
+	test_revoke_untold_restart();
 	test_view_walks();
 	test_new_net_keys();
 	test_zeroize_member();

@@ -11146,6 +11146,10 @@ static const char *nm_body(void)
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_REJOIN, "Must join again"));
 	}
+	if (f & UI_NET_M_UNTOLD) {	// its revoke waits for another run, or is going out
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_UNTOLD, "Net not told yet"));
+	}
 	if (ui_svc_net_out_of_sync(id)) {	// its message numbers from this radio are ahead (otar.md 7.6)
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_SYNC, "Out of sync: rejoin"));

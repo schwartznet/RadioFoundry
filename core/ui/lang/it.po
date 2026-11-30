@@ -6303,6 +6303,11 @@ msgid "Must join again"
 msgstr "Deve unirsi di nuovo"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_UNTOLD"
+msgid "Net not told yet"
+msgstr "Rete non ancora avvisata"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_SYNC"
 msgid "Out of sync: rejoin"
 msgstr "Non sincronizzata: riunire"
