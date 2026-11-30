@@ -7855,6 +7855,55 @@ static void test_left(void)
 	CHECK(otar_roster_find(PEER_ID, &e) && !(e.flags & OTAR_M_UNTOLD) && (e.flags & OTAR_M_LEFT));
 }
 
+// Found on air 2026-11-30: a member that missed a take over (NC 1 lost, NC 2 took over) and is asking NC 1 for keys
+// meanwhile gets NC 2's roster. The take over's entry is ranked above its sender by its nature: it is asked about
+// (ASKED, the question on the Net screen), not refused; accepted, NC 1 is revoked and NC 2 is the authority. A backup
+// still can't add or rank an entry above itself
+static void test_missed_takeover_roster(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], pub1[32], km1[32], pub9[32], km9[32];
+	uint32_t nc1, x;
+	otar_msg_t m, r;
+	otar_member_t e;
+	ui_net_view_t nv;
+	setup(0);
+	other_member(6, &nc1, pub1, km1);
+	roster_add(nc1, 1, pub1);
+	roster_add(PEER_ID, 2, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	run(40000);		// its HELLO to NC 1, unanswered
+	out_n = 0;
+	e = (otar_member_t){ .id = nc1, .rank = 1, .flags = OTAR_M_REVOKED };
+	memcpy(e.pub, pub1, 32);
+	memset(&m, 0, sizeof m);
+	m.rank = 2;
+	otar_member_pack(&e, m.rec);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ROSTER, &m, buf));
+	run(3000);
+	ui_svc_net_view(&nv);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_ASKED && nv.pend);
+	CHECK(ui_svc_net_accept(true) == UI_NET_OK);
+	run(3000);
+	CHECK(otar_roster_find(nc1, &e) && (e.flags & OTAR_M_REVOKED));
+	// A new entry ranked 1 from NC 2 (not a take over): refused as before
+	other_member(9, &x, pub9, km9);
+	e = (otar_member_t){ .id = x, .rank = 1 };
+	memcpy(e.pub, pub9, 32);
+	memset(&m, 0, sizeof m);
+	m.rank = 2;
+	otar_member_pack(&e, m.rec);
+	setup(0);
+	roster_add(nc1, 1, pub1);
+	roster_add(PEER_ID, 2, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(3000);
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ROSTER, &m, buf));
+	run(3000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && !otar_roster_find(x, &e));
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -7941,6 +7990,7 @@ int main(void)
 	test_far_behind();
 	test_sayhello_member();
 	test_left();
+	test_missed_takeover_roster();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);

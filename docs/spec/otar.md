@@ -2059,3 +2059,18 @@ at a sector's end, start and round the ring: about 700 cut points each, defaults
 The one window left is the wipe's own: when the power-safe way fails (a sector that won't erase), `settings_scrub`
 erases the whole ring and saves the settings after, because the wipe's promise (no old copy left) comes first. Leave's
 scrub has no such fallback: it fails, stays owed (36) and is tried again.
+
+### 43.6 A member never learnt of a take over (found on air)
+
+On the bench on 2026-11-30 a member that missed a take over (net control 1 cut off, net control 2 took over) got net
+control 2's roster and refused the take over's entry, so it never asked its user and went on holding net control 1 as
+its authority. The rule of 2026-11-24 that refuses a roster entry ranked above its sender (10: a backup can't add or
+rank a net control above itself) was checked before the take over's own case, and a take over's entry is ranked above
+its sender by its nature. Since that day no member that missed a take over could learn of it, and no host test had a
+member get one. The rule now passes the take over's entry (the same DMR ID and public key, the same rank, marked revoked,
+from a net control ranked below it), which is asked about as before (10); any other entry ranked above its sender is
+still refused. With 43.1 this closes the gap: the member asks for the roster, gets the take over and asks its user.
+
+Tests: `otarEngineTest` (`test_missed_takeover_roster`: the member asking the lost net control for keys gets the take
+over's entry, answers ASKED and, accepted, revokes it; a new entry ranked 1 from net control 2 is still refused). The new
+check fails with the fix taken out.

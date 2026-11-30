@@ -1759,7 +1759,10 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	// Ranks (otar.md 10): no entry ranked above its sender, no change to the sender's own entry, and only net
 	// control 1 gives or changes a rank. So a backup net control can't make itself net control 1, or add one, and
 	// then revoke the real one without the question a take over asks
-	bool above = ok && e->rank != 0 && e->rank < nc.rank;
+	// A take over's own entry is ranked above its sender by its nature (the lost net control): it is asked about, not
+	// refused. Until 2026-11-30 this rule (2026-11-24) refused it, and no member that missed a take over ever learnt
+	// of it (found on air)
+	bool above = ok && !takeover && e->rank != 0 && e->rank < nc.rank;
 	bool own = ok && e->id == src && !same;
 	// The authority is the best-ranked net control not revoked (net control 1 until a take over): only it gives or
 	// changes ranks, adds entries or changes a public key. And nobody un-revokes over the air: a radio revoked stays
