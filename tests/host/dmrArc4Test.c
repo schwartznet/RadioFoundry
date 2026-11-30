@@ -232,6 +232,7 @@ static void test_roundtrip(void)
 		uint32_t word[3] = { 0, 0, 0 };
 
 		dmrAesSetKey(&st, 0, arc4 ? DMR_ARC4_ALG : DMR_AES_ALG_AES256, 1, arc4 ? key : aes);
+		dmrAesSetTx(&st, 0);	// our overs use the TX key alone
 		for (uint8_t i = 0; i < 6; i++) {
 			uint8_t clear[27], v[27];
 			struct dmr_crypt_pos pos = { .alg = arc4 ? DMR_ARC4_ALG : DMR_AES_ALG_AES256, .key_id = 1,

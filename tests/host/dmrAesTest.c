@@ -435,9 +435,9 @@ static void test_rx_any_key(void)
 	// Clearing wipes every slot, the expanded key and the IV, and keeps the sequence
 	dmrAesClearKeys(&rx);
 	CHECK(!dmrAesHasKeys(&rx) && rx.tx_slot == -1 && rx.aes_slot == -1 && rx.seq == &tx_seq, "cleared");
-	static const uint8_t zero[sizeof rx.keys + sizeof rx.aes] = { 0 };
+	static const uint8_t zero[sizeof rx.keys + sizeof rx.u] = { 0 };
 
-	CHECK(memcmp(rx.keys, zero, sizeof rx.keys) == 0 && memcmp(&rx.aes, zero, sizeof rx.aes) == 0,
+	CHECK(memcmp(rx.keys, zero, sizeof rx.keys) == 0 && memcmp(&rx.u, zero, sizeof rx.u) == 0,
 	      "key bytes wiped");
 }
 
@@ -695,6 +695,8 @@ static void test_data(void)
 	CHECK(!dmrAesDataCrypt(&st, DMR_AES_DATA_ALG, 7, m1, data, sizeof data), "no key");
 	CHECK(memcmp(data, plain, sizeof data) == 0, "refused crypts leave the data as it was");
 	CHECK(!dmrAesDataCrypt(NULL, DMR_AES_DATA_ALG, 7, m1, data, sizeof data), "no state");
+}
+
 // A captured AES-128 test call of our own from a radio of another make (algorithm 0x24, key ID 0x62, a throwaway
 // key published with it, MI F51D2701), its first three superframes: each frame's 49 parameter bits as received
 // (after the FEC decode, bit 0 most significant) and as they decrypt. The scheme is 5.1's with a 16-octet key: the
