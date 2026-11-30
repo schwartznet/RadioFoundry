@@ -1367,6 +1367,18 @@ static void test_zeroize_nc(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
 	run(500);
 	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_WIPED);
+	// ... but not once LATE_MS has passed since the last try's wait: the ID is no longer listened for
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), PEER_ID, false) == UI_NET_OK);
+	run(90000);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_NO_ANSWER && out_open(0, &first));
+	run(310000);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_NO_ANSWER);
 
 	// Refused (its Remote wipe off): shown as refused
 	CHECK(ui_svc_net_wipe(v_now(), PEER_ID, false) == UI_NET_OK);
@@ -2222,6 +2234,55 @@ static void test_sanitize_net(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
 	run(2000);
 	CHECK(wipe_alls == wa0 + 1 && !(live.otar_net.flags & OTAR_NET_IN));	// (its wipe ends the net, and the view)
+
+	// A member's WIPED that comes after its tries (the radio wiped, its answer lost: it can't answer again, the review's
+	// 3): counted as wiped, and soon after the run this radio's own wipe follows
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	out_n = 0;
+	w0 = wipes;
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_OK);
+	run(1000);
+	otar_msg_t first;
+	CHECK(out_open(0, &first) && first.type == OTAR_ZEROIZE);
+	run(70000);
+	ui_svc_net_wipe_net_view(&w);
+	CHECK(!w.on && w.tried && w.failed == 1 && w.no_ans[0] == PEER_ID && wipes == w0);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_REFUSED;	// not a late REFUSED
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	ui_svc_net_wipe_net_view(&w);
+	CHECK(w.failed == 1 && wipes == w0);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	ui_svc_net_wipe_net_view(&w);
+	CHECK(wipes == w0 + 1);	// this radio's own wipe (it ends the net, and with it the view)
+
+	// ... and long after the run: counted, but this radio (in use meanwhile) is not wiped by it
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	out_n = 0;
+	w0 = wipes;
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_OK);
+	run(1000);
+	CHECK(out_open(0, &first) && first.type == OTAR_ZEROIZE);
+	run(150000);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_WIPED;
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	ui_svc_net_wipe_net_view(&w);
+	CHECK(w.failed == 0 && w.wiped == 1 && wipes == w0);
 }
 
 // ===================== In a net the net decides (otar.md 40): the permissions stay on, a member's turned off by an older

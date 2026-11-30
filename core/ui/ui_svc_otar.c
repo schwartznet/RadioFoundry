@@ -698,6 +698,8 @@ static struct {
 		uint8_t total, wiped, failed;
 		uint32_t cur;		// the member eng.zz is asking (0 none)
 		uint32_t no_ans[UI_WN_SHOW];	// the first members that didn't answer (or refused)
+		uint32_t no_nums[UI_WN_SHOW][ZZ_TRIES];	// ... their tries' message numbers: a late WIPED still counts
+		uint32_t ended_at;	// the last member done (wn_late)
 	} wn;
 	// A member: when it last told each net control counter's sender its number was old (fresh_or_tell; mask: ever)
 	uint8_t oos_mask;
@@ -907,6 +909,9 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 #define LOC_GAP_MS	10000u	// a member answers one net control's LOCATE at most this often (on_locate)
 #define ZZ_SEND_MS	60000u	// a member wiping: its ACK's send given this long (the transport's own limit is 10 s)
 #define ZZ_SAVE_MS	3000u	// ... and the save of the wipe's mark, before the ACK goes, this long
+#define LATE_MS		300000u	// a net control takes a WIPED, SILENT or SPEAKING this long after its last try's wait
+				// (the radio can't answer again once it has acted); then the ID is no longer listened for
+#define WN_GRACE_MS	60000u	// Sanitize the net: a late WIPED this soon after the last member still wipes this radio
 #define ZZ_AGAIN_MS	2500u	// ... and its second copy this long after the first (a repeater's hang time between)
 #define OOS_GAP_MS	300000u	// a member says "old message number" to one net control at most this often (7.6)
 #define MSGNUM_SKIP_MAX	65536u	// a net control skips its numbers past a member's at most this far (oos_got)
@@ -1285,6 +1290,55 @@ static bool zz_num(uint32_t msgnum)
 		if (eng.zz.nums[i] == msgnum && msgnum != 0)
 			return true;
 	return false;
+}
+
+// A net control: a wipe or a silence shown as unanswered still listened for (LATE_MS after its last try's wait)
+static bool zz_late(uint32_t now)
+{
+	return eng.zz.state == UI_ZZ_NO_ANSWER && (uint32_t)(now - eng.zz.ack_by) < LATE_MS;
+}
+
+static bool sil_late(uint32_t now)
+{
+	return eng.sil.state == UI_SIL_NO_ANSWER && (uint32_t)(now - eng.sil.ack_by) < LATE_MS;
+}
+
+// Sanitize the net: which of the members kept as not answering src is (its index), while a late WIPED from it still
+// counts (the run going on, or LATE_MS after it ended); -1 none
+static int wn_late(uint32_t src, uint32_t now)
+{
+	if (src == 0 || !(eng.wn.on || (eng.wn.tried && (uint32_t)(now - eng.wn.ended_at) < LATE_MS)))
+		return -1;
+	unsigned kept = eng.wn.failed < UI_WN_SHOW ? eng.wn.failed : UI_WN_SHOW;
+	for (unsigned j = 0; j < kept; j++)
+		if (eng.wn.no_ans[j] == src)
+			return (int)j;
+	return -1;
+}
+
+static bool wn_num(int j, uint32_t msgnum)
+{
+	for (unsigned i = 0; i < ZZ_TRIES; i++)
+		if (msgnum != 0 && eng.wn.no_nums[j][i] == msgnum)
+			return true;
+	return false;
+}
+
+// ... its WIPED came: wiped, not failed. The last one so, soon after the run ended: this radio's own wipe, as when every
+// member answered at once (wn_step); later the operator may be using this radio, so it is only counted
+static void wn_got_late(int j, uint32_t now)
+{
+	unsigned kept = eng.wn.failed < UI_WN_SHOW ? eng.wn.failed : UI_WN_SHOW;
+	for (unsigned k = (unsigned)j; k + 1u < kept; k++) {
+		eng.wn.no_ans[k] = eng.wn.no_ans[k + 1u];
+		memcpy(eng.wn.no_nums[k], eng.wn.no_nums[k + 1u], sizeof eng.wn.no_nums[k]);
+	}
+	eng.wn.no_ans[kept - 1u] = 0;
+	memset(eng.wn.no_nums[kept - 1u], 0, sizeof eng.wn.no_nums[kept - 1u]);
+	eng.wn.failed--;
+	eng.wn.wiped++;
+	if (!eng.wn.on && eng.wn.tried && eng.wn.failed == 0 && (uint32_t)(now - eng.wn.ended_at) < WN_GRACE_MS)
+		(void)ui_svc_net_wipe_net_self();
 }
 
 static void tek_job(void *ctx)
@@ -2601,8 +2655,8 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	// before its MAC can be checked, so a stream of forged ones (any member's ID as the source) can't tie up this radio
 	bool want = msg[2] == OTAR_ACK &&
 		    ((rk != NULL && rk->cur != 0xFF && rk->m[rk->cur].id == src) || (eng.ros.waiting && eng.ros.dst == src) ||
-		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || ((eng.zz.waiting || eng.zz.state == UI_ZZ_NO_ANSWER) && eng.zz.id == src) ||
-		     ((eng.sil.waiting || eng.sil.state == UI_SIL_NO_ANSWER) && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
+		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || ((eng.zz.waiting || zz_late(now)) && eng.zz.id == src) || wn_late(src, now) >= 0 ||
+		     ((eng.sil.waiting || sil_late(now)) && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
 	     (eng.loc.waiting && eng.loc.id == src));	// a LOCATE's "old message number"
 	// (A wipe shown unconfirmed still takes its member's ACK: the WIPED may come late. One ID only, and each forged one
 	// needs a transmission of its own)
@@ -2659,8 +2713,17 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	// A ZEROIZE's: wiped, or refused (its Remote wipe off, or this radio not above it)
 	// The WIPED may answer an earlier try, and come after the last try's wait (a radio that has wiped can't answer
 	// again: found in the field through a repeater, it showed "no answer")
+	// Sanitize the net: a member counted as not answering whose WIPED comes late (the review's 3)
+	int wj = wn_late(src, now);
+	if (m.type == OTAR_ACK && wj >= 0 && m.result == OTAR_ACK_WIPED && wn_num(wj, m.echo)) {
+		wn_got_late(wj, now);
+		if (eng.zz.id == src)
+			eng.zz.state = UI_ZZ_WIPED;
+		rk_drop_id(src);
+		return;
+	}
 	if (m.type == OTAR_ACK && src == eng.zz.id && eng.zz.id != 0 &&
-	    (eng.zz.waiting || (eng.zz.state == UI_ZZ_NO_ANSWER && m.result == OTAR_ACK_WIPED)) && zz_num(m.echo)) {
+	    (eng.zz.waiting || (zz_late(now) && m.result == OTAR_ACK_WIPED)) && zz_num(m.echo)) {
 		eng.zz.waiting = false;
 		eng.zz.state = m.result == OTAR_ACK_WIPED ? UI_ZZ_WIPED : UI_ZZ_REFUSED;
 		// Wiped: it holds no key pair, so it is out of an open rekey run (it was tried every minute until the
@@ -2673,8 +2736,7 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	// The answer may be to an earlier try, and come after the last try's wait: a radio that went silent answers no
 	// later try (found through a repeater: "no answer", though it had gone silent)
 	if (m.type == OTAR_ACK && src == eng.sil.id && eng.sil.id != 0 &&
-	    (eng.sil.waiting || (eng.sil.state == UI_SIL_NO_ANSWER &&
-				 (m.result == OTAR_ACK_SILENT || m.result == OTAR_ACK_SPEAKING))) &&
+	    (eng.sil.waiting || (sil_late(now) && (m.result == OTAR_ACK_SILENT || m.result == OTAR_ACK_SPEAKING))) &&
 	    sil_num(m.echo)) {
 		eng.sil.waiting = false;
 		eng.sil.state = m.result == OTAR_ACK_SILENT ? UI_SIL_ON : m.result == OTAR_ACK_SPEAKING ? UI_SIL_OFF :
@@ -4961,8 +5023,10 @@ static __attribute__((noinline)) void wn_step(const radio_view_t *v)
 		if (eng.zz.id == eng.wn.cur && eng.zz.state == UI_ZZ_WIPED) {
 			eng.wn.wiped++;
 		} else {
-			if (eng.wn.failed < UI_WN_SHOW)
+			if (eng.wn.failed < UI_WN_SHOW) {
 				eng.wn.no_ans[eng.wn.failed] = eng.wn.cur;
+				memcpy(eng.wn.no_nums[eng.wn.failed], eng.zz.nums, sizeof eng.wn.no_nums[0]);
+			}
 			eng.wn.failed++;
 		}
 		eng.wn.cur = 0;
@@ -4982,6 +5046,7 @@ static __attribute__((noinline)) void wn_step(const radio_view_t *v)
 	}
 	eng.wn.on = false;
 	eng.wn.tried = true;
+	eng.wn.ended_at = hal_millis();
 	if (eng.wn.failed == 0)
 		(void)ui_svc_net_wipe_net_self();
 }
