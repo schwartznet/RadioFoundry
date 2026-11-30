@@ -4504,6 +4504,50 @@ static void test_new_net_keys(void)
 	memset(&view.ch, 0, sizeof view.ch);
 }
 
+// The roster to a member just added: not the revoked members' entries, each a message and a minute of tries through a
+// repeater (found on air 2026-11-30). A revoked net control's still goes. And the run's result leaves the Net screen
+// after an hour, showing its age till then
+static void test_join_run_skips_revoked(void)
+{
+	uint32_t b, c, d;
+	uint8_t pub[32], km[32];
+	otar_member_t e;
+	otar_msg_t r;
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, &b, pub, km);
+	roster_add(b, 0, pub);
+	other_member(2, &c, pub, km);
+	roster_add(c, 2, pub);
+	other_member(3, &d, pub, km);
+	roster_add(d, 0, pub);
+	roster_revoke(b);	// a revoked member
+	roster_revoke(c);	// a revoked net control
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_roster_send(PEER_ID) == UI_NET_OK);
+	run(300000);
+	bool got_b = false, got_c = false, got_d = false;
+	for (int i = 0; i < out_n; i++) {
+		if (!out_open(i, &r) || r.type != OTAR_ROSTER || !otar_member_unpack(r.rec, OTAR_ROSTER_REC, &e))
+			continue;
+		got_b |= e.id == b;
+		got_c |= e.id == c;
+		got_d |= e.id == d;
+	}
+	CHECK(!got_b && got_c && got_d);
+	ui_roster_view_t rv;
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.on && rv.done && rv.age_s < 300);
+	run(50u * 60u * 1000u);
+	ui_svc_net_roster_view(&rv);
+	CHECK(rv.done && rv.age_s >= 50u * 60u);
+	run(15u * 60u * 1000u);
+	ui_svc_net_roster_view(&rv);
+	CHECK(!rv.done);
+}
+
 // Joining a net (otar.md 6): the roster is that net's alone, not the last net's with one more
 static void test_join_roster(void)
 {
@@ -6965,6 +7009,13 @@ static void test_time_results(void)
 	ui_svc_net_time_view(&tv);
 	CHECK(!tv.on && tv.sent == 0 && tv.failed == 2);
 	send_state = OTAR_SEND_SENT;
+	// Shown an hour, then gone
+	run(30u * 60u * 1000u);
+	ui_svc_net_time_view(&tv);
+	CHECK(tv.shown && tv.age_s >= 30u * 60u);
+	run(31u * 60u * 1000u);
+	ui_svc_net_time_view(&tv);
+	CHECK(!tv.shown);
 }
 
 // ===================== a new key every hour for years (otar.md 36)
@@ -7600,6 +7651,7 @@ int main(void)
 	test_join_plain_makes_net_channel();
 	test_revoke_queued();
 	test_revoke_untold_restart();
+	test_join_run_skips_revoked();
 	test_view_walks();
 	test_new_net_keys();
 	test_zeroize_member();

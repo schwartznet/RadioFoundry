@@ -6148,6 +6148,16 @@ msgid ", not delivered "
 msgstr ", non consegnati "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_AGO_SEP"
+msgid ", "
+msgstr ", "
+
+#: core/ui/ui_menus.c
+msgctxt "NET_AGO_MIN"
+msgid " min ago"
+msgstr " min fa"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
 msgid "Sending the time"
 msgstr "Invio dell'ora"

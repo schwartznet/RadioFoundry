@@ -6150,6 +6150,16 @@ msgid ", not delivered "
 msgstr "，未送达 "
 
 #: core/ui/ui_menus.c
+msgctxt "NET_AGO_SEP"
+msgid ", "
+msgstr "，"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_AGO_MIN"
+msgid " min ago"
+msgstr " 分钟前"
+
+#: core/ui/ui_menus.c
 msgctxt "NET_TIME_SENT"
 msgid "Sending the time"
 msgstr "正在发送时间"

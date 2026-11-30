@@ -10317,6 +10317,16 @@ static void net_fp(sbuf_t *b, const uint8_t fp[3])
 	sb_str(b, t);
 }
 
+// A run's result line on the Net screen: how long ago it ended, from a minute on (the engine drops it after an hour)
+static void net_age(sbuf_t *b, uint32_t age_s)
+{
+	if (age_s < 60u)
+		return;
+	sb_str(b, TR(NET_AGO_SEP, ", "));
+	sb_u32(b, age_s / 60u, 1);
+	sb_str(b, TR(NET_AGO_MIN, " min ago"));
+}
+
 static const char *net_body(void)
 {
 	ui_net_view_t n;
@@ -10562,6 +10572,8 @@ static const char *net_body(void)
 			sb_str(&b, TR(NET_GO_NO_CHAN, ", no channel there "));
 			sb_u32(&b, r.no_chan, 1);
 		}
+		if (!r.on)
+			net_age(&b, r.age_s);
 	}
 	ui_time_view_t tv;
 	ui_svc_net_time_view(&tv);
@@ -10574,6 +10586,8 @@ static const char *net_body(void)
 			sb_str(&b, TR(NET_TIME_FAILED, ", not delivered "));
 			sb_u32(&b, tv.failed, 1);
 		}
+		if (!tv.on)
+			net_age(&b, tv.age_s);
 	}
 	return id_body;
 }

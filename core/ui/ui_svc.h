@@ -232,6 +232,7 @@ typedef struct {
 	uint16_t no_chan;
 	uint16_t sent, failed;	// entries a member took; entries that got no answer after the tries
 	uint16_t asked;		// entries a member is asking its user about (a take over)
+	uint32_t age_s;		// done: seconds since it ended (shown an hour, then done goes false)
 } ui_roster_view_t;
 void ui_svc_net_roster_view(ui_roster_view_t *r);
 // Phase 4 (otar.md 10, 7.5). Member i's flags (UI_NET_M_*, otar_net.h OTAR_M_*), 0 when there is none
@@ -326,6 +327,7 @@ uint8_t ui_svc_net_send_time(const radio_view_t *v);
 typedef struct {
 	bool shown, on;
 	uint16_t sent, failed;
+	uint32_t age_s;		// not on: seconds since it ended (shown an hour)
 } ui_time_view_t;
 void ui_svc_net_time_view(ui_time_view_t *r);
 // A net control: rekey every `days` days (0 by hand; otar.md 9), the first that many days from now by the clock.

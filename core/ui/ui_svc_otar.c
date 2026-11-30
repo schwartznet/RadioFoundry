@@ -619,6 +619,7 @@ static struct {
 		uint32_t ack_by;
 		uint16_t sent, failed, asked;
 		uint32_t sent_num;	// the message number of the ROSTER waiting for its ACK
+		uint32_t done_at;	// when it ended (done): its result is shown for STATUS_KEEP_MS
 	} ros;
 	// Revokes not told to the net yet: stored at once with OTAR_M_UNTOLD, each told by a run of its own when no other
 	// run goes on (ui_svc_net_revoke, untold_step). Until 2026-11-29 a second revoke was refused for as long as the
@@ -716,6 +717,7 @@ static struct {
 	// ... their results, for the Net screen after Send the time (tm_show): TIMEs delivered and not, one in the transport
 	uint16_t tm_sent, tm_failed;
 	bool tm_inflight, tm_show;
+	uint32_t tm_done_at;	// when its last TIME was answered or given up (0 while it runs)
 	// A net control: INVENTORY to send, and what the member answered (otar.md 9)
 	uint32_t inv_to;
 	struct {
@@ -3078,6 +3080,11 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 		return false;
 	if (eng.ros.only == 0)
 		return true;
+	// A member just added: every entry but the revoked members'. Each is a message of its own, a minute and more of
+	// tries through a repeater (found on air 2026-11-30: three revoked bench radios held the channel after a join), and
+	// a radio not on its roster is refused all the same. A revoked net control's is sent: it ranks the net's controls
+	if (d->id == eng.ros.only && (e->flags & OTAR_M_REVOKED) && e->rank == 0)
+		return false;
 	return e->id != own && ((d->id == eng.ros.only) != (e->id == eng.ros.only));
 }
 
@@ -3111,6 +3118,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		if (otar_roster_window(eng.ros.dst_i, d, 1, &total) != 1) {
 			eng.ros.on = false;	// every member done
 			eng.ros.done = true;
+			eng.ros.done_at = now;
 			if (eng.ros.one)
 				eng.untold_done = eng.ros.only;	// a revoke's run: told (untold_step)
 			if (eng.ros.move) {	// 7.13: every member told, this radio follows last
@@ -4852,6 +4860,16 @@ uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num)
 	return UI_NET_OK;
 }
 
+// A run's result on the Net screen: its age in s (*age_s), and true once it is older than STATUS_KEEP_MS and goes.
+// Until 2026-11-30 "Roster: 0 sent, no answer 4" stayed for as long as the radio was on, hours after it mattered
+#define STATUS_KEEP_MS	(60u * 60u * 1000u)
+static bool status_old(uint32_t at, uint32_t *age_s)
+{
+	uint32_t age = hal_millis() - at;
+	*age_s = age / 1000u;
+	return age >= STATUS_KEEP_MS;
+}
+
 void ui_svc_net_roster_view(ui_roster_view_t *r)
 {
 	memset(r, 0, sizeof *r);
@@ -4860,6 +4878,8 @@ void ui_svc_net_roster_view(ui_roster_view_t *r)
 	r->move = eng.ros.move;
 	r->no_chan = eng.ros.no_chan;
 	r->done = eng.ros.done;
+	if (r->done && status_old(eng.ros.done_at, &r->age_s))
+		r->done = false;	// an old result goes from the Net screen
 	r->sent = eng.ros.sent;
 	r->failed = eng.ros.failed;
 	r->asked = eng.ros.asked;
@@ -5359,6 +5379,7 @@ static uint8_t time_start(const radio_view_t *v)
 	eng.tm_sent = 0;
 	eng.tm_failed = 0;
 	eng.tm_show = false;
+	eng.tm_done_at = 0;
 	return UI_NET_OK;
 }
 
@@ -5377,8 +5398,12 @@ void ui_svc_net_time_view(ui_time_view_t *r)
 	memset(r, 0, sizeof *r);
 	if (!eng.tm_show)
 		return;
-	r->shown = true;
 	r->on = eng.tm_left != 0 || eng.tm_inflight;
+	if (!r->on && eng.tm_done_at == 0) {
+		uint32_t t = hal_millis();
+		eng.tm_done_at = t != 0 ? t : 1u;	// the run just ended (0 means running)
+	}
+	r->shown = r->on || !status_old(eng.tm_done_at, &r->age_s);
 	r->sent = eng.tm_sent;
 	r->failed = eng.tm_failed;
 }
