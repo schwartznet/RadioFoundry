@@ -110,9 +110,12 @@ On a net control:
 | Roster | The members. Pick one for its actions (below) |
 | Roll call | Asks every member, in turn, which key it holds |
 | Send roster | Sends the roster to every member |
-| Send the time | Sets every member's clock from this one |
+| Send the time | Sets every member's clock from this one. The Net screen then says how many radios took it: "Time: 2 delivered" |
 | Net channel | Makes the channel this radio is on the net's channel. Members away from it show `OFF NET` on Home |
 | Move net | Moves the whole net to another channel (below) |
+
+The result of Send roster, Net channel, Move net and Send the time stays at the top of the Net screen for an hour,
+with its age ("5 sent, 12 min ago").
 
 ## One member's actions
 

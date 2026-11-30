@@ -1944,6 +1944,14 @@ net control's own, `OTAR_M_UNTOLD` (0x02 in the roster record's flags, never sen
 looks for a marked entry, runs it, and clears the mark once the run is over (`untold_step`); its member screen says
 "Net not told yet" meanwhile. There is no limit on waiting revokes.
 
+**Found later on 2026-11-30, through the repeater.** A member that answers "wiped" has its old inventory answer
+dropped (`inv_forget`). Send the time on the Net screen counts its TIMEs a member's radio link-ACKed and not
+(`ui_svc_net_time_view`); the automatic ones at a rekey or a HELLO aren't counted. A member just added is sent no
+revoked member's entry (each was a message and its tries through the repeater; a revoked net control's still goes, it
+ranks the net's controls). The roster run's and Send the time's results show their age and go after an hour
+(`status_old`). A link response repeated by the repeater (a lone header carried on for about 12 frames) is dropped
+within 1 s of its last copy ([dmr-data.md](dmr-data.md), `data.rx_response_repeats`).
+
 **Speed.** The authority is found from one walk of the roster (`otar_roster_each`) and kept until the roster
 changes (`codeplug_kv_serial`) or 2 s: the Net screen asked for it many times a draw, each a walk per member, and the
 net control's UI task stayed in flash reads past the watchdog's 3 s.
