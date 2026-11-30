@@ -68,6 +68,13 @@ over the air.
 
 The order of steps 2 and 3 doesn't matter. On a simplex channel the radios use their lowest power for the exchange.
 
+A radio with nothing set up (new, or wiped by **Sanitize**) can join too, on a plain DMR channel or the VFO: it saves an
+AES channel named `NET` and the net's number (for example `NET 0E95`) on the same frequencies, says "Net channel
+saved", goes to it and takes the net's key there. The channel it joined on is left as it was.
+
+If the net control says "The other radio isn't joining: pick Net > Join a net on it", the new radio was on **Receive a
+key**, which takes no join: start again with **Join a net**.
+
 **Through a repeater:** it works, but keep the radios apart (another room or farther): next to each other, the
 repeater's output drowns the receiving radio. From a car, a handheld inside the car may need a few tries; hold it near
 a window or stop.
@@ -121,8 +128,13 @@ While a radio is in the net, these remote actions are always allowed: on the mem
 locate** and **Remote silence** read "On" and can't be turned off. **Leave the net** (hold **OK**) is the way out; a
 revoked radio gets the switches back.
 
-A revoked radio shows "Must join again" on the roster. Revoking tells every member, one at a time: a second revoke
-waits until that is done ("Busy: the roster is going out").
+A revoked radio shows "Must join again" on the roster. Revoking tells every member, one at a time. A second revoke
+made meanwhile takes effect on the net control at once and is told to the net after the first; only for a moment,
+while the roster is being written, does it say "Busy: the roster is going out".
+
+A radio told to go silent, or to zeroize or sanitize, can't answer once it has, so its last reply can be lost: the
+member screen then says "sent, unconfirmed" (for silence "on sent, unconfirmed", and the row reads **On?**: **OK** then
+sends off). A silenced radio shows `SIL` on Home.
 
 ## Moving the net
 
@@ -158,8 +170,6 @@ NC 1 is lost", then **Accept the take over** or **Refuse the take over**, the la
 
 ## Known limits
 
-- A radio wiped by **Sanitize** can't rejoin over the air yet: it has no key system left to put the net's key in
-  ("The receiver can't store that kind of key"). Load its codeplug with a computer, then join.
-- After a remote **Sanitize** the net control may show "no answer" even though the radio was wiped: its last reply is
-  sent just before it erases itself and can be lost.
+- Through a repeater, the net control and the members must each reach the repeater's input: a net control indoors
+  may need a window or a better antenna.
 - DM-32UV only, in this test build.
