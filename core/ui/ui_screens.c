@@ -542,6 +542,16 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 #endif
 	if (v->aprs_tx)
 		mw = "FM";
+	color_t mcol = sfg;
+#if CONFIG_RADIO_SILENCE
+	// Radio silence is never left unsaid: with no room for SIL after the mode (a DM-32's strip, its GPS mark and
+	// battery percent beside it), SIL in the mode's place. Found on the bench 2026-11-29: a silenced DM-32 showed no SIL
+	bool sil_mode = v->silence && !strip_fits(f, x + gfx_text_width(f, mw), rx, TR(TOP_CHIP_SILENCE, "SIL"));
+	if (sil_mode) {
+		mw = TR(TOP_CHIP_SILENCE, "SIL");
+		mcol = swarn;
+	}
+#endif
 #if CONFIG_OTAR
 	// Off the net's channel (otar.md 35), for as long as it lasts: a new key isn't heard here. After the mode where
 	// both fit, else in the mode's place (the chips name the mode's settings; a strip with room for three letters
@@ -555,6 +565,10 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		away = TR(TOP_CHIP_NET_AWAY_SHORT, "NET?");
 #endif
 	bool alone = false;
+#if CONFIG_RADIO_SILENCE
+	if (away != NULL && sil_mode && !strip_fits(f, x + gfx_text_width(f, mw), rx, away))
+		away = NULL;	// SIL in the mode's place keeps it: silence before the net's channel
+#endif
 	if (away != NULL && !strip_fits(f, x + gfx_text_width(f, mw), rx, away)) {
 		if (x + gfx_text_width(f, away) + f->w / 2 > rx)
 			away = TR(TOP_CHIP_NET_AWAY_SHORT, "NET?");
@@ -562,15 +576,15 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		if (!alone)
 			away = NULL;
 	}
-	int lx = alone ? x - f->w : gfx_text(f, x, ty, mw, sfg);
+	int lx = alone ? x - f->w : gfx_text(f, x, ty, mw, mcol);
 	if (away != NULL)
 		lx = gfx_text(f, lx + f->w, ty, away, swarn);
 #else
-	int lx = gfx_text(f, x, ty, mw, sfg);
+	int lx = gfx_text(f, x, ty, mw, mcol);
 #endif
 #if CONFIG_RADIO_SILENCE
 	// Radio silence first: the one word that says the radio won't answer or beacon (radio-silence.md 4)
-	if (v->silence && strip_fits(f, lx, rx, TR(TOP_CHIP_SILENCE, "SIL")))
+	if (v->silence && !sil_mode && strip_fits(f, lx, rx, TR(TOP_CHIP_SILENCE, "SIL")))
 		lx = gfx_text(f, lx + f->w, ty, TR(TOP_CHIP_SILENCE, "SIL"), swarn);
 	else
 #endif
