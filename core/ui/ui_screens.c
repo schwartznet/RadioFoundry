@@ -548,6 +548,12 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 	// would never say it), shorter when the padlock and other marks leave no room for that; the other words follow
 	// where there is room
 	const char *away = s->net_away ? TR(TOP_CHIP_NET_AWAY, "OFF NET") : NULL;
+#if CONFIG_RADIO_SILENCE
+	// Radio silence goes before it: OFF NET took the room SIL needed (found on the bench, a silenced radio off the
+	// net's channel showed no SIL)
+	if (away != NULL && v->silence)
+		away = TR(TOP_CHIP_NET_AWAY_SHORT, "NET?");
+#endif
 	bool alone = false;
 	if (away != NULL && !strip_fits(f, x + gfx_text_width(f, mw), rx, away)) {
 		if (x + gfx_text_width(f, away) + f->w / 2 > rx)

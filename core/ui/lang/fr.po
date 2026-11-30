@@ -6328,6 +6328,21 @@ msgid "sending"
 msgstr "envoi en cours"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_SIL_MAYBE"
+msgid "On?"
+msgstr "Oui ?"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_SIL_ON_UNCONFIRMED"
+msgid "on sent, unconfirmed"
+msgstr "activation envoyée, non confirmée"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_SIL_OFF_UNCONFIRMED"
+msgid "off sent, unconfirmed"
+msgstr "désactivation envoyée, non confirmée"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_SIL_IS"
 msgid "Silence: "
 msgstr "Silence : "

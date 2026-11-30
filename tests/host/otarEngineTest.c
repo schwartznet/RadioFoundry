@@ -1438,6 +1438,12 @@ static void test_silence_remote_member(void)
 	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_SILENT && r.echo == m.msgnum);
 	CHECK(!radio_silence_flag && sil_sets == 0);	// not before the ACK has gone
 	send_state = OTAR_SEND_SENT;
+	// ... and the same SILENT again a moment on (once silent it answers no try: one lost ACK left "no answer", found
+	// through a repeater), then silence
+	run(1000);
+	CHECK(!radio_silence_flag && out_n == 1);
+	run(2000);
+	CHECK(out_n == 2 && outbox[1].len == outbox[0].len && memcmp(outbox[1].m, outbox[0].m, outbox[0].len) == 0);
 	run(1000);
 	CHECK(radio_silence_flag && sil_sets == 1 && (live.otar_sil & SETTINGS_OSIL_BY_NC));
 	ui_svc_net_view(&nv);
@@ -1445,21 +1451,21 @@ static void test_silence_remote_member(void)
 	// Silent: another SILENCE on gets no answer
 	deliver(PEER_ID, ENGINE_ID, false, buf, silence_msg(1, buf, &m));
 	run(1000);
-	CHECK(out_n == 1);
+	CHECK(out_n == 2);
 	// Off: the net control's silence ends, then SPEAKING
 	deliver(PEER_ID, ENGINE_ID, false, buf, silence_msg(0, buf, &m));
 	run(1000);
 	CHECK(!radio_silence_flag && !(live.otar_sil & SETTINGS_OSIL_BY_NC));
-	CHECK(out_n == 2 && last_out(&r) && r.result == OTAR_ACK_SPEAKING && r.echo == m.msgnum);
+	CHECK(out_n == 3 && last_out(&r) && r.result == OTAR_ACK_SPEAKING && r.echo == m.msgnum);
 	// The user's own silence: a SILENCE off never ends it, and nothing is answered under it
 	radio_silence_flag = true;
 	deliver(PEER_ID, ENGINE_ID, false, buf, silence_msg(0, buf, &m));
 	run(1000);
-	CHECK(radio_silence_flag && out_n == 2);
+	CHECK(radio_silence_flag && out_n == 3);
 	// A silence the net control turned on that the user ended: not the net control's any more
 	radio_silence_flag = false;
 	deliver(PEER_ID, ENGINE_ID, false, buf, silence_msg(1, buf, &m));
-	run(2000);
+	run(5000);
 	CHECK(radio_silence_flag && (live.otar_sil & SETTINGS_OSIL_BY_NC));
 	radio_silence_flag = false;	// the user turns it off
 	run(500);
@@ -1529,7 +1535,26 @@ static void test_silence_remote_nc(void)
 	int n = 0;
 	for (int i = 0; i < out_n; i++)
 		n += out_open(i, &r) && r.type == OTAR_SILENCE;
-	CHECK(n == 3 && ui_svc_net_silence_state(PEER_ID, &asked) == UI_SIL_NO_ANSWER);
+	CHECK(n == 3 && ui_svc_net_silence_state(PEER_ID, &asked) == UI_SIL_NO_ANSWER && asked);
+	// ... then the SILENT to the first try comes late (a radio that went silent answers no later try): on
+	otar_msg_t first;
+	CHECK(out_open(0, &first) && first.type == OTAR_SILENCE);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_SILENT;
+	m.echo = first.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_silence_state(PEER_ID, &asked) == UI_SIL_ON && asked);
+	// Off for a radio whose on went unanswered (the UI sends off then): taken as asked
+	CHECK(ui_svc_net_silence(v_now(), PEER_ID, false) == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_SILENCE && r.on == 0);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_SPEAKING;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_silence_state(PEER_ID, &asked) == UI_SIL_OFF && !asked);
 	// Refused
 	CHECK(ui_svc_net_silence(v_now(), PEER_ID, true) == UI_NET_OK);
 	run(1000);

@@ -11034,10 +11034,11 @@ static void nm_item(uint16_t i, ui_item_t *it)
 		// the body says how it was removed
 		sb_str(&b, TR(NM_REVOKED, "revoked"));
 	} else if (i == NM_SILENCE) {
-		// What OK asks next: on, unless the last answer was on
+		// What was asked last: On, Off; "On?" for an on unanswered (it may be silent: OK then sends off)
 		bool asked;
 		uint8_t st = ui_svc_net_silence_state(id, &asked);
-		sb_str(&b, st == UI_SIL_ON || (st == UI_SIL_SENDING && asked) ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
+		sb_str(&b, st == UI_SIL_NO_ANSWER && asked ? TR(NM_SIL_MAYBE, "On?") :
+			   st == UI_SIL_ON || (st == UI_SIL_SENDING && asked) ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 	}
 	item_num(it, (uint16_t)(i + 1u));
 }
@@ -11159,7 +11160,10 @@ static const char *nm_body(void)
 		sb_str(&b, TR(NM_SIL_IS, "Silence: "));
 		sb_str(&b, sil == UI_SIL_SENDING ? TR(NM_WIPE_SENDING, "sending") :
 			   sil == UI_SIL_ON ? TR(NET_ON, "On") : sil == UI_SIL_OFF ? TR(NET_OFF, "Off") :
-			   sil == UI_SIL_REFUSED ? TR(NM_WIPE_REFUSED, "refused") : TR(NM_KEYS_NO_ANSWER, "no answer"));
+			   sil == UI_SIL_REFUSED ? TR(NM_WIPE_REFUSED, "refused") :
+			   // A radio that went silent answers no later try: not "no answer"
+			   asked ? TR(NM_SIL_ON_UNCONFIRMED, "on sent, unconfirmed") :
+			   TR(NM_SIL_OFF_UNCONFIRMED, "off sent, unconfirmed"));
 	}
 	// A silent revoke (7.12): how it went
 	uint8_t sr = ui_svc_net_silent_revoke_state(id);
@@ -11243,7 +11247,9 @@ static void nm_do(uint16_t i)
 	case NM_SILENCE: {
 		bool asked;
 		uint8_t st = ui_svc_net_silence_state(id, &asked);
-		bool on = !(st == UI_SIL_ON || (st == UI_SIL_SENDING && asked));
+		// An on that went unanswered is taken as on: OK sends off. Until 2026-11-29 it sent on again, and a radio
+		// that had gone silent couldn't be given its voice back (found through a repeater)
+		bool on = !(st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked));
 		res = ui_svc_net_silence(v, id, on);
 		ui_toast(res == UI_NET_OK ? (on ? TR(NM_SIL_ON_SENT, "Silence on sent") : TR(NM_SIL_OFF_SENT, "Silence off sent")) :
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));

@@ -93,6 +93,7 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "tx_deny=%s\n", deny_key(v->tx_deny));
 	dl_text(t, "data_deny=%s\npacket_deny=%s\n", deny_key(v->data_deny), deny_key(v->packet_deny));
 	dl_text(t, "can_tx=%u\n", board_can_tx() ? 1u : 0u);
+	dl_text(t, "silence=%u\n", v->silence ? 1u : 0u);	// radio silence (docs/spec/radio-silence.md)
 	{
 		tx_limit_info_t l;
 		tx_limit_get(&l, NULL, 0);

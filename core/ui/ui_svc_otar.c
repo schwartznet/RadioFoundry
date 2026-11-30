@@ -658,6 +658,7 @@ static struct {
 	bool zz_boot;		// the settings were looked at for a wipe owed from before a restart (again when the net opens)
 	uint32_t zz_hold_by;
 	// A net control: the SILENCE asked for (ui_svc_net_silence, 7.11), sent up to SIL_TRIES times until its ACK comes
+#define SIL_TRIES	3u	// ... then shown as unconfirmed
 	struct {
 		uint32_t id;		// the member (0 none)
 		uint8_t state;		// UI_SIL_*
@@ -665,7 +666,13 @@ static struct {
 		bool send, waiting;
 		uint8_t tries;
 		uint32_t sent_num, ack_by;
+		uint32_t nums[SIL_TRIES];	// every try's message number: an answer to an earlier one counts too
 	} sil;
+	// A member going silent: its SILENT sent a second time first (as a wipe's WIPED, zz_again): once silent it answers
+	// no try, so one lost ACK left the net control showing "no answer" (found through a repeater, 2026-11-29)
+	uint8_t sil_ack[OTAR_ACK_LEN];
+	uint8_t sil_again;
+	uint32_t sil_again_at, sil_ack_to;
 	// A member: a SILENCE on taken, its ACK built; silence starts once the transport has let the ACK go (nothing is
 	// sent under it), or by this time
 	bool sil_due;
@@ -894,7 +901,6 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 }
 
 #define ROS_TRIES	3u	// a roster entry no ACK came for is sent this many times, then counted as failed
-#define SIL_TRIES	3u	// ... and a SILENCE
 #define SR_TRIES	3u	// ... and a silent revoke's REKEY
 #define OTAR_RESET_MS	600000u	// a radio takes the authority's reset this long after it joined by key fill (7.12)
 #define LOC_TRIES	3u	// ... and a LOCATE
@@ -1260,6 +1266,15 @@ static bool fresh_or_tell(const radio_view_t *v, const otar_net_t *n, uint32_t s
 		eng.oos_mask = (uint8_t)(eng.oos_mask | (1u << slot));
 		eng.oos_at[slot] = now;
 	}
+	return false;
+}
+
+// A net control: whether msgnum is one of the SILENCE tries sent to eng.sil.id
+static bool sil_num(uint32_t msgnum)
+{
+	for (uint8_t i = 0; i < eng.sil.tries && i < SIL_TRIES; i++)
+		if (eng.sil.nums[i] == msgnum && msgnum != 0)
+			return true;
 	return false;
 }
 
@@ -1885,6 +1900,12 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 	if (result == OTAR_ACK_SILENT) {
 		eng.sil_due = true;
 		eng.sil_by = now + ZZ_SEND_MS;
+		eng.sil_again = 0;
+		if (eng.out_len == OTAR_ACK_LEN) {
+			memcpy(eng.sil_ack, eng.out, OTAR_ACK_LEN);	// the same message again: the net control takes one
+			eng.sil_ack_to = src;
+			eng.sil_again = 1;
+		}
 	}
 }
 
@@ -2566,6 +2587,8 @@ static __attribute__((noinline)) void sil_send(const radio_view_t *v, const otar
 	otar_addr_t a = { v->dmr.own_id, to };
 	out_set(to, false, otar_silence_build(eng.out, &a, eng.kmac, m));
 	eng.sil.sent_num = m->msgnum;
+	if (eng.sil.tries < SIL_TRIES)
+		eng.sil.nums[eng.sil.tries] = m->msgnum;
 	eng.sil.waiting = true;
 	eng.sil.tries++;
 	eng.sil.ack_by = now + ACK_WAIT_MS;
@@ -2579,7 +2602,7 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	bool want = msg[2] == OTAR_ACK &&
 		    ((rk != NULL && rk->cur != 0xFF && rk->m[rk->cur].id == src) || (eng.ros.waiting && eng.ros.dst == src) ||
 		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || ((eng.zz.waiting || eng.zz.state == UI_ZZ_NO_ANSWER) && eng.zz.id == src) ||
-		     (eng.sil.waiting && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
+		     ((eng.sil.waiting || eng.sil.state == UI_SIL_NO_ANSWER) && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
 	     (eng.loc.waiting && eng.loc.id == src));	// a LOCATE's "old message number"
 	// (A wipe shown unconfirmed still takes its member's ACK: the WIPED may come late. One ID only, and each forged one
 	// needs a transmission of its own)
@@ -2647,7 +2670,12 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		return;
 	}
 	// A SILENCE's: on, off, or refused (its Remote silence off, or this radio not above it)
-	if (m.type == OTAR_ACK && eng.sil.waiting && src == eng.sil.id && m.echo == eng.sil.sent_num) {
+	// The answer may be to an earlier try, and come after the last try's wait: a radio that went silent answers no
+	// later try (found through a repeater: "no answer", though it had gone silent)
+	if (m.type == OTAR_ACK && src == eng.sil.id && eng.sil.id != 0 &&
+	    (eng.sil.waiting || (eng.sil.state == UI_SIL_NO_ANSWER &&
+				 (m.result == OTAR_ACK_SILENT || m.result == OTAR_ACK_SPEAKING))) &&
+	    sil_num(m.echo)) {
 		eng.sil.waiting = false;
 		eng.sil.state = m.result == OTAR_ACK_SILENT ? UI_SIL_ON : m.result == OTAR_ACK_SPEAKING ? UI_SIL_OFF :
 				UI_SIL_REFUSED;
@@ -4128,8 +4156,21 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	}
 	// A member: radio silence a net control turned on, once its ACK has gone (on_silence). A silence the net control
 	// turned on that the user ended meanwhile isn't the net control's any more
-	if (eng.sil_due && ((eng.out_len == 0 && !eng.sending) || (int32_t)(now - eng.sil_by) >= 0)) {
+	bool sil_gone = eng.out_len == 0 && !eng.sending;
+	if (eng.sil_due && sil_gone && eng.sil_again == 1 && (int32_t)(now - eng.sil_by) < 0) {
+		eng.sil_again = 2;
+		eng.sil_again_at = now + ZZ_AGAIN_MS;
+	} else if (eng.sil_due && sil_gone && eng.sil_again == 2 && (int32_t)(now - eng.sil_again_at) >= 0 &&
+		   (int32_t)(now - eng.sil_by) < 0) {
+		memcpy(eng.out, eng.sil_ack, OTAR_ACK_LEN);
+		eng.out_len = OTAR_ACK_LEN;
+		eng.out_dst = eng.sil_ack_to;
+		eng.out_group = false;
+		eng.sil_again = 0;
+	} else if (eng.sil_due && ((sil_gone && eng.sil_again == 0) || (int32_t)(now - eng.sil_by) >= 0)) {
 		eng.sil_due = false;
+		eng.sil_again = 0;
+		crypto_wipe(eng.sil_ack, sizeof eng.sil_ack);
 		sil_set(true);
 		changed = true;
 	} else if (!eng.sil_due && !radio_silent() && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_BY_NC) != 0u) {

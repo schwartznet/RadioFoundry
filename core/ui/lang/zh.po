@@ -6330,6 +6330,21 @@ msgid "sending"
 msgstr "发送中"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_SIL_MAYBE"
+msgid "On?"
+msgstr "开？"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_SIL_ON_UNCONFIRMED"
+msgid "on sent, unconfirmed"
+msgstr "已发送开启，未确认"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_SIL_OFF_UNCONFIRMED"
+msgid "off sent, unconfirmed"
+msgstr "已发送关闭，未确认"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_SIL_IS"
 msgid "Silence: "
 msgstr "静默: "
