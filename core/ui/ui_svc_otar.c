@@ -3263,8 +3263,28 @@ static __attribute__((noinline)) void ch_send(const radio_view_t *v, const otar_
 
 // Joined: Remote wipe and Share location on (otar.md 7.5, 7.7), as every net control's other remote controls are; the
 // user may turn them off
+#if CONFIG_DMR_AES
+enum { JC_NONE, JC_SAVING, JC_SAVED, JC_FAILED, JC_WAIT, JC_GAVE_UP };
+#endif
+
+// What a join left half done belongs to that join: a net channel being made (not a save still running, which ends by
+// itself), a member's SILENT copy still to go and the silence after it (the review's 1 and 4)
+static void join_state_reset(void)
+{
+#if CONFIG_DMR_AES
+	if (eng.jc.state != JC_SAVING) {
+		eng.jc.state = JC_NONE;
+		eng.jc.at = 0;
+	}
+#endif
+	eng.sil_due = false;
+	eng.sil_again = 0;
+	crypto_wipe(eng.sil_ack, sizeof eng.sil_ack);
+}
+
 void ui_svc_net_joined(void)
 {
+	join_state_reset();
 	eng.manage_due = true;
 	uint32_t now = hal_millis();
 	eng.joined_at = now != 0 ? now : 1u;	// the authority's reset taken for a while (7.12)
@@ -3280,7 +3300,6 @@ void ui_svc_net_joined(void)
 // its active one, as Net keys > Manage keys does. Its HELLO then tells the net control which key it holds, and the net
 // control sends the net's active key if that isn't it (9). On another channel it stays unmanaged
 #if CONFIG_DMR_AES
-enum { JC_NONE, JC_SAVING, JC_SAVED, JC_FAILED, JC_WAIT, JC_GAVE_UP };
 #define JC_WAIT_MS	30000u	// a saved net channel not tuned to by then (in no zone, or the user went elsewhere): given up
 #define JC_RETRY_MS	3000u	// ... asked again this often meanwhile: the radio drops a channel change while it transmits
 				// (found on the bench: the join's first messages went out just then) or before it has
@@ -3308,6 +3327,18 @@ static void jc_job(void *ctx)
 		ch.timeslot = eng.jc.ts;
 		ch.power = eng.jc.power;
 	}
+	// One already here (a join before, on the same frequencies): gone to again, not saved twice (the review's 6)
+	uint16_t top = codeplug_channel_count();
+	for (uint16_t k = 1; ok && k <= top; k++) {
+		static channel_t c;
+		if (codeplug_channel(k, &c) && c.mode == RADIO_MODE_DMR && c.kind == CODEPLUG_KIND_DMR_AES &&
+		    c.system == system && c.aes_ref != 0 && otar_ckr(c.aes_ref) == 1u && c.rx_hz == ch.rx_hz &&
+		    c.tx_hz == ch.tx_hz && c.color_code == ch.color_code && c.timeslot == ch.timeslot) {
+			eng.jc.num = k;
+			__atomic_store_n(&eng.jc.state, JC_SAVED, __ATOMIC_RELEASE);
+			return;
+		}
+	}
 	if (ok) {
 		static const char hex[] = "0123456789ABCDEF";
 		memset(ch.name, 0, sizeof ch.name);
@@ -3321,7 +3352,8 @@ static void jc_job(void *ctx)
 		ok = codeplug_set_channel(num, &ch);
 	}
 	eng.jc.num = ok ? num : 0u;
-	eng.jc.state = ok ? JC_SAVED : JC_FAILED;
+	// num before state: the UI task reads num once it sees the state (the review's 2)
+	__atomic_store_n(&eng.jc.state, ok ? JC_SAVED : JC_FAILED, __ATOMIC_RELEASE);
 }
 #endif
 
@@ -3387,6 +3419,10 @@ static void manage_joined(const radio_view_t *v)
 			return;		// saving
 		}
 	}
+	// A save still running is left to end (it writes the state): its result is dropped at the next join or close
+	// (jc_reset), never taken for another join's (the review's 2)
+	if (eng.jc.state == JC_SAVING)
+		return;
 	eng.jc.state = JC_NONE;
 	eng.jc.at = 0;
 #endif
@@ -3932,6 +3968,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				crypto_wipe(eng.out, sizeof eng.out);
 				eng.out_len = 0;
 			}
+			join_state_reset();
 			rk_free();
 			if (eng.rc != NULL)
 				vPortFree(eng.rc);	// Check all members' answers go with the net
@@ -3987,7 +4024,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	if (eng.zz_wipe) {
 		bool gone = eng.out_len == 0 && !eng.sending;
 		if (gone && eng.zz_again == 1) {
-			eng.zz_again = silenced(&n) ? 0u : 2u;	// under radio silence nothing goes: no second copy to wait for
+			eng.zz_again = radio_silent() ? 0u : 2u;	// under radio silence nothing goes: no second copy to wait for
 			eng.zz_again_at = now + ZZ_AGAIN_MS;
 		} else if (gone && eng.zz_again == 2 && (int32_t)(now - eng.zz_again_at) >= 0 &&
 			   (int32_t)(now - eng.zz_wipe_by) < 0) {

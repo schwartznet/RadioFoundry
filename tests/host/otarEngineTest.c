@@ -1145,6 +1145,15 @@ static void test_join_plain_makes_net_channel(void)
 	view.ch = chans[1];
 	run(2000);
 	CHECK(!otar_on(&keys));		// a join later starts it again (manage_joined is for the join)
+	// Joined again on the VFO: the net channel saved before is gone to again, not saved twice (the review's 6)
+	view.vfo = true;
+	view.channel_number = 0;
+	view.ch = chans[1];
+	view.ch.kind = CODEPLUG_KIND_NONE;
+	ev0 = ev_n;
+	ui_svc_net_joined();
+	run(1000);
+	CHECK(chans_n == 1 && ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && ev_last.ok && ev_last.index == 1);
 
 	// No system number free: nothing saved, said once, the radio stays unmanaged
 	setup(0);
@@ -1162,6 +1171,17 @@ static void test_join_plain_makes_net_channel(void)
 	ui_svc_net_joined();
 	run(35000);
 	CHECK(chans_n == 1 && ev_n == ev0 + 1 && ev_last.kind == UI_EV_NET_CHAN_MADE && !ev_last.ok && !otar_on(&keys));
+	// "No room", then a channel freed and joined again at once: saved now, not skipped as the last join's (the
+	// review's 1: the state left from that join made this one give up without a word)
+	ev0 = ev_n;
+	ui_svc_net_joined();
+	run(2000);
+	CHECK(chans_n == 1 && ev_n == ev0 + 1 && !ev_last.ok);	// still no system: said again
+	sys_make = 2;
+	ev0 = ev_n;
+	ui_svc_net_joined();
+	run(1000);
+	CHECK(chans_n == 2 && ev_n == ev0 + 1 && ev_last.ok && ev_last.index == 2);
 	sys_make = 2;
 	memset(&view.ch, 0, sizeof view.ch);
 	view.channel_number = 0;
@@ -1417,6 +1437,39 @@ static int silence_msg(uint8_t on, uint8_t *buf, otar_msg_t *m)
 	m->rank = 1;
 	m->on = on;
 	return build(OTAR_SILENCE, m, buf);
+}
+
+// A member that leaves while its SILENT copy is still to go (the review's 4): the copy and the silence after it go with
+// the net, not into the next net
+static void test_silence_left_pending(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(25000);
+	radio_silence_flag = false;
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	out_n = 0;
+	send_state = OTAR_SEND_SENT;
+	deliver(PEER_ID, ENGINE_ID, false, buf, silence_msg(1, buf, &m));
+	run(1000);
+	CHECK(out_n == 1 && !radio_silence_flag);	// the first SILENT gone, the copy waits
+	live.otar_net.flags = 0;	// left
+	saved = live;
+	run(500);
+	live.otar_net.flags = OTAR_NET_IN;	// in a net again
+	saved = live;
+	ui_svc_net_joined();
+	int before = out_n;
+	run(6000);
+	CHECK(!radio_silence_flag);
+	int silents = 0;
+	for (int i = before; i < out_n; i++) {
+		otar_msg_t r;
+		silents += out_open(i, &r) && r.type == OTAR_ACK && r.result == OTAR_ACK_SILENT;
+	}
+	CHECK(silents == 0);
 }
 
 static void test_silence_remote_member(void)
@@ -7321,6 +7374,7 @@ int main(void)
 	test_zeroize_nc();
 	test_wipe_radio();
 	test_silence_remote_member();
+	test_silence_left_pending();
 	test_silence_remote_nc();
 	test_silent_revoke_member();
 	test_silent_revoke_nc();
