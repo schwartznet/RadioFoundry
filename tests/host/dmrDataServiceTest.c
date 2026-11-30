@@ -1359,8 +1359,21 @@ static void testIpTx(void)
 	CHECK(dmrDataServiceSendIP(false, RADIO_A, DMR_DATA_IP_OURS, DMR_DATA_IP_OURS, DMR_IP_TTL_DEFAULT, DMR_IP_PROTO_UDP, ipL4, sizeof(ipL4)));
 	runMainTask(SEND_MS);
 	CHECK(lastTx[lastTxCount - 1].dataType == DMR_TYPE_RATE_3_4 && (txHeader()->payload[1] >> 4) == DMR_SAP_IP);
-	runMainTask(3 * DMR_IPC_RESPONSE_MS);
+	runMainTask(3 * DMR_IPC_RESPONSE_RMO_MS);
 	CHECK(dmrDataServiceIpResult() == DMR_REQ_FAILED && txLists - lists == 2);
+	// Through a repeater the answer is waited for DMR_IPC_RESPONSE_RMO_MS (found on air: ACKs after 3 s, the packet
+	// already failed): one 3.5 s after the transmission ends ends the packet, before any retry, and is timed
+	lists = txLists;
+	CHECK(dmrDataServiceSendIP(false, RADIO_A, DMR_DATA_IP_OURS, DMR_DATA_IP_OURS, DMR_IP_TTL_DEFAULT, DMR_IP_PROTO_UDP, ipL4, sizeof(ipL4)));
+	runMainTask(SEND_MS);
+	int ns2 = (txHeader()->payload[9] >> 4) & 7;
+	runMainTask(3500);
+	CHECK(txLists - lists == 1 && dmrDataServiceIpBusy());
+	respond(RADIO_A, DMR_SAP_IP, DMR_RESPONSE_ACK(ns2), NULL);
+	CHECK(dmrDataServiceIpResult() == DMR_REQ_OK && txLists - lists == 1);
+	dmrDataStats_t stRmo;
+	dmrDataServiceGetStats(&stRmo);
+	CHECK(stRmo.ipCnfAckMsLast >= 3000 && stRmo.ipCnfAckMsLast <= 4000 && stRmo.ipCnfAckMsMax >= stRmo.ipCnfAckMsLast);
 	ch.rmo = false;
 
 	// Never confirmed to a group (a packet of the air MTU does go confirmed: testIpAirMtu)
@@ -1381,8 +1394,8 @@ static void testIpTx(void)
 	ch.canTransmit = true;
 
 	dmrDataServiceGetStats(&st);
-	CHECK(st.ipPackets - st0.ipPackets == 11 && st.ipSent - st0.ipSent == 8 && st.ipFailed - st0.ipFailed == 3);
-	CHECK(st.ipConfirmed - st0.ipConfirmed == 8 && st.ipCnfAcks - st0.ipCnfAcks == 6 && st.ipCnfSacks - st0.ipCnfSacks == 1);
+	CHECK(st.ipPackets - st0.ipPackets == 12 && st.ipSent - st0.ipSent == 9 && st.ipFailed - st0.ipFailed == 3);
+	CHECK(st.ipConfirmed - st0.ipConfirmed == 9 && st.ipCnfAcks - st0.ipCnfAcks == 7 && st.ipCnfSacks - st0.ipCnfSacks == 1);
 	CHECK(st.ipCnfNacks - st0.ipCnfNacks == 1 && st.ipCnfResyncs - st0.ipCnfResyncs == 1 && st.ipCnfTooLong - st0.ipCnfTooLong == 0);
 	CHECK(st.ipCnfTimeouts - st0.ipCnfTimeouts == DMR_IPC_TRIES_DEFAULT + 3 && st.ipCnfFailed - st0.ipCnfFailed == 3);
 	CHECK(st.ipCnfRetries - st0.ipCnfRetries == 2 + (DMR_IPC_TRIES_DEFAULT - 1) + 1);

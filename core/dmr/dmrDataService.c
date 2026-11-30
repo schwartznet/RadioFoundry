@@ -471,6 +471,9 @@ static struct
 	uint64_t blocks;					// a selective retry's blocks (0: all of them)
 	uint32_t since;						// taken / due
 	uint32_t due;
+	uint32_t txEnd;						// the last transmission's end (the ACK's time, the debug link)
+	uint32_t lastDst;					// ... and the packet's, kept after it ends: a late ACK is timed too
+	uint8_t lastNs, lastSap;
 	// Unconfirmed packets to the same destination after this one, in the same transmission (SendIPChain)
 	uint8_t more;
 	struct
@@ -1006,7 +1009,11 @@ static void ipTxDone(bool ok)
 		return;
 	}
 	ipx.state = IPX_WAITING;// a list that didn't go out counts as a try: waited out like one without a response
-	ipx.due = now + (ok ? DMR_IPC_RESPONSE_MS : 500);
+	ipx.due = now + (ok ? (channel.rmo ? DMR_IPC_RESPONSE_RMO_MS : DMR_IPC_RESPONSE_MS) : 500);
+	ipx.txEnd = now;
+	ipx.lastDst = ipx.dst;
+	ipx.lastNs = ipx.ns;
+	ipx.lastSap = ipx.sap;
 }
 
 // A response packet to us: true when it answers our confirmed packet (TS 102 361-1 Table 8.3, -3 Table 5.7)
@@ -1037,6 +1044,8 @@ static bool ipResponse(const dmrDataPacket_t *packet)
 				return false;// not the ACK of this packet
 			}
 			stats.ipCnfAcks++;
+			stats.ipCnfAckMsLast = now - ipx.txEnd;
+			stats.ipCnfAckMsMax = stats.ipCnfAckMsLast > stats.ipCnfAckMsMax ? stats.ipCnfAckMsLast : stats.ipCnfAckMsMax;
 			if (late && (ipx.state == IPX_SENDING) && !txRunning)
 			{
 				txPending = false;// the retry it made needless
@@ -2547,6 +2556,11 @@ static void handlePacket(const dmrDataPacket_t *packet)
 		}
 		// Kept for the debug link: a response we didn't take shows why (an ACK on air that never ended a try)
 		stats.ipCnfOther++;
+		if ((ipx.state == IPX_IDLE) && (packet->src == ipx.lastDst) && (packet->sap == ipx.lastSap) &&
+				(DMR_RESPONSE_CLASS(packet->response) == 0) && ((packet->response & 0x07) == ipx.lastNs))
+		{
+			stats.ipCnfLateMsLast = now - ipx.txEnd;
+		}
 		stats.ipCnfOtherLast = packet->response | ((uint32_t)(packet->sap & 0x0F) << 8) | ((uint32_t)(ipx.sap & 0x0F) << 12) |
 								((uint32_t)(ipx.ns & 0x07) << 16) | ((packet->src == ipx.dst) ? (1UL << 19) : 0) |
 								((uint32_t)(ipx.state & 0x03) << 20) | (ipx.confirmed ? (1UL << 22) : 0);

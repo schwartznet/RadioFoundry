@@ -46,6 +46,9 @@ typedef struct
 #define DMR_IPC_TRIES_MAX			8
 #define DMR_IPC_RESPONSE_MS			3000		// T_RspnsWait: our transmission over to the response (through a hotspot
 													// the answer comes from the network: dmr-data.md 12.4)
+#define DMR_IPC_RESPONSE_RMO_MS		4500		// ... through a repeater: the answer waits for the repeater and its
+													// own wake. Found on air 2026-11-29: 12 ACKs came after the last
+													// try's 3 s, the packet already reported failed
 
 // What the service needs to know about the channel, from its host at every tick
 typedef struct
@@ -225,6 +228,9 @@ typedef struct
 	uint32_t ipCnfOther;					// responses to us that didn't answer our confirmed packet
 	uint32_t ipCnfOtherLast;				// ... the last: response octet 7:0, its SAP 11:8, ours 15:12, our N(S)
 											// 18:16, its source ours 19, our state 21:20 (3 waiting), confirmed 22
+	uint32_t ipCnfAckMsLast;				// an ACK taken: ms from the end of the transmission it answered
+	uint32_t ipCnfAckMsMax;					// ... the longest
+	uint32_t ipCnfLateMsLast;				// an ACK of our last packet after it ended (too late): ms from its last try
 	// Confirmed data to us
 	uint32_t rxSacksSent;					// selective ACKs asking for bad or lost blocks
 	uint32_t rxNacksSent;					// NACKs (every block good, the CRC-32 not)
