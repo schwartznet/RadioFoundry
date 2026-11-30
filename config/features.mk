@@ -25,19 +25,19 @@ CONFIG_DMR_PRIVACY ?= $(CONFIG_DMR)
 # Key check and Stored keys; docs/spec/key-check.md). Lists privacy key slots and traffic keys, where the build has them
 CONFIG_KEY_CHECK ?= y
 # key fill between radios over DMR data: X25519, a six-digit code the users compare, the key sent encrypted and
-# authenticated (Tools > Key fill: Receive a key, Send a key; docs/spec/key-fill.md). Needs DMR and KEY_CHECK
+# authenticated (Tools > Keys: Receive a key, Send a key; docs/spec/key-fill.md). Needs DMR and KEY_CHECK
 CONFIG_KEY_FILL ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_KEY_CHECK),n)
 # AES-256 voice encryption, the DMRA scheme (PI header ALG 0x25, docs/spec/dmr-voice.md 5.1): calls with a PI header
 # decrypted, and our overs encrypted, on channels bound to a traffic key in the codeplug. Needs DMR_PRIVACY (its AMBE
 # FEC helpers)
 CONFIG_DMR_AES ?= $(CONFIG_DMR_PRIVACY)
 # group key fill: one radio broadcasts a stored AES-256 key to every radio listening on the same AES channel; each
-# receiver shows the sender and check value and saves it under a key ID of its user's choice (Tools > Key fill >
+# receiver shows the sender and check value and saves it under a key ID of its user's choice (Tools > Keys >
 # Receive group key, Send a key > Send to group; docs/spec/group-key-fill.md). Needs KEY_FILL and DMR_AES
 CONFIG_GROUP_KEY_FILL ?= $(if $(and $(filter y,$(CONFIG_KEY_FILL)),$(filter y,$(CONFIG_DMR_AES))),y,n)
 # OTAR keysets: a managed AES system's active, next and previous keys, the changeover by clock or by hand, the
 # previous key erased after the overlap; phase 2: the radio's X25519 key pair, a net's roster, joining in person by
-# key fill (Tools > Key fill > Net keys, Net; docs/spec/otar.md). Needs DMR_AES and KEY_FILL
+# key fill (Tools > Keys > Rekey, Net; docs/spec/otar.md). Needs DMR_AES and KEY_FILL
 CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_FILL))),y,n)
 # talker alias decode and TX of our radio name (needs DMR)
 CONFIG_DMR_TALKER_ALIAS ?= $(CONFIG_DMR)
@@ -225,7 +225,7 @@ CONFIG_UI_SETTINGS ?= y
 # emergency wipe: a 4-digit wipe code and # on Home or while locked erases the keys (and by default the codeplug) from
 # the flash and RAM, then restarts (Settings > Privacy; docs/spec/zeroize.md). Needs UI_SETTINGS (the code is set there)
 CONFIG_ZEROIZE ?= $(CONFIG_UI_SETTINGS)
-# key PIN: an optional 4-8 digit PIN typed before Settings > Privacy or Tools > Key fill opens (docs/spec/key-pin.md).
+# key PIN: an optional 4-8 digit PIN typed before Settings > Privacy or Tools > Keys opens (docs/spec/key-pin.md).
 # On with the settings menu wherever DMR privacy (the key store, and key fill with it) is. Needs UI_SETTINGS and
 # DMR_PRIVACY (the PIN is set in Settings > Privacy)
 CONFIG_KEY_PIN ?= $(if $(and $(filter y,$(CONFIG_UI_SETTINGS)),$(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)

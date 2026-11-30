@@ -48,9 +48,9 @@ static const struct { const char *name, *script; } gallery[] = {
 #endif
 #if CONFIG_OTAR
 	// A member off its net's channel: OFF NET on the status strip (otar.md 35), alone and with radio silence
-	{ "home_off_net", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000" },
+	{ "home_off_net", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000" },
 #if CONFIG_RADIO_SILENCE
-	{ "home_off_net_silence", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
+	{ "home_off_net_silence", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
 		"silencekey wait:2500" },
 #endif
 #endif
@@ -189,20 +189,20 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "settings_privacy_check", "ok 7 4 ok down ok 1 ok down" },	// Key check (key-check.md 4)
 	{ "stored_keys", "ok 7 4 ok down ok 1 ok down down ok" },	// Stored keys: a slot and a traffic key
 #if CONFIG_KEY_FILL
-	// Key fill (key-fill.md 9): Tools > Key fill, the receiver ready, the codes to compare, the key stored; the sender's
+	// Key fill (key-fill.md 9): Tools > Keys, the receiver ready, the codes to compare, the key stored; the sender's
 	// ID entry
-	{ "key_fill_menu", "ok 6 up ok" },
-	{ "key_fill_ready", "ok 6 up ok 1 kf:full" },
-	{ "key_fill_compare", "ok 6 up ok 1 kf:full kf:peer" },
-	{ "key_fill_done", "ok 6 up ok 1 kf:full kf:peer ok kf:peer" },
-	{ "key_send", "ok 6 up ok 2 ok 9 9 9 1 2 3 4" },
-	{ "group_key_listen", "gk:aes ok 6 up ok 3" },	// Receive group key (group-key-fill.md 7)
-	{ "group_key_got", "gk:aes ok 6 up ok 3 gk:got" },
-	{ "group_key_sent", "gk:aes ok 6 up ok 2 ok down ok gk:copy gk:copy gk:copy gk:copy" },
-	{ "key_gen", "gk:aes ok 6 up ok 4" },	// Generate a key: the new key's check value (group-key-fill.md 8)
+	{ "key_fill_menu", "ok 6 0" },
+	{ "key_fill_ready", "ok 6 0 1 kf:full" },
+	{ "key_fill_compare", "ok 6 0 1 kf:full kf:peer" },
+	{ "key_fill_done", "ok 6 0 1 kf:full kf:peer ok kf:peer" },
+	{ "key_send", "ok 6 0 2 ok 9 9 9 1 2 3 4" },
+	{ "group_key_listen", "gk:aes ok 6 0 3" },	// Receive group key (group-key-fill.md 7)
+	{ "group_key_got", "gk:aes ok 6 0 3 gk:got" },
+	{ "group_key_sent", "gk:aes ok 6 0 2 ok down ok gk:copy gk:copy gk:copy gk:copy" },
+	{ "key_gen", "gk:aes ok 6 0 4" },	// Generate a key: the new key's check value (group-key-fill.md 8)
 #if CONFIG_OTAR
 	// Net keys (otar.md 8): keyset 1 with key 1, key 77 next at 15:05 by the clock
-	{ "net_keys", "utc:2611231405 aeschan ok 6 up ok 5 ok 1 7 7 ok 2 2" },
+	{ "net_keys", "utc:2611231405 aeschan ok 6 0 5 ok 1 7 7 ok 2 2" },
 #endif
 #endif
 	{ "settings_privacy_wipe", "wipecode:2468 ok 7 4 down down down down down down down" },	// the wipe rows (zeroize.md 3.1)
@@ -325,7 +325,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 		"battery:5 long:quick" },
 	{ "w_fm_marks", "down quick 5 7 1 back battery:100" },
 #if CONFIG_OTAR
-	{ "w_status_marks_off_net", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
+	{ "w_status_marks_off_net", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
 		"msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 gps:fix power:3 battery:100 long:quick" },
 #endif
 	{ "w_tx", "power:3 pttdown" },
@@ -390,30 +390,30 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_hotspot", "hotspot:on" },
 #if CONFIG_OTAR
 	// A net control's member screen with every line it can show: a wipe's answer, two keysets, a location (otar.md 7.7)
-	{ "w_net_member_location", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_member_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 1 down ok 3 long:ok 4 5 loc:pos back" },
-	{ "w_net_location", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 1 down ok 5 loc:pos" },
-	{ "w_net_member_asking", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_member_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 1 down ok 5" },
 	// A member's Net screen: Share location under Remote wipe
-	{ "w_net_member_rows", "ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back" },
+	{ "w_net_member_rows", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back" },
 	// Roll call (otar.md 30.2): asking, then the longest answers (another key, behind, OK with the next keyset)
-	{ "w_net_rollcall_asking", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_rollcall_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 8" },
-	{ "w_net_rollcall_other", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_rollcall_other", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 8 rc:other" },
-	{ "w_net_rollcall_behind", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_rollcall_behind", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 8 rc:behind" },
-	{ "w_net_rollcall_next", "aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+	{ "w_net_rollcall_next", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 8 rc:next" },
 	// Every key, net and key PIN screen, its rows scrolled to the end and each question open: a label or a body cut
 	// short shows here (otar.md 12, key-pin.md 7)
-#define SIM_NC	"aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
-#define SIM_MB	"ok 6 up ok 6 2 kf:full kf:peer ok kf:peer back"
-	{ "key_fill_menu_end", "ok 6 up ok" DOWN12 },
-	{ "net_none", "ok 6 up ok 6" },
-	{ "net_starting", "ok 6 up ok 6 1" },
+#define SIM_NC	"aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
+#define SIM_MB	"ok 6 0 6 2 kf:full kf:peer ok kf:peer back"
+	{ "key_fill_menu_end", "ok 6 0" DOWN12 },
+	{ "net_none", "ok 6 0 6" },
+	{ "net_starting", "ok 6 0 6 1" },
 	{ "net_mb_end", SIM_MB DOWN12 },
 	{ "net_mb_away", SIM_MB " nethello netaway" },
 	{ "net_mb_leave", SIM_MB " 7" },
@@ -450,13 +450,13 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "net_member_silence", SIM_NC " 1 down ok 7 wait:6000" },
 	{ "net_member_sremove", SIM_NC " 1 down ok 8" },
 	{ "net_member_sremoved", SIM_NC " 1 down ok 8 long:ok wait:6000" DOWN12 },
-	{ "net_keys_off", "aeschan ok 6 up ok 5" },
-	{ "net_keys_on", "aeschan ok 6 up ok 5 ok" DOWN12 },
-	{ "net_keys_ask_now", "aeschan ok 6 up ok 5 ok 1 7 7 ok 3" },
-	{ "net_keys_ask_drop", "aeschan ok 6 up ok 5 ok 1 7 7 ok 4" },
-	{ "net_keys_ask_off", "aeschan ok 6 up ok 5 ok 1 7 7 ok up ok" },
-	{ "net_keys_entry", "aeschan ok 6 up ok 5 ok 1 7" },
-	{ "net_keys_clock", "aeschan ok 6 up ok 5 ok 1 7 7 ok 5 2 6" },
+	{ "net_keys_off", "aeschan ok 6 0 5" },
+	{ "net_keys_on", "aeschan ok 6 0 5 ok" DOWN12 },
+	{ "net_keys_ask_now", "aeschan ok 6 0 5 ok 1 7 7 ok 3" },
+	{ "net_keys_ask_drop", "aeschan ok 6 0 5 ok 1 7 7 ok 4" },
+	{ "net_keys_ask_off", "aeschan ok 6 0 5 ok 1 7 7 ok up ok" },
+	{ "net_keys_entry", "aeschan ok 6 0 5 ok 1 7" },
+	{ "net_keys_clock", "aeschan ok 6 0 5 ok 1 7 7 ok 5 2 6" },
 	{ "banner_net_away", SIM_MB " long:back netawaysaid" },
 	{ "banner_net_moved", SIM_MB " long:back netmoved:5" },
 	{ "banner_net_moved_none", SIM_MB " long:back netmoved:0" },

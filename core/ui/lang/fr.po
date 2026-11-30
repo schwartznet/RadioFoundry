@@ -3738,14 +3738,14 @@ msgid "Diagnostics"
 msgstr "Diagnostics"
 
 #: core/ui/ui_menus.c
+msgctxt "KEYS_TITLE"
+msgid "Keys"
+msgstr "Clés"
+
+#: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_SHARES_RECEIVED"
 msgid "Zones/Chs Received"
 msgstr "Zones/Canaux reçus"
-
-#: core/ui/ui_menus.c
-msgctxt "KF_TITLE"
-msgid "Key fill"
-msgstr "Transfert de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
@@ -5049,8 +5049,8 @@ msgstr "Générer une clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ROW"
-msgid "OTAR"
-msgstr "OTAR"
+msgid "Rekey"
+msgstr "Changer de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROW"
@@ -5226,6 +5226,11 @@ msgstr "OK oui  Retour non"
 msgctxt "HINT_BACK_CANCELS"
 msgid "Back cancels"
 msgstr "Retour annule"
+
+#: core/ui/ui_menus.c
+msgctxt "KF_TITLE"
+msgid "Key fill"
+msgstr "Transfert de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "GK_WHY_CHANNEL"
@@ -5918,9 +5923,9 @@ msgid " done"
 msgstr " faites"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ROSTER_FAILED"
-msgid ", no answer "
-msgstr ", sans réponse "
+msgctxt "NET_WN_UNCONFIRMED"
+msgid ", unconfirmed "
+msgstr ", non confirmé "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_THIS_RADIO"
@@ -5941,11 +5946,6 @@ msgstr "Renouvellement en attente : allez sur le canal du réseau"
 msgctxt "NET_RUN_LOST"
 msgid "Rekey lost: rekey again"
 msgstr "Renouvellement perdu : recommencez"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WN_UNCONFIRMED"
-msgid ", unconfirmed "
-msgstr ", non confirmé "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_NO_ANSWER"
@@ -6006,6 +6006,11 @@ msgstr " déplacés"
 msgctxt "NET_ROSTER_SENT"
 msgid " sent"
 msgstr " envoyées"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ROSTER_FAILED"
+msgid ", no answer "
+msgstr ", sans réponse "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ASKED"
@@ -6233,6 +6238,11 @@ msgid "revoked"
 msgstr "révoquée"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_SIL_MAYBE"
+msgid "On?"
+msgstr "Oui ?"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_LOC_IS"
 msgid "Location: "
 msgstr "Position : "
@@ -6246,11 +6256,6 @@ msgstr "demande en cours"
 msgctxt "NM_LOC_NO_FIX"
 msgid "no fix"
 msgstr "pas de position"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WIPE_UNCONFIRMED"
-msgid "sent, unconfirmed"
-msgstr "envoyé, non confirmé"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_REFUSED"
@@ -6328,9 +6333,14 @@ msgid "sending"
 msgstr "envoi en cours"
 
 #: core/ui/ui_menus.c
-msgctxt "NM_SIL_MAYBE"
-msgid "On?"
-msgstr "Oui ?"
+msgctxt "NM_WIPE_UNCONFIRMED"
+msgid "sent, unconfirmed"
+msgstr "envoyé, non confirmé"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_SIL_IS"
+msgid "Silence: "
+msgstr "Silence : "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SIL_ON_UNCONFIRMED"
@@ -6341,11 +6351,6 @@ msgstr "activation envoyée, non confirmée"
 msgctxt "NM_SIL_OFF_UNCONFIRMED"
 msgid "off sent, unconfirmed"
 msgstr "désactivation envoyée, non confirmée"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_SIL_IS"
-msgid "Silence: "
-msgstr "Silence : "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENDING"
@@ -6579,8 +6584,8 @@ msgstr "Liste du réseau"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TITLE"
-msgid "OTAR"
-msgstr "OTAR"
+msgid "Rekey"
+msgstr "Changer de clé"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR"

@@ -59,7 +59,7 @@ typedef enum {
 	SCR_NET_ROLLCALL,		// Roll call (CONFIG_OTAR, net control): Check all members, member by member
 	SCR_NET_GO,			// Move the net (CONFIG_OTAR, net control 1): the AES channels on the net's keys
 	SCR_WIPE_CODE, SCR_WIPE,	// the emergency wipe (CONFIG_ZEROIZE): its code; the confirmation and the wipe
-	SCR_KEY_FILL_MENU,		// Tools > Key fill: receive, send (CONFIG_KEY_FILL)
+	SCR_KEY_FILL_MENU,		// Tools > Keys: key fill, rekey, the net (CONFIG_KEY_FILL)
 	SCR_MSG_NEW, SCR_MSG_TO,	// Messages > New message: whom to (CONFIG_DMR_SMS); a contact or a typed ID
 	SCR_KEY_PIN,			// the key PIN (CONFIG_KEY_PIN): typed to open the key screens; set, changed, turned off
 #if CONFIG_BACKLIGHT_TEST
@@ -157,7 +157,7 @@ void ui_go_home(void);
 void ui_wipe_open(bool confirm);
 #if CONFIG_KEY_PIN
 // The key PIN (docs/spec/key-pin.md 3, 6). The key screens are the protected area: Settings > Privacy and every screen
-// it or Tools > Key fill opens (ui_kp_guarded, ui_menus.c). While a PIN is set and the radio isn't unlocked, ui_push
+// it or Tools > Keys opens (ui_kp_guarded, ui_menus.c). While a PIN is set and the radio isn't unlocked, ui_push
 // into the area from outside it opens the PIN screen instead (ui_kp_ask), and inside it any key but Back asks first.
 // Unlocked by the right PIN (ui_kp_unlock), in RAM only; locked again on Home, by the key lock, after 5 minutes
 // without a key press and at start-up (ui_app.c)

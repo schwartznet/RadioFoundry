@@ -6745,10 +6745,11 @@ __attribute__((noinline)) void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-// Auto DMR ID and key fill come after the zone offer's 0, so they have no digit: Up from the first tool reaches
-// key fill (the last), Up twice Auto DMR ID (a list wraps)
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_AUTO_ID,
-       T_KEY_FILL, T_COUNT };
+// Keys (key fill, rekey and the net) is 0, the key after 9. The zone offer and Auto DMR ID come after it, so they
+// have no digit: Up from the first tool reaches Auto DMR ID (the last; a list wraps), and the zone offer while one
+// waits is Up twice (its banner's # opens it too)
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_KEYS, T_ZONE_OFFER,
+       T_AUTO_ID, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6759,7 +6760,7 @@ static bool tool_shown(uint16_t i)
 #endif
 	return (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
 	       (i != T_AUTO_ID || (CONFIG_AUTO_DMR_ID && CONFIG_DMR)) &&
-	       (i != T_KEY_FILL || CONFIG_KEY_FILL);
+	       (i != T_KEYS || CONFIG_KEY_FILL);
 }
 
 static uint16_t tools_last;	// the highest tool's number, found on each count (the list counts before the hint)
@@ -6784,8 +6785,8 @@ static const char *tools_hint(void)
 	uint16_t last = tools_last;
 	sbuf_t b;
 	sb_init(&b, hint, sizeof hint);
-	sb_str(&b, "1-");
-	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));	// "1-9": the zone offer's 0 isn't named
+	sb_str(&b, tool_shown(T_KEYS) ? "0-" : "1-");	// Keys is 0: "0-9"
+	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));
 	sb_str(&b, TR(TOOLS_HINT_OPEN_BACK, " open  Back"));
 	return hint;
 }
@@ -6805,9 +6806,8 @@ static void tools_item(uint16_t row, ui_item_t *it)
 	static const tr_id_t names[] = { TRN(WORD_SCAN, "Scan"), TRN(TITLE_POSITION, "Position"), TRN(TITLE_HOTSPOT, "Hotspot"),
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
-					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(AUTOID_TITLE, "Auto DMR ID"),
-					 TRN(KF_TITLE, "Key fill") };
+					 TRN(SATELLITE_2, "Satellite"), TRN(KEYS_TITLE, "Keys"),
+					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
@@ -6909,7 +6909,7 @@ static void tools_select(uint16_t row, bool hold)
 	}
 #endif
 #if CONFIG_KEY_FILL
-	case T_KEY_FILL: ui_push(SCR_KEY_FILL_MENU, 0); break;
+	case T_KEYS: ui_push(SCR_KEY_FILL_MENU, 0); break;
 #endif
 	default: break;
 	}
@@ -7318,7 +7318,7 @@ static const set_item_t s_privacy[] = {
 	ACTION(TRN(SET_LABEL_CLEAR_KEYS, "Zeroize all"), "erase delete wipe keys zeroize privacy aes", SA_CLEAR_KEYS),
 #endif
 #if CONFIG_KEY_PIN
-	// The key PIN (key-pin.md 7): typed before this group or Tools > Key fill opens. Before Radio silence, which stays
+	// The key PIN (key-pin.md 7): typed before this group or Tools > Keys opens. Before Radio silence, which stays
 	// last (Up from the top)
 	ACTION(TRN(SET_LABEL_KEY_PIN, "Key PIN"), "password lock protect keys code key fill", SA_KEY_PIN),
 #if CONFIG_ZEROIZE
@@ -8285,7 +8285,7 @@ static void (*kp_to_do)(void);	// KP_ASK: the right PIN does this, back on the s
 static char kp_text[64];	// the body
 static char kp_toast[48];	// a wrong PIN's toast (its own: the body is built again at every draw)
 
-// The key screens (ui_nav.h): Privacy and what it opens, and Tools > Key fill and what it opens. The emergency wipe's
+// The key screens (ui_nav.h): Privacy and what it opens, and Tools > Keys and what it opens. The emergency wipe's
 // screen (typed on Home or while locked) is not one, so the wipe never waits for a PIN; nor is the PIN typed to open them
 bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 {
@@ -9282,12 +9282,12 @@ static const ui_scr_def_t key_send_screen = {
 #endif
 
 #if CONFIG_KEY_FILL
-// ======================= Tools > Key fill (docs/spec/key-fill.md 9) =======================
-// Key fill is an operation, not a preference, so it lives under Tools (information-architecture.md P1); the key's
+// ======================= Tools > Keys (docs/spec/key-fill.md 9) =======================
+// Key fill, rekey and the net are operations, not preferences, so they live under Tools (information-architecture.md P1); the key's
 // setup (Key type, Key, Key check, Stored keys) stays in Settings > Privacy. 1 waits for a key, 2 lists the stored
 // keys, where OK on one sends it (to a radio, or with group key fill to the channel's talkgroup); 3 waits for a group
 // key (group-key-fill.md 7); 4 makes a new key from the randomness pool (group-key-fill.md 8); 5 the net's keysets
-// (otar.md 8); 6 the net: joining it, its members (otar.md 6)
+// (otar.md 8), Rekey; 6 the net: joining it, its members (otar.md 6)
 enum { KFM_RECEIVE, KFM_SEND, KFM_GROUP, KFM_GENERATE, KFM_NET_KEYS, KFM_NET, KFM_COUNT };
 
 static uint16_t kfm_count(void) { return CONFIG_GROUP_KEY_FILL ? (CONFIG_OTAR ? KFM_COUNT : KFM_NET_KEYS) : KFM_GROUP; }
@@ -9298,7 +9298,7 @@ static void kfm_item(uint16_t i, ui_item_t *it)
 						  TRN(GK_ROW_RECEIVE, "Receive group key"),
 						  TRN(GK_ROW_GENERATE, "Generate a key"),
 #if CONFIG_OTAR	// (their text stays out of a build without them: tools/i18n.py --used)
-						  TRN(NK_ROW, "OTAR"), TRN(NET_ROW, "Net"),
+						  TRN(NK_ROW, "Rekey"), TRN(NET_ROW, "Net"),
 #endif
 	};
 	if (i >= kfm_count())
@@ -9330,7 +9330,7 @@ static void kfm_select(uint16_t i, bool hold)
 }
 
 static const ui_scr_def_t key_fill_menu_screen = {
-	.name = "key-fill-menu", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(KF_TITLE, "Key fill"),
+	.name = "key-fill-menu", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(KEYS_TITLE, "Keys"),
 	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
 	.count = kfm_count, .item = kfm_item, .select = kfm_select,
 };
@@ -9714,7 +9714,7 @@ static const ui_scr_def_t key_gen_screen = {
 #endif
 
 #if CONFIG_OTAR
-// ======================= Tools > Key fill > Key updates, was Net keys (docs/spec/otar.md 8, phase 1) =======================
+// ======================= Tools > Keys > Rekey, was Key updates and OTAR (docs/spec/otar.md 8, phase 1) =======================
 // The managed system's keysets: the key in use, the next one and when it takes over (at a UTC time by the radio's
 // clock, or by hand), the radio's clock. Off: one row, which manages the channel on view's system with its key. On:
 // the rows below. Digits are typed on this screen for a key ID or the clock (nk_entry)
@@ -10074,7 +10074,7 @@ static void nk_enter(void)
 	nk_when = 0;
 }
 
-// ======================= Tools > Key fill > Net (docs/spec/otar.md 5, 6, phase 2) =======================
+// ======================= Tools > Keys > Net (docs/spec/otar.md 5, 6, phase 2) =======================
 // This radio's net and key pair. Not in a net: 1 Start a net (this radio net control 1), 2 Join a net (key fill with
 // the net control's radio). In a net: 1 Members, 2 Add a member (net control: its DMR ID typed, then key fill), 3 Leave.
 // The net control's rows add Send new key (Rekey now), Key switch (when the rekey's changeover falls: Key updates' choices, 5 min first),
@@ -11540,7 +11540,7 @@ static const ui_scr_def_t net_members_screen = {
 };
 
 static const ui_scr_def_t net_keys_screen = {
-	.name = "net-keys", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NK_TITLE, "OTAR"),
+	.name = "net-keys", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NK_TITLE, "Rekey"),
 	.hint_fn = nk_hint,
 	.count = nk_count, .item = nk_item, .select = nk_select, .body = nk_body, .key = nk_key, .enter = nk_enter,
 };

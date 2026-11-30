@@ -79,7 +79,7 @@ its KID, still talks to the net.
 | Protocol | `core/otar/otar.{h,c}`: building, checking and opening messages; AES-KW and AES-CMAC over the AES-256 in `dmrAes.c`, which gains AES decryption for unwrapping (about 1 KB; it only encrypts today). Pure: no RTOS, no allocation |
 | Service | `core/otar/otar_svc.c`: UDP port 4103, NC's rekey run, member answers, the changeover timer |
 | Keys in use | `core/radio/radio_aes.c`: the active, next and previous keysets for an OTAR system; `DMR_AES_KEY_SLOTS` 1 to 3 |
-| UI | Tools > Key updates (12), Settings > Privacy rows |
+| UI | Tools > Keys > Rekey and Net (12), Settings > Privacy rows |
 | Tests | `tests/host/otarCryptoTest.c` with the RFC 3394 and NIST SP 800-38B AES-256 test vectors, `otarEngineTest.c` (the engine's rules), `uiFlowTest` flows `O ...` |
 
 **Other modes later.** DMR only for now, but the code is split so P25 (or NXDN) can join without a rewrite:
@@ -117,14 +117,14 @@ changes all its UKEKs (the professional "change UKEK"); NC sends the new public 
 
 ## 6. Setup and joining (the key loader's job)
 
-1. NC 1: Tools > Key updates > **Start a net**. The radio makes its key pair if it has none, a net ID, and the first
+1. NC 1: Tools > Keys > Net > **Start a net**. The radio makes its key pair if it has none, a net ID, and the first
    keyset (Generate a key, [group-key-fill.md](group-key-fill.md) 8), and becomes rank 1 of a roster of one.
 2. Each new member, in person with any NC: member **Join a net**, NC **Add a member** with its DMR ID. They run key
    fill's exchange ([key-fill.md](key-fill.md) 2-4, the six-digit code on both screens) with a new payload class 3:
    member to NC its public key; NC to member the net ID and its own rank and public key. The member's HELLO 20 s
    later gets the net's active key from the NC as a REKEY to change over to at once (9). A member that already holds
    it (its codeplug was loaded with it) needs nothing more. A member that didn't manage keys starts managing the AES
-   channel it joined on, with that channel's key as its active one (as Key updates > Turn on key updates), so its HELLO goes out;
+   channel it joined on, with that channel's key as its active one (as Rekey > Turn on OTAR), so its HELLO goes out;
    joined on another channel, it stays unmanaged until Turn on key updates. Joining empties the member's roster first (31):
    the net control it joined at is then its only entry, and no net control of a net it was in before is left listed.
 3. NC sends the new roster entry to every other member (ROSTER). NC 1 gives ranks 2-4 on the roster.
@@ -689,7 +689,7 @@ un-revokes over the air (a radio revoked joins again). So a backup NC can't make
 the real one without the question below, bring back a revoked radio, add radios of its own, or swap a member's key so
 the authority's REKEYs go to someone else.
 
-**Take over:** NC 2 (or 3, 4), Tools > Key updates > Take over, names the lost NC. It sends TAKEOVER, sends each member a
+**Take over:** NC 2 (or 3, 4), Tools > Keys > Net > Take over, names the lost NC. It sends TAKEOVER, sends each member a
 ROSTER revoking that NC, then rekeys without it. A member asked to revoke an NC of higher rank than the sender shows
 "NC 2 says NC 1 is lost. Accept?" and acts only on the user's yes, so a captured low-rank NC can't quietly take over a
 net. Confirm on voice. As built ([ui.md](ui.md) 2.6), both ends ask and take OK held, not a press: Take over on the
@@ -723,7 +723,7 @@ the take over still waits.
 | Where | Rows |
 |---|---|
 | Net (member) | Roster, Request rekey (HELLO, 9; the status line under it), Remote zeroize, Remote locate (7.7), Remote silence (7.11), Net channel (7.8), Leave the net |
-| Tools > Key fill > Net (a net control adds) | Add to roster, Rekey, Changeover, Rekey status, Change over now, Send roster, Roll call, Take over (net control 2-4), Rekey every, Send the time, Sanitize the net (the senior net control), Move net; while a rekey is in progress, last of all, Move changeover and Cancel rekey (35: no other row moves when a run starts or ends). A member's Revoke, Zeroize, Sanitize and the rest are on its own screen (29) |
+| Tools > Keys > Net (a net control adds) | Add to roster, Rekey, Changeover, Rekey status, Change over now, Send roster, Roll call, Take over (net control 2-4), Rekey every, Send the time, Sanitize the net (the senior net control), Move net; while a rekey is in progress, last of all, Move changeover and Cancel rekey (35: no other row moves when a run starts or ends). A member's Revoke, Zeroize, Sanitize and the rest are on its own screen (29) |
 | Net | Remote zeroize, Remote locate, Remote silence: On, fixed while in a net (40.1) |
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line; `OFF NET` on the status strip while a member is off its net's channel (below) |
@@ -833,7 +833,7 @@ the user's OK. UI flows for each screen.
 | Keys in use | `radio_aes.c`: on the managed system a channel's key reference 1-4 is its CKR, anything else CKR 1. TX uses the active keyset's key; RX holds the active, next and (through the 30-minute overlap) previous keys, `DMR_AES_KEY_SLOTS` 3, chosen by each call's key ID. Changes happen between overs only |
 | Changeover | By hand (Switch to next key), or at the changeover minute when the radio has a clock. The overlap is RAM: a restart ends it. When it ends, the previous keyset's keys that no keyset still names are removed from the codeplug by a storage job (`codeplug_kv_remove`; the flash sector keeps the bytes until the area is rewritten, as for any removed record) |
 | Clock | `core/support/utc_clock.c`, RAM only: GPS once a minute (`position_utc_fields`, with `CONFIG_SATELLITE_TLE`), or set by hand. A board's backed RTC is not read yet (each board's hardware spec has its registers) |
-| UI | Tools > Key fill > 5 Key updates: Turn on key updates (the channel on view's system, its key as keyset 1), Next key (typed key ID, which the system must hold: load it by key fill, group key fill or Generate), Change over (by hand, in 5 min, in 1, 6 or 24 h), Switch to next key, Drop the next key, Set the clock (UTC, YYMMDDhhmm), Turn off key updates. The info above the rows: keyset and key, the next key and when, the old key in its overlap, UTC |
+| UI | Tools > Keys > 5 Rekey (was Key updates, then OTAR): Turn on OTAR (the channel on view's system, its key as keyset 1), Next key (typed key ID, which the system must hold: load it by key fill, group key fill or Generate), Change over (by hand, in 5 min, in 1, 6 or 24 h), Switch to next key, Drop the next key, Set the clock (UTC, YYMMDDhhmm), Turn off key updates. The info above the rows: keyset and key, the next key and when, the old key in its overlap, UTC |
 | Requests | `radio_req_otar` (RREQ_OTAR): START, STOP, NEXT, CLEAR_NEXT, NOW, CLOCK. Refused while transmitting, except CLOCK |
 | Switch | `CONFIG_OTAR`, on where `DMR_AES` and `KEY_CHECK` are |
 
@@ -849,7 +849,7 @@ as a time of day.
 | Joining | A key fill session ([key-fill.md](key-fill.md)) where both radios use their key pair instead of a fresh one: the six-digit code the users compare authenticates the two public keys themselves. The net control sends payload class 3 (5 octets: 3, net ID, its rank, 0). The new member stores the net control in its roster and the net in its settings, and answers DONE with its own public key's fingerprint; the net control stores the member in its roster only when that fingerprint is the key the session used. A radio receiving a key (not joining) refuses class 3, and a joining radio refuses classes 1 and 2 |
 | UKEK | `otar_pair_keys` (`core/otar/otar_crypto.c`): X25519 of the two key pairs, HKDF-SHA-256 with salt "RFOTAR1", the net ID and both DMR IDs (lower first), expanded to the UKEK and the MAC key (5). Both sides get the same. Used by phase 3's REKEY |
 | Crypto | AES-256 decryption (FIPS-197), AES key wrap and unwrap (RFC 3394), AES-256-CMAC (NIST SP 800-38B), checked against those documents' vectors (`otarCryptoTest`) |
-| UI | Tools > Key fill > 6 Net. Not in a net: Start a net (this radio net control 1; random key presses first), Join a net (key fill's receiver). In a net: Members (each DMR ID, "NC" and its rank, and the fingerprint), Add a member (net control only: the member's DMR ID, then key fill's sender), Leave the net (the roster cleared, the key pair kept). The info line: the net ID and this radio's role, and its fingerprint |
+| UI | Tools > Keys > 6 Net. Not in a net: Start a net (this radio net control 1; random key presses first), Join a net (key fill's receiver). In a net: Members (each DMR ID, "NC" and its rank, and the fingerprint), Add a member (net control only: the member's DMR ID, then key fill's sender), Leave the net (the roster cleared, the key pair kept). The info line: the net ID and this radio's role, and its fingerprint |
 | Settings record | Now 3 pages (508 octets); the tests' page arithmetic follows `SETTINGS_PAGES` |
 | Size | Phases 1 and 2 together: see [feature-matrix.md](../feature-matrix.md) |
 

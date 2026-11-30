@@ -376,7 +376,7 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 0", "banner=none shows=Import", 3,
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import", 5,
 	  false },
 	// Trunked channels whose system isn't set up here: dimmed in the preview, said after the import (and in the offer's
 	// text, where the screen has room for it)
@@ -944,16 +944,16 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): key fill after it is the last tool, so Up twice from the first; the
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool, so Up from the first; the
 	// ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the next candidate; OK saves it as the DMR ID
-	{ "A auto DMR ID is next to last", "", "ok 6 up up", "screen=tools shows=Auto_DMR_ID", 4, false },
-	{ "A auto DMR ID needs a chip ID", "", "ok 6 up up ok", "screen=tools toast=This_radio_has_no_chip_ID", 5, false },
-	{ "A auto DMR ID shows the ID", "chipuid", "ok 6 up up ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 5,
+	{ "A auto DMR ID is the last tool", "", "ok 6 up", "screen=tools shows=Auto_DMR_ID", 3, false },
+	{ "A auto DMR ID needs a chip ID", "", "ok 6 up ok", "screen=tools toast=This_radio_has_no_chip_ID", 5, false },
+	{ "A auto DMR ID shows the ID", "chipuid", "ok 6 up ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 5,
 	  false },
-	{ "A auto DMR ID: # the next candidate", "chipuid ok 6 up up ok", "ctx", "shows=4676328 shows=Candidate_1", 1, false },
-	{ "A auto DMR ID saved", "chipuid ok 6 up up ok", "ok", "set76=4678512 toast=DMR_ID_saved", 1, true },
-	{ "A auto DMR ID: a candidate saved", "chipuid ok 6 up up ok ctx", "ok", "set76=4676328", 1, true },
-	{ "A auto DMR ID: Back leaves it", "chipuid ok 6 up up ok", "back", "screen=tools", 1, false },
+	{ "A auto DMR ID: # the next candidate", "chipuid ok 6 up ok", "ctx", "shows=4676328 shows=Candidate_1", 1, false },
+	{ "A auto DMR ID saved", "chipuid ok 6 up ok", "ok", "set76=4678512 toast=DMR_ID_saved", 1, true },
+	{ "A auto DMR ID: a candidate saved", "chipuid ok 6 up ok ctx", "ok", "set76=4676328", 1, true },
+	{ "A auto DMR ID: Back leaves it", "chipuid ok 6 up ok", "back", "screen=tools", 1, false },
 #endif
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
 	{ "S DMR ID: BACK takes a digit back", "ok 7 0 ok", "3 1 back ok", "set76=3 toast=DMR_ID_saved", 4, false },
@@ -1050,14 +1050,14 @@ static const flow_t flows[] = {
 	{ "S key check needs a type", "ok 7 4 down down", "ok", "toast=Pick_a_key", 1, false },
 	{ "S keys list", "", "ok 7 4 down down down ok", "screen=keys shows=51588D", 7, false },
 	{ "S keys list with a slot", "ok 7 4 ok down ok 1 ok", "down down ok", "screen=keys shows=9507A7 shows=51588D", 3, false },
-	// Key fill (docs/spec/key-fill.md 9; the session is the simulator's, kf_sim): Tools > Key fill (Up from the first
-	// tool: it is the last), receive, the steps, every way out
+	// Key fill (docs/spec/key-fill.md 9; the session is the simulator's, kf_sim): Tools > Keys (0 in Tools),
+	// receive, the steps, every way out
 	// gives the power level back. Low power only on a direct mode channel (2.1)
-#define KF_RECEIVE	"ok 6 up ok 1"
-#define KF_SEND		"ok 6 up ok 2 ok 9 9 9 1 2 3 4 ok"
-	{ "S key fill is the last tool", "", "ok 6 up", "screen=tools shows=Key_fill", 3, false },
-	{ "S key fill menu", "", "ok 6 up ok", "screen=key-fill-menu shows=Receive_a_key shows=Send_a_key", 4, false },
-	{ "S key fill: Send a key lists the stored keys", "ok 6 up ok", "2", "screen=keys shows=51588D", 1, false },
+#define KF_RECEIVE	"ok 6 0 1"
+#define KF_SEND		"ok 6 0 2 ok 9 9 9 1 2 3 4 ok"
+	{ "S Keys is 0 in Tools", "", "ok 6 0", "screen=key-fill-menu shows=Keys", 3, false },
+	{ "S key fill menu", "", "ok 6 0", "screen=key-fill-menu shows=Receive_a_key shows=Send_a_key", 4, false },
+	{ "S key fill: Send a key lists the stored keys", "ok 6 0", "2", "screen=keys shows=51588D", 1, false },
 	{ "S key fill left Privacy", "", "ok 7 4 down down down down", "hides=Receive_a_key", 7, false },
 	{ "S receive a key opens", "", KF_RECEIVE, "screen=key-fill shows=Press_keys_at_random:_12 shows=Low_power txlow=1", 8,
 	  false },
@@ -1082,17 +1082,17 @@ static const flow_t flows[] = {
 	  "screen=key-fill-menu txlow=0", 2, false },
 	{ "S receive a key needs DMR", "up", KF_RECEIVE, "screen=key-fill-menu toast=Key_fill:_DMR", 8, false },
 	// Send: OK on a stored key, the receiver's ID, OK
-	{ "S send a key opens", "", "ok 6 up ok 2 ok", "screen=key-send shows=To_ID shows=51588D", 8, false },
-	{ "S send a key starts", "ok 6 up ok 2 ok", "9 9 9 1 2 3 4 ok",
+	{ "S send a key opens", "", "ok 6 0 2 ok", "screen=key-send shows=To_ID shows=51588D", 8, false },
+	{ "S send a key starts", "ok 6 0 2 ok", "9 9 9 1 2 3 4 ok",
 	  "screen=key-fill shows=Press_keys txlow=1", 8, false },
-	{ "S send a key: no ID typed", "ok 6 up ok 2 ok", "ok", "screen=key-send toast=Type_the_other", 1, false },
-	{ "S send a key: not to itself", "ok 6 up ok 2 ok", "9 9 9 6 5 4 3 ok",
+	{ "S send a key: no ID typed", "ok 6 0 2 ok", "ok", "screen=key-send toast=Type_the_other", 1, false },
+	{ "S send a key: not to itself", "ok 6 0 2 ok", "9 9 9 6 5 4 3 ok",
 	  "screen=key-send toast=Type_another", 8, false },
 	{ "S send a key: compare", KF_SEND " kf:full", "kf:peer", "shows=Code_482_913 shows=Other_radio_9991234", 0, false },
 	{ "S send a key: sent", KF_SEND " kf:full kf:peer ok", "kf:peer",
 	  "screen=key-fill shows=Key_sent shows=Check_9507A7 txlow=0", 0, false },
 	{ "S send a key: Back leaves", KF_SEND, "back", "screen=keys txlow=0", 1, false },
-	{ "S send a key: Back leaves the ID screen", "ok 6 up ok 2 ok", "back", "screen=keys", 1, false },
+	{ "S send a key: Back leaves the ID screen", "ok 6 0 2 ok", "back", "screen=keys", 1, false },
 	#if CONFIG_ZEROIZE
 	// The emergency wipe (docs/spec/zeroize.md): Settings > Privacy rows 5-8 (after Stored keys), the code typed
 	// twice; the code and # on Home or while locked, OK confirms (the default), any other key goes back. wipes = wipes
@@ -1148,58 +1148,58 @@ static const flow_t flows[] = {
 	{ "Z clear all keys: another key goes back", "ok 7 4 down down down down down down down down ok", "down", "screen=group keyclears=0", 1, false },
 	{ "Z clear all keys that fails: OK tries the keys again", "wipefail:6 ok 7 4 down down down down down down down down ok long:ok", "ok",
 	  "keyclears=2 wipes=0 screen=wipe", 1, false },
-	// Group key fill (docs/spec/group-key-fill.md 7): Tools > Key fill > Receive group key (3), Send a key > OK > Send
+	// Group key fill (docs/spec/group-key-fill.md 7): Tools > Keys > Receive group key (3), Send a key > OK > Send
 	// to group. gk:aes makes the channel an AES one with its key; gksaved = the key ID a save stored under
-	{ "G receive group key needs an AES channel", "ok 6 up ok", "3",
+	{ "G receive group key needs an AES channel", "ok 6 0", "3",
 	  "toast=Group_key_fill_needs_an_AES_channel screen=key-fill-menu", 6, false },
-	{ "G receive group key listens", "gk:aes ok 6 up ok", "3",
+	{ "G receive group key listens", "gk:aes ok 6 0", "3",
 	  "screen=group-key shows=Listening_for_a_group_key shows=30:00", 6, false },
-	{ "G a group key shows its sender and check", "gk:aes ok 6 up ok 3", "gk:got",
+	{ "G a group key shows its sender and check", "gk:aes ok 6 0 3", "gk:got",
 	  "shows=Key_from_4670502 shows=Key_ID_5 shows=9507A7 shows=Save_as_key:_5", 0, false },
-	{ "G a group key saved under its own ID", "gk:aes ok 6 up ok 3 gk:got", "ok",
+	{ "G a group key saved under its own ID", "gk:aes ok 6 0 3 gk:got", "ok",
 	  "shows=Saved_as_key_5 gksaved=5", 1, false },
-	{ "G a group key saved under another ID", "gk:aes ok 6 up ok 3 gk:got", "1 2 ok",
+	{ "G a group key saved under another ID", "gk:aes ok 6 0 3 gk:got", "1 2 ok",
 	  "shows=Saved_as_key_12 gksaved=12", 3, false },
-	{ "G a typed key ID: Back takes a digit back", "gk:aes ok 6 up ok 3 gk:got", "1 2 back ok",
+	{ "G a typed key ID: Back takes a digit back", "gk:aes ok 6 0 3 gk:got", "1 2 back ok",
 	  "gksaved=1", 4, false },
-	{ "G key IDs go up to 255", "gk:aes ok 6 up ok 3 gk:got", "2 5 6 ok", "gksaved=25", 4, false },
-	{ "G Back drops a group key and listens on", "gk:aes ok 6 up ok 3 gk:got", "back",
+	{ "G key IDs go up to 255", "gk:aes ok 6 0 3 gk:got", "2 5 6 ok", "gksaved=25", 4, false },
+	{ "G Back drops a group key and listens on", "gk:aes ok 6 0 3 gk:got", "back",
 	  "shows=Listening_for_a_group_key gksaved=0 screen=group-key", 1, false },
-	{ "G the window runs out", "gk:aes ok 6 up ok 3", "gk:timeout", "shows=No_key_came", 0, false },
-	{ "G Back ends listening", "gk:aes ok 6 up ok 3", "back", "screen=key-fill-menu", 1, false },
-	{ "G send to group needs an AES channel", "ok 6 up ok 2 ok", "down ok",
+	{ "G the window runs out", "gk:aes ok 6 0 3", "gk:timeout", "shows=No_key_came", 0, false },
+	{ "G Back ends listening", "gk:aes ok 6 0 3", "back", "screen=key-fill-menu", 1, false },
+	{ "G send to group needs an AES channel", "ok 6 0 2 ok", "down ok",
 	  "toast=Group_key_fill_needs_an_AES_channel screen=key-send", 2, false },
-	{ "G send to group", "gk:aes ok 6 up ok 2 ok", "down ok",
+	{ "G send to group", "gk:aes ok 6 0 2 ok", "down ok",
 	  "screen=group-key shows=Sending_to_group_1/4", 2, false },
-	{ "G sent to group: four copies, then its check", "gk:aes ok 6 up ok 2 ok down ok",
+	{ "G sent to group: four copies, then its check", "gk:aes ok 6 0 2 ok down ok",
 	  "gk:copy gk:copy gk:copy gk:copy", "shows=Sent_to_group shows=9507A7", 0, false },
-	// Generate a key (group-key-fill.md 8): Tools > Key fill > 4, the new key's check value, saved under an ID
-	{ "G generate is on the key fill menu", "", "ok 6 up ok", "screen=key-fill-menu shows=Generate_a_key", 4, false },
-	{ "G generate needs a stored DMR channel", "dlpos:2 ok 6 up ok", "4",
+	// Generate a key (group-key-fill.md 8): Tools > Keys > 4, the new key's check value, saved under an ID
+	{ "G generate is on the key fill menu", "", "ok 6 0", "screen=key-fill-menu shows=Generate_a_key", 4, false },
+	{ "G generate needs a stored DMR channel", "dlpos:2 ok 6 0", "4",
 	  "toast=Generate_a_key_on_a_stored_DMR_channel screen=key-fill-menu", 1, false },
 	// On a plain DMR channel the save makes it an AES channel on a new system (8.1), starting at key ID 1
-	{ "G generate on a plain DMR channel", "ok 6 up ok", "4",
+	{ "G generate on a plain DMR channel", "ok 6 0", "4",
 	  "screen=key-gen shows=New_key_+_AES_channel shows=Save_as_key:_1", 1, false },
-	{ "G generate shows a new key", "gk:aes ok 6 up ok", "4",
+	{ "G generate shows a new key", "gk:aes ok 6 0", "4",
 	  "screen=key-gen shows=New_AES-256_key shows=3C1A7E shows=Save_as_key:_3 hides=Replace_key", 1, false },
-	{ "G a generated key saved", "gk:aes ok 6 up ok 4", "ok", "shows=Saved_as_key_3 shows=3C1A7E gksaved=3", 1, false },
-	{ "G a generated key saved under another ID", "gk:aes ok 6 up ok 4", "1 2 ok", "shows=Saved_as_key_12 gksaved=12", 3,
+	{ "G a generated key saved", "gk:aes ok 6 0 4", "ok", "shows=Saved_as_key_3 shows=3C1A7E gksaved=3", 1, false },
+	{ "G a generated key saved under another ID", "gk:aes ok 6 0 4", "1 2 ok", "shows=Saved_as_key_12 gksaved=12", 3,
 	  false },
-	{ "G a generated key over a stored one says so", "gk:aes ok 6 up ok 4", "5",
+	{ "G a generated key over a stored one says so", "gk:aes ok 6 0 4", "5",
 	  "shows=Replace_key:_5 gksaved=0", 1, false },
-	{ "G Back leaves a generated key unsaved", "gk:aes ok 6 up ok 4", "back", "screen=key-fill-menu gksaved=0", 1,
+	{ "G Back leaves a generated key unsaved", "gk:aes ok 6 0 4", "back", "screen=key-fill-menu gksaved=0", 1,
 	  false },
-	{ "G Back takes a typed digit back first", "gk:aes ok 6 up ok 4", "1 2 back ok", "gksaved=1", 4, false },
+	{ "G Back takes a typed digit back first", "gk:aes ok 6 0 4", "1 2 back ok", "gksaved=1", 4, false },
 #if CONFIG_OTAR
-	// Net keys (otar.md 8): Tools > Key fill > 5. The simulator's codeplug holds AES keys 1, 7, 77 and 78; aeschan is
+	// Net keys (otar.md 8): Tools > Keys > 5. The simulator's codeplug holds AES keys 1, 7, 77 and 78; aeschan is
 	// a channel with key 1 (aes_ref 2)
-#define NK_OPEN		"aeschan ok 6 up ok 5"
+#define NK_OPEN		"aeschan ok 6 0 5"
 #define NK_ON		NK_OPEN " ok"
 #define NK_NEXT77	NK_ON " 1 7 7 ok"
-	{ "O net keys is on the key fill menu", "", "ok 6 up ok", "screen=key-fill-menu shows=OTAR", 4, false },
-	{ "O net keys off", "ok 6 up ok", "5", "screen=net-keys shows=OTAR_off shows=Turn_on_OTAR",
+	{ "O net keys is on the key fill menu", "", "ok 6 0", "screen=key-fill-menu shows=Rekey", 4, false },
+	{ "O net keys off", "ok 6 0", "5", "screen=net-keys shows=OTAR_off shows=Turn_on_OTAR",
 	  1, false },
-	{ "O managing needs an AES channel", "ok 6 up ok 5", "ok", "toast=Needs_an_AES_channel_with_its_key", 1,
+	{ "O managing needs an AES channel", "ok 6 0 5", "ok", "toast=Needs_an_AES_channel_with_its_key", 1,
 	  false },
 	{ "O managing an AES channel's keys", NK_OPEN, "ok",
 	  "toast=OTAR_on shows=In_use:_key_1,_keyset_1 shows=No_next_key shows=No_clock", 1, false },
@@ -1210,9 +1210,9 @@ static const flow_t flows[] = {
 	// bench); one no keyset names asks first
 	// Turn on OTAR on an AES channel whose key is gone (a sanitize, then a codeplug restored): said by a toast and under
 	// "OTAR off" (it said nothing on the bench); a member's request says its outcome the same way
-	{ "O turn on OTAR: the channel's key is gone", "aeschanlost ok 6 up ok 5", "ok",
+	{ "O turn on OTAR: the channel's key is gone", "aeschanlost ok 6 0 5", "ok",
 	  "screen=net-keys toast=Channel_has_no_key shows=OTAR_off shows=Channel_has_no_key", 1, false },
-	{ "O ... said until the screen is left", "aeschanlost ok 6 up ok 5 ok wait:5000", "",
+	{ "O ... said until the screen is left", "aeschanlost ok 6 0 5 ok wait:5000", "",
 	  "screen=net-keys shows=Channel_has_no_key", 0, false },
 	{ "O a stored key in use isn't zeroized", NK_ON " otarkey long:back ok 7 4 down down down ok", "long:ok",
 	  "screen=keys toast=Key_in_use shows=Key_in_use hides=Zeroize_", 1, false },
@@ -1252,14 +1252,14 @@ static const flow_t flows[] = {
 	{ "O stop managing", NK_ON, "6 ok", "toast=OTAR_off shows=OTAR_off", 2, false },
 	{ "O back keeps the keys managed", NK_ON, "6 back",
 	  "shows=In_use:_key_1,_keyset_1 hides=OTAR_off hides=Turn_off_OTAR?", 2, false },
-	// Net (otar.md 6): Tools > Key fill > 6. The simulator's Start a net counts random presses down and ends with the
+	// Net (otar.md 6): Tools > Keys > 6. The simulator's Start a net counts random presses down and ends with the
 	// net:full token; its key's fingerprint
 	// is AB12CD; a join that ends Stored makes this radio (9996543) a member of net 1A2B under net control 9991234
-#define NET_OPEN	"ok 6 up ok 6"
+#define NET_OPEN	"ok 6 0 6"
 #define NET_STARTED	NET_OPEN " 1 net:full"
 #define NET_JOINED	NET_OPEN " 2 kf:full kf:peer ok kf:peer back"
 // Net control 1 managing the keys of the sim's AES channels (5 and 7 made AES: chkind), for Move the net
-#define MV_NC		"chkind:5,aes chkind:7,aes aeschan ok 6 up ok 5 ok back 6 1 net:full"
+#define MV_NC		"chkind:5,aes chkind:7,aes aeschan ok 6 0 5 ok back 6 1 net:full"
 	{ "O net: not in one", "", NET_OPEN,
 	  "screen=net shows=Not_in_a_net shows=No_key_pair_yet shows=Start_a_net shows=Join_a_net", 5, false },
 	{ "O start a net asks for random presses", NET_OPEN, "1", "screen=net shows=Press_keys_at_random:_12", 1, false },
@@ -1453,7 +1453,7 @@ static const flow_t flows[] = {
 	  "toast=OTAR_off", 2, false },
 	// Rekeying (otar.md 9): the net control's rows. NET_ADDED: this radio manages the AES channel's keys (key 1), runs
 	// net 1A2B and added 4675810; the simulator's rekey sends key 2, rk:ack is the next member's ACK
-#define NET_ADDED	"aeschan ok 6 up ok 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
+#define NET_ADDED	"aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
 	{ "O the rekey's key change: 5 min first", NET_STARTED, "down down down", "shows=Changeover_delay shows=5_min", 3, false },
 	{ "O key change needs a clock", NET_STARTED, "down down down ok", "toast=No_clock", 4,
 	  false },
@@ -1655,8 +1655,8 @@ static const flow_t flows[] = {
 	// Every label of the key and net menus is drawn whole on every display, with its longest value beside it (a
 	// shortened label fails its shows=): the focused row is on the screen, so each flow walks to its row
 #define NC_AT(n)	"utc:2611231405 " NET_STARTED " 9 down down ok" n
-	{ "O label: Key updates", "ok 6 up ok", "down down down down", "shows=OTAR", 4, false },
-	{ "O label: Turn on key updates", "ok 6 up ok", "5", "shows=Turn_on_OTAR shows=OTAR_off", 1, false },
+	{ "O label: Rekey", "ok 6 0", "down down down down", "shows=Rekey", 4, false },
+	{ "O label: Turn on key updates", "ok 6 0", "5", "shows=Turn_on_OTAR shows=OTAR_off", 1, false },
 	{ "O label: Next key", "utc:2611231405 " NK_NEXT77, "", "shows=Next_key:_77", 0, false },
 	{ "O label: Key switch by the clock", "utc:2611231405 " NK_NEXT77 " 2 2 2 2", "", "shows=Changeover:_in_24_h", 0,
 	  false },
@@ -1695,7 +1695,7 @@ static const flow_t flows[] = {
 	// The row's label whole on every display (its value "removed" left "Remove ...lently" on the DM-32UV: the body says it)
 	{ "O label: Remove silently, removed", NET_ADDED " 1 down ok 8 long:ok", "",
 	  "shows=Silent_revoke shows=Revoked_silently", 0, false },
-	{ "G a copy that fails says so", "gk:aes ok 6 up ok 2 ok down ok", "gk:fail",
+	{ "G a copy that fails says so", "gk:aes ok 6 0 2 ok down ok", "gk:fail",
 	  "shows=Couldn't_send", 0, false },
 	// Other digits do what they did: channel entry, the VFO's frequency; # after them too, and the code isn't either
 	{ "Z channel entry with a code set", "wipecode:2468", "1 2 ok", "pos=12 screen=home wipes=0", 3, false },
@@ -1722,7 +1722,7 @@ static const flow_t flows[] = {
 #endif
 #endif
 #if CONFIG_KEY_PIN
-	// The key PIN (docs/spec/key-pin.md): asked before Settings > Privacy and Tools > Key fill open, by every way in
+	// The key PIN (docs/spec/key-pin.md): asked before Settings > Privacy and Tools > Keys open, by every way in
 	// (the Settings list, Find, Tools). keypin = a PIN set, kpopen = typed and not locked again, kpwrong = wrong tries.
 	// Settings > Privacy > Key PIN is the row before Radio silence, which is last
 	// ... and PIN wipe after (KP_WROW) between the two
@@ -1758,26 +1758,26 @@ static const flow_t flows[] = {
 	{ "K BACK with none typed leaves", "keypin:1234 ok 7 4", "back", "screen=settings kpopen=0", 1, false },
 	{ "K a right PIN after a wrong one resets the count", "keypin:1234 ok 7 4 1 1 1 1 ok", "1 2 3 4 ok",
 	  "screen=group kpwrong=0", 5, false },
-	// Tools > Key fill, and Find opening a Privacy setting: the same PIN, then where the user was going
-	{ "K Tools > Key fill asks for the PIN", "keypin:1234", "ok 6 up ok", "screen=key-pin", 4, false },
-	{ "K Key fill opens after the PIN", "keypin:1234 ok 6 up ok", "1 2 3 4 ok", "screen=key-fill-menu kpopen=1", 5,
+	// Tools > Keys, and Find opening a Privacy setting: the same PIN, then where the user was going
+	{ "K Tools > Keys asks for the PIN", "keypin:1234", "ok 6 0", "screen=key-pin", 4, false },
+	{ "K Key fill opens after the PIN", "keypin:1234 ok 6 0", "1 2 3 4 ok", "screen=key-fill-menu kpopen=1", 5,
 	  false },
-	{ "K no PIN set: Key fill opens at once", "", "ok 6 up ok", "screen=key-fill-menu", 4, false },
+	{ "K no PIN set: Key fill opens at once", "", "ok 6 0", "screen=key-fill-menu", 4, false },
 	{ "K Find into a Privacy setting asks for the PIN", "keypin:1234 9 4 7 3", "ok", "screen=key-pin", 1, false },
 	{ "K Find opens the setting after the PIN", "keypin:1234 9 4 7 3 ok", "1 2 3 4 ok",
 	  "screen=group focus=Zeroize_code kpopen=1", 5, false },
 	// Unlocked until Home, the key lock or 5 minutes without a key; inside a key screen then, any key but Back asks
 	{ "K unlocked: Privacy again without asking", KP_IN " back", "4", "screen=group", 1, false },
-	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 up ok", "screen=key-fill-menu", 3, false },
+	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 0", "screen=key-fill-menu", 2, false },
 	{ "K Home locks it again", KP_IN " long:back", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
 	// 5 minutes without a key: locked, and the key screen left open goes (Home), so nothing of it stays on the display
 	{ "K 5 minutes without a key lock it again", KP_IN, "wait:301000", "screen=home kpopen=0", 0, false },
 #if CONFIG_KEY_FILL
 	// A key fill waiting for the other radio counts as use (key-pin.md 3): the lock doesn't end it. Not while the
 	// randomness pool still wants key presses, which waits for nobody but the user
-	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 ok 6 up ok 1 2 3 4 ok 1 kf:full",
+	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 ok 6 0 1 2 3 4 ok 1 kf:full",
 	  "wait:301000", "screen=key-fill kpopen=1 shows=Ready._This_radio:", 0, false },
-	{ "K ... a key fill still asking for key presses is", "keypin:1234 ok 6 up ok 1 2 3 4 ok 1", "wait:301000",
+	{ "K ... a key fill still asking for key presses is", "keypin:1234 ok 6 0 1 2 3 4 ok 1", "wait:301000",
 	  "screen=home kpopen=0", 0, false },
 #endif
 	{ "K locked again: Privacy asks for the PIN", KP_IN " wait:301000", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
@@ -1824,7 +1824,7 @@ static const flow_t flows[] = {
 	// PIN opens them, and OK held there wipes the keys (a press doesn't)
 	{ "K settings lost: Privacy asks and says why", "kplost", "ok 7 4",
 	  "screen=key-pin shows=Settings_lost: shows=zeroize kpopen=0", 3, false },
-	{ "K settings lost: Key fill is shut too", "kplost", "ok 6 up ok", "screen=key-pin shows=Settings_lost:", 4,
+	{ "K settings lost: Key fill is shut too", "kplost", "ok 6 0", "screen=key-pin shows=Settings_lost:", 4,
 	  false },
 	{ "K settings lost: no PIN opens it, a press wipes nothing", "kplost ok 7 4", "1 2 3 4 ok",
 	  "screen=key-pin toast=Hold_OK_to_zeroize kpopen=0 keyclears=0", 5, false },

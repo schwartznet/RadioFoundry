@@ -3740,14 +3740,14 @@ msgid "Diagnostics"
 msgstr "诊断"
 
 #: core/ui/ui_menus.c
+msgctxt "KEYS_TITLE"
+msgid "Keys"
+msgstr "密钥"
+
+#: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_SHARES_RECEIVED"
 msgid "Zones/Chs Received"
 msgstr "收到的区域/信道"
-
-#: core/ui/ui_menus.c
-msgctxt "KF_TITLE"
-msgid "Key fill"
-msgstr "密钥注入"
 
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
@@ -5051,8 +5051,8 @@ msgstr "新建密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_ROW"
-msgid "OTAR"
-msgstr "OTAR"
+msgid "Rekey"
+msgstr "更新密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROW"
@@ -5228,6 +5228,11 @@ msgstr "OK 是  返回 否"
 msgctxt "HINT_BACK_CANCELS"
 msgid "Back cancels"
 msgstr "返回 取消"
+
+#: core/ui/ui_menus.c
+msgctxt "KF_TITLE"
+msgid "Key fill"
+msgstr "密钥注入"
 
 #: core/ui/ui_menus.c
 msgctxt "GK_WHY_CHANNEL"
@@ -5920,9 +5925,9 @@ msgid " done"
 msgstr " 台完成"
 
 #: core/ui/ui_menus.c
-msgctxt "NET_ROSTER_FAILED"
-msgid ", no answer "
-msgstr ", 无回应 "
+msgctxt "NET_WN_UNCONFIRMED"
+msgid ", unconfirmed "
+msgstr "，未确认 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_THIS_RADIO"
@@ -5943,11 +5948,6 @@ msgstr "更换等待中：请回到网络信道"
 msgctxt "NET_RUN_LOST"
 msgid "Rekey lost: rekey again"
 msgstr "更换未完成：请重新更换密钥"
-
-#: core/ui/ui_menus.c
-msgctxt "NET_WN_UNCONFIRMED"
-msgid ", unconfirmed "
-msgstr "，未确认 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_WN_NO_ANSWER"
@@ -6008,6 +6008,11 @@ msgstr " 个已迁移"
 msgctxt "NET_ROSTER_SENT"
 msgid " sent"
 msgstr " 已发送"
+
+#: core/ui/ui_menus.c
+msgctxt "NET_ROSTER_FAILED"
+msgid ", no answer "
+msgstr ", 无回应 "
 
 #: core/ui/ui_menus.c
 msgctxt "NET_ROSTER_ASKED"
@@ -6235,6 +6240,11 @@ msgid "revoked"
 msgstr "已撤销"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_SIL_MAYBE"
+msgid "On?"
+msgstr "开？"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_LOC_IS"
 msgid "Location: "
 msgstr "位置： "
@@ -6248,11 +6258,6 @@ msgstr "查询中"
 msgctxt "NM_LOC_NO_FIX"
 msgid "no fix"
 msgstr "无定位"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_WIPE_UNCONFIRMED"
-msgid "sent, unconfirmed"
-msgstr "已发送，未确认"
 
 #: core/ui/ui_menus.c
 msgctxt "NM_WIPE_REFUSED"
@@ -6330,9 +6335,14 @@ msgid "sending"
 msgstr "发送中"
 
 #: core/ui/ui_menus.c
-msgctxt "NM_SIL_MAYBE"
-msgid "On?"
-msgstr "开？"
+msgctxt "NM_WIPE_UNCONFIRMED"
+msgid "sent, unconfirmed"
+msgstr "已发送，未确认"
+
+#: core/ui/ui_menus.c
+msgctxt "NM_SIL_IS"
+msgid "Silence: "
+msgstr "静默: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SIL_ON_UNCONFIRMED"
@@ -6343,11 +6353,6 @@ msgstr "已发送开启，未确认"
 msgctxt "NM_SIL_OFF_UNCONFIRMED"
 msgid "off sent, unconfirmed"
 msgstr "已发送关闭，未确认"
-
-#: core/ui/ui_menus.c
-msgctxt "NM_SIL_IS"
-msgid "Silence: "
-msgstr "静默: "
 
 #: core/ui/ui_menus.c
 msgctxt "NM_SR_SENDING"
@@ -6581,8 +6586,8 @@ msgstr "名单"
 
 #: core/ui/ui_menus.c
 msgctxt "NK_TITLE"
-msgid "OTAR"
-msgstr "OTAR"
+msgid "Rekey"
+msgstr "更新密钥"
 
 #: core/ui/ui_menus.c
 msgctxt "WIPE_ROW_CLEAR"
