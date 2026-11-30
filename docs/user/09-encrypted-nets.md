@@ -45,8 +45,14 @@ On the radio that will be the senior net control:
 1. Go to the AES channel the net will use.
 2. **Tools > Keys > Net > Start a net**.
 
-The radio makes its own key pair, a net ID and the net's first key, and becomes net control 1 of a net of one. The
-Net screen shows "Net A9DC: net control 1" and the radio's fingerprint, six characters that identify it.
+The radio makes its own key pair and a net ID, and becomes net control 1 of a net of one. The Net screen shows "Net
+A9DC: net control 1" and the radio's fingerprint, six characters that identify it.
+
+Once the members are added, press **Rekey** on the Net screen: if key updates aren't on yet it turns them on, on the
+AES channel the radio is on, and gives every member a new key. Nothing has to be loaded or generated first.
+
+While a radio is in a net, net control or member, **Turn off OTAR** isn't offered: the net keeps every radio's keys
+in step, and **Leave the net** (or **Sanitize the net**) is how a net ends.
 
 ## Adding a radio to the net
 
