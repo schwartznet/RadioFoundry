@@ -210,6 +210,12 @@ int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 	return seal(out, (int)OTAR_HDR, a, k_mac);
 }
 
+int otar_left_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_LEFT, m);
+	return seal(out, (int)OTAR_HDR, a, k_mac);
+}
+
 int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_POSITION, m);
@@ -260,6 +266,7 @@ static int len_of(uint8_t type)
 	case OTAR_TIME: return (int)OTAR_TIME_LEN;
 	case OTAR_LOCATE: return (int)OTAR_LOCATE_LEN;
 	case OTAR_SAYHELLO: return (int)OTAR_SAYHELLO_LEN;
+	case OTAR_LEFT: return (int)OTAR_LEFT_LEN;
 	case OTAR_POSITION: return (int)OTAR_POSITION_LEN;
 	case OTAR_NETCHAN: return (int)OTAR_NETCHAN_LEN;
 	case OTAR_MOVE: return (int)OTAR_MOVE_LEN;
@@ -359,6 +366,7 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		return true;
 	case OTAR_LOCATE:
 	case OTAR_SAYHELLO:
+	case OTAR_LEFT:
 		return true;
 	case OTAR_POSITION:
 		m->echo = get32(p);

@@ -213,8 +213,11 @@ static void otar_seen_clear(settings_t *st);
 static bool key_kcv(uint8_t system, uint8_t kid, uint8_t kcv[KCV_LEN]);
 static void eng_scrub(void);
 
-void ui_svc_net_leave(void)
+static void left_notice(const radio_view_t *v);
+
+void ui_svc_net_leave(const radio_view_t *v)
 {
+	left_notice(v);
 	eng_scrub();	// what the engine and the Net screen keep in RAM of the key pair and the net's keys
 	settings_t *st = settings_begin();
 	st->otar_net.net_id = 0;
@@ -732,6 +735,7 @@ static struct {
 	// entry it goes to. A member: when it last answered one
 	uint32_t sh_at;
 	uint16_t sh_i;
+	bool left_keep;		// eng.out holds this radio's LEFT (43.4): sent though the net is gone
 	bool tm_inflight, tm_show;
 	uint32_t tm_done_at;	// when its last TIME was answered or given up (0 while it runs)
 	// A net control: INVENTORY to send, and what the member answered (otar.md 9)
@@ -2412,6 +2416,62 @@ static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_
 		return true;
 	}
 	return false;
+}
+
+// A radio leaving the net tells its net control (LEFT, 43.4): sealed under the pair's MAC key while the key pair is
+// still there, and kept for the transport though the net goes (left_keep). Not when the transport is busy, the radio
+// is the authority (nobody to tell) or was removed (its key pair went then). Until 2026-11-30 the net control learnt
+// nothing: the radio stayed on its roster, and every rekey tried it
+static void left_notice(const radio_view_t *v)
+{
+	otar_net_t n;
+	net_read(&n);
+	uint32_t to = authority();
+	if ((n.flags & OTAR_NET_IN) && !(n.flags & OTAR_NET_REMOVED) && v != NULL && v->dmr.own_id != 0 && to != 0 &&
+	    to != v->dmr.own_id && eng.out_len == 0 && !eng.sending && msgnum_ready()) {
+		uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
+		if (pair_keys(v->dmr.own_id, to, n.net_id, ukek, kmac)) {
+			otar_msg_t m;
+			memset(&m, 0, sizeof m);
+			m.net_id = n.net_id;
+			m.rank = n.rank;
+			m.msgnum = next_msgnum(hal_millis());
+			otar_addr_t a = { v->dmr.own_id, to };
+			out_set(to, false, otar_left_build(eng.out, &a, kmac, &m));
+			eng.left_keep = eng.out_len != 0;
+		}
+		crypto_wipe(ukek, sizeof ukek);
+		crypto_wipe(kmac, sizeof kmac);
+	}
+	crypto_wipe(&n, sizeof n);
+}
+
+// A net control: a radio on the roster says it left (LEFT, 43.4), its MAC checked under the pair's key and its number
+// fresh. Taken as a revoke by this radio: marked and told to the net as one (OTAR_M_UNTOLD), and shown "Left the net".
+// Only the authority takes it (the radio tells its authority); never for this radio or a net control ranked above it
+static __attribute__((noinline)) void on_left(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
+					       const otar_net_t *n, uint32_t now)
+{
+	otar_member_t mm;
+	if (authority() != v->dmr.own_id || !otar_roster_find(src, &mm) || (mm.flags & OTAR_M_REVOKED) ||
+	    (mm.rank != 0 && mm.rank <= n->rank) || net.want_put || net.job_running)
+		return;
+	uint8_t kmac[OTAR_KEY_LEN];
+	if (!nc_kmac(v->dmr.own_id, src, n->net_id, false, now, kmac))
+		return;
+	otar_addr_t a = { src, v->dmr.own_id };
+	otar_msg_t *m = &eng.ros_m;
+	bool ok = otar_open(msg, len, &a, NULL, kmac, m) && m->net_id == n->net_id && fresh_or_tell(v, n, src, m->msgnum, now);
+	crypto_wipe(kmac, sizeof kmac);
+	if (!ok)
+		return;
+	mm.flags |= OTAR_M_REVOKED | OTAR_M_UNTOLD | OTAR_M_LEFT;
+	rk_drop_id(src);
+	net.member = mm;
+	net.put_done = false;
+	net.want_put = true;
+	net.page_ok = false;
+	eng.untold_look = true;
 }
 
 // A member: a net control asks for its HELLO (SAYHELLO, 43.3). It says one now, as it would by itself (the usual
@@ -4210,7 +4270,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			// Out of the net (Leave, a wipe): its keys leave this file's RAM, and a message built for it is never
 			// sent (a wipe's own ACK is in the transport's hands by now, or goes with zz_wipe below)
 			eng_scrub();
-			if (!eng.zz_wipe) {
+			if (!eng.zz_wipe && !eng.left_keep) {
 				crypto_wipe(eng.out, sizeof eng.out);
 				eng.out_len = 0;
 			}
@@ -4222,6 +4282,14 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		}
 	}
 	if (!in) {
+		// The LEFT this radio sealed as it left (left_notice): handed to the transport once, whatever comes of it
+		if (eng.left_keep && eng.out_len != 0 && (!eng.sending || otar_send_state() != OTAR_SEND_SENDING)) {
+			eng.sending = false;
+			(void)otar_send(eng.out_dst, eng.out_group, eng.out, eng.out_len);
+			crypto_wipe(eng.out, sizeof eng.out);
+			eng.out_len = 0;
+			eng.left_keep = false;
+		}
 		eng.miss_seen = v->dmr.key_missed;	// calls heard out of a net don't ask for keys once in one
 		eng.next_seen = v->otar.next_heard;
 		crypto_wipe(&n, sizeof n);
@@ -4270,6 +4338,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			eng.sent_type = eng.out[2];
 			eng.sent_dst = eng.out_dst;
 		}
+		eng.left_keep = false;
 		crypto_wipe(eng.out, sizeof eng.out);
 		eng.out_len = 0;
 	}
@@ -4335,6 +4404,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_time(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_LOCATE && !group && src != v->dmr.own_id)
 				on_locate(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_LEFT && !group && src != v->dmr.own_id && n.rank != 0)
+				on_left(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_SAYHELLO && !group && src != v->dmr.own_id && authority() != v->dmr.own_id)
 				on_sayhello(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_POSITION && !group && n.rank != 0)

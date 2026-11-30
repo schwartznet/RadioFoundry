@@ -1835,8 +1835,7 @@ net control's SILENCE off ends it, and so does leaving the net. The user's own r
 the net is the only way out of all of it: a held OK and, with a key PIN set, the PIN typed fresh (also on a radio
 unlocked a moment ago). Revoked, the rows are the user's again.
 
-Not done: a "left the net" notice to the net control (not checked how a build of 743be97f treats an unknown message
-type, so not sent).
+A "left the net" notice to the net control: done in 43.4.
 
 ### 40.2 Sanitize the net
 
@@ -2026,3 +2025,23 @@ A build before this one drops type 17 unread, as it drops every type it doesn't 
 
 Tests: `otarEngineTest` (`test_sayhello_member`: the HELLO, nothing under another MAC key, one a minute; the
 no-clock restart now sends SAYHELLO and nothing else). Each new check fails with its fix taken out.
+
+### 43.4 Left the net
+
+Until now a radio that chose Leave the net said nothing: the net control kept it on its roster, and every rekey run
+tried it for a while. It now tells its authority: LEFT (type 18, 18 octets: the header and the MAC under the pair's MAC
+key), sealed in Leave before the key pair is erased (`left_notice`) and handed to the transport once though the net is
+gone (`left_keep`; other messages built for a net the radio has left are still dropped unsent). Not sent by the
+authority itself (nobody to tell), by a radio already removed (its key pair went then), or while the transport is
+busy: then nothing is said, as before.
+
+The authority takes a LEFT from a radio on its roster, not revoked and not a net control ranked above it, its MAC
+checked and its number fresh, as a revoke (`on_left`): the entry marked revoked and not yet told (`OTAR_M_UNTOLD`,
+43's revokes survive a restart), told to the net by the usual run, and marked `OTAR_M_LEFT`, this radio's own flag, never
+sent: its member screen says "Left the net". Joining again works as after any revoke.
+
+Checked before sending a new type: a build of 743be97f drops a type it doesn't know (`len_of` -1, `otar_peek` false),
+as this one does, so an older net control ignores LEFT and nothing changes for it.
+
+Tests: `otarEngineTest` (`test_left`: Leave sends LEFT sealed under the pair's key; the authority revokes, marks and tells
+the net; a LEFT under another MAC key changes nothing). Each new check fails with its fix taken out.

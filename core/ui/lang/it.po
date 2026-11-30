@@ -6328,6 +6328,11 @@ msgid "Zeroize its keys? It leaves the net"
 msgstr "Azzerare le sue chiavi? Esce dalla rete"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_LEFT"
+msgid "Left the net"
+msgstr "Rete lasciata"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_REJOIN"
 msgid "Must join again"
 msgstr "Deve unirsi di nuovo"

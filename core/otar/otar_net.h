@@ -18,6 +18,7 @@
 // A net control's own: a revoke it made that the net isn't told of yet. Kept in its roster record, so a restart
 // doesn't lose it; never sent (a ROSTER carries OTAR_M_REVOKED alone)
 #define OTAR_M_UNTOLD		0x02u
+#define OTAR_M_LEFT		0x04u	// a net control's own too: the revoke was the member's own LEFT (43.4); never sent
 
 #define KF_CLASS_NET		3u	// key fill payload class 3 (key-fill.md 4.3): joining a net
 #define OTAR_JOIN_LEN		5u	// class, net ID (2), the sender's rank, flags (0)

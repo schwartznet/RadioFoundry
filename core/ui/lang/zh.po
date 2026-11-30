@@ -6330,6 +6330,11 @@ msgid "Zeroize its keys? It leaves the net"
 msgstr "清除其密钥？其会退出网络"
 
 #: core/ui/ui_menus.c
+msgctxt "NM_LEFT"
+msgid "Left the net"
+msgstr "已退出网络"
+
+#: core/ui/ui_menus.c
 msgctxt "NM_REJOIN"
 msgid "Must join again"
 msgstr "需重新加入"

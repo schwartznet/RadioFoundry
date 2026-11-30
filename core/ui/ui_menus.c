@@ -10140,7 +10140,7 @@ static bool wn_running(void)
 // first, also on a radio unlocked a moment ago (as a factory reset, key-pin.md 5), then done
 static void net_do_leave(void)
 {
-	ui_svc_net_leave();
+	ui_svc_net_leave(ui_view());
 	ui_toast(TR(NET_LEFT, "Left the net"));
 }
 static bool wn_whole;	// Sanitize the net: everything (the choice the question showed)
@@ -11179,6 +11179,10 @@ static const char *nm_body(void)
 	if (f & UI_NET_M_REVOKED) {
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_REJOIN, "Must join again"));
+	}
+	if (f & UI_NET_M_LEFT) {	// it said so itself (otar.md 43.4)
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_LEFT, "Left the net"));
 	}
 	if (f & UI_NET_M_UNTOLD) {	// its revoke waits for another run, or is going out
 		sb_chr(&b, '\n');

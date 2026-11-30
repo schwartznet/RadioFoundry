@@ -30,7 +30,10 @@
 
 enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_INVENTORY = 5, OTAR_ROSTER = 6,
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
-       OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17 };
+       OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
+       OTAR_LEFT = 18 };
+// LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
+// goes: it left. The net control takes it as a revoke. A build before it drops the type unread
 // SAYHELLO (43.3): a net control to one member, under the pair's MAC key: send your HELLO now. A net control that
 // restarted without a clock, its key switch by the clock, asks for the HELLO that proves the net changed over (38). A
 // build before it drops the type unread (any type it doesn't know), so the net control just waits as before	// 9: TAKEOVER, reserved (otar.md 22)
@@ -85,6 +88,7 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_TIME_LEN		(OTAR_HDR + 4u + OTAR_MAC)				// 22
 #define OTAR_LOCATE_LEN		(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_SAYHELLO_LEN	(OTAR_HDR + OTAR_MAC)					// 18
+#define OTAR_LEFT_LEN		(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_POSITION_LEN	(OTAR_HDR + 4u + 1u + 4u + 4u + 2u + 2u + OTAR_MAC)	// 35
 #define OTAR_NETCHAN_LEN	(OTAR_HDR + 4u + 4u + 1u + OTAR_CHAN_NAME + OTAR_MAC)	// 43
 #define OTAR_WITHDRAW_LEN	(OTAR_HDR + 4u + 1u + OTAR_MAC)				// 23
@@ -154,6 +158,7 @@ int otar_time_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 // LOCATE (otar.md 7.7): a net control asks one member where it is, under the pair's MAC key; no body
 int otar_locate_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+int otar_left_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // POSITION (otar.md 7.7): the member's answer to that net control, under the pair's keys, its body encrypted
 int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // NETCHAN (otar.md 7.8): a net control tells a member the net's channel, under the pair's keys, its body encrypted

@@ -2975,7 +2975,7 @@ void ui_svc_net_start(uint32_t own)
 	net_sim_add(own, 1);
 }
 void ui_svc_net_cancel_start(void) { net_sim.starting = false; }
-void ui_svc_net_leave(void)
+void ui_svc_net_leave(const radio_view_t *v)
 {
 	net_sim.in = false;
 	net_sim.rank = 0;

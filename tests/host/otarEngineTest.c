@@ -681,6 +681,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_WIPE: return otar_wipe_build(out, &a, kmac, m);
 	case OTAR_SILENCE: return otar_silence_build(out, &a, kmac, m);
 	case OTAR_SAYHELLO: return otar_sayhello_build(out, &a, kmac, m);
+	case OTAR_LEFT: return otar_left_build(out, &a, kmac, m);
 	default: return 0;
 	}
 }
@@ -2189,7 +2190,7 @@ static void test_leave_forgets(void)
 	keys.ks_active = 9;
 	run(1000);
 	int f = req_forget;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(1000);
 	CHECK(req_forget == f + 1 && !otar_on(&keys));
 	// Removed by its net control: the same, with its ACK
@@ -2843,7 +2844,7 @@ static void test_netchan_member(void)
 	(void)before;
 
 	// Leave: the net's channel goes with the net
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	CHECK(live.otar_chan.rx_hz == 0);
 }
 
@@ -3350,7 +3351,7 @@ static void test_planned_nc(void)
 	run(3000);
 	CHECK(last_out(&r) && r.type == OTAR_REKEY && r.keyset == 7 && keys.ks_next == 7);
 	// Leaving the net forgets the withdrawn keyset
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	CHECK(cut_of() == 0 && live.otar_cut_kid == 0);
 }
 
@@ -4199,7 +4200,7 @@ static void test_rollcall(void)
 			rekeys += outbox[i].dst == ids[k] && outbox[i].m[2] == OTAR_REKEY;
 	CHECK(rekeys >= 1);
 	// Leaving the net forgets it
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(1000);
 	ui_svc_net_rollcall_view(&cv);
 	CHECK(!cv.on && !cv.done && cv.members == 0);
@@ -4779,7 +4780,7 @@ static void test_restart_nc(void)
 	CHECK(rv.on && rv.members == 1 && raw_to(b, OTAR_REKEY) == 0);
 
 	// Leaving the net forgets the run
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(1000);
 	CHECK(live.otar_run[0] == 0);
 	view.dmr.target_id = 0;
@@ -4974,7 +4975,7 @@ static void test_leave_scrub(void)
 	roster_add(ENGINE_ID, 0, eng_pub);
 	run(1000);
 	scrubs = 0;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(1000);
 	CHECK(scrubs == 1 && memcmp(live.otar_net.priv, zero, 32) == 0);
 	run(5000);
@@ -4986,7 +4987,7 @@ static void test_leave_scrub(void)
 	run(1000);
 	scrubs = 0;
 	scrub_fail = true;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	// ... at once, then 2 s, 10 s and 60 s later (not on three ticks in a row), and no more
 	run(1500);
 	CHECK(scrubs == 1);
@@ -5008,7 +5009,7 @@ static void test_leave_scrub(void)
 	run(1000);
 	scrubs = 0;
 	scrub_busy = true;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(21000);
 	CHECK(scrubs >= 9 && scrubs <= 12);
 	scrub_busy = false;
@@ -5214,7 +5215,7 @@ static void test_clock_back(void)
 	out_n = 0;
 	run(30000);
 	CHECK(raw_to(PEER_ID, OTAR_REKEY) == 0 && keys.changeover == r2.changeover);
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(1000);
 }
 
@@ -5274,7 +5275,7 @@ static void test_arm_in_over(void)
 	uint32_t now = v_now()->otar.now_min;
 	CHECK(rv.on && sched_at_now() >= now + 1439u && sched_at_now() <= now + 1440u);
 	sched_set(0, 0);
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(1000);
 }
 
@@ -5834,7 +5835,7 @@ static void test_ram_wiped(void)
 	ui_svc_net_view(&nv);	// the Net screen: the fingerprint
 	memcpy(fp1, nv.fp, 3);
 	CHECK(!ui_svc_net_ram_clean());
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	CHECK(ui_svc_net_ram_clean());
 	run(500);
 	// ... and a new key pair that starts with the old one's octets shows its own fingerprint
@@ -6424,7 +6425,7 @@ static void test_hello_keys_kept(void)
 	      r.type == OTAR_ACK && r.echo == m.msgnum);
 
 	// Leave: the kept keys go with the rest
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	CHECK(ui_svc_net_ram_clean());
 	run(500);
 }
@@ -7461,7 +7462,7 @@ static void test_scrub_owed(void)
 	roster_add(ENGINE_ID, 0, eng_pub);
 	run(1000);
 	scrubs = 0;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	CHECK(saved.otar_net.flags == OTAR_NET_SCRUB && memcmp(saved.otar_net.priv, zero, 32) == 0);
 	restart();
 	CHECK(scrubs == 0);
@@ -7510,12 +7511,12 @@ static void test_scrub_owed(void)
 	roster_add(ENGINE_ID, 0, eng_pub);
 	run(1000);
 	scrub_busy = true;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(500);
 	live.otar_net.flags = OTAR_NET_IN;
 	run(500);
 	CHECK(live.otar_net.flags == (OTAR_NET_IN | OTAR_NET_SCRUB) && saved.otar_net.flags == live.otar_net.flags);
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(500);
 	ui_svc_net_start(ENGINE_ID);
 	run(1000);
@@ -7532,7 +7533,7 @@ static void test_scrub_owed(void)
 	run(1000);
 	scrubs = 0;
 	scrub_fail = true;
-	ui_svc_net_leave();
+	ui_svc_net_leave(v_now());
 	run(80000);
 	CHECK(scrubs == 4 && (live.otar_net.flags & OTAR_NET_SCRUB));
 	run(500000);
@@ -7809,6 +7810,51 @@ static void test_sayhello_member(void)
 	CHECK(out_n == was + 1 && last_out(&r) && r.type == OTAR_HELLO);
 }
 
+// Leave the net tells the net control (LEFT, 43.4), which takes it as a revoke and tells the net. A LEFT under
+// another MAC key, or from a net control ranked above the authority, is nothing
+static void test_left(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], bad[32], pub[32], km[32];
+	uint32_t c;
+	otar_msg_t m, r;
+	otar_member_t e;
+	// The engine a member: Leave sends LEFT to its net control (the test), sealed before its key pair went
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	run(120000);
+	hello_up_to_date();
+	run(5000);
+	out_n = 0;
+	ui_svc_net_leave(v_now());
+	run(3000);
+	CHECK(out_n == 1 && out_open(0, &r) && r.type == OTAR_LEFT);
+	// The engine net control 1: a member's LEFT, its MAC checked: revoked, marked left, the net told
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(2, &c, pub, km);
+	roster_add(c, 0, pub);
+	run(3000);
+	otar_addr_t pa = { PEER_ID, ENGINE_ID };
+	memset(bad, 0xEE, sizeof bad);
+	memset(&m, 0, sizeof m);
+	m.net_id = NET_ID;
+	m.msgnum = ++peer_msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, otar_left_build(buf, &pa, bad, &m));
+	run(2000);
+	CHECK(otar_roster_find(PEER_ID, &e) && !(e.flags & OTAR_M_REVOKED));
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_LEFT, &m, buf));
+	run(2000);
+	CHECK(otar_roster_find(PEER_ID, &e) && (e.flags & OTAR_M_REVOKED) && (e.flags & OTAR_M_LEFT));
+	run(120000);
+	CHECK(raw_to(c, OTAR_ROSTER) >= 1);	// the other member told
+	CHECK(otar_roster_find(PEER_ID, &e) && !(e.flags & OTAR_M_UNTOLD) && (e.flags & OTAR_M_LEFT));
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -7894,6 +7940,7 @@ int main(void)
 	test_keyset_top();
 	test_far_behind();
 	test_sayhello_member();
+	test_left();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
