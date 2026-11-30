@@ -1511,10 +1511,7 @@ Open points:
 
 - "The authority" is judged by each radio's own roster (34). After a take over, a member that hasn't stored the
   removal of the old authority (it was off, or answered "asked") refuses the new authority's key under a number it
-  holds, while the others take it. Closing it needs the REKEY to carry what its sender believes (its rank and the
-  authority's DMR ID) so that a member whose roster disagrees asks for the member list first: a change of the
-  message, which a radio of an older build would refuse. Not built. Until then: after a take over, Send member list
-  before Send new key.
+  holds, while the others take it. Closed in 43.1 without a change of the REKEY.
 - A backup's next key that can't change over (that radio lost) is replaced by a better-ranked backup's Send new key
   now, not only by the authority's; a worse-ranked one still can't, and its schedule waits ("New key due: switch first").
 - Who sent the next key is kept in RAM: after a member's restart only the authority's key replaces it.
@@ -1975,3 +1972,24 @@ firmware.
 Tests: `otarEngineTest` (each item above, each failing without its fix), `uiFlowTest` (no Turn off OTAR in a net; the
 new wording), `radioCoreTest` (silence from the start after a restart), `dmrDataServiceTest` (the repeater's ACK
 wait), `codeplugEditTest` (a sanitized radio's first contact).
+
+## 43. The last open points (as built, 2026-11-30)
+
+### 43.1 A take over a member missed
+
+A member that hasn't stored a take over (it was off, or its user hasn't accepted it) still holds the old net control
+as the authority, so it refused the new authority's key under a number it held (35). It now answers that REKEY
+`OTAR_ACK_ROSTER` (16): the sender is a net control on its roster but not its authority, so the roster may be behind.
+The key is not taken, as before. A net control that gets that answer during its run sends the take over's entry, the
+best-ranked revoked net control above it (`took_over_from`), to every member as a one-entry roster run between the
+run's REKEYs, and sends that member the key again `ROS_RETRY_MS` (20 s) later. The member asks its user about the take
+over as it always did ("NC 2 says NC 1 is lost"); once accepted, the next try is taken. Once per member and run
+(`rk_member_t.ros_sent`): asked again, it is refused and tried later as any refusal.
+
+The REKEY is unchanged, so there is no new version: the header already carries the sender's rank. A member of an
+older build answers REFUSED, as before, and a net control of an older build takes ROSTER as a refusal (any result but
+STORED or HELD), so mixed builds work as they did. A backup net control's REKEY that a member refuses by the rule of 10
+is answered ROSTER too; with no take over behind it the backup has no entry to send and treats it as refused.
+
+Tests: `otarEngineTest` (`test_takeover_roster`: the entry sent, the key again, no second roster; five earlier checks of
+a backup's refused key now expect ROSTER). Each new check fails with its fix taken out.

@@ -474,6 +474,7 @@ typedef struct {
 	uint8_t tries;
 	uint32_t due;		// when it is sent (again)
 	uint32_t sent;		// the message number of its last REKEY: its ACK echoes it
+	bool ros_sent;		// it answered ROSTER and was sent the take over's entry: once a run
 } rk_member_t;
 
 typedef struct {
@@ -935,6 +936,7 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 #define MSGNUM_SKIP_MAX	65536u	// a net control skips its numbers past a member's at most this far (oos_got)
 #define ROS_SCAN	4u	// roster pairs looked at per tick
 #define SCHED_LOOK_MS	10000u	// the rekey schedule is looked at this often
+#define ROS_RETRY_MS	20000u	// a member that answered ROSTER: its REKEY again this long after the take over's entry went
 #define SCHED_CO_MIN	60u	// a scheduled rekey's changeover: this many minutes after it starts, by the clocks
 #define SCHED_AGAIN_MS	600000u	// a scheduled rekey whose key this radio didn't take is tried again after this
 #define ARM_WAIT_MS	30000u	// a run's key is this radio's next keyset within this of the request, not counting its overs
@@ -946,6 +948,9 @@ static void sr_end(uint8_t state);
 static void put_and_tell(const otar_member_t *m, bool to_it);
 static bool untold_step(void);
 static uint8_t time_start(const radio_view_t *v);
+static uint8_t own_rank(void);
+static bool roster_busy(void);
+static uint32_t took_over_from(void);
 static void rk_free(void);
 static bool co_start(const radio_view_t *v, uint8_t kid, uint32_t keyset, uint16_t net_id, uint8_t rank, bool then_local);
 
@@ -1481,8 +1486,10 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 		// member that restarted between two backups' runs refused the better key and was alone on the other at
 		// the switch (36). Not flagged now, it can't have the active key's ID: that record would be overwritten
 		uint8_t by = rk != NULL ? n->rank : (uint8_t)((SETTINGS_FIELD(otar.flags) & OTAR_F_BY_MASK) >> OTAR_F_BY_SHIFT);
-		if (!(auth || (by != 0 && nc.rank < by)) || (!now_ks && m.kid == o->kid))
+		if (!now_ks && m.kid == o->kid)
 			res = OTAR_ACK_REFUSED;
+		else if (!(auth || (by != 0 && nc.rank < by)))
+			res = rk == NULL ? OTAR_ACK_ROSTER : OTAR_ACK_REFUSED;	// maybe the take over this radio missed
 	} else if (at_active || (now_ks && o->has_next && ks_newer(m.keyset, o->keyset) && ks_newer(o->next_keyset, m.keyset))) {
 		// The net's active key (flagged now) from the authority, and this radio's active keyset has that number with
 		// another key (it took another net control's and changed over to it, 10), or is behind while it already
@@ -2820,12 +2827,46 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 				mm->state = (m.result == OTAR_ACK_STORED || m.result == OTAR_ACK_HELD) && same ? UI_RK_OK : UI_RK_REFUSED;
 			if (rk->cur == i)
 				rk->cur = 0xFF;
+			// The member doesn't know this radio as the authority: it missed the take over (35's open point). The
+			// take over's entry (the net control it revoked) goes to every member between the run's REKEYs, and this
+			// one is sent the key again after it. Once a run: asked again, it is refused (its user may not have
+			// accepted the take over yet; the run's later tries still reach it)
+			if (!rk->cancel && m.result == OTAR_ACK_ROSTER && !mm->ros_sent && !eng.ros.on && !roster_busy()) {
+				uint32_t lost = took_over_from();
+				if (lost != 0) {
+					mm->ros_sent = true;
+					ros_start(lost, true, false);
+					mm->state = UI_RK_WAIT;
+					mm->due = now + ROS_RETRY_MS;
+				}
+			}
 			if (mm->state == UI_RK_REFUSED)
 				mm->due = now + rk_retry(rk, mm);
 		}
 	}
 	if (!counted && m.type == OTAR_ACK)
 		otar_note_ack(OTAR_AN_NO_MATCH, 0);
+}
+
+static bool lost_scan(const otar_member_t *m, void *ctx)
+{
+	otar_member_t *best = ctx;
+	if (m->rank != 0 && (m->flags & OTAR_M_REVOKED) && (best->id == 0 || m->rank < best->rank))
+		*best = *m;
+	return true;
+}
+
+// The net control this radio took over from: the best-ranked revoked net control ranked above it, when this radio is
+// the authority. 0 when there is none
+static uint32_t took_over_from(void)
+{
+	uint8_t own = own_rank();
+	otar_member_t best;
+	memset(&best, 0, sizeof best);
+	if (own < 2u)
+		return 0;
+	(void)otar_roster_each(lost_scan, &best);
+	return best.id != 0 && best.rank < own ? best.id : 0;
 }
 
 // The pointer is cleared before the block is freed: the emergency wipe's hook, on another task, zeroes a run's key

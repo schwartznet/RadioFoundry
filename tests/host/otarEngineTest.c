@@ -3534,6 +3534,68 @@ static void drop_release(void)
 		radio_req_otar(RADIO_OTAR_DROP_NEXT, v);
 }
 
+// After a take over (35's open point): a member that missed the old authority's removal answers the new one's REKEY
+// "ROSTER". The take over's entry goes to the net, the key again after it; asked once more, it is refused
+static void roster_revoke(uint32_t id);
+static void test_takeover_roster(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], pub[32], km[32];
+	uint32_t nc1;
+	otar_msg_t r;
+	otar_member_t e;
+	setup(2);
+	other_member(5, &nc1, pub, km);
+	roster_add(nc1, 1, pub);
+	roster_add(ENGINE_ID, 2, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	roster_revoke(nc1);	// taken over: this radio is the authority now
+	otar_start(&keys, 0, 77);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	drop_mode = 0;
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_rekey(v_now(), 60) == UI_NET_OK);
+	run(3000);
+	CHECK(last_out(&r) && r.type == OTAR_REKEY && r.keyset == 5);
+	ack_rekey(5, &r, OTAR_ACK_ROSTER, buf);
+	run(5000);
+	// The take over's entry: the old authority, revoked
+	bool told = false;
+	for (int i = 0; i < out_n; i++) {
+		otar_msg_t q, a;
+		if (out_open(i, &q) && q.type == OTAR_ROSTER && otar_member_unpack(q.rec, OTAR_ROSTER_REC, &e)) {
+			told |= e.id == nc1 && (e.flags & OTAR_M_REVOKED);
+			memset(&a, 0, sizeof a);	// the member stores it (its user is asked about the take over)
+			a.result = OTAR_ACK_ASKED;
+			a.echo = q.msgnum;
+			deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &a, buf));
+			run(500);
+		}
+	}
+	CHECK(told);
+	// ... then the key again
+	int seen = out_n;
+	run(25000);
+	bool again = false;
+	for (int i = seen; i < out_n; i++)
+		again |= out_open(i, &r) && r.type == OTAR_REKEY && r.keyset == 5;
+	CHECK(again);
+	// Asked again: refused, no second roster
+	ack_rekey(5, &r, OTAR_ACK_ROSTER, buf);
+	seen = out_n;
+	run(5000);
+	int ros = 0;
+	for (int i = seen; i < out_n; i++) {
+		otar_msg_t q;
+		ros += out_open(i, &q) && q.type == OTAR_ROSTER;
+	}
+	CHECK(ros == 0);
+	uint32_t id;
+	uint8_t state, t;
+	CHECK(ui_svc_net_rekey_member(0, &id, &state, &t) && id == PEER_ID && state == UI_RK_REFUSED);
+}
+
 static void nc_with_next(uint16_t mins, otar_msg_t *sent, uint8_t *buf)
 {
 	setup(1);
@@ -5442,12 +5504,13 @@ static void test_two_runs(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
 	run(1000);
 	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && keys.ks_next == 5 && keys.kid_next[0] == 78);
-	// ... another key under 5 from a net control that isn't the authority: refused, the one held stays
+	// ... another key under 5 from a net control that isn't the authority: refused, the one held stays. The answer
+	// asks for the roster: maybe this radio missed a take over (35)
 	rekey_msg(&m, 5, 79, 0x56, 0);
 	m.rank = 2;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
 	run(1000);
-	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && keys.kid_next[0] == 78 && tek[78].k[0] == 0x55 && !tek[79].used);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_ROSTER && keys.kid_next[0] == 78 && tek[78].k[0] == 0x55 && !tek[79].used);
 	// The authority's key under 5, with the same key ID (both took the first free one): it replaces the one held
 	rekey_msg(&m, 5, 78, 0x66, 0);
 	other_send(OTAR_REKEY, &m, buf);
@@ -5460,7 +5523,7 @@ static void test_two_runs(void)
 	m.rank = 2;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
 	run(1000);
-	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && tek[78].k[0] == 0x66);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_ROSTER && tek[78].k[0] == 0x66);
 	// The authority's under another key ID: replaced too
 	rekey_msg(&m, 5, 80, 0x67, 0);
 	other_send(OTAR_REKEY, &m, buf);
@@ -6173,7 +6236,7 @@ static void test_backup_runs(void)
 	m.rank = 3;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
 	run(1000);
-	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && tek[78].k[0] == 0x66);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_ROSTER && tek[78].k[0] == 0x66);
 	// ... and one of the same rank as the key held came from is refused too
 	rekey_msg(&m, 5, 79, 0x67, 0);
 	m.rank = 2;
@@ -6182,7 +6245,7 @@ static void test_backup_runs(void)
 	out_n = 0;
 	deliver(c_id, ENGINE_ID, false, buf, otar_rekey_build(buf, &ca, c_uk, c_km, &m));
 	run(1000);
-	CHECK(out_n == 1 && otar_open(outbox[0].m, outbox[0].len, &back, c_uk, c_km, &r) && r.result == OTAR_ACK_REFUSED &&
+	CHECK(out_n == 1 && otar_open(outbox[0].m, outbox[0].len, &back, c_uk, c_km, &r) && r.result == OTAR_ACK_ROSTER &&
 	      keys.kid_next[0] == 78 && !tek[79].used);
 
 	// A member that holds net control 3's key and restarted: who sent it isn't known any more. Net control 2's is
@@ -6219,7 +6282,7 @@ static void test_backup_runs(void)
 	out_n = 0;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
 	run(1000);
-	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && tek[78].k[0] == 0x66);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_ROSTER && tek[78].k[0] == 0x66);
 }
 
 // A net control keeps the MAC keys of the last members it heard: a forged HELLO under a member's ID costs one X25519
@@ -7651,6 +7714,7 @@ int main(void)
 	test_join_plain_makes_net_channel();
 	test_revoke_queued();
 	test_revoke_untold_restart();
+	test_takeover_roster();
 	test_join_run_skips_revoked();
 	test_view_walks();
 	test_new_net_keys();
