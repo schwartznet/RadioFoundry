@@ -14,7 +14,7 @@ import { decode, encode, empty, newChannel, newContact, remove, validate, number
 import { MODE_KEY, decodeTag, encodeTag, newSystem, setKind, syncModes, decodeSystemRecord, identityKey, countSecrets, withoutSecrets } from "../static/js/codeplug/channelmodes.js";
 import { KINDS, SYSTEM_TYPES, offeredKinds, offeredTypes, kindName } from "../static/js/codeplug/modes.js";
 import { nameCheck } from "../static/js/codeplug/modebytes.js";
-import { decodeConv, encodeConv, decodeUnit, decodeTsys, p25System, NAC_ANY } from "../static/js/codeplug/mode_p25.js";
+import { decodeConv, encodeConv, decodeUnit, decodeTsys, p25System, p25ConvSystem, p25Kind, NAC_ANY, ADP_ALG } from "../static/js/codeplug/mode_p25.js";
 import { t3System, OPTS as T3_OPTS } from "../static/js/codeplug/mode_t3.js";
 import { aesSystem, randomAesKey } from "../static/js/codeplug/mode_aes.js";
 
@@ -49,6 +49,22 @@ test("vectors: P25 conventional block, unit ID record", () => {
 		const u = decodeUnit(bytes(b)).unitId;
 		assert.equal(u || parseInt(dmr, 16), parseInt(unit, 16), l);
 	}
+});
+
+test("vectors: P25 conventional block's encryption (ADP key ID)", () => {
+	const v = vectors("p25crypt");
+	assert.ok(v.length >= 6);
+	for (const l of v) {
+		const [b, alg, kid] = l.split(" ");
+		const p = decodeConv(bytes(b));
+		const a = parseInt(alg, 16);
+		assert.equal(p.keyId ?? 0, a ? parseInt(kid, 16) : 0, l);
+		assert.equal(p.keyAlg ?? (p.keyId != null ? ADP_ALG : 0), a, l);
+	}
+	// written: the algorithm and the key ID after the NACs; a key taken away clears them, other bytes stay
+	const on = encodeConv({ squelch: 0, rxNac: 0x293, txNac: 0x293, keyId: 0x4D2 });
+	assert.equal(hexOf(on), "0000000000AAD204");
+	assert.equal(hexOf(encodeConv({ squelch: 0, rxNac: 0x293, txNac: 0x293 }, Uint8Array.of(0, 0, 0, 0, 0, 0xAA, 0xD2, 0x04, 0x77))), "000000000000000077");
 });
 
 test("vectors: P25 trunked system block and identifier plan rows", () => {
@@ -594,6 +610,53 @@ test("ARC4 keys: 5-octet traffic keys of algorithm 0x21, and the channel's tag n
 	const col = aesSystem.traffic.columns.find((x) => x.key === "key");
 	assert.match(col.generate({ alg: 0x21 }), /^[0-9A-F]{10}$/);
 	assert.match(col.generate({}), /^[0-9A-F]{64}$/);
+});
+
+test("P25 ADP: keys of a P25 key system (type 2), the channel names one by key ID, round-trip and validation", () => {
+	const m = empty(), c = newChannel({ name: "ADP", rxHz: 453100000, txHz: 453100000 }), clear = newChannel({ name: "P25 clear" });
+	m.channels.push(c, clear);
+	const sys = newSystem(m, 2, "Keys");
+	m.systems.push(sys);
+	numberAll(m);
+	sys.trafficKeys = [{ id: 0x4D2, alg: ADP_ALG, key: "3C7A51E29D" }];
+	setKind(m, c, 2);
+	setKind(m, clear, 2);
+	assert.equal(c.system, null, "a P25 channel needs no system until it encrypts");
+	c.system = sys;
+	c.params = { ...c.params, keyId: 0x4D2 };
+	const img = encode(m), again = decode(img);
+	// system, algorithm 0xAA, key ID (u16), flags, the 5 key bytes
+	assert.equal(hexOf(getValue(area(img), MODE_KEY.traffic)), "00AAD204003C7A51E29D");
+	const tag = decodeTag(getValue(area(img), MODE_KEY.tag + c.number - 1));
+	assert.equal(tag.system, sys.number - 1);
+	assert.equal(hexOf(tag.params), "0000000000AAD204");
+	const back = again.channels.find((x) => x.name === "ADP");
+	assert.deepEqual(back.params, { squelch: 0, rxNac: 0x293, txNac: 0x293, keyId: 0x4D2 });
+	assert.equal(back.system.name, "Keys");
+	assert.deepEqual(again.channels.find((x) => x.name === "P25 clear").params, { squelch: 0, rxNac: 0x293, txNac: 0x293 });
+	assert.deepEqual(again.systems[0].trafficKeys.map(({ id, alg, key }) => ({ id, alg, key })), [{ id: 0x4D2, alg: ADP_ALG, key: "3C7A51E29D" }]);
+	assert.deepEqual(encode(again).bytes, img.bytes, "unedited: byte for byte");
+	// The key taken off the channel: clear again
+	back.params = { squelch: 0, rxNac: 0x293, txNac: 0x293 };
+	assert.equal(round(again).channels.find((x) => x.name === "ADP").params.keyId, undefined);
+	// Validation: a key ID the system lacks, no system, an algorithm the radio can't run
+	const has = (mm, code) => validate(mm).some((x) => x.code === code && x.level === "error");
+	assert.ok(!has(m, "p25_key_missing") && !has(m, "p25_key_system"));
+	c.params = { ...c.params, keyId: 0x4D3 };
+	assert.ok(has(m, "p25_key_missing"));
+	c.system = null;
+	assert.ok(has(m, "p25_key_system"));
+	c.system = sys;
+	c.params = { ...c.params, keyId: 0x4D2, keyAlg: 0x81 };
+	assert.ok(has(m, "p25_key_alg"));
+	// The codec: exactly 5 key octets of algorithm 0xAA, a 16-bit key ID; Generate makes 10 hex digits
+	assert.throws(() => p25ConvSystem.traffic.encode(0, { id: 1, key: "12".repeat(6) }));
+	assert.throws(() => p25ConvSystem.traffic.encode(0, { id: 0x10000, key: "12".repeat(5) }));
+	assert.equal(p25ConvSystem.traffic.decode(Uint8Array.of(0, 0x21, 1, 0, 0, 1, 2, 3, 4, 5)), null);
+	assert.match(p25ConvSystem.traffic.columns.find((x) => x.key === "key").generate({}), /^[0-9A-F]{10}$/);
+	// The key picker lists the system's ADP keys
+	const pick = p25Kind.fields().find((f) => f.key === "keyId");
+	assert.deepEqual(pick.options({ system: sys, params: {} }).map((o) => o[0]), [null, 0x4D2]);
 });
 
 test("AES: Generate fills a key from the CSPRNG", () => {

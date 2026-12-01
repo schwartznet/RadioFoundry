@@ -307,7 +307,8 @@ to the radio. Both radios must have the same key bytes and ID. The system and ch
 For **ARC4** (the "enhanced privacy" of other makes, and the stock firmware's ARC4), add the key in the same table
 with **Algorithm** set to **ARC4**: 10 hexadecimal digits, the key ID being the other radio's key ID (on some radios
 the "Encryption ID"). A channel that names it talks ARC4. Use it only to talk to radios that have nothing better: a
-40-bit key can be found by trying them all, so ARC4 keeps out casual listeners, not a determined one.
+40-bit key can be found by trying them all, so ARC4 keeps out casual listeners, not a determined one. On P25 the
+same 40-bit RC4 is called **ADP**: see [P25 ADP encryption](04-programming.md#p25-adp-encryption).
 
 On the handset, open the DMR channel editor and press **OK** on **AES key** to cycle through the provisioned
 system number/key ID pairs. **None** removes channel AES. Save the channel to keep the choice across restarts.

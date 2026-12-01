@@ -145,6 +145,8 @@ channel.
 | Squelch | Normal: every call on the NAC. Selective: the talk group, calls to everyone and calls to this radio |
 | RX NAC | Network access code heard, 3 hex digits. Blank: 293. F7E receives every NAC |
 | TX NAC | Code sent. Blank: the RX NAC (293 when the RX NAC is F7E) |
+| System | Optional: a **P25 Conventional keys (ADP)** system, for [ADP encryption](#p25-adp-encryption) |
+| Encryption key (ADP) | **Clear**, or the ADP key the channel transmits with |
 
 **NXDN channel:**
 
@@ -188,13 +190,40 @@ does not transmit.
 **Show scrambler seeds** reveals the stored values. File exports omit the keys by default. Zone shares omit them
 as well.
 
+#### P25 ADP encryption
+
+ADP (Motorola's "Advanced Digital Privacy", algorithm ID 0xAA) is the 40-bit RC4 voice encryption that many P25
+radios offer. RadioFoundry receives and transmits it on P25 conventional channels, to work with those radios. A
+40-bit key can be found by trying them all, so ADP keeps out casual listeners, not a determined one. It needs a
+firmware with ADP (`P25_ADP` in the [feature matrix](../feature-matrix.md)); the Amateur firmware variant leaves it
+out ([Encryption on amateur frequencies](#encryption-on-amateur-frequencies)).
+
+To use ADP:
+
+1. In **Systems**, choose **Add System** and set the type to **P25 Conventional keys (ADP)**.
+2. Under **ADP keys**, select **Add key**. Enter the **Key ID (KID, hex)**, 0000 to FFFF, and the **Key**: 10
+   hexadecimal digits, or **Generate** for a random one. The other radio needs the same key under the same key ID (its
+   programming software may call the key ID "KID", "Key ID" or "CKR").
+3. Edit a P25 channel, select that **System**, and choose an **Encryption key (ADP)**. Choose **Clear** to transmit
+   without encryption while still hearing ADP calls whose key is in the system. Save and write the codeplug.
+
+On the radio:
+
+- An ADP call plays when the channel's key system holds a key with the call's key ID. Home shows **ENC** before the
+  caller. Without the key it shows **Encrypted: not played**.
+- PTT on a channel with an encryption key sends ADP. If the key is missing from the codeplug the radio refuses to
+  transmit ("Encryption key missing"); it never falls back to clear.
+- A system whose **Transmit** is off makes its channels receive only.
+
+**Show keys** reveals the stored keys. File exports omit them by default, and zone shares omit them as well.
+
 #### Encryption on amateur frequencies
 
 Most countries don't allow messages encoded to obscure their meaning on amateur frequencies. In the US the rule is
 47 CFR 97.113(a)(4). Encryption and scrambling belong in licensed services that permit them.
 
-The Codeplug Editor lists a warning under **Problems** for a channel that transmits with an AES key or an NXDN
-scrambler key on a frequency from 144 to 148 MHz, 222 to 225 MHz or 420 to 450 MHz, the edges included. These ranges are the
+The Codeplug Editor lists a warning under **Problems** for a channel that transmits with an AES or ARC4 key, a P25 ADP
+key or an NXDN scrambler key on a frequency from 144 to 148 MHz, 222 to 225 MHz or 420 to 450 MHz, the edges included. These ranges are the
 common amateur 2 m, 1.25 m and 70 cm allocations. A receive-only channel gets no warning. Basic privacy keys are set on the
 radio, not in the codeplug, so the editor can't check them.
 
