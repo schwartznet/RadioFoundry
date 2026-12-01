@@ -8255,6 +8255,30 @@ static void test_checkin(void)
 	CHECK(v_now()->otar.has_next && ev_last.kind == UI_EV_NET_HOP_BACK && ev_last.ok && fail_n == f);
 	ci_work_chan();
 
+	// A keyset behind (it missed an hour): the net control answers its check-in with the active key flagged now, and
+	// the run's key 20 s later. It stays for that one too, then comes back holding both
+	uint32_t c8 = c7 + 60u;
+	run_c((c7 + 20u - v_now()->otar.now_min) * 60000u);	// keyset 11 changed over
+	h = hop_n;
+	int b = back_n;
+	run_c((c8 + 2u - v_now()->otar.now_min) * 60000u - (uint32_t)(now_ms % 60000u) + spread + 1000u);
+	CHECK(hop_n == h + 1);
+	ci_went();
+	run_c(300);
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	rekey_msg(&m, 12, 100, 0x41, OTAR_RK_NOW);	// the net's active key: the hour this radio missed
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run_c(15000);
+	CHECK(v_now()->otar.keyset == 12 && !v_now()->otar.has_next && back_n == b);	// still there, waiting
+	rekey_msg(&m, 13, 101, 0x42, OTAR_RK_CLOCK);	// the run's key
+	m.changeover = c8 + 15u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run_c(6000);
+	CHECK(v_now()->otar.has_next && back_n == b + 1 && ev_last.ok);
+	ci_work_chan();
+	run_c(30u * 60000u);
+	CHECK(hop_n == h + 1 && fail_n == f && v_now()->otar.keyset == 13);
+
 	radio_sim = false;
 }
 

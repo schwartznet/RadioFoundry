@@ -2161,3 +2161,10 @@ said "Key check failed" at once, a held banner; and the UI refused every check-i
 18:32 one never went, the 18:45 changeover passed it and it stayed a keyset behind. Now a banner holds no check-in, a
 successful one takes "Key check failed" down, and the failure is said only by a clock from GPS or the net. Tests:
 `test_checkin` (a real-time clock three years ahead says nothing; back on GPS time the next check-in takes the key).
+
+**A member a keyset behind (found in review, 2026-12-01).** Asking during a run, it is sent the net's active key
+first (the catch-up, flagged now) and the run's key ACK_WAIT_MS (20 s) later (9). The check-in came back 4 s after the
+first, without the run's key, and the member was a keyset behind again at that changeover, and so every hour. With a
+catch-up taken, no next key and the changeover still ahead, it now stays up to ACK_WAIT_MS + 6 s for the run's REKEY.
+The catch-up alone, or "up to date", before the changeover: once more 5 minutes later. Tests: `test_checkin` (a member
+an hour behind stays for the run's key and holds both; it fails with the wait taken out).
