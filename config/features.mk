@@ -21,24 +21,10 @@ CONFIG_SUBTONE ?= $(CONFIG_FM)
 CONFIG_DMR ?= y
 # basic privacy, 8-bit and 16-bit keys, on the voice path (needs DMR)
 CONFIG_DMR_PRIVACY ?= $(CONFIG_DMR)
-# key check values: six hex digits per stored key, so two radios can see they hold the same key (Settings > Privacy >
-# Key check and Stored keys; docs/spec/key-check.md). Lists privacy key slots and traffic keys, where the build has them
-CONFIG_KEY_CHECK ?= y
-# key fill between radios over DMR data: X25519, a six-digit code the users compare, the key sent encrypted and
-# authenticated (Tools > Keys: Receive a key, Send a key; docs/spec/key-fill.md). Needs DMR and KEY_CHECK
-CONFIG_KEY_FILL ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_KEY_CHECK),n)
 # AES-256 voice encryption, the DMRA scheme (PI header ALG 0x25, docs/spec/dmr-voice.md 5.1): calls with a PI header
 # decrypted, and our overs encrypted, on channels bound to a traffic key in the codeplug. Needs DMR_PRIVACY (its AMBE
 # FEC helpers)
 CONFIG_DMR_AES ?= $(CONFIG_DMR_PRIVACY)
-# group key fill: one radio broadcasts a stored AES-256 key to every radio listening on the same AES channel; each
-# receiver shows the sender and check value and saves it under a key ID of its user's choice (Tools > Keys >
-# Receive group key, Send a key > Send to group; docs/spec/group-key-fill.md). Needs KEY_FILL and DMR_AES
-CONFIG_GROUP_KEY_FILL ?= $(if $(and $(filter y,$(CONFIG_KEY_FILL)),$(filter y,$(CONFIG_DMR_AES))),y,n)
-# OTAR keysets: a managed AES system's active, next and previous keys, the changeover by clock or by hand, the
-# previous key erased after the overlap; phase 2: the radio's X25519 key pair, a net's roster, joining in person by
-# key fill (Tools > Keys > Rekey, Net; docs/spec/otar.md). Needs DMR_AES and KEY_FILL
-CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_FILL))),y,n)
 # talker alias decode and TX of our radio name (needs DMR)
 CONFIG_DMR_TALKER_ALIAS ?= $(CONFIG_DMR)
 # ETSI GPS Info in the embedded LC (FLCO 8): the caller's position decoded and shown, ours sent from the position
@@ -81,9 +67,6 @@ CONFIG_DMR_IP_GATEWAY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFI
 # zone and channel sharing over DMR data: "Share zone to..." and offers of zones from other radios, imported only when
 # the user accepts (needs DMR; core/dmr/zoneShare*.c, docs/spec/zone-share.md)
 CONFIG_ZONE_SHARE ?= $(CONFIG_DMR)
-# Auto DMR ID: Tools > Auto DMR ID sets this radio's DMR ID from its chip unique ID, BASE + a hash of the UID % SPAN
-# (docs/spec/auto-dmr-id.md; tools/dmrid_from_uid.py computes the same). Off by default; needs DMR
-CONFIG_AUTO_DMR_ID ?= y	# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id)
 # compressed UDP/IPv4 headers on transmit (SAP 3, ETSI TS 102 361-3 5.6 / 7.2): UDP packets whose header fits the
 # compression rules go with a 5 to 9 octet header instead of 28 (needs DMR; docs/spec/dmr-data.md 11)
 CONFIG_DMR_UDP_COMPRESS ?= $(CONFIG_DMR)
@@ -222,13 +205,6 @@ CONFIG_LANG_DEFAULT_ZH ?= n
 CONFIG_UI_COLOR ?= y
 # the Settings menu on the radio (off: settings keep their stored values and are set with qdmr; docs/spec/ui.md)
 CONFIG_UI_SETTINGS ?= y
-# emergency wipe: a 4-digit wipe code and # on Home or while locked erases the keys (and by default the codeplug) from
-# the flash and RAM, then restarts (Settings > Privacy; docs/spec/zeroize.md). Needs UI_SETTINGS (the code is set there)
-CONFIG_ZEROIZE ?= $(CONFIG_UI_SETTINGS)
-# key PIN: an optional 4-8 digit PIN typed before Settings > Privacy or Tools > Keys opens (docs/spec/key-pin.md).
-# On with the settings menu wherever DMR privacy (the key store, and key fill with it) is. Needs UI_SETTINGS and
-# DMR_PRIVACY (the PIN is set in Settings > Privacy)
-CONFIG_KEY_PIN ?= $(if $(and $(filter y,$(CONFIG_UI_SETTINGS)),$(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
 # channel / zone scan, VFO band scan, dual watch, nuisance delete (docs/spec/radio-features.md)
 CONFIG_SCAN ?= y
 # the dual watch screens: two channels on Home, which one PTT uses and which one a call came in on; the radio core's
@@ -260,9 +236,6 @@ CONFIG_SIG_TONES ?= $(CONFIG_BEEP)
 CONFIG_FM_TX_TONES ?= $(CONFIG_FM)
 # DTMF transmit: keypad digits send touch tones while PTT is held on FM (needs FM; docs/spec/radio-features.md 3.7)
 CONFIG_DTMF ?= $(CONFIG_FM)
-# radio silence: a setting (Settings > Privacy, or a side key) under which the radio transmits only what its user
-# starts: no automatic replies, registrations, beacons, probes, repeating or host traffic (docs/spec/radio-silence.md)
-CONFIG_RADIO_SILENCE ?= y
 # FM VOX: voice-operated transmit from the microphone level (needs FM; unverified on the bench)
 CONFIG_VOX ?= $(CONFIG_FM)
 # reference oscillator trim: Settings > Advanced > Freq trim moves receive and transmit together (needs the board's
@@ -380,9 +353,9 @@ CONFIG_GPS_SKY ?= $(CONFIG_GPS)
 CONFIG_SATELLITE_TLE ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 
-FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE AUTO_DMR_ID DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
+FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP CPS_OPENFW CPS_FAST VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES FM_TX_TONES DTMF \
-	RX_EXT RADIO_SILENCE VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK NXDN NXDN_SCRAMBLER AIR_RAW MBE2400
+	RX_EXT VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK NXDN NXDN_SCRAMBLER AIR_RAW MBE2400
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -401,7 +374,7 @@ ifneq ($(call feature_on,SUBTONE),)
     $(error CONFIG_SUBTONE=y needs CONFIG_FM=y)
   endif
 endif
-$(foreach f,IDDB_COMPACT VOICE_CAPTURE DMR_PRIVACY KEY_FILL DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP SFR HOTSPOT APRS_DMR,$(if $(and $(call feature_on,$(f)),$(if $(call feature_on,DMR),,x)),$(error CONFIG_$(f)=y needs CONFIG_DMR=y)))
+$(foreach f,IDDB_COMPACT VOICE_CAPTURE DMR_PRIVACY DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP SFR HOTSPOT APRS_DMR,$(if $(and $(call feature_on,$(f)),$(if $(call feature_on,DMR),,x)),$(error CONFIG_$(f)=y needs CONFIG_DMR=y)))
 $(if $(and $(call feature_on,LANG_DEFAULT_ES),$(if $(call feature_on,LANG_ES),,x)),$(error CONFIG_LANG_DEFAULT_ES=y needs CONFIG_LANG_ES=y))
 $(if $(and $(call feature_on,LANG_DEFAULT_IT),$(if $(call feature_on,LANG_IT),,x)),$(error CONFIG_LANG_DEFAULT_IT=y needs CONFIG_LANG_IT=y))
 $(if $(and $(call feature_on,LANG_DEFAULT_FR),$(if $(call feature_on,LANG_FR),,x)),$(error CONFIG_LANG_DEFAULT_FR=y needs CONFIG_LANG_FR=y))
@@ -446,13 +419,7 @@ ifneq ($(call feature_on,HOTSPOT_SPLIT),)
     $(error CONFIG_HOTSPOT_SPLIT=y needs CONFIG_HOTSPOT=y)
   endif
 endif
-$(if $(and $(call feature_on,ZEROIZE),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_ZEROIZE=y needs CONFIG_UI_SETTINGS=y))
-$(if $(and $(call feature_on,KEY_PIN),$(if $(and $(call feature_on,UI_SETTINGS),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_KEY_PIN=y needs CONFIG_UI_SETTINGS=y and CONFIG_DMR_PRIVACY=y))
-$(if $(and $(call feature_on,AUTO_DMR_ID),$(if $(call feature_on,DMR),,x)),$(error CONFIG_AUTO_DMR_ID=y needs CONFIG_DMR=y))
 $(if $(and $(call feature_on,NXDN_SCRAMBLER),$(if $(call feature_on,NXDN),,x)),$(error CONFIG_NXDN_SCRAMBLER=y needs CONFIG_NXDN=y))
-$(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_KEY_CHECK=y))
-$(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))
-$(if $(and $(call feature_on,OTAR),$(if $(and $(call feature_on,DMR_AES),$(call feature_on,KEY_FILL)),,x)),$(error CONFIG_OTAR=y needs CONFIG_DMR_AES=y and CONFIG_KEY_FILL=y))
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,AIR),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_P25=y or CONFIG_NXDN=y (an air-framed mode)))
 $(if $(and $(call feature_on,P25_TRUNK),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_TRUNK=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25),$(if $(call feature_on,DMR),,x)),$(error CONFIG_P25=y needs CONFIG_DMR=y (its talk groups are the codeplug's contacts)))
@@ -604,7 +571,7 @@ ifeq ($(call feature_on,FM)$(call feature_on,DMR),)
 endif
 
 # Derived: the shared packet data / CSBK code is built when any data feature is on (the emergency alarm is a CSBK)
-CONFIG_DMR_DATA_CORE := $(if $(strip $(foreach f,DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_IP_GATEWAY ZONE_SHARE KEY_FILL CRASH_REPORT APRS_DMR,$(call feature_on,$(f)))),y,n)
+CONFIG_DMR_DATA_CORE := $(if $(strip $(foreach f,DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_IP_GATEWAY ZONE_SHARE CRASH_REPORT APRS_DMR,$(call feature_on,$(f)))),y,n)
 
 # Derived: the position service (core/position) is built for the GPS and for everything that reports our position
 CONFIG_POSITION := $(if $(strip $(foreach f,GPS APRS DMR_LRRP DMR_GPS,$(call feature_on,$(f)))),y,n)
@@ -626,11 +593,8 @@ CONFIG_DMR_AIR_QUEUE_BYTES ?= 2048
 # docs/spec/dmr-data.md 12.6). A workaround: receivers lost a packet that came in a new transmission right after
 # ours ended, cause not yet known; packets to the same destination go in one transmission instead, with no gap
 CONFIG_DMR_DATA_TX_GUARD_MS ?= 250
-# Auto DMR ID's range (docs/spec/auto-dmr-id.md): IDs BASE to BASE + SPAN - 1
-CONFIG_AUTO_DMR_ID_BASE ?= 4670000
-CONFIG_AUTO_DMR_ID_SPAN ?= 10000
-# The traffic keys an AES channel holds (docs/spec/dmr-voice.md 5.1): its TX key and up to this many less one more
-# of its system's, so calls on any of them play, chosen by the PI header's key ID. 34 bytes of RAM each, 1 to 16
-CONFIG_DMR_AES_KEYS ?= 4
-VALUES := DISPLAY_INSET_TOP DISPLAY_INSET_BOTTOM DISPLAY_INSET_LEFT DISPLAY_INSET_RIGHT DMR_AIR_QUEUE_BYTES 	  DMR_DATA_TX_GUARD_MS AUTO_DMR_ID_BASE AUTO_DMR_ID_SPAN DMR_AES_KEYS
+VALUES := DISPLAY_INSET_TOP DISPLAY_INSET_BOTTOM DISPLAY_INSET_LEFT DISPLAY_INSET_RIGHT DMR_AIR_QUEUE_BYTES \
+	  DMR_DATA_TX_GUARD_MS
 FEATURE_DEFS += $(foreach v,$(VALUES),-DCONFIG_$(v)=$(strip $(CONFIG_$(v))))
+# The fork's switches (config/fork.mk), after upstream's: their defaults, checks and build values
+-include config/fork.mk

@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# The fork's feature switches: defaults, dependency checks and build values. config/features.mk includes this at its
+# end, so upstream's features.mk keeps one line for the fork. The defaults are recursive (?=), so they may name
+# upstream switches defined earlier; a board's config.mk, a variant or the command line still wins. Tools that read
+# features.mk as text (site/rfoundrysite/repo.py, tools/bringup.py) read this file after it.
+
+# key check values: six hex digits per stored key, so two radios can see they hold the same key (Settings > Privacy >
+# Key check and Stored keys; docs/spec/key-check.md). Lists privacy key slots and traffic keys, where the build has them
+CONFIG_KEY_CHECK ?= y
+# key fill between radios over DMR data: X25519, a six-digit code the users compare, the key sent encrypted and
+# authenticated (Tools > Keys: Receive a key, Send a key; docs/spec/key-fill.md). Needs DMR and KEY_CHECK
+CONFIG_KEY_FILL ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_KEY_CHECK),n)
+# group key fill: one radio broadcasts a stored AES-256 key to every radio listening on the same AES channel; each
+# receiver shows the sender and check value and saves it under a key ID of its user's choice (Tools > Keys >
+# Receive group key, Send a key > Send to group; docs/spec/group-key-fill.md). Needs KEY_FILL and DMR_AES
+CONFIG_GROUP_KEY_FILL ?= $(if $(and $(filter y,$(CONFIG_KEY_FILL)),$(filter y,$(CONFIG_DMR_AES))),y,n)
+# OTAR keysets: a managed AES system's active, next and previous keys, the changeover by clock or by hand, the
+# previous key erased after the overlap; phase 2: the radio's X25519 key pair, a net's roster, joining in person by
+# key fill (Tools > Keys > Rekey, Net; docs/spec/otar.md). Needs DMR_AES and KEY_FILL
+CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_FILL))),y,n)
+# Auto DMR ID: Tools > Auto DMR ID sets this radio's DMR ID from its chip unique ID, BASE + a hash of the UID % SPAN
+# (docs/spec/auto-dmr-id.md; tools/dmrid_from_uid.py computes the same). Off by default; needs DMR
+CONFIG_AUTO_DMR_ID ?= y	# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id)
+# emergency wipe: a 4-digit wipe code and # on Home or while locked erases the keys (and by default the codeplug) from
+# the flash and RAM, then restarts (Settings > Privacy; docs/spec/zeroize.md). Needs UI_SETTINGS (the code is set there)
+CONFIG_ZEROIZE ?= $(CONFIG_UI_SETTINGS)
+# key PIN: an optional 4-8 digit PIN typed before Settings > Privacy or Tools > Keys opens (docs/spec/key-pin.md).
+# On with the settings menu wherever DMR privacy (the key store, and key fill with it) is. Needs UI_SETTINGS and
+# DMR_PRIVACY (the PIN is set in Settings > Privacy)
+CONFIG_KEY_PIN ?= $(if $(and $(filter y,$(CONFIG_UI_SETTINGS)),$(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
+# radio silence: a setting (Settings > Privacy, or a side key) under which the radio transmits only what its user
+# starts: no automatic replies, registrations, beacons, probes, repeating or host traffic (docs/spec/radio-silence.md)
+CONFIG_RADIO_SILENCE ?= y
+
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE
+
+# Dependencies
+$(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))
+$(if $(and $(call feature_on,ZEROIZE),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_ZEROIZE=y needs CONFIG_UI_SETTINGS=y))
+$(if $(and $(call feature_on,KEY_PIN),$(if $(and $(call feature_on,UI_SETTINGS),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_KEY_PIN=y needs CONFIG_UI_SETTINGS=y and CONFIG_DMR_PRIVACY=y))
+$(if $(and $(call feature_on,AUTO_DMR_ID),$(if $(call feature_on,DMR),,x)),$(error CONFIG_AUTO_DMR_ID=y needs CONFIG_DMR=y))
+$(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_KEY_CHECK=y))
+$(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))
+$(if $(and $(call feature_on,OTAR),$(if $(and $(call feature_on,DMR_AES),$(call feature_on,KEY_FILL)),,x)),$(error CONFIG_OTAR=y needs CONFIG_DMR_AES=y and CONFIG_KEY_FILL=y))
+
+# Derived: key fill runs over the shared packet data code (features.mk's CONFIG_DMR_DATA_CORE)
+ifneq ($(call feature_on,KEY_FILL),)
+CONFIG_DMR_DATA_CORE := y
+FEATURE_DEFS := $(patsubst -DCONFIG_DMR_DATA_CORE=0,-DCONFIG_DMR_DATA_CORE=1,$(FEATURE_DEFS))
+endif
+FEATURE_DEFS += $(foreach f,$(FORK_FEATURES),-DCONFIG_$(f)=$(if $(call feature_on,$(f)),1,0))
+
+## Numeric build values
+# Auto DMR ID's range (docs/spec/auto-dmr-id.md): IDs BASE to BASE + SPAN - 1
+CONFIG_AUTO_DMR_ID_BASE ?= 4670000
+CONFIG_AUTO_DMR_ID_SPAN ?= 10000
+# The traffic keys an AES channel holds (docs/spec/dmr-voice.md 5.1): its TX key and up to this many less one more
+# of its system's, so calls on any of them play, chosen by the PI header's key ID. 34 bytes of RAM each, 1 to 16
+CONFIG_DMR_AES_KEYS ?= 4
+FORK_VALUES := AUTO_DMR_ID_BASE AUTO_DMR_ID_SPAN DMR_AES_KEYS
+VALUES += $(FORK_VALUES)
+FEATURE_DEFS += $(foreach v,$(FORK_VALUES),-DCONFIG_$(v)=$(strip $(CONFIG_$(v))))

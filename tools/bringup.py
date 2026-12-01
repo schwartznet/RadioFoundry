@@ -97,7 +97,9 @@ def switches():
     m = re.search(r"^FEATURES\s*:?=((?:.*\\\n)*.*)", text, re.M)
     if not m:
         die("no FEATURES list in config/features.mk")
-    return m.group(1).replace("\\\n", " ").split()
+    fork = os.path.join(ROOT, "config", "fork.mk")  # a fork's switches, FEATURES += in the file features.mk includes
+    extra = re.findall(r"^FEATURES\s*\+=(.*)$", open(fork).read(), re.M) if os.path.exists(fork) else []
+    return m.group(1).replace("\\\n", " ").split() + " ".join(extra).split()
 
 
 def load_features(path=FEATURES_TOML):
