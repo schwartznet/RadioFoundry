@@ -505,7 +505,7 @@ $(TR_USED): $(BUILD)/%.tr: %.c
 		END { for (k in seen) print k }' > $@.tmp && mv $@.tmp $@ || { rm -f $@.tmp; exit 1; }
 # The language tables (core/ui/lang/*.po) with the strings of the keys this build compiles. Written every time a source
 # changed, so i18n.o, which includes them, follows. A failure stops the build
-$(BUILD)/gen/lang_tables.h: $(TR_USED) $(wildcard core/ui/lang/*.po) tools/i18n.py
+$(BUILD)/gen/lang_tables.h: $(TR_USED) $(wildcard core/ui/lang/*.po core/ui/lang/fork/*.po) tools/i18n.py
 	@python3 tools/i18n.py --gen $@ --used $(TR_USED) > /dev/null && touch $@
 $(BUILD)/core/ui/i18n.o: $(BUILD)/gen/lang_tables.h
 # A third-party source missing here comes from RFOUNDRY_THIRD_PARTY through vpath (platform/third_party.mk)

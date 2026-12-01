@@ -35,6 +35,8 @@ import os
 import re
 import sys
 
+import i18n_fork  # a fork's catalog overlays, core/ui/lang/fork (nothing without that directory)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANG_DIR = os.path.join(ROOT, "core", "ui", "lang")
 SOURCE_DIRS = ["core"]
@@ -448,7 +450,7 @@ def rename(pairs):
         entries += 1
         return 'msgctxt "%s"' % names[m.group(1)]
 
-    for path in catalogs().values():
+    for path in list(catalogs().values()) + i18n_fork.overlay_paths(sys.modules[__name__]):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         out = ctxt.sub(renamed, text)
@@ -779,6 +781,7 @@ def tables(found=None, used=None):
     out = []
     for code, path in catalogs().items():
         headers, body = read_po(path)
+        body = i18n_fork.body(sys.modules[__name__], code, body)
         name = headers.get("X-Language-Name", code)
         wide = headers.get(WIDE_HEADER) == "utf8"
         wide_name = text_to_bytes_wide(name, code) if wide else text_to_bytes(name, code)
@@ -1013,7 +1016,7 @@ def main():
                 if only and code not in only:
                     continue
                 rel = os.path.relpath(path, ROOT)
-                headers, entries, refs = synced(path, source)
+                headers, entries, refs = i18n_fork.synced(sys.modules[__name__], code, path, source)
                 if headers.get("Language") != code:
                     errs.append("%s: its Language header isn't %s" % (rel, code))
                 if not headers.get("X-Language-Name"):
@@ -1028,11 +1031,10 @@ def main():
                         errs.append("%s: %r can't be drawn by the Latin fonts: give the catalog a \"%s: utf8\" "
                                     "header and build the CJK font with tools/cjkfont.py" % (rel, bad[0], WIDE_HEADER))
                 if args[0] == "--sync":
-                    if write_po(path, headers, entries, refs):
+                    if i18n_fork.write(sys.modules[__name__], code, path, headers, entries, refs):
                         print("updated %s" % rel)
                 elif args[0] == "--check":
-                    _, old = read_po(path)
-                    if old != entries:
+                    if i18n_fork.outdated(sys.modules[__name__], code, path, entries):
                         errs.append("%s: out of date with the source: run tools/i18n.py --sync" % rel)
                     for _, msgid, msgstr, fz in entries:
                         if msgstr and not fz:

@@ -1,0 +1,2313 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# The radio's strings in Italiano (it; docs/dev/translating.md). Kept in step with the source by
+# tools/i18n.py --sync: translate the empty msgstr lines; an empty one shows the English.
+msgid ""
+msgstr ""
+"Project-Id-Version: RadioFoundry\n"
+"Language: it\n"
+"X-Language-Name: Italiano\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_MOVED_TO"
+msgid "Net moved to "
+msgstr "Rete spostata su "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_MOVED_NO_CHAN"
+msgid "No AES channel here on its keys: add one"
+msgstr "Nessun canale AES qui con le sue chiavi: aggiungine uno"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_MOVED_NO_ZONE"
+msgid "Its channel is in no zone: add it to one"
+msgstr "Il suo canale non è in nessuna zona: aggiungilo a una"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_CHAN_MADE"
+msgid "Net channel saved"
+msgstr "Canale di rete salvato"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_CHAN_NOT_MADE"
+msgid "No room for a net channel"
+msgstr "Nessuno spazio per un canale di rete"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_CHAN_MADE_ON"
+msgid "Going there now: the net's key comes next"
+msgstr "Ci vado ora: la chiave della rete arriva dopo"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_CHAN_NOT_MADE_WHY"
+msgid "Free a channel, then join again"
+msgstr "Libera un canale, poi unisciti di nuovo"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_AWAY_BANNER"
+msgid "Off the net channel"
+msgstr "Fuori dal canale della rete"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_HOP_TOAST"
+msgid "Checking the net key"
+msgstr "Verifica chiave"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_HOP_FAIL"
+msgid "Key check failed"
+msgstr "Verifica chiave fallita"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_HOP_FAIL_GO"
+msgid "Go to "
+msgstr "Vai su "
+
+#: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
+msgctxt "NET_AWAY"
+msgid "The net is on "
+msgstr "La rete è su "
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNEL_PIN"
+msgid " needs the key PIN"
+msgstr " richiede il PIN chiavi"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNELS_PIN"
+msgid " need the key PIN"
+msgstr " richiedono il PIN chiavi"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_SYSTEM_MISSING"
+msgid " trunked: no system"
+msgstr " trunking: senza sistema"
+
+#: core/ui/ui_app_key_silence.h core/ui/ui_menus_net.c
+msgctxt "NET_SET_BY_NET"
+msgid "Set by the net"
+msgstr "Impostato dalla rete"
+
+#: core/ui/ui_app_key_silence.h
+msgctxt "SILENCE_TOAST_ON"
+msgid "Radio silence: only PTT transmits"
+msgstr "Silenzio radio: trasmette solo il PTT"
+
+#: core/ui/ui_app_key_silence.h core/ui/ui_menus_keypin.c
+msgctxt "SILENCE_TOAST_OFF"
+msgid "Radio silence off"
+msgstr "Silenzio radio disattivato"
+
+#: core/ui/ui_app_tick_keys.h
+msgctxt "WIPE_TOAST_UNFINISHED"
+msgid "Zeroize unfinished: service the radio"
+msgstr "Azzeramento incompleto: ripara la radio"
+
+#: core/ui/ui_app_tick_keys.h
+msgctxt "WIPE_WHY_PIN"
+msgid "Zeroized: too many wrong PINs"
+msgstr "Azzerata: troppi PIN errati"
+
+#: core/ui/ui_app_tick_keys.h
+msgctxt "WIPE_WHY_NET"
+msgid "Zeroized by net control"
+msgstr "Azzerata dal controllo di rete"
+
+#: core/ui/ui_app_tick_keys.h
+msgctxt "WIPE_WHY_WIPE"
+msgid "Zeroized"
+msgstr "Azzerata"
+
+#: core/ui/ui_aprs.c
+msgctxt "APRS_VALUE_REGION_BRAZIL"
+msgid "Brazil"
+msgstr "Brasile"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_NEW"
+msgid "New message"
+msgstr "Nuovo messaggio"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_HINT_OPEN"
+msgid "OK open  Back"
+msgstr "OK apri  Indietro"
+
+#: core/ui/ui_menus_msg.c
+msgctxt "MSG_ROW_CONTACT_OR_ID"
+msgid "Contact or ID..."
+msgstr "Contatto o ID..."
+
+#: core/ui/ui_menus_msg.c
+msgctxt "MSG_TITLE_NEW"
+msgid "New Message"
+msgstr "Nuovo messaggio"
+
+#: core/ui/ui_menus_msg.c
+msgctxt "MSG_HINT_TO"
+msgid "{0-9 find or ID  OK pick  Back|0-9 find or ID  OK pick}"
+msgstr "{0-9 cerca o ID  OK scegli  Indietro|0-9 cerca o ID  OK scegli}"
+
+#: core/ui/ui_menus.c
+msgctxt "CHAN_LABEL_ENCRYPTED_ONLY"
+msgid "Encrypted only"
+msgstr "Solo cifrato"
+
+#: core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_LABEL_NOW"
+msgid "This radio"
+msgstr "Questa radio"
+
+#: core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_LABEL_NEW"
+msgid "Auto ID"
+msgstr "ID auto"
+
+#: core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_BODY_FROM_CHIP"
+msgid "From this radio's chip ID"
+msgstr "Dall'ID chip di questa radio"
+
+#: core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_BODY_CANDIDATE"
+msgid "Candidate "
+msgstr "Candidato "
+
+#: core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_TOAST_ALREADY"
+msgid "That is this radio's ID already"
+msgstr "È già l'ID di questa radio"
+
+#: core/ui/ui_menus.c core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_TITLE"
+msgid "Auto DMR ID"
+msgstr "ID DMR auto"
+
+#: core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_HINT"
+msgid "OK set  # next  Back"
+msgstr "OK imposta  # succ.  Indietro"
+
+#: core/ui/ui_menus.c core/ui/ui_menus_keys.c
+msgctxt "KEYS_TITLE"
+msgid "Keys"
+msgstr "Chiavi"
+
+#: core/ui/ui_menus_tools_cases.h
+msgctxt "AUTOID_WHY_NO_UID"
+msgid "This radio has no chip ID to use"
+msgstr "Questa radio non ha un ID chip"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_KEYS_CODEPLUG"
+msgid "Everything"
+msgstr "Tutto"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_KEYS_ONLY"
+msgid "Keys only"
+msgstr "Solo chiavi"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_3_WRONG"
+msgid "3 wrong"
+msgstr "3 errati"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_5_WRONG"
+msgid "5 wrong"
+msgstr "5 errati"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_10_WRONG"
+msgid "10 wrong"
+msgstr "10 errati"
+
+#: core/ui/ui_menus.c core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_RADIO_SILENCE"
+msgid "Radio silence"
+msgstr "Silenzio radio"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_PRIVACY_KEY_CHECK"
+msgid "Key check"
+msgstr "Verifica chiave"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_PRIVACY_KEYS"
+msgid "Stored keys"
+msgstr "Chiavi salvate"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_CODE"
+msgid "Zeroize code"
+msgstr "Codice azzera"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_WHAT"
+msgid "Zeroize what"
+msgstr "Cosa azzerare"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_CONFIRM"
+msgid "Zeroize confirm"
+msgstr "Conferma azzera"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_AFTER"
+msgid "Zeroize after"
+msgstr "Azzera dopo"
+
+#: core/ui/ui_menus_privacy_rows.h core/ui/ui_menus_wipe.c
+msgctxt "SET_LABEL_CLEAR_KEYS"
+msgid "Zeroize all"
+msgstr "Azzera tutto"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_KEY_PIN"
+msgid "Key PIN"
+msgstr "PIN chiavi"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_KP_WIPE"
+msgid "PIN zeroize after"
+msgstr "PIN: azzera dopo"
+
+#: core/ui/ui_menus.c
+msgctxt "WHY_NEEDS_NUMBER_KEYS"
+msgid "Needs number keys"
+msgstr "Servono i tasti numerici"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_SET"
+msgid "Set"
+msgstr "Impostato"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
+msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
+msgid "Radios that show the same check value hold the same key"
+msgstr "Le radio che mostrano lo stesso valore di verifica hanno la stessa chiave"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_UNIT_S"
+msgid " s"
+msgstr " s"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_UNIT_MIN"
+msgid " min"
+msgstr " min"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_ROW_CHANGE"
+msgid "Change PIN"
+msgstr "Cambia PIN"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_ROW_OFF"
+msgid "Turn off"
+msgstr "Disattiva"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_LABEL_PIN"
+msgid "PIN"
+msgstr "PIN"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_LABEL_NEW"
+msgid "New PIN"
+msgstr "Nuovo PIN"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_LABEL_AGAIN"
+msgid "Again"
+msgstr "Ancora"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_LOST"
+msgid "Settings lost: hold OK to zeroize"
+msgstr "Impostazioni perse: OK lungo azzera"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_WAIT"
+msgid "Too many wrong PINs. Wait "
+msgstr "Troppi PIN errati. Attendi "
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_ASK"
+msgid "Type the key PIN, then OK"
+msgstr "Digita il PIN chiavi e OK"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_NEW"
+msgid "4 to 8 digits, then OK. Asked before the key screens open"
+msgstr "Da 4 a 8 cifre e OK. Chiesto prima delle schermate chiavi"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_AGAIN"
+msgid "Type the PIN again, then OK"
+msgstr "Digita di nuovo il PIN e OK"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_MANAGE"
+msgid "Asked before the key screens open"
+msgstr "Chiesto prima delle schermate chiavi"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_HINT_TYPE"
+msgid "0-9 type  OK  Back"
+msgstr "0-9 digita  OK  Indietro"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TITLE"
+msgid "Key PIN"
+msgstr "PIN chiavi"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_DIGITS"
+msgid "The PIN has 4 to 8 digits"
+msgstr "Il PIN ha da 4 a 8 cifre"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_WIPED"
+msgid "Too many wrong PINs: zeroizing"
+msgstr "Troppi PIN errati: azzeramento"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_WAIT"
+msgid "Wait "
+msgstr "Attendi "
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_WRONG"
+msgid "Wrong PIN"
+msgstr "PIN errato"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_WRONG_WAIT"
+msgid ". Wait "
+msgstr ". Attendi "
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_DIFFER"
+msgid "Not the same: type the PIN again"
+msgstr "Diversi: digita di nuovo il PIN"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_SET"
+msgid "Key PIN set"
+msgstr "PIN chiavi impostato"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_LOST_WIPE"
+msgid "Zeroizing. Don't switch off"
+msgstr "Azzeramento. Non spegnere"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_HOLD_WIPE"
+msgid "Hold OK to zeroize"
+msgstr "Tieni premuto OK per azzerare"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_HOLD_OFF"
+msgid "Hold OK to turn the PIN off"
+msgstr "Tieni premuto OK per disattivare il PIN"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_OFF"
+msgid "Key PIN off"
+msgstr "PIN chiavi disattivato"
+
+#: core/ui/ui_menus.c
+msgctxt "RESET_ASK_PIN"
+msgid "Reset all settings? The key PIN goes too; keys and channels stay. Can't be undone."
+msgstr "Ripristinare tutte le impostazioni? Anche il PIN chiavi viene tolto; chiavi e canali restano. Non si annulla."
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_LABEL_PRIVACY"
+msgid "Privacy"
+msgstr "Privacy"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_TYPE_8_BIT"
+msgid "8-bit"
+msgstr "8 bit"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_TYPE_16_BIT"
+msgid "16-bit"
+msgstr "16 bit"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_WHY_IN_USE"
+msgid "Key in use"
+msgstr "Chiave in uso"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_ASK_ERASE"
+msgid "Zeroize "
+msgstr "Azzerare "
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CO_END"
+msgid "?"
+msgstr "?"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "HINT_OK_SEND_BACK"
+msgid "OK send  Back"
+msgstr "OK invia  Indietro"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_ERASED"
+msgid "Key zeroized"
+msgstr "Chiave azzerata"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_KEY_TOO_LONG"
+msgid "This key is too long to send"
+msgstr "Questa chiave è troppo lunga da inviare"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KEYS_EMPTY"
+msgid "No keys stored"
+msgstr "Nessuna chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_LABEL_SEND_GROUP"
+msgid "Send to group"
+msgstr "Invia al gruppo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_LABEL_TO_ID"
+msgid "To ID"
+msgstr "A ID"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_CHECK"
+msgid "Check "
+msgstr "Controllo "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_TOAST_TYPE_ID"
+msgid "Type the other radio's DMR ID"
+msgstr "Digita l'ID DMR dell'altra radio"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_TITLE_SEND"
+msgid "Send this key"
+msgstr "Invia questa chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "HINT_ID_OK_SEND_BACK"
+msgid "0-9 ID  OK send  Back"
+msgstr "0-9 ID  OK invia  Indietro"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_ROW_RECEIVE"
+msgid "Receive a key"
+msgstr "Ricevi una chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_ROW_SEND"
+msgid "Send a key"
+msgstr "Invia una chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_ROW_RECEIVE"
+msgid "Receive group key"
+msgstr "Ricevi chiave gruppo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_ROW_GENERATE"
+msgid "Generate a key"
+msgstr "Genera una chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "NK_ROW"
+msgid "Rekey"
+msgstr "Cambio chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "NET_ROW"
+msgid "Net"
+msgstr "Rete"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_DMR_ONLY"
+msgid "Key fill: DMR channels only"
+msgstr "Carica chiave: solo canali DMR"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "NET_WHY_NOT_NC"
+msgid "Only a net control adds to the roster"
+msgstr "Solo un controllo di rete aggiunge al ruolino"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "KF_WHY_NO_DMR_ID"
+msgid "Set this radio's DMR ID first"
+msgstr "Imposta prima l'ID DMR di questa radio"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_BAD_PEER"
+msgid "Type another radio's DMR ID"
+msgstr "Digita l'ID DMR di un'altra radio"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_BUSY"
+msgid "Key fill busy: try again"
+msgstr "Carica chiave occupata: riprova"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_RES_NO_SYSTEM"
+msgid "No matching system on the receiver"
+msgstr "Nessun sistema corrispondente sul ricevente"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_RES_AMBIGUOUS"
+msgid "More than one system matches on the receiver"
+msgstr "Più di un sistema corrisponde sul ricevente"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_RES_NOT_JOINING"
+msgid "The other radio isn't joining: pick Net > Join a net on it"
+msgstr "L'altra radio non si sta unendo: scegli Rete > Unisciti a una rete su di essa"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_RES_UNSUPPORTED"
+msgid "The receiver can't store that kind of key"
+msgstr "Il ricevente non può salvare quel tipo di chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_RES_BAD_PAYLOAD"
+msgid "The key didn't arrive whole"
+msgstr "La chiave non è arrivata intera"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_RES_WRITE_FAILED"
+msgid "The receiver couldn't save the key"
+msgstr "Il ricevente non ha potuto salvare la chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_PEER_CANCELED"
+msgid "The other radio canceled"
+msgstr "L'altra radio ha annullato"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_CANCELED"
+msgid "Canceled"
+msgstr "Annullato"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_MISMATCH"
+msgid "The codes didn't match"
+msgstr "I codici non corrispondevano"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_TIMEOUT"
+msgid "The other radio didn't answer"
+msgstr "L'altra radio non ha risposto"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_CHECK"
+msgid "A message failed its check"
+msgstr "Un messaggio non ha superato il controllo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_PEER_BUSY"
+msgid "The other radio is busy"
+msgstr "L'altra radio è occupata"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_SEND"
+msgid "Couldn't send: check the channel"
+msgstr "Invio non riuscito: controlla il canale"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_WHY_FAILED"
+msgid "Key fill failed"
+msgstr "Carica chiave non riuscita"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "KF_BODY_PRESS_KEYS"
+msgid "Press keys at random: "
+msgstr "Premi tasti a caso: "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_READY"
+msgid "Ready. This radio: "
+msgstr "Pronta. Questa radio: "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_CODE"
+msgid "Code "
+msgstr "Codice "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_OTHER_RADIO"
+msgid "Other radio "
+msgstr "Altra radio "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_SAME"
+msgid "Same on both? OK yes, Back no"
+msgstr "Uguale su entrambe? OK sì, Indietro no"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_SENDING"
+msgid "Sending the key"
+msgstr "Invio della chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_STORING"
+msgid "Storing the key"
+msgstr "Salvataggio della chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_STORED"
+msgid "Key stored"
+msgstr "Chiave salvata"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_SENT"
+msgid "Key sent"
+msgstr "Chiave inviata"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_FAILED"
+msgid "Failed: "
+msgstr "Non riuscito: "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_WAIT_OK"
+msgid "Waiting for the other radio's OK"
+msgstr "In attesa dell'OK dell'altra radio"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_WAIT"
+msgid "Waiting for the other radio"
+msgstr "In attesa dell'altra radio"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_BODY_LOW_POWER"
+msgid "Low power"
+msgstr "Bassa potenza"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "HINT_OK_YES_BACK_NO"
+msgid "OK yes  Back no"
+msgstr "OK sì  Indietro no"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "HINT_BACK_CANCELS"
+msgid "Back cancels"
+msgstr "Indietro annulla"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KF_TITLE"
+msgid "Key fill"
+msgstr "Carica chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_CHANNEL"
+msgid "Group key fill needs an AES channel with its key"
+msgstr "La carica di gruppo richiede un canale AES con la sua chiave"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_TARGET"
+msgid "Group key fill needs a talkgroup as the target"
+msgstr "La carica di gruppo richiede un gruppo di conversazione come destinazione"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_KEY"
+msgid "Only AES-256 keys go to a group"
+msgstr "Solo le chiavi AES-256 vanno a un gruppo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_TIMEOUT"
+msgid "No key came"
+msgstr "Nessuna chiave arrivata"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_GEN_CHANNEL"
+msgid "Generate a key on a stored DMR channel"
+msgstr "Genera la chiave su un canale DMR salvato"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_NO_ROOM"
+msgid "No room for a new AES system"
+msgstr "Nessun posto per un sistema AES"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_SENDING"
+msgid "Sending to group "
+msgstr "Invio al gruppo "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_TALKGROUP"
+msgid "Talkgroup "
+msgstr "Gruppo "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_SENT"
+msgid "Sent to group"
+msgstr "Inviata al gruppo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_LISTEN"
+msgid "Listening for a group key"
+msgstr "In attesa di una chiave di gruppo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_LEFT"
+msgid " left"
+msgstr " rimanenti"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_NEW_CHANNEL"
+msgid "New key + AES channel"
+msgstr "Nuova chiave + canale AES"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_NEW_KEY"
+msgid "New AES-256 key"
+msgstr "Nuova chiave AES-256"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_FROM"
+msgid "Key from "
+msgstr "Chiave da "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_KEY_ID"
+msgid "Key ID "
+msgstr "ID chiave "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_REPLACE"
+msgid "Replace key: "
+msgstr "Sostituisci chiave: "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_SAVE_AS"
+msgid "Save as key: "
+msgstr "Salva come chiave: "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_SAVED"
+msgid "Saved as key "
+msgstr "Salvata come chiave "
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_HINT_SAVE_GEN"
+msgid "0-9 ID  OK save  Back"
+msgstr "0-9 ID  OK salva  Indietro"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_HINT_SAVE"
+msgid "0-9 ID  OK save  Back drop"
+msgstr "0-9 ID  OK salva  Indietro scarta"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_TITLE"
+msgid "Group key fill"
+msgstr "Carica di gruppo"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_GEN_TITLE"
+msgid "Generate a key"
+msgstr "Genera una chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_BY_HAND"
+msgid "by hand"
+msgstr "a mano"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_IN"
+msgid "in "
+msgstr "tra "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_MINUTES"
+msgid " min"
+msgstr " min"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_HOURS"
+msgid " h"
+msgstr " h"
+
+#: core/ui/ui_menus_net.c
+msgctxt "HINT_HOLD_OK_YES"
+msgid "Hold OK yes  Back no"
+msgstr "Tieni OK sì  Indietro no"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_MANAGE"
+msgid "Turn on OTAR"
+msgstr "Attiva OTAR"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NEXT"
+msgid "Next key: "
+msgstr "Prossima chiave: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NONE"
+msgid "none"
+msgstr "nessuna"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHEN"
+msgid "Changeover: "
+msgstr "Commutazione: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NOW"
+msgid "Change over now"
+msgstr "Commuta ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_DROP"
+msgid "Drop the next key"
+msgstr "Togli la prossima"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_CLOCK"
+msgid "Set the clock (UTC)"
+msgstr "Imposta l'ora (UTC)"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_STOP"
+msgid "Turn off OTAR"
+msgstr "Disattiva OTAR"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_TYPE_KEY"
+msgid "Next key ID: "
+msgstr "ID della prossima: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_TYPE_CLOCK"
+msgid "UTC as YYMMDDhhmm:"
+msgstr "UTC come AAMMGGhhmm:"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_OFF"
+msgid "OTAR off"
+msgstr "OTAR disattivato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_ASK_STOP"
+msgid "Turn off OTAR?"
+msgstr "Disattivare OTAR?"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_ASK_NOW"
+msgid "Change this radio over to key "
+msgstr "Commutare questa radio sulla chiave "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_ASK_DROP"
+msgid "Drop next key "
+msgstr "Togliere la prossima chiave "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_KEY"
+msgid "In use: key "
+msgstr "In uso: chiave "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_KEYSET"
+msgid ", keyset "
+msgstr ", set "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NEXT_KEY"
+msgid "Next: key "
+msgstr "Prossima: chiave "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_AT"
+msgid " at "
+msgstr " alle "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_HAND"
+msgid ", by hand"
+msgstr ", a mano"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NO_NEXT"
+msgid "No next key"
+msgstr "Nessuna prossima chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_PREV"
+msgid "Old key heard: "
+msgstr "Chiave vecchia: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_UTC"
+msgid "UTC "
+msgstr "UTC "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NO_CLOCK"
+msgid "No clock"
+msgstr "Nessuna ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_HINT_ENTRY"
+msgid "0-9  OK set  Back"
+msgstr "0-9  OK imposta  Indietro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_STARTED"
+msgid "OTAR on"
+msgstr "OTAR attivato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_CH_NO_KEY"
+msgid "Channel has no key: load or generate one"
+msgstr "Canale senza chiave: caricala o generala"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_NEEDS_AES"
+msgid "Needs an AES channel with its key"
+msgstr "Serve un canale AES con la sua chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_CLOCK"
+msgid "No clock: set it, or wait for GPS"
+msgstr "Nessuna ora: impostala o attendi il GPS"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_NO_NEXT"
+msgid "No next key"
+msgstr "Nessuna prossima chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_STOPPED"
+msgid "OTAR off"
+msgstr "OTAR disattivato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_CHANGED"
+msgid "Changed over"
+msgstr "Commutata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_ID"
+msgid "Key IDs go up to 255"
+msgstr "Gli ID arrivano a 255"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_SAME"
+msgid "That key is in use now"
+msgstr "Quella chiave è già in uso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_NO_KEY"
+msgid "No key with that ID: load or generate it first"
+msgstr "Nessuna chiave con quell'ID: caricala o generala prima"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_WHY_TIME"
+msgid "Not a time: YYMMDDhhmm, UTC"
+msgstr "Non è un'ora: AAMMGGhhmm, UTC"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_CLOCK_SET"
+msgid "Clock set"
+msgstr "Ora impostata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_LEFT"
+msgid "Left the net"
+msgstr "Rete lasciata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_BUSY"
+msgid "Rekey in progress"
+msgstr "Rinnovo chiave in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN_NONE"
+msgid "None"
+msgstr "Nessuno"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_OFF"
+msgid "Off"
+msgstr "No"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HOUR"
+msgid " hour"
+msgstr " ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HOURS"
+msgid " hours"
+msgstr " ore"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_DAY"
+msgid " day"
+msgstr " giorno"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_DAYS"
+msgid " days"
+msgstr " giorni"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_START"
+msgid "Start a net"
+msgstr "Crea una rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_JOIN"
+msgid "Join a net"
+msgstr "Unisciti a una rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MEMBERS"
+msgid "Roster"
+msgstr "Ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ADD"
+msgid "Add to roster"
+msgstr "Aggiungi al ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY"
+msgid "Rekey"
+msgstr "Rinnovo chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_KEY_CHANGE"
+msgid "Changeover delay"
+msgstr "Ritardo commutazione"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_STATUS"
+msgid "Rekey status"
+msgstr "Stato del rinnovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHANGE_OVER"
+msgid "Change over now"
+msgstr "Commuta ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER"
+msgid "Send roster"
+msgstr "Invia il ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TAKE_OVER"
+msgid "Take over"
+msgstr "Prendi il controllo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REMOTE_WIPE"
+msgid "Remote zeroize"
+msgstr "Azzeramento remoto"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ACCEPT"
+msgid "Accept the take over"
+msgstr "Accetta la presa di controllo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REFUSE"
+msgid "Refuse the take over"
+msgstr "Rifiuta la presa di controllo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_LEAVE"
+msgid "Leave the net"
+msgstr "Lascia la rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SCHED"
+msgid "Rekey every"
+msgstr "Rinnovo ogni"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME"
+msgid "Send the time"
+msgstr "Invia l'ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REQUEST"
+msgid "Request rekey"
+msgstr "Richiedi rinnovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SHARE_LOC"
+msgid "Remote locate"
+msgstr "Localizzazione remota"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN"
+msgid "Net channel"
+msgstr "Canale della rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MOVE"
+msgid "Move changeover"
+msgstr "Sposta commutazione"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CANCEL"
+msgid "Cancel rekey"
+msgstr "Annulla rinnovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHECK"
+msgid "Roll call"
+msgstr "Appello"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REMOTE_SILENCE"
+msgid "Remote silence"
+msgstr "Silenzio remoto"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO"
+msgid "Move net"
+msgstr "Sposta la rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WIPE_NET"
+msgid "Sanitize the net"
+msgstr "Bonifica la rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_SELF"
+msgid "Sanitize this radio"
+msgstr "Bonifica questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_SELF_KEYS"
+msgid "Zeroize this radio"
+msgstr "Azzera questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ON"
+msgid "On"
+msgstr "Sì"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CO"
+msgid "Change over to key "
+msgstr "Commutare sulla chiave "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_OF"
+msgid " of "
+msgstr " su "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_HAVE_IT"
+msgid " have it"
+msgstr " la hanno"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CO_LOSE"
+msgid "Others can't hear the net"
+msgstr "Gli altri non sentiranno la rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CO_UNSURE"
+msgid "Keys not checked: no roll call"
+msgstr "Chiavi non verificate: nessun appello"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_LEAVE"
+msgid "Leave the net? Rejoining needs a key fill"
+msgstr "Lasciare la rete? Rientrare richiede un carica chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_TAKE"
+msgid "Take over? "
+msgstr "Prendere il controllo? "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_PEND_NC"
+msgid "NC "
+msgstr "CR "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_ACCEPT"
+msgid " takes over? "
+msgstr " prende il controllo? "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_REVOKED"
+msgid " is revoked for good"
+msgstr " è revocata per sempre"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_KEEP"
+msgid " unconfirmed: they may still hold keys. Sanitize this radio?"
+msgstr " non confermate: potrebbero avere ancora le chiavi. Bonificare questa radio?"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_KEEP_KEYS"
+msgid " unconfirmed: they may still hold keys. Zeroize this radio?"
+msgstr " non confermate: potrebbero avere ancora le chiavi. Azzerare questa radio?"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_ALL"
+msgid "Sanitize net: every radio's keys, channels and settings. Can't be undone"
+msgstr "Bonifica rete: chiavi, canali e impostazioni di ogni radio. Irreversibile"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_KEYS"
+msgid "Zeroize net: every radio's keys. Can't be undone"
+msgstr "Azzera rete: le chiavi di ogni radio. Irreversibile"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_PICK"
+msgid " (Up/Down)"
+msgstr " (Su/Giù)"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_RANK_END"
+msgid "? Up/Down changes it"
+msgstr "? Su/Giù lo cambia"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_TO"
+msgid "Key "
+msgstr "Chiave "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_MOVE"
+msgid ": changeover "
+msgstr ": commutazione "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_MOVE_END"
+msgid "? Every member is told"
+msgstr "? Ogni membro viene avvisato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CANCEL"
+msgid ": cancel it? Every member drops it"
+msgstr ": annullarla? Ogni membro la scarta"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_GO"
+msgid "Move the net to "
+msgstr "Spostare la rete su "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_GO_END"
+msgid "? Every member goes, then this radio"
+msgstr "? Ci va ogni membro, poi questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CHAN"
+msgid "Make "
+msgstr "Rendere "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_CHAN_END"
+msgid " the net's channel? Every member is told"
+msgstr " il canale della rete? Ogni membro è avvisato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TYPE_ID"
+msgid "Member's DMR ID: "
+msgstr "ID DMR del membro: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_PEND_SAYS"
+msgid " says NC "
+msgstr " dice che CR "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_PEND_LOST"
+msgid " is lost: see the last rows"
+msgstr " è perso: vedi le ultime righe"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NET"
+msgid "Net "
+msgstr "Rete "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AS_NC"
+msgid ": net control "
+msgstr ": controllo di rete "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AS_MEMBER"
+msgid ": member"
+msgstr ": membro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REMOVED"
+msgid "Revoked"
+msgstr "Revocata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_TRAFFIC_KEY"
+msgid "No key: request rekey"
+msgstr "Nessuna chiave: richiedi rinnovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REJOIN"
+msgid "Join the net again"
+msgstr "Unisciti di nuovo alla rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELLO_ASKING"
+msgid "Requesting rekey"
+msgstr "Rinnovo richiesto"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELLO_CURRENT"
+msgid "Key up to date"
+msgstr "Chiave aggiornata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELLO_GOT"
+msgid "Key received"
+msgstr "Chiave ricevuta"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NOT_IN"
+msgid "Not in a net"
+msgstr "Fuori rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_DONE"
+msgid "Sanitizing: "
+msgstr "Bonifica: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_OF_DONE"
+msgid " done"
+msgstr " fatte"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_UNCONFIRMED"
+msgid ", unconfirmed "
+msgstr ", non confermati "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_THIS_RADIO"
+msgid "This radio: "
+msgstr "Questa radio: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_KEY"
+msgid "No key pair yet"
+msgstr "Ancora nessuna coppia di chiavi"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RUN_WAIT"
+msgid "Rekey waits: go to the net channel"
+msgstr "Rinnovo in attesa: vai sul canale della rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RUN_LOST"
+msgid "Rekey lost: rekey again"
+msgstr "Rinnovo perso: ripetilo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_NO_ANSWER"
+msgid ": unconfirmed"
+msgstr ": non confermato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WAIT_CLOCK"
+msgid "Waiting for a clock"
+msgstr "In attesa di un orologio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SCHED_HELD"
+msgid "Rekey due: change over first"
+msgstr "Rinnovo dovuto: prima commuta"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SCHED_NEXT"
+msgid "Next rekey: "
+msgstr "Prossimo rinnovo: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_ON"
+msgid "Move: telling, "
+msgstr "Spostamento: avviso, "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_DONE"
+msgid "Move: "
+msgstr "Spostamento: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN_ON"
+msgid "Channel: sending, "
+msgstr "Canale: invio, "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN_DONE"
+msgid "Channel: "
+msgstr "Canale: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_ON"
+msgid "Roster: sending, "
+msgstr "Ruolino: invio, "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_DONE"
+msgid "Roster: "
+msgstr "Ruolino: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_MOVED"
+msgid " moved"
+msgstr " spostati"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_SENT"
+msgid " sent"
+msgstr " inviate"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_FAILED"
+msgid ", no answer "
+msgstr ", nessuna risposta "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_ASKED"
+msgid ", asked "
+msgstr ", chiesto "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_NO_CHAN"
+msgid ", no channel there "
+msgstr ", senza canale là "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHANGING"
+msgid "Changing over"
+msgstr "Commutazione in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_NC_ONLY"
+msgid "Only a net control does that"
+msgstr "Solo un controllo di rete lo fa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_TG"
+msgid "Needs a talkgroup as the target"
+msgstr "Serve un gruppo come destinazione"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_NO_NEXT"
+msgid "No new key to change over to"
+msgstr "Nessuna nuova chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TOOK_OVER"
+msgid "Take over sent: rekey now"
+msgstr "Presa inviata: rinnova la chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_NO_LOST"
+msgid "No higher net control to take over from"
+msgstr "Nessun controllo di rete superiore"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ACCEPTED"
+msgid "Take over accepted"
+msgstr "Presa accettata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REFUSED"
+msgid "Take over refused"
+msgstr "Presa rifiutata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN_SENDING"
+msgid "Telling every member"
+msgstr "Avviso a ogni membro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_SENIOR"
+msgid "Only the senior net control"
+msgstr "Solo il controllo di rete principale"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_TOO_LATE"
+msgid "Too close to the changeover"
+msgstr "Troppo vicino alla commutazione"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_REKEY"
+msgid "No rekey in progress"
+msgstr "Nessun rinnovo in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_SENDING"
+msgid "Moving the net"
+msgstr "Spostamento della rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_GO_AES"
+msgid "Needs an AES channel on the net's keys"
+msgstr "Serve un canale AES con le chiavi della rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_MANAGE"
+msgid "Turn on OTAR first"
+msgstr "Prima attiva OTAR"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_CHAN_BUSY"
+msgid "Busy: a rekey or the roster is going out"
+msgstr "Occupato: esce un rinnovo o il ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_CHAN_DMR"
+msgid "Needs a DMR channel"
+msgstr "Serve un canale DMR"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_INV_BUSY"
+msgid "Still asking"
+msgstr "Richiesta ancora in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WHY_MEMBER"
+msgid "Not for this radio"
+msgstr "Non per questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_ON"
+msgid "Sanitizing the net"
+msgstr "Bonifica in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_NO_KID"
+msgid "No free key ID"
+msgstr "Nessun ID chiave libero"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_ON"
+msgid "Time: sending, "
+msgstr "Ora: invio, "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_DONE"
+msgid "Time: "
+msgstr "Ora: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_SENT_N"
+msgid " delivered"
+msgstr " consegnati"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_FAILED"
+msgid ", not delivered "
+msgstr ", non consegnati "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AGO_SEP"
+msgid ", "
+msgstr ", "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AGO_MIN"
+msgid " min ago"
+msgstr " min fa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_SENT"
+msgid "Sending the time"
+msgstr "Invio dell'ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_BUSY"
+msgid "The time is being sent"
+msgstr "L'ora è già in invio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_TIME"
+msgid "No clock of its own to send"
+msgstr "Nessuna ora propria da inviare"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_SENDING"
+msgid "Sending the roster"
+msgstr "Invio del ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_MEMBERS"
+msgid "No members"
+msgstr "Nessun membro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN_BY_NC"
+msgid "Set by the net control"
+msgstr "Lo imposta il controllo di rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_TITLE"
+msgid "Move the net to"
+msgstr "Sposta la rete su"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_GO_EMPTY"
+msgid "No AES channel on the net's keys"
+msgstr "Nessun canale AES con le chiavi della rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TITLE"
+msgid "Net"
+msgstr "Rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NC_SHORT"
+msgid " NC"
+msgstr " CR"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_M_REVOKED"
+msgid " revoked"
+msgstr " revocata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_RANK"
+msgid "Rank"
+msgstr "Grado"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REVOKE"
+msgid "Revoke"
+msgstr "Revoca"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE"
+msgid "Zeroize"
+msgstr "Azzera"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_INV"
+msgid "Key inventory"
+msgstr "Inventario chiavi"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LOC"
+msgid "Locate"
+msgstr "Localizza"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_ALL"
+msgid "Sanitize"
+msgstr "Bonifica"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SILENCE"
+msgid "Radio silence"
+msgstr "Silenzio radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SREVOKE"
+msgid "Silent revoke"
+msgstr "Revoca silenziosa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_MEMBER"
+msgid "member"
+msgstr "membro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_NC"
+msgid "NC "
+msgstr "CR "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REVOKED"
+msgid "revoked"
+msgstr "revocata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SIL_MAYBE"
+msgid "On?"
+msgstr "Sì?"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LOC_IS"
+msgid "Location: "
+msgstr "Posizione: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_ASKING"
+msgid "asking"
+msgstr "richiesta in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LOC_NO_FIX"
+msgid "no fix"
+msgstr "senza posizione"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_REFUSED"
+msgid "refused"
+msgstr "rifiutata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_NO_ANSWER"
+msgid "no answer"
+msgstr "nessuna risposta"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LOC_NOW"
+msgid "now"
+msgstr "ora"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_RANK"
+msgid "Rank: "
+msgstr "Grado: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_REVOKE"
+msgid "Revoke for good? If lost, zeroize first"
+msgstr "Revocare per sempre? Se persa, prima azzerala"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_SREVOKE"
+msgid "Silent revoke for good? It isn't told"
+msgstr "Revoca silenziosa? Non viene avvisata. Irreversibile"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_WIPE_ALL"
+msgid "Sanitize it? Keys, channels, settings"
+msgstr "Bonificarla? Chiavi, canali, impostazioni"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_WIPE"
+msgid "Zeroize its keys? It leaves the net"
+msgstr "Azzerare le sue chiavi? Esce dalla rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LEFT"
+msgid "Left the net"
+msgstr "Rete lasciata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REJOIN"
+msgid "Must join again"
+msgstr "Deve unirsi di nuovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_UNTOLD"
+msgid "Net not told yet"
+msgstr "Rete non ancora avvisata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SYNC"
+msgid "Out of sync: rejoin"
+msgstr "Non sincronizzata: riunire"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_ALL_DONE"
+msgid "Sanitized"
+msgstr "Bonificata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_DONE"
+msgid "Zeroized"
+msgstr "Azzerata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_ALL_IS"
+msgid "Sanitize: "
+msgstr "Bonifica: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_IS"
+msgid "Zeroize: "
+msgstr "Azzeramento: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_SENDING"
+msgid "sending"
+msgstr "invio in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_UNCONFIRMED"
+msgid "sent, unconfirmed"
+msgstr "inviato, non confermato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SIL_IS"
+msgid "Silence: "
+msgstr "Silenzio: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SIL_ON_UNCONFIRMED"
+msgid "on sent, unconfirmed"
+msgstr "attivazione inviata, non confermata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SIL_OFF_UNCONFIRMED"
+msgid "off sent, unconfirmed"
+msgstr "disattivazione inviata, non confermata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SR_SENDING"
+msgid "Revoking silently"
+msgstr "Revoca silenziosa in corso"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SR_DONE"
+msgid "Revoked silently"
+msgstr "Revocata in silenzio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SR_UNSURE"
+msgid "Revoked, no key taken: rekey"
+msgstr "Revocata senza chiave nuova: rinnova la chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS"
+msgid "Its key: "
+msgstr "La sua chiave: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_NONE"
+msgid "none"
+msgstr "nessuna"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYSET"
+msgid "keyset "
+msgstr "set "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEY_SAME"
+msgid " OK"
+msgstr " OK"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEY_OTHER"
+msgid " differs"
+msgstr " diversa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_RANK_SENT"
+msgid "Rank sent to the net"
+msgstr "Grado inviato alla rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REVOKED_RK"
+msgid "Revoked: cancel the rekey, rekey again"
+msgstr "Revocata: annulla il rinnovo e rinnova di nuovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REVOKED_T"
+msgid "Revoked: rekey to lock it out"
+msgstr "Revocata: rinnova la chiave per escluderla"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WHY_HIGHER"
+msgid "A higher net control: use Take over"
+msgstr "Controllo superiore: Prendi il controllo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WHY_ROSTER_BUSY"
+msgid "Busy: the roster is going out"
+msgstr "Occupato: esce il ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SIL_ON_SENT"
+msgid "Silence on sent"
+msgstr "Silenzio attivo inviato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SIL_OFF_SENT"
+msgid "Silence off sent"
+msgstr "Silenzio disattivo inviato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_SR_SENT"
+msgid "Revoking it silently"
+msgstr "Revoca silenziosa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WHY_NO_KEYS"
+msgid "OTAR is off on this radio"
+msgstr "OTAR disattivato su questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_ALL_SENT"
+msgid "Sanitize sent"
+msgstr "Bonifica inviata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_SENT"
+msgid "Zeroize sent"
+msgstr "Azzeramento inviato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WHY_CHANGED"
+msgid "The roster changed: ask again"
+msgstr "Il ruolino è cambiato: chiedi di nuovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MEMBER_TITLE"
+msgid "Member"
+msgstr "Membro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MEMBER_NONE"
+msgid "Nothing to do for this radio"
+msgstr "Niente da fare per questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_LOC_TITLE"
+msgid "Location"
+msgstr "Posizione"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_WAIT"
+msgid "waiting"
+msgstr "in attesa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_SENT"
+msgid "sent"
+msgstr "inviata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_OK"
+msgid "OK"
+msgstr "OK"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_FAIL"
+msgid "no answer"
+msgstr "nessuna risposta"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_SYNC"
+msgid "out of sync"
+msgstr "non sincronizzata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_REFUSED"
+msgid "refused"
+msgstr "rifiutato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CANCELLED"
+msgid " cancelled: "
+msgstr " annullata: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_DROPPED_IT"
+msgid " dropped it"
+msgstr " l'hanno scartata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_HAVE"
+msgid ": "
+msgstr ": "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_AT"
+msgid "Changeover at "
+msgstr "Commutazione alle "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_BY_HAND"
+msgid "Changeover by hand"
+msgstr "Commutazione a mano"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_STATUS_TITLE"
+msgid "Rekey status"
+msgstr "Stato del rinnovo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_OK_NEXT"
+msgid "OK, next "
+msgstr "OK, prossimo "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_OK"
+msgid "OK"
+msgstr "OK"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_BEHIND_AT"
+msgid "behind: "
+msgstr "indietro: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_OTHER_AT"
+msgid "other key: "
+msgstr "altra chiave: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_REJOIN"
+msgid "must join again"
+msgstr "deve rientrare"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_NO_KEYS"
+msgid "no keys"
+msgstr "nessuna chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_ASKING"
+msgid "asking..."
+msgstr "richiesta..."
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_OF_OK"
+msgid " OK"
+msgstr " OK"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_CHECKING"
+msgid ", checking"
+msgstr ", verifica"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_TITLE"
+msgid "Roll call"
+msgstr "Appello"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_NONE"
+msgid "Nothing checked yet"
+msgstr "Niente verificato"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MEMBERS_TITLE"
+msgid "Roster"
+msgstr "Ruolino"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NK_TITLE"
+msgid "Rekey"
+msgstr "Cambio chiave"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ROW_CLEAR"
+msgid "Clear code"
+msgstr "Togli codice"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_LABEL_NEW_CODE"
+msgid "New code"
+msgstr "Nuovo codice"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_LABEL_AGAIN"
+msgid "Again"
+msgstr "Ancora"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_TYPE"
+msgid "Type 4 digits. Then on Home, or while locked, they and # zeroize the radio"
+msgstr "Digita 4 cifre. Poi nella Home, o a tasti bloccati, esse e # azzerano la radio"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_AGAIN"
+msgid "Type the 4 digits again"
+msgstr "Digita di nuovo le 4 cifre"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_TOAST_CLEARED"
+msgid "Zeroize code cleared"
+msgstr "Codice azzera tolto"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_TOAST_DIFFER"
+msgid "Not the same: type the code again"
+msgstr "Diversi: digita di nuovo il codice"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_TOAST_SET"
+msgid "Zeroize code set"
+msgstr "Codice azzera impostato"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_TITLE_CODE"
+msgid "Zeroize code"
+msgstr "Codice azzera"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_HINT_CODE"
+msgid "0-9 type  Back"
+msgstr "0-9 digita  Indietro"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ROW_AGAIN"
+msgid "Try again"
+msgstr "Riprova"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ROW_CLEAR_KEYS"
+msgid "Zeroize"
+msgstr "Azzera"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ROW_NOW_KEYS"
+msgid "Zeroize now"
+msgstr "Azzera ora"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ROW_NOW"
+msgid "Sanitize now"
+msgstr "Bonifica ora"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ASK_CLEAR_KEYS"
+msgid "Zeroize every key now? Channels stay"
+msgstr "Azzerare tutte le chiavi? I canali restano"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ASK_KEYS"
+msgid "Zeroize now?"
+msgstr "Azzerare ora?"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_ASK_ALL"
+msgid "Sanitize now? Keys and codeplug"
+msgstr "Bonificare ora? Chiavi e codeplug"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_PART_KEYS"
+msgid "keys area"
+msgstr "area chiavi"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_PART_SETTINGS"
+msgid "settings"
+msgstr "impostazioni"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_PART_CODEPLUG"
+msgid "codeplug"
+msgstr "codeplug"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_PART_NATIVE"
+msgid "native area"
+msgstr "area nativa"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_PART_PURGE"
+msgid "old copies"
+msgstr "copie vecchie"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_PART_RADIO"
+msgid "radio RAM"
+msgstr "RAM della radio"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_INCOMPLETE"
+msgid "Not finished:"
+msgstr "Non finito:"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_KEYS_DONE"
+msgid "Zeroized. Restarting"
+msgstr "Azzerata. Riavvio"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_DONE"
+msgid "Sanitized. Restarting"
+msgstr "Bonificata. Riavvio"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_RUNNING"
+msgid "Zeroizing. Don't switch off"
+msgstr "Azzeramento. Non spegnere"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_BODY_RUNNING_ALL"
+msgid "Sanitizing. Don't switch off"
+msgstr "Bonifica. Non spegnere"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_HINT_CLEAR"
+msgid "Hold OK zeroizes  Others cancel"
+msgstr "Tieni OK: azzera  Altri annullano"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_HINT_CONFIRM"
+msgid "OK zeroizes  Others cancel"
+msgstr "OK azzera  Altri annullano"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_HINT_CONFIRM_ALL"
+msgid "OK sanitizes  Others cancel"
+msgstr "OK bonifica  Altri annullano"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_HINT_FAILED"
+msgid "OK again  Back"
+msgstr "OK riprova  Indietro"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_TITLE_KEYS"
+msgid "Emergency zeroize"
+msgstr "Azzeramento di emergenza"
+
+#: core/ui/ui_menus_wipe.c
+msgctxt "WIPE_TITLE"
+msgid "Emergency sanitize"
+msgstr "Bonifica di emergenza"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY"
+msgid "OFF NET"
+msgstr "NO RETE"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_NET_AWAY_SHORT"
+msgid "NET?"
+msgstr "RETE?"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_SILENCE"
+msgid "SIL"
+msgstr "SIL"
+
+#: core/ui/ui_screens.c
+msgctxt "HOME_BADGE_NO_KEY"
+msgid "NO KEY"
+msgstr "NO CHIAVE"
+
+#: core/ui/ui_screens.c
+msgctxt "HOME_CHIP_NO_KEY"
+msgid "No key"
+msgstr "No chiave"
+
+#: core/ui/ui_svc_zone.c
+msgctxt "SHARE_ERR_KEY_PIN"
+msgid "Type the key PIN first"
+msgstr "Digita prima il PIN chiavi"

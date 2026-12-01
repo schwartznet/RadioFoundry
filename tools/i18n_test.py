@@ -330,6 +330,7 @@ class Catalogs(unittest.TestCase):
         for lang in built:
             code, wide = lang[0], lang[8]
             _, body = i18n.read_po(i18n.catalogs()[code])
+            body = i18n.i18n_fork.body(i18n, code, body)  # with a fork's overlay (tools/i18n_fork.py)
             to_bytes = i18n.text_to_bytes_wide if wide else i18n.text_to_bytes  # a CJK catalog is UTF-8
             have = {}
             for key, msgid, msgstr, fz in body:
