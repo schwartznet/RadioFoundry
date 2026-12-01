@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// The OTAR net's events (UI_EV_NET_*: moved, away, a channel made, key check-in). Included by ui_app.c in place, inside handle_event's switch;
+// not a header of its own
+
+#if CONFIG_OTAR
+	case UI_EV_NET_MOVED: {
+		// The net control moved the net (otar.md 7.13): to the AES channel on the net's keys there, and said; a radio
+		// with none there, or none in a zone, stays and says why. Its Net screen then says where the net is
+		bool went = ev->ok && ui_tune_channel(ev->index);
+		sb_str(&b, TR(NET_MOVED_TO, "Net moved to "));
+		sb_str(&b, ev->name);
+		banner(UI_BANNER_INFO, false, 0, title, went ? "" : !ev->ok ?
+			TR(NET_MOVED_NO_CHAN, "No AES channel here on its keys: add one") :
+			TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one"));
+		ui_st.banner.hold = true;	// a channel changed from afar, or why it wasn't: not to miss (found on the bench)
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_CHAN_MADE: {
+		// Joined on a plain channel or the VFO (a new or sanitized radio): the net's key needs an AES channel, saved
+		// as "NET" and the net's number on the same frequencies; this radio goes there and key updates start on it
+		if (ev->id == 1) {
+			// Tuned again (the radio dropped the change while it transmitted): said already, and only from Home,
+			// so a menu the user opened meanwhile isn't closed under them
+			if (sp == 0 && ev->ok)
+				(void)ui_tune_channel(ev->index);
+			break;
+		}
+		bool went = ev->ok && ui_tune_channel(ev->index);
+		banner(UI_BANNER_INFO, false, 0,
+		       ev->ok ? TR(NET_CHAN_MADE, "Net channel saved") : TR(NET_CHAN_NOT_MADE, "No room for a net channel"),
+		       went ? TR(NET_CHAN_MADE_ON, "Going there now: the net's key comes next") :
+		       ev->ok ? TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one") :
+		       TR(NET_CHAN_NOT_MADE_WHY, "Free a channel, then join again"));
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_HOP: {
+		// Key check-in (otar.md 44): to the net's channel for a few seconds, from Home with no key pressed lately and
+		// no banner up; a scan running stops (it starts again on the way back)
+		const radio_view_t *hv = ui_view();
+		bool go = sp == 0 && ui_st.banner.kind == UI_BANNER_NONE && input_idle_ms() >= 5000u;
+#if CONFIG_SCAN
+		if (go && (hv->scan == SCAN_ZONE || hv->scan == SCAN_VFO))
+			(void)ui_svc_scan(false);
+#endif
+		go = go && ui_tune_channel(ev->index);
+		ui_svc_net_hop_went(go);
+		if (go) {
+			sb_str(&b, TR(NET_HOP_TOAST, "Checking the net key"));
+			ui_toast(title);
+		}
+		break;
+	}
+	case UI_EV_NET_HOP_BACK: {
+		const radio_view_t *hv = ui_view();
+		uint16_t zone = (uint16_t)ev->id;
+		uint8_t scan = (uint8_t)(ev->id >> 24);
+		if (ev->id & 0x10000u) {
+			if (!hv->vfo)
+				radio_req_vfo(true);
+		} else {
+			if (hv->vfo)
+				radio_req_vfo(false);
+			if (hv->zone_index != zone)
+				radio_req_zone(zone);
+			radio_req_zone_pos(ev->index);
+		}
+#if CONFIG_SCAN
+		if (scan == SCAN_ZONE || scan == SCAN_VFO)
+			(void)ui_svc_scan(true);	// in the channel or the VFO restored above: the scan it was
+#endif
+		ui_st.net_away = scan == SCAN_OFF;	// the strip's mark again (app_tick cleared it on the net's channel)
+		break;
+	}
+	case UI_EV_NET_HOP_FAIL: {
+		sb_str(&b, TR(NET_HOP_FAIL, "Key check failed"));
+		char text[40];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, TR(NET_HOP_FAIL_GO, "Go to "));
+		sb_str(&tb, ev->name);
+		banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_AWAY:
+		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
+		// the Net screen says where the net is all along
+		sb_str(&b, TR(NET_AWAY_BANNER, "Off the net channel"));
+		ui_st.net_away = true;	// the strip's mark, once the banner has gone, until the radio is back (app_tick)
+		{
+			char text[40];
+			sbuf_t tb;
+			sb_init(&tb, text, sizeof text);
+			sb_str(&tb, TR(NET_AWAY, "The net is on "));
+			sb_str(&tb, ev->name);
+			banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
+		}
+		break;
+#endif

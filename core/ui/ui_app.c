@@ -131,30 +131,8 @@ static void entry_cancel(void)
 	dirty = true;
 }
 
-#if CONFIG_ZEROIZE
-static zeroize_seq_t wipe_seq;		// the emergency wipe's key sequence (docs/spec/zeroize.md 3)
-static uint8_t wipe_wrong;		// wrong codes typed while locked, since the keys were last unlocked
-#endif
-#if CONFIG_KEY_PIN
-#define KP_IDLE_MS	(5u * 60u * 1000u)	// the key PIN locks again after this long without a key press
-// Unlocked or not is keypin.c's (keypin_open, RAM only), so the host paths on other tasks read it too (key-pin.md 3, 10)
-bool ui_kp_unlocked(void) { return keypin_open(); }
-void ui_kp_unlock(void) { keypin_unlock(); }
-static bool kp_set(void) { return ui_svc_keypin_is_set(); }
-static uint32_t kp_key_ms;	// the last key press that isn't PTT: the key PIN's idle lock counts from it
-// The key PIN locked again (5 minutes, the key lock) with a key screen on top: the radio goes Home, so the stored
-// keys' check values or the member list don't stay on the display of a radio that says it is locked. Until 2026-11-29
-// the screen stayed and only its keys asked for the PIN. Not the wipe's screen: a wipe confirmed or running is
-// followed to its end there, and its question still asks for the PIN at the next key (kp_key)
-static void kp_hide(void)
-{
-	if (sp != 0 && stack[sp].scr != SCR_WIPE && ui_svc_keypin_is_set() &&
-	    (ui_kp_guarded(stack[sp].scr, stack[sp].arg) || stack[sp].scr == SCR_KEY_PIN))
-		ui_go_home();
-}
-#else
-static bool kp_set(void) { return false; }
-#endif
+#define UI_APP_PART	// the fork's code below is in parts of this file
+#include "ui_app_keypin.c"
 
 // Lock or unlock the keys; PTT goes with them when Settings > Key lock > PTT when locked is off
 static void set_locked(bool locked)
@@ -794,105 +772,7 @@ __attribute__((noinline)) static int handle_event(const ui_event_t *ev)
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 #endif
-#if CONFIG_OTAR
-	case UI_EV_NET_MOVED: {
-		// The net control moved the net (otar.md 7.13): to the AES channel on the net's keys there, and said; a radio
-		// with none there, or none in a zone, stays and says why. Its Net screen then says where the net is
-		bool went = ev->ok && ui_tune_channel(ev->index);
-		sb_str(&b, TR(NET_MOVED_TO, "Net moved to "));
-		sb_str(&b, ev->name);
-		banner(UI_BANNER_INFO, false, 0, title, went ? "" : !ev->ok ?
-			TR(NET_MOVED_NO_CHAN, "No AES channel here on its keys: add one") :
-			TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one"));
-		ui_st.banner.hold = true;	// a channel changed from afar, or why it wasn't: not to miss (found on the bench)
-		vibrate(UI_VIBE_MESSAGE);
-		break;
-	}
-	case UI_EV_NET_CHAN_MADE: {
-		// Joined on a plain channel or the VFO (a new or sanitized radio): the net's key needs an AES channel, saved
-		// as "NET" and the net's number on the same frequencies; this radio goes there and key updates start on it
-		if (ev->id == 1) {
-			// Tuned again (the radio dropped the change while it transmitted): said already, and only from Home,
-			// so a menu the user opened meanwhile isn't closed under them
-			if (sp == 0 && ev->ok)
-				(void)ui_tune_channel(ev->index);
-			break;
-		}
-		bool went = ev->ok && ui_tune_channel(ev->index);
-		banner(UI_BANNER_INFO, false, 0,
-		       ev->ok ? TR(NET_CHAN_MADE, "Net channel saved") : TR(NET_CHAN_NOT_MADE, "No room for a net channel"),
-		       went ? TR(NET_CHAN_MADE_ON, "Going there now: the net's key comes next") :
-		       ev->ok ? TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one") :
-		       TR(NET_CHAN_NOT_MADE_WHY, "Free a channel, then join again"));
-		ui_st.banner.hold = true;
-		vibrate(UI_VIBE_MESSAGE);
-		break;
-	}
-	case UI_EV_NET_HOP: {
-		// Key check-in (otar.md 44): to the net's channel for a few seconds, from Home with no key pressed lately and
-		// no banner up; a scan running stops (it starts again on the way back)
-		const radio_view_t *hv = ui_view();
-		bool go = sp == 0 && ui_st.banner.kind == UI_BANNER_NONE && input_idle_ms() >= 5000u;
-#if CONFIG_SCAN
-		if (go && (hv->scan == SCAN_ZONE || hv->scan == SCAN_VFO))
-			(void)ui_svc_scan(false);
-#endif
-		go = go && ui_tune_channel(ev->index);
-		ui_svc_net_hop_went(go);
-		if (go) {
-			sb_str(&b, TR(NET_HOP_TOAST, "Checking the net key"));
-			ui_toast(title);
-		}
-		break;
-	}
-	case UI_EV_NET_HOP_BACK: {
-		const radio_view_t *hv = ui_view();
-		uint16_t zone = (uint16_t)ev->id;
-		uint8_t scan = (uint8_t)(ev->id >> 24);
-		if (ev->id & 0x10000u) {
-			if (!hv->vfo)
-				radio_req_vfo(true);
-		} else {
-			if (hv->vfo)
-				radio_req_vfo(false);
-			if (hv->zone_index != zone)
-				radio_req_zone(zone);
-			radio_req_zone_pos(ev->index);
-		}
-#if CONFIG_SCAN
-		if (scan == SCAN_ZONE || scan == SCAN_VFO)
-			(void)ui_svc_scan(true);	// in the channel or the VFO restored above: the scan it was
-#endif
-		ui_st.net_away = scan == SCAN_OFF;	// the strip's mark again (app_tick cleared it on the net's channel)
-		break;
-	}
-	case UI_EV_NET_HOP_FAIL: {
-		sb_str(&b, TR(NET_HOP_FAIL, "Key check failed"));
-		char text[40];
-		sbuf_t tb;
-		sb_init(&tb, text, sizeof text);
-		sb_str(&tb, TR(NET_HOP_FAIL_GO, "Go to "));
-		sb_str(&tb, ev->name);
-		banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
-		ui_st.banner.hold = true;
-		vibrate(UI_VIBE_MESSAGE);
-		break;
-	}
-	case UI_EV_NET_AWAY:
-		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
-		// the Net screen says where the net is all along
-		sb_str(&b, TR(NET_AWAY_BANNER, "Off the net channel"));
-		ui_st.net_away = true;	// the strip's mark, once the banner has gone, until the radio is back (app_tick)
-		{
-			char text[40];
-			sbuf_t tb;
-			sb_init(&tb, text, sizeof text);
-			sb_str(&tb, TR(NET_AWAY, "The net is on "));
-			sb_str(&tb, ev->name);
-			banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
-		}
-		break;
-#endif
+#include "ui_app_events_net.h"	// the fork's
 	case UI_EV_SAVE_FAILED: {
 		ui_toast(ev->why != TR_NONE ? tr(ev->why) : TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
 		ui_menus_save_failed();
@@ -2371,67 +2251,7 @@ static void call_back_key(void)
 	ui_toast(TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"));
 }
 
-#if CONFIG_KEY_PIN
-// A key screen on top while the key PIN is locked (it locked again with the screen open: the key lock, 5 minutes
-// without a key): Back does what it does, so the user can always leave; any other key asks for the PIN first and does
-// nothing else (key-pin.md 6). True: taken
-static bool kp_key(const input_event_t *ev)
-{
-	if (keypin_open() || !ui_kp_guarded(stack[sp].scr, stack[sp].arg) ||
-	    (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS) || !ui_svc_keypin_is_set())
-		return false;
-	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG || ev->action == ACT_ENC_STEP)
-		ui_kp_ask(SCR_COUNT, 0);
-	return true;
-}
-#endif
-
-#if CONFIG_ZEROIZE
-// The emergency wipe's key sequence (docs/spec/zeroize.md 3): four digits and # on Home (and in Find, which the first
-// digit opens in channel mode), or on any screen while the keys are locked. The digits are never taken: they do what
-// they do, so no other sequence behaves differently. # is taken only after the wipe code. True: taken
-static bool wipe_seq_key(const input_event_t *ev)
-{
-	if (stack[sp].scr == SCR_WIPE && ui_scr[SCR_WIPE] != NULL) {
-#if CONFIG_KEY_PIN
-		if (kp_key(ev))
-			return true;	// Clear all keys left open when the key PIN locked again: the PIN first, Back still cancels
-#endif
-		return ui_scr[SCR_WIPE]->key(ev);	// its confirmation and result, before the key lock
-	}
-	bool where = ui_st.locked || sp == 0 || (wipe_seq.n > 0 && sp == 1 && stack[1].scr == SCR_FIND);
-	int d = digit_of(ev);
-	if (where && d >= 0 && ev->gesture == GESTURE_PRESS) {
-		zeroize_seq_digit(&wipe_seq, (char)('0' + d));
-		return false;
-	}
-	if (!where || ev->action != ACT_CONTEXT || ev->gesture != GESTURE_PRESS) {
-		zeroize_seq_reset(&wipe_seq);	// any other key, a long press, another screen: from the start again
-		return false;
-	}
-	char code[ZEROIZE_CODE_LEN];
-	if (!zeroize_seq_end(&wipe_seq, code) || ui_svc_setting_get(UI_SET_WIPE_CODE) == 0)
-		return false;
-	bool match = ui_svc_wipe_code_check(code);
-	memset(code, 0, sizeof code);
-	bool confirm = true;
-	if (!match) {
-		int32_t tries = ui_svc_setting_get(UI_SET_WIPE_TRIES);
-		if (!ui_st.locked || tries <= 0 || ++wipe_wrong < tries)
-			return false;	// # does what it does (the VFO entry, Find, the lock's toast)
-		confirm = false;	// the nth wrong code while locked: at once
-	} else {
-		confirm = ui_svc_setting_get(UI_SET_WIPE_CONFIRM) != 0;
-	}
-	wipe_wrong = 0;
-	if (!ui_st.locked) {
-		ui_go_home();		// Find closes, the frequency typed goes: the code was neither
-		entry_cancel();
-	}
-	ui_wipe_open(confirm);
-	return true;
-}
-#endif
+#include "ui_app_wipe.c"
 
 
 void ui_app_key(const input_event_t *ev)
@@ -2593,36 +2413,7 @@ void ui_app_key(const input_event_t *ev)
 				TR(HOME_TOAST_TG_NUMBER_FIRST, "Talkgroup number first"));
 			return;
 #endif
-#if CONFIG_RADIO_SILENCE
-		case ACT_SILENCE: {
-			// Radio silence (radio-silence.md): saved like Settings > Privacy > Radio silence, so it holds over a
-			// restart (nothing registers at power-on while it is on)
-			bool on = ui_svc_setting_get(UI_SET_SILENCE) == 0;
-#if CONFIG_OTAR
-			// The net control's silence is its own to end while in its net (otar.md 40)
-			if (!on && ui_svc_net_silence_held()) {
-				ui_toast(TR(NET_SET_BY_NET, "Set by the net"));
-				return;
-			}
-#endif
-#if CONFIG_KEY_PIN
-			// Off is the weaker way, and the setting is a Privacy row: with a key PIN set and locked the PIN comes
-			// first, then silence ends without a second press (key-pin.md 6). On stays one key away. Not once the
-			// settings were lost (key-pin.md 5.1): no PIN exists then, the PIN screen opens for none, and this key,
-			// which turned silence on, would have no way back but wiping the keys
-			if (!on && kp_set() && !ui_svc_keypin_lost() && !keypin_open()) {
-				if (stack[sp].scr != SCR_KEY_PIN)
-					ui_kp_ask_silence();
-				return;
-			}
-#endif
-			ui_svc_setting_set(UI_SET_SILENCE, on);
-			ui_svc_apply(UI_SET_SILENCE, on);
-			ui_toast(on ? TR(SILENCE_TOAST_ON, "Radio silence: only PTT transmits") :
-				TR(SILENCE_TOAST_OFF, "Radio silence off"));
-			return;
-		}
-#endif
+#include "ui_app_key_silence.h"	// the fork's
 		case ACT_VOLUME:
 			if (!(ui_svc_features() & UI_FEAT_VOLUME))
 				ui_toast(TR(HOME_TOAST_VOLUME_USE_KNOB, "Volume: use the knob"));
@@ -2873,37 +2664,7 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 #if CONFIG_CRASH_SCREEN
 	ui_crash_tick(now_ms);
 #endif
-#if CONFIG_ZEROIZE
-	// A wipe waiting for the job slot is posted from here, and one that didn't finish is said where it has no screen
-	// of its own to say so: started by the PIN screen or a net control, or owed at the start (zeroize.md 4.5, 4.6)
-	if (ui_svc_wipe_poll() && stack[sp].scr != SCR_WIPE) {
-		ui_toast(TR(WIPE_TOAST_UNFINISHED, "Zeroize unfinished: service the radio"));
-		wake_req = true;
-	}
-	// The first tick after a start: why the keys are gone, said once (4.7). Found on the bench: after the PIN's wipe
-	// the radio came up with NO KEY and nothing said why
-	static bool why_told;
-	if (!why_told) {
-		why_told = true;
-		uint8_t why = ui_svc_wipe_why();
-		if (why != 0) {
-			ui_toast(why == SETTINGS_WHY_PIN ? TR(WIPE_WHY_PIN, "Zeroized: too many wrong PINs") :
-				 why == SETTINGS_WHY_NET ? TR(WIPE_WHY_NET, "Zeroized by net control") :
-				 TR(WIPE_WHY_WIPE, "Zeroized"));
-			wake_req = true;
-		}
-	}
-#endif
-#if CONFIG_KEY_FILL
-	// The key fill session runs in svc_tick; its screen keeps the backlight on (key-fill.md 9)
-	if (stack[sp].scr == SCR_KEY_FILL)
-		wake_req = true;
-#endif
-#if CONFIG_GROUP_KEY_FILL
-	// So does the group key session's (group-key-fill.md 7)
-	if (stack[sp].scr == SCR_GROUP_KEY || stack[sp].scr == SCR_KEY_GEN)
-		wake_req = true;
-#endif
+#include "ui_app_tick_keys.h"	// the fork's
 #if CONFIG_DMR_TRUNK
 	if (stack[sp].scr == SCR_INCOMING_CALL) {
 		if (v->t3.ring_src == 0)
@@ -2936,24 +2697,7 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	}
 #endif
 
-#if CONFIG_OTAR
-	// Off the net's channel (UI_EV_NET_AWAY set the mark): it goes when the radio is back on it, or the net's channel
-	// is this one now or gone with the net. A scan, dual watch or a roaming zone started while away ends it too: the
-	// channel on view moves by itself there, and the engine itself says "not away" (away_tick, otar.md 36); it says
-	// away again, banner first, when that ends off the channel. Until 2026-11-29 the mark stayed through all three
-	bool net_moving = v->scan != 0;
-#if CONFIG_DMR_ROAMING
-	net_moving = net_moving || v->roam.zone_on;
-#endif
-	if (ui_st.net_away && (net_moving || ui_svc_net_on_chan(v))) {
-		ui_st.net_away = false;
-		dirty = true;
-	}
-	// A key pressed during a key check-in (otar.md 44): back to the user's channel at once
-	uint32_t hop_since;
-	if (ui_svc_net_hopping(&hop_since) && input_idle_ms() < (uint32_t)(hal_millis() - hop_since))
-		ui_svc_net_hop_user();
-#endif
+#include "ui_app_tick_net.h"	// the fork's
 #if CONFIG_USB_NETWORK && CONFIG_HOSTLINK
 	uint8_t usb_net = usb_net_state();
 	if (usb_net != ui_st.usb_net) {
