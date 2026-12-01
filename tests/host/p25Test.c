@@ -769,6 +769,11 @@ static void testAdpCall(void)
 		imbe[k] ^= ADP_KS_L1F8[k];
 	CHECK(!memcmp(imbe, tx_voice[8], 11), "LDU1 frame 9 on air");
 	CHECK(p25_ldu_lsd_get(unit, lsd) >= 0 && lsd[0] == ADP_KS_L1LSD[0] && lsd[1] == ADP_KS_L1LSD[1], "LDU1 low speed data encrypted");
+	{
+		uint8_t raw[P25_LC_BYTES];
+
+		CHECK(p25_ldu_lc_get(unit, raw) >= 0 && (raw[2] & 0x40) && raw[4] == 0 && raw[5] == 77, "LC: clear, the protected-voice option set");
+	}
 	unit_at(tx_at[2], P25_LDU_SYMS, unit);
 	p25_ldu_voice_get(unit, 0, imbe);
 	for (int k = 0; k < 11; k++)

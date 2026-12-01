@@ -309,6 +309,9 @@ void p25_call_tx_encrypt(p25_call_tx_t *t, uint16_t kid, const uint8_t key[P25_A
 	t->kid = kid;
 	memcpy(t->key, key, P25_ADP_KEY_BYTES);
 	memcpy(t->mi, mi, P25_MI_BYTES);
+	// The link control's service options say the voice is protected (bit 6 of octet 2, group and unit calls alike),
+	// as other makes' radios send it
+	t->lc[2] |= 0x40;
 	tx_unit(t, TX_HDU);
 }
 #endif
