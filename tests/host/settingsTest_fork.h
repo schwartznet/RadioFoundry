@@ -6,9 +6,39 @@
 // --- whose record it is: the owner tag (settings-store.md 2.2) ---
 
 // A whole set of `size` bytes written straight into the flash from sector/slot on, the last page first as a save
-// writes it; field: the layout field's bits 0-11 (SETTINGS_LAYOUT alone: no owner tag)
+// writes it; field: the layout field's bits 0-11 (SETTINGS_LAYOUT alone: no owner tag). One settings_t stored whole:
+// the layout before the fork's record (settings_fork.c), which a tagged set of this firmware never has
+static void put_set_old(unsigned sector, unsigned slot, uint32_t seq, uint16_t field, const void *s, size_t size)
+{
+	unsigned pages = (unsigned)((size + SETTINGS_PAGE_BYTES - 1u) / SETTINGS_PAGE_BYTES);
+	for (unsigned k = pages; k-- > 0;) {
+		size_t n = size - k * SETTINGS_PAGE_BYTES;
+		put_record(&map, sector, slot++, seq++, (uint16_t)(field | (k << SETTINGS_PAGE_SHIFT)),
+			   (uint16_t)(n < SETTINGS_PAGE_BYTES ? n : SETTINGS_PAGE_BYTES),
+			   (const uint8_t *)s + k * SETTINGS_PAGE_BYTES, true, true);
+	}
+}
+
+// The same as a save writes it: a tagged whole settings_t gets the fork's record first (its pages each naming the
+// set's page 0), then upstream's part as pages; anything else as put_set_old
 static void put_set(unsigned sector, unsigned slot, uint32_t seq, uint16_t field, const void *s, size_t size)
 {
+	if ((field & 0x0FF0u) == (SETTINGS_LAYOUT_TAGGED & 0x0FF0u) && size == sizeof(settings_t)) {
+		uint32_t seq0 = seq + SETTINGS_FORK_PAGES + SETTINGS_UP_PAGES - 1u;
+		for (unsigned j = SETTINGS_FORK_PAGES; j-- > 0;) {
+			uint8_t p[SETTINGS_PAGE_BYTES];
+			size_t off = j * SETTINGS_FORK_CHUNK, n = SETTINGS_FORK_BYTES - off;
+			n = n < SETTINGS_FORK_CHUNK ? n : SETTINGS_FORK_CHUNK;
+			p[0] = (uint8_t)seq0;
+			p[1] = (uint8_t)(seq0 >> 8);
+			p[2] = (uint8_t)(seq0 >> 16);
+			p[3] = (uint8_t)(seq0 >> 24);
+			memcpy(&p[4], (const uint8_t *)s + SETTINGS_UP_BYTES + off, n);
+			put_record(&map, sector, slot++, seq++, (uint16_t)(field | ((SETTINGS_FORK_PAGE0 + j) << SETTINGS_PAGE_SHIFT)),
+				   (uint16_t)(4u + n), p, true, true);
+		}
+		size = SETTINGS_UP_BYTES;
+	}
 	unsigned pages = (unsigned)((size + SETTINGS_PAGE_BYTES - 1u) / SETTINGS_PAGE_BYTES);
 	for (unsigned k = pages; k-- > 0;) {
 		size_t n = size - k * SETTINGS_PAGE_BYTES;
