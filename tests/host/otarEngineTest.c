@@ -27,6 +27,7 @@
 #include "support/utc_clock.h"
 #include "dmr/call/dmr_lc.h"
 #include "radio/silence.h"
+#include "radio/scan.h"
 #if CONFIG_POSITION
 #include "position/position.h"
 #endif
@@ -7939,6 +7940,283 @@ static void test_rejoin_pair_keys(void)
 	CHECK(out_n >= 1 && open_to(out_n - 1, b, km2, &r) && r.type == OTAR_INVENTORY);	// under the new pair keys
 }
 
+// ===================== key check-in (otar.md 44)
+// The engine's spread before a check-in (hop_spread), and its UI events by kind
+static uint32_t hop_spread_of(uint32_t id)
+{
+	return ((id * 2654435761u) >> 8) % 90000u;
+}
+static int hop_n, back_n, fail_n;
+static void hop_count(void)
+{
+	static int seen;
+	if (ev_n == seen)
+		return;
+	seen = ev_n;
+	if (ev_last.kind == UI_EV_NET_HOP)
+		hop_n++;
+	else if (ev_last.kind == UI_EV_NET_HOP_BACK)
+		back_n++;
+	else if (ev_last.kind == UI_EV_NET_HOP_FAIL)
+		fail_n++;
+}
+// Run in steps of 100 ms with the radio task's part (run_by), counting the check-in's events (one per tick at most)
+static void run_c(uint32_t ms)
+{
+	for (uint32_t t = 0; t < ms; t += 100) {
+		run_by(100, 100);
+		hop_count();
+	}
+}
+static uint16_t ci_net, ci_work;
+// The user's channel: FM CALL at zone 2, position 5
+static void ci_work_chan(void)
+{
+	dmr_channel("FM CALL", 446000000u, 1, 1);
+	view.ch.mode = RADIO_MODE_FM;
+	view.channel_number = ci_work;
+	view.vfo = false;
+	view.zone_index = 2;
+	view.zone_pos = 5;
+}
+static void ci_net_chan(void)
+{
+	dmr_channel("AES TEST", 464500000u, 1, 1);
+	view.ch.kind = CODEPLUG_KIND_DMR_AES;
+	view.channel_number = ci_net;
+	view.zone_index = 0;
+	view.zone_pos = 0;
+}
+// The UI's part of a check-in: it went, and is on the net's channel
+static void ci_went(void)
+{
+	ui_svc_net_hop_went(true);
+	ci_net_chan();
+}
+
+// The engine net control 1: its schedule goes with the net's channel, and a new schedule goes to every member at once
+static void test_checkin_nc(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	dmr_channel("AES TEST", 464500000u, 1, 1);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_set_channel(v_now()) == UI_NET_OK);
+	run(1000);
+	otar_msg_t r, m;
+	uint8_t buf[OTAR_MSG_MAX];
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_NETCHAN && r.has_sched && r.sched == 0 && r.sched_at == 0);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	uint32_t now_min = v_now()->otar.now_min;
+	CHECK(ui_svc_net_set_schedule(v_now(), OTAR_SCHED_HOURS | 1u) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 2 && last_out(&r) && r.type == OTAR_NETCHAN && r.has_sched && r.sched == (OTAR_SCHED_HOURS | 1u) &&
+	      r.sched_at == now_min + 60u && r.chan.rx_hz == 464500000u);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	CHECK(ui_svc_net_set_schedule(v_now(), 0) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 3 && last_out(&r) && r.type == OTAR_NETCHAN && r.has_sched && r.sched == 0);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+}
+
+// A member learns the net's schedule from net control 1's NETCHAN and, off the net's channel, goes there by itself after
+// each scheduled rekey, asks, takes the key and comes back to where it was; not answered, again a minute later; at the
+// changeover without the key it says so once; never when it can't leave its channel
+static void test_checkin(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = true;	// the next key changes over by the clock
+	chans_n = 0;
+	ci_net = chan_add("AES TEST", 464500000u, 464500000u, 1, 1, true, 0);
+	ci_work = chan_add("FM CALL", 446000000u, 446000000u, 1, 1, false, 0);
+	ci_net_chan();
+	view.state = RS_IDLE;
+	view.scan = SCAN_OFF;
+	radio_silence_flag = false;
+	live.otar_chan.rx_hz = live.otar_chan.tx_hz = 464500000u;
+	live.otar_chan.cc_ts = 1u;
+	memcpy(live.otar_chan.name, "AES TEST", 8);
+	out_n = 0;
+	run(25000 + jit(2));
+	CHECK(out_n == 1);
+	hello_up_to_date();
+
+	// Net control 1's NETCHAN with its schedule, a rekey every hour, the next in 3 minutes: kept
+	uint32_t at = v_now()->otar.now_min + 3u;
+	chan_msg(&m, 464500000u, 1u, "AES TEST");
+	m.sched = OTAR_SCHED_HOURS | 1u;
+	m.sched_at = at;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_NETCHAN, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_STORED);
+	CHECK(live.otar_msched == (OTAR_SCHED_HOURS | 1u) &&
+	      (((uint32_t)live.otar_msched_at[0] << 16) | ((uint32_t)live.otar_msched_at[1] << 8) | live.otar_msched_at[2]) == at);
+
+	// A schedule coded wrong (hours with no count): the message dropped, the schedule kept
+	chan_msg(&m, 464500000u, 1u, "AES TEST");
+	m.sched = OTAR_SCHED_HOURS;
+	m.sched_at = at;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_NETCHAN, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == -1 && live.otar_msched == (OTAR_SCHED_HOURS | 1u));
+
+	// On the net's channel through the rekey and its changeover: no check-in, the run reaches it there
+	hop_n = back_n = fail_n = 0;
+	run_c((uint32_t)(at + 16u - v_now()->otar.now_min) * 60000u);
+	CHECK(hop_n == 0);
+
+	// The next hour, on the user's channel: nothing until 2 minutes after the rekey and this radio's spread
+	ci_work_chan();
+	uint32_t c2 = at + 60u;
+	uint32_t spread = hop_spread_of(ENGINE_ID);
+	uint32_t to_go = (c2 + 2u - v_now()->otar.now_min) * 60000u - (uint32_t)(now_ms % 60000u) + spread;
+	run_c(to_go - 1000u);
+	CHECK(hop_n == 0);
+	out_n = 0;
+	run_c(2000);
+	CHECK(hop_n == 1 && ev_last.kind == UI_EV_NET_HOP && ev_last.index == ci_net &&
+	      memcmp(ev_last.name, "AES TEST", 9) == 0);
+	CHECK(out_n == 0);	// nothing sent from the user's channel
+	// The UI went: the HELLO at once there
+	ci_went();
+	run_c(300);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO);
+	// The net control's answer: the run's key, changing over at the quarter hour
+	rekey_msg(&m, 5, 78, 0x20, OTAR_RK_CLOCK);
+	m.changeover = c2 + 15u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run_c(1000);
+	CHECK(v_now()->otar.has_next && back_n == 0);
+	// ... and back once the answers have settled: to zone 2, position 5, no scan, the answer had
+	run_c(4000);
+	CHECK(back_n == 1 && ev_last.kind == UI_EV_NET_HOP_BACK && ev_last.ok && ev_last.index == 5 &&
+	      ev_last.id == 2u);
+	ci_work_chan();
+	// Done for this hour: no other check-in, no failure said, nothing sent from here
+	out_n = 0;
+	run_c(40u * 60000u);
+	CHECK(hop_n == 1 && fail_n == 0 && out_n == 0);
+
+	// The hour after (the key changed over by the clock): not answered. Back after 20 s, again a minute later
+	uint32_t c3 = c2 + 60u;
+	run_c((c3 + 2u - v_now()->otar.now_min) * 60000u - (uint32_t)(now_ms % 60000u) + spread + 1000u);
+	CHECK(hop_n == 2);
+	ci_went();
+	run_c(19000);
+	CHECK(back_n == 1);
+	run_c(2000);
+	CHECK(back_n == 2 && !ev_last.ok);
+	ci_work_chan();
+	run_c(58000);
+	CHECK(hop_n == 2);
+	run_c(3000);
+	CHECK(hop_n == 3);
+	// The UI couldn't go (a menu open): again a minute later, nothing restored
+	ui_svc_net_hop_went(false);
+	run_c(59000);
+	CHECK(hop_n == 3 && back_n == 2);
+	run_c(2000);
+	CHECK(hop_n == 4);
+	// A key pressed while there: back at once, before any answer
+	ci_went();
+	run_c(1000);
+	ui_svc_net_hop_user();
+	run_c(200);
+	CHECK(back_n == 3);
+	ci_work_chan();
+	// A call on the user's channel: no check-in while it lasts, nor for 5 s after it
+	view.state = RS_RX;
+	run_c(70000);
+	CHECK(hop_n == 4);
+	view.state = RS_IDLE;
+	view.last_rx_ms = now_ms;
+	run_c(4500);
+	CHECK(hop_n == 4);
+	run_c(1000);
+	CHECK(hop_n == 5);
+	ui_svc_net_hop_went(false);
+	// Radio silence, dual watch, a scan stopped on a signal: none
+	radio_silence_flag = true;
+	run_c(70000);
+	CHECK(hop_n == 5);
+	radio_silence_flag = false;
+	view.scan = SCAN_DUAL;
+	run_c(70000);
+	CHECK(hop_n == 5);
+	view.scan = SCAN_ZONE;
+	view.scan_phase = SCAN_PH_HOLD;
+	run_c(70000);
+	CHECK(hop_n == 5);
+	// A zone scan listening: it goes, and the way back starts the scan again
+	view.scan_phase = SCAN_PH_LISTEN;
+	run_c(1000);
+	CHECK(hop_n == 6);
+	ci_went();
+	view.scan = SCAN_OFF;
+	run_c(21000);
+	CHECK(back_n == 4 && (ev_last.id >> 24) == SCAN_ZONE);
+	ci_work_chan();
+	// The changeover passed without the key: said once, then tries every 5 minutes
+	run_c((c3 + 15u - v_now()->otar.now_min) * 60000u + 1000u);
+	CHECK(fail_n == 1 && ev_last.kind == UI_EV_NET_HOP_FAIL && memcmp(ev_last.name, "AES TEST", 9) == 0);
+	int h = hop_n;
+	run_c(5u * 60000u + 1000u);
+	CHECK(fail_n == 1 && hop_n == h + 1);
+	ui_svc_net_hop_went(false);
+
+	// No schedule from net control 1 (it turned it off): no check-in
+	chan_msg(&m, 464500000u, 1u, "AES TEST");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_NETCHAN, &m, buf));
+	run(1000);
+	CHECK(live.otar_msched == 0);
+	h = hop_n;
+	run_c(2u * 60u * 60000u);
+	CHECK(hop_n == h);
+
+	// The schedule again. On the net's channel the run's key reaches it; tuned away after that, before the changeover:
+	// it has the key, no check-in and nothing said
+	ci_net_chan();
+	uint32_t c5 = v_now()->otar.now_min + 3u;
+	chan_msg(&m, 464500000u, 1u, "AES TEST");
+	m.sched = OTAR_SCHED_HOURS | 1u;
+	m.sched_at = c5;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_NETCHAN, &m, buf));
+	run_c((c5 + 1u - v_now()->otar.now_min) * 60000u);
+	rekey_msg(&m, 9, 90, 0x30, OTAR_RK_CLOCK);
+	m.changeover = c5 + 15u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run_c(2u * 60000u);
+	CHECK(v_now()->otar.has_next);
+	ci_work_chan();
+	h = hop_n;
+	int f = fail_n;
+	run_c(20u * 60000u);
+	CHECK(hop_n == h && fail_n == f);
+
+	radio_sim = false;
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -8027,6 +8305,8 @@ int main(void)
 	test_left();
 	test_missed_takeover_roster();
 	test_rejoin_pair_keys();
+	test_checkin();
+	test_checkin_nc();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);

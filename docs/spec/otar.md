@@ -167,7 +167,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 9 | TAKEOVER | NC to the talkgroup (reserved, not built: 22) | Group | DMR ID of the NC it replaces (3), the keyset number it will rekey to (4) | from the active keyset; each member then gets a ROSTER (10) |
 | 10 | LOCATE | NC to a member | Individual, confirmed | none: the member answers POSITION (7.7) | the pair's K_mac |
 | 11 | POSITION | member to the NC that asked | Individual, confirmed | the LOCATE's message number (4), result (1), latitude and longitude in 1e-7 degree (4 + 4, signed), altitude in meters (2, signed; 0x8000 unknown), the fix's age in seconds (2, at most 65535) | the pair's K_mac |
-| 12 | NETCHAN | NC to a member | Individual, confirmed | the net's channel (7.8): receive and transmit frequencies in Hz (4 + 4), color code and timeslot (1), name (16) | the pair's K_mac |
+| 12 | NETCHAN | NC to a member | Individual, confirmed | the net's channel (7.8): receive and transmit frequencies in Hz (4 + 4), color code and timeslot (1), name (16); the net's rekey schedule (44): its coding (1) and the next rekey in UTC minutes (3) | the pair's K_mac |
 | 13 | WITHDRAW | NC to a member | Individual, confirmed | keyset number (4), KID (1): the next keyset to drop (7.9) | the pair's K_mac |
 | 14 | SILENCE | NC to a member | Individual, confirmed | on (1): 1 radio silence on, 0 off (7.11) | the pair's K_mac |
 | 15 | WIPE | NC to a member | Individual, confirmed | the member's DMR ID (3): wipe the whole radio (7.10) | the pair's K_mac |
@@ -413,7 +413,7 @@ of it: the messages to one radio don't use one. The name is the net control's, s
 
 **Where it comes from.** A radio that starts a net, or joins one, takes the channel it is on (none when it isn't on
 DMR). Net control 1 then sets the net's: Net > **Net channel**, on the channel wanted, asks "Make AES TEST the net's
-channel? Every member is told" and on OK stores it and sends NETCHAN (type 12, 43 octets) to every member not revoked,
+channel? Every member is told" and on OK stores it and sends NETCHAN (type 12, 47 octets; 43 before the schedule was added, 44) to every member not revoked,
 one at a time, each waiting for its ACK (CKR 0, result 0 stored) and tried up to 3 times, as the roster's entries are
 (7.5); the Net screen counts "Channel: sending, 2 sent, no answer 1". It goes out again:
 
@@ -2089,3 +2089,64 @@ blamed for this on a member: the member was never at fault.
 
 Tests: `otarEngineTest` (`test_rejoin_pair_keys`: an INVENTORY to a member before and after its entry gets a new public
 key opens under the new pair keys). It fails with the fix taken out.
+
+## 44. Key check-in: a member off the net's channel gets each new key by itself (as built, 2026-12-01)
+
+The user's goal is a new key every hour, permanently, with members free to scan and work other channels. A member off
+the net's channel hears no REKEY and no CHANGEOVER there, so it fell behind every hour and caught up only when its user
+went back (35). A commercial radio's answer, a second receiver or a site that pages it, isn't available on a
+one-receiver handheld. So each member knows the net's schedule and goes to fetch the key itself.
+
+**The schedule travels with the net's channel.** NETCHAN and MOVE grow by 4 octets (47): the authority's schedule as
+`settings_t.otar_sched` codes it (a count, bit 7 hours; 0 none) and its next rekey in UTC minutes (24 bits, as
+`otar_sched_at`). A count of 0 with bit 7, or a schedule without a time, is refused (`otar_open`). NETCHAN already goes
+to every member at the join (the join's roster run), after every Send member list, and after every HELLO the authority
+answers, so a member learns the schedule at the join and has it checked at every key request; a new schedule set on
+net control 1 goes to every member at once in a channel-only run (as Net channel's), else at their next HELLO. A
+member keeps it in `settings_t.otar_msched`, `otar_msched_at` (settings-store.md 3; saved only when it changed, so the
+NETCHAN after every answer costs no flash). The 43-octet NETCHAN of an older net control is still taken: the member
+keeps the schedule it has. An older member drops the 47-octet one, so every radio of a net needs this build.
+
+**The check-in.** A member (rank 0, in the net, not removed, with a clock) works out the cycle the clock is in: the
+rekey minute at or before now, at + q * every. From HOP_AFTER_MIN (2) minutes into the cycle, plus a spread of up to
+90 s by its DMR ID (so a crowd doesn't go in the same second), while off the net's channel and without the cycle's key:
+
+1. It waits for its own channel to be quiet: nothing received or sent for 5 s (`last_rx_ms`, `last_tx_ms`, the radio
+   idle), no OTAR message of its own in flight, not its user's own Ask for the key, no radio silence (the check-in
+   transmits), no dual watch, a zone or VFO scan only while it listens (not stopped on a signal).
+2. The UI goes to the net's channel (`UI_EV_NET_HOP`, the AES channel on the net's key that MOVE would pick,
+   `move_find`) only from Home with no banner up and no key pressed for 5 s, stopping a running scan; it says
+   "Checking the net key" in a toast. Otherwise it answers that it can't (`ui_svc_net_hop_went(false)`) and the
+   engine tries again a minute later.
+3. There the HELLO goes at once (the spread was the wait). The answer (the run's key, the catch-up key flagged now, or
+   "up to date") and what follows it (the time, the net's channel with the schedule) are taken as anywhere.
+4. Back 4 s after the answer once nothing is being sent, at most 20 s after arriving, at once when the user presses
+   a key (the UI tells the engine, `ui_svc_net_hop_user`) or keys PTT (after the transmission): the UI restores the
+   zone and position or the VFO, and the scan (`UI_EV_NET_HOP_BACK`). The radio counts as away as before and already
+   told: no "Off the net channel" banner after each check-in. Until it has left the net's channel, its own "back on
+   the channel" HELLO (35) is held (found in the tests: it asked again from the user's channel 5 minutes later).
+
+The cycle is done when the next keyset is held (the run's key reached it), when the answer came after the changeover
+(the key it got is the active one), when it was on the net's channel at the changeover, or when the answer says it
+must join again. "Up to date" before the changeover without a next key means the net control's run is late (a held
+schedule): once more 5 minutes later. No answer: again a minute later until the changeover, then every 5 minutes until
+the next rekey. At the changeover without the key the user is told once, "Key check failed / Go to AES TEST"
+(`UI_EV_NET_HOP_FAIL`, a held banner). No AES channel on the net's key in the codeplug: no check-in, told at the
+changeover.
+
+**Cost.** Per member and rekey: a few seconds off its own channel and one HELLO with its answer (about 3 s on air),
+plus the NETCHAN that follows. For an hourly net of 64 members all away, about 3 minutes of air time spread over the
+90 s after HOP_AFTER_MIN, which the net control answers at its usual pace (one HELLO every 2 s).
+
+**Not covered.** Dual watch (the second channel can't be restored the way a zone position is): no check-in, told at the
+changeover. A call that starts on the user's channel during the few seconds away is missed. A member whose clock is
+not set doesn't know the cycle: it catches up as before (35, 9).
+
+Tests: `otarEngineTest`: `test_checkin` (the schedule kept from net control 1's NETCHAN and a wrongly coded one
+dropped; no check-in on the net's channel; the check-in at 2 minutes plus the spread and not before, nothing sent from
+the user's channel; the HELLO at once there, the key taken, back to zone 2 position 5; nothing more that hour; no answer
+gives back after 20 s and again a minute later; the UI refusing, a key pressed, a call heard, radio silence, dual
+watch and a scan on a signal each hold it; a listening zone scan goes and comes back scanning; the failure said once at
+the changeover, then every 5 minutes; no schedule, no check-in; a key held already, none) and `test_checkin_nc` (the
+schedule in every NETCHAN, a new one sent to the members at once, none as zeros). Each check fails with its line of
+the engine taken out or changed (19 changes tried).

@@ -338,6 +338,10 @@ typedef struct {
 	uint8_t kp_reserved[2];		// 0
 	uint32_t kp_salt;
 	uint8_t kp_hash[16];
+	// A member's copy of its net's rekey schedule (otar.md 44), appended: the authority's, from its NETCHAN, coded as
+	// otar_sched and otar_sched_at are. An older record reads none: no key check-in until the next NETCHAN
+	uint8_t otar_msched;
+	uint8_t otar_msched_at[3];
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

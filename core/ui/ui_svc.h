@@ -167,6 +167,12 @@ enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_
 void ui_svc_net_view(ui_net_view_t *v);
 // Whether v is on the net's channel (otar.md 7.8): its frequencies, color code and timeslot; true when there is none
 bool ui_svc_net_on_chan(const radio_view_t *v);
+// Key check-in (otar.md 44): the UI's answer to UI_EV_NET_HOP (ok: it went to the net's channel; false: it couldn't,
+// not on Home or a key pressed just now: the engine goes again later); a key pressed during one (back at once); and
+// whether one runs (*since: when its step began)
+void ui_svc_net_hop_went(bool ok);
+void ui_svc_net_hop_user(void);
+bool ui_svc_net_hopping(uint32_t *since);
 // A member: ask the net control for keys now (HELLO, otar.md 9), then again until it answers. Managing no keys, it starts
 // key updates on the net's AES channel on view first. UI_NET_OK, NO_MEMBER (not a member, or removed), REJOIN (no key
 // pair or no net control on the roster), NOT_AES (managing no keys, and not on the net's AES channel), BUSY (asked
@@ -907,6 +913,11 @@ typedef enum {
 				// the net channel's name
 	UI_EV_NET_CHAN_MADE,	// a member joined with nowhere to keep the net's key: ok = an AES channel for it saved at
 				// index (go there), else none could be; id 1: go there again, not said again
+	UI_EV_NET_HOP,		// key check-in (otar.md 44): go to the net's channel, index (name), and answer
+				// ui_svc_net_hop_went
+	UI_EV_NET_HOP_BACK,	// ... done: back to zone (id bits 0-15), position index, the VFO (id bit 16), the scan
+				// (id bits 24-31, scan_kind_t) it was on; ok: the net control answered
+	UI_EV_NET_HOP_FAIL,	// ... the changeover passed without the key: name = the net channel's name
 } ui_event_kind_t;
 
 typedef struct {

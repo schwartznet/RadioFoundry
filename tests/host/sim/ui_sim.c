@@ -2958,6 +2958,11 @@ bool ui_svc_net_on_chan(const radio_view_t *v)
 	return !net_sim.away;
 }
 // Request keys: the net control answers at once, up to date (the sim's member manages its keys whatever the view says)
+// Key check-in (otar.md 44): never in the sim
+void ui_svc_net_hop_went(bool ok) { (void)ok; }
+void ui_svc_net_hop_user(void) {}
+bool ui_svc_net_hopping(uint32_t *since) { (void)since; return false; }
+uint32_t input_idle_ms(void) { return 60000u; }	// the check-in's quiet test (ui_app.c)
 uint8_t ui_svc_net_request_keys(const radio_view_t *v)
 {
 	(void)v;

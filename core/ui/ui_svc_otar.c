@@ -20,6 +20,7 @@
 #include "otar/otar_net.h"
 #include "dmr/call/dmr_lc.h"
 #include "radio/radio.h"
+#include "radio/scan.h"
 #include "radio/silence.h"
 #if CONFIG_POSITION
 #include "position/position.h"
@@ -546,6 +547,8 @@ static void cut_resume(const radio_view_t *v, uint32_t now);
 static bool rk_resume(const radio_view_t *v, const otar_net_t *n, uint32_t now);
 static void run_again(rekey_t *rk, uint32_t now);
 
+enum { HOP_NONE, HOP_GOING, HOP_THERE, HOP_LEAVING };	// a key check-in's steps (eng.hop, otar.md 44)
+
 static struct {
 	bool open;
 	bool sending;
@@ -832,6 +835,17 @@ static struct {
 	// ... who pays for them (otar.md 38), a bit per member (mark_bit): kc_ok its last message's MAC checked; kc_bad a
 	// HELLO under its ID failed its MAC since, after an X25519 spent on it
 	uint8_t kc_ok[8], kc_bad[8];
+	// A member's key check-in (otar.md 44; HOP_*): off its net's channel, it goes there by itself after each rekey of the
+	// net's schedule, asks for the key and comes back. st: HOP_*. t: when st began. cyc: the cycle (its rekey's UTC
+	// minute) being worked on, done: the last one this radio has the key of. try_at: the next go. answered: when the
+	// HELLO's answer came, 0 none. The way back: vfo, zone, pos, scan; away, away_at as they were (away_tick). user: a
+	// key pressed during it (back at once). said: the failure told for cyc
+	struct {
+		uint8_t st, tries, scan, away;
+		bool vfo, user, said;
+		uint16_t zone, pos;
+		uint32_t t, cyc, done, try_at, answered, away_at;
+	} hop;
 } eng;
 
 // The secrets this file keeps in RAM between messages, wiped in place: the pair keys with the last radio heard or sent
@@ -964,6 +978,8 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 #define ARM_WAIT_MS	30000u	// a run's key is this radio's next keyset within this of the request, not counting its overs
 #define CLOCK_BACK_MIN	10u	// a changeover further away than the run asked for, by more than this: the clock was set back
 static void ros_start(uint32_t only, bool one, bool to_it);
+static uint8_t sched_get(uint32_t *at);
+static void msched_put(uint8_t s, uint32_t at, uint32_t now);
 static void sil_set(bool on);
 static void sched_next(const radio_view_t *v, uint32_t now);
 static void sr_end(uint8_t state);
@@ -1852,6 +1868,8 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 	uint8_t result = auth ? OTAR_ACK_STORED : OTAR_ACK_REFUSED;
 	if (auth) {
 		chan_put(&m->chan, now);
+		if (m->has_sched)
+			msched_put(m->sched, m->sched_at, now);	// the key check-in goes by it (44)
 		if (m->type == OTAR_MOVE) {	// 7.13: go there once the ACK is out
 			eng.mv.num = move_find(v, &m->chan);
 			memcpy(eng.mv.name, m->chan.name, OTAR_CHAN_NAME);
@@ -3272,6 +3290,9 @@ static uint32_t chan_out(const radio_view_t *v, const otar_net_t *n, uint32_t to
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
 	chan_get(&m->chan);
+	m->sched = sched_get(&m->sched_at);	// the net's rekey schedule (44)
+	if (m->sched == 0 || m->sched_at > 0xFFFFFFu)
+		m->sched = 0, m->sched_at = 0;
 	otar_addr_t a = { v->dmr.own_id, to };
 	out_set(to, false, move ? otar_move_build(eng.out, &a, kmac, m) : otar_netchan_build(eng.out, &a, kmac, m));
 	return m->msgnum;
@@ -3980,6 +4001,8 @@ static bool auto_req(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 // is held
 static __attribute__((noinline)) bool away_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
+	if (eng.hop.st != HOP_NONE)
+		return false;	// a key check-in (44): the way back restores what was here
 	bool moving = v->scan != 0;
 #if CONFIG_DMR_ROAMING
 	moving = moving || v->roam.zone_on;
@@ -4090,6 +4113,244 @@ static void sched_next(const radio_view_t *v, uint32_t now)
 	uint8_t days = sched_get(&at);
 	if (days != 0 && v->otar.clock_ok && v->otar.now_min != 0)
 		sched_put(days, v->otar.now_min + sched_minutes(days), now);
+}
+
+// A member's copy of its net's rekey schedule (settings_t.otar_msched, otar.md 44), from the authority's NETCHAN
+static uint8_t msched_get(uint32_t *at)
+{
+	settings_t *st = settings_begin();
+	uint8_t s = st->otar_msched;
+	*at = ((uint32_t)st->otar_msched_at[0] << 16) | ((uint32_t)st->otar_msched_at[1] << 8) | st->otar_msched_at[2];
+	settings_end(0);
+	return s;
+}
+
+static void msched_put(uint8_t s, uint32_t at, uint32_t now)
+{
+	settings_t *st = settings_begin();
+	st->otar_msched = s;
+	st->otar_msched_at[0] = (uint8_t)(at >> 16);
+	st->otar_msched_at[1] = (uint8_t)(at >> 8);
+	st->otar_msched_at[2] = (uint8_t)at;
+	settings_end(now);	// saved only when it changed: a NETCHAN after every HELLO's answer costs no flash
+}
+
+// The changeover of a scheduled rekey, in minutes after it starts (sched_tick)
+static uint32_t sched_co(uint32_t every)
+{
+	return every / 4u < SCHED_CO_MIN ? every / 4u : SCHED_CO_MIN;
+}
+
+// Key check-in (otar.md 44). A member knows its net's rekey schedule (the authority's NETCHAN carries it, at the join
+// and after every HELLO's answer). Off the net's channel, HOP_AFTER_MIN after each scheduled rekey starts (and a
+// spread by its DMR ID, so a crowd doesn't go at once), it goes to the net's channel by itself, asks for the key
+// (HELLO), takes the answer and what follows it (the time, the net's channel) and comes back to where it was: the same
+// channel or VFO, and the scan it was running. Only while nothing is heard or sent on its own channel, from Home with
+// no key pressed for HOP_QUIET_MS (the UI's part: ui_svc_net_hop_went); never under radio silence (it sends) or in
+// dual watch. Not answered: again a minute later until the changeover, then every HOP_LATE_MS until the next rekey; at
+// the changeover without the key the user is told once (UI_EV_NET_HOP_FAIL). Told "up to date" before the changeover
+// without a next key (the net control's run is late): once more HOP_EARLY_MS later
+#define HOP_AFTER_MIN	2u
+#define HOP_SPREAD_MS	90000u
+#define HOP_QUIET_MS	5000u
+#define HOP_TUNE_MS	5000u	// the net's channel reached within this, else back
+#define HOP_MAX_MS	20000u	// at most this long there (a send under way finishes: OTAR_SEND_WAIT_MS)
+#define HOP_SETTLE_MS	4000u	// after the answer: the net's channel and the time that follow it
+#define HOP_RETRY_MS	60000u
+#define HOP_EARLY_MS	300000u
+#define HOP_LATE_MS	300000u
+
+static uint32_t hop_spread(uint32_t own)
+{
+	return ((own * 2654435761u) >> 8) % HOP_SPREAD_MS;
+}
+
+// Quiet enough to leave the user's channel for a few seconds
+static bool hop_quiet(const radio_view_t *v, uint32_t now)
+{
+	if (v->state != RS_IDLE || v->hotspot || v->aprs_tx || radio_silent() || eng.out_len != 0 || eng.sending ||
+	    eng.hello.asked)
+		return false;
+	if (v->scan != SCAN_OFF && !((v->scan == SCAN_ZONE || v->scan == SCAN_VFO) && v->scan_phase == SCAN_PH_LISTEN))
+		return false;	// dual watch, or a scan stopped on a signal
+	return (v->last_rx_ms == 0 || (uint32_t)(now - v->last_rx_ms) >= HOP_QUIET_MS) &&
+	       (v->last_tx_ms == 0 || (uint32_t)(now - v->last_tx_ms) >= HOP_QUIET_MS);
+}
+
+static void hop_fail_say(void)
+{
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_HOP_FAIL;
+	otar_chan_t *c = &eng.ros_m.chan;	// scratch, as away_tick's
+	chan_get(c);
+	memcpy(ev.name, c->name, OTAR_CHAN_NAME);
+	(void)ui_notify(&ev);
+	eng.hop.said = true;
+}
+
+// Minutes into the cycle being worked on, and whether its changeover has passed
+static bool hop_late(const radio_view_t *v)
+{
+	uint32_t at;
+	uint8_t s = msched_get(&at);
+	return s != 0 && (uint32_t)(v->otar.now_min - eng.hop.cyc) >= sched_co(sched_minutes(s));
+}
+
+// Back to where the radio was. The HELLO answered (eng.hop.answered): this cycle is done unless "up to date" came
+// before the changeover with no next key
+static void hop_back(const radio_view_t *v, uint32_t now)
+{
+	bool ok = eng.hop.answered != 0;
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_HOP_BACK;
+	ev.ok = ok;
+	ev.index = eng.hop.pos;
+	ev.id = (uint32_t)eng.hop.zone | (eng.hop.vfo ? 0x10000u : 0u) | ((uint32_t)eng.hop.scan << 24);
+	(void)ui_notify(&ev);
+	// Leaving: until the UI has tuned back, away_tick holds off (back on the net's channel it would ask by itself)
+	eng.hop.st = HOP_LEAVING;
+	eng.hop.t = now;
+	eng.hello.on = false;
+	bool late = hop_late(v);
+	if (!ok)
+		eng.hop.try_at = now + (late ? HOP_LATE_MS : HOP_RETRY_MS);
+	else if (v->otar.has_next || late || eng.hello.state != UI_HELLO_CURRENT)
+		eng.hop.done = eng.hop.cyc;	// the key it needed, or the answer that says why not (REJOIN)
+	else
+		eng.hop.try_at = now + HOP_EARLY_MS;
+}
+
+// A check-in under way
+static bool hop_step(const radio_view_t *v, uint32_t now)
+{
+	if (eng.hop.st == HOP_LEAVING) {
+		if (ui_svc_net_on_chan(v) && (uint32_t)(now - eng.hop.t) < HOP_TUNE_MS)
+			return false;
+		// Away again, as before, and already said: no "Off the net channel" after every check-in. Its own HELLO
+		// isn't left asking from the user's channel (away_tick lets one go from anywhere after AWAY_HOLD_MS): the
+		// next go asks
+		eng.hop.st = HOP_NONE;
+		eng.away = 2;
+		eng.away_at = eng.hop.away != 0 ? eng.hop.away_at : now;
+		eng.hello.on = false;
+		return false;
+	}
+	if (eng.hop.st == HOP_GOING) {
+		if (ui_svc_net_on_chan(v)) {
+			eng.hop.st = HOP_THERE;
+			eng.hop.t = now;
+			eng.hello.on = true;	// asked at once: the spread was the wait
+			eng.hello.n = 0;
+			eng.hello.due = now;
+			return true;
+		}
+		if ((uint32_t)(now - eng.hop.t) >= HOP_TUNE_MS) {
+			hop_back(v, now);
+			return true;
+		}
+		return false;
+	}
+	if (v->state == RS_TX && !v->tx_auto)
+		eng.hop.user = true;	// the user's PTT on the net's channel: back once it ends
+	if (eng.hop.answered == 0 && !eng.hello.on)
+		eng.hop.answered = now;
+	bool idle = eng.out_len == 0 && !eng.sending && v->state != RS_TX;
+	if (idle && (eng.hop.user || (eng.hop.answered != 0 && (uint32_t)(now - eng.hop.answered) >= HOP_SETTLE_MS) ||
+		     (uint32_t)(now - eng.hop.t) >= HOP_MAX_MS)) {
+		hop_back(v, now);
+		return true;
+	}
+	return false;
+}
+
+static __attribute__((noinline)) bool hop_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+{
+	if (eng.hop.st != HOP_NONE)
+		return hop_step(v, now);
+	uint32_t at;
+	uint8_t s = msched_get(&at);
+	if (s == 0 || n->rank != 0 || !(n->flags & OTAR_NET_IN) || (n->flags & OTAR_NET_REMOVED) || !v->otar.on ||
+	    !v->otar.clock_ok || v->otar.now_min == 0)
+		return false;
+	uint32_t every = sched_minutes(s);
+	if (every == 0)
+		return false;	// (a NETCHAN with a count of 0 is refused: otar_open)
+	// The cycle the clock is in: its rekey's minute, at + q * every for the q that puts it at or before now
+	int32_t d = (int32_t)(v->otar.now_min - at);
+	int32_t q = d >= 0 ? d / (int32_t)every : -(int32_t)(((uint32_t)-d + every - 1u) / every);
+	uint32_t c = at + (uint32_t)q * every;
+	uint32_t into = v->otar.now_min - c;
+	if (into < HOP_AFTER_MIN || eng.hop.done == c)
+		return false;
+	if (eng.hop.cyc != c) {
+		eng.hop.cyc = c;
+		eng.hop.try_at = now + hop_spread(v->dmr.own_id);
+		eng.hop.tries = 0;
+		eng.hop.said = false;
+	}
+	bool late = into >= sched_co(every);
+	bool there = ui_svc_net_on_chan(v);
+	if (v->otar.has_next || (late && there)) {
+		eng.hop.done = c;	// the run reached it, or it was there at the changeover
+		return false;
+	}
+	if (there)
+		return false;		// the run reaches it as it does every radio
+	if (late && !eng.hop.said) {
+		hop_fail_say();
+		return true;
+	}
+	if ((int32_t)(now - eng.hop.try_at) < 0 || !hop_quiet(v, now))
+		return false;
+	otar_chan_t *ch = &eng.ros_m.chan;
+	chan_get(ch);
+	uint16_t num = ch->rx_hz != 0 ? move_find(v, ch) : 0u;
+	if (num == 0) {
+		eng.hop.try_at = now + HOP_LATE_MS;	// no AES channel here on the net's key: told at the changeover
+		return false;
+	}
+	eng.hop.st = HOP_GOING;
+	eng.hop.t = now;
+	eng.hop.answered = 0;
+	eng.hop.user = false;
+	if (eng.hop.tries < 0xFFu)
+		eng.hop.tries++;
+	eng.hop.vfo = v->vfo;
+	eng.hop.zone = v->zone_index;
+	eng.hop.pos = v->zone_pos;
+	eng.hop.scan = v->scan;
+	eng.hop.away = eng.away;
+	eng.hop.away_at = eng.away_at;
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_HOP;
+	ev.index = num;
+	memcpy(ev.name, ch->name, OTAR_CHAN_NAME);
+	(void)ui_notify(&ev);
+	return true;
+}
+
+void ui_svc_net_hop_went(bool ok)
+{
+	if (eng.hop.st != HOP_GOING || ok)
+		return;
+	eng.hop.st = HOP_NONE;	// the UI couldn't go (not on Home, a key just pressed): again later
+	eng.hop.try_at = hal_millis() + HOP_RETRY_MS;
+}
+
+void ui_svc_net_hop_user(void)
+{
+	if (eng.hop.st == HOP_GOING || eng.hop.st == HOP_THERE)
+		eng.hop.user = true;
+}
+
+bool ui_svc_net_hopping(uint32_t *since)
+{
+	if (since != NULL)
+		*since = eng.hop.t;
+	return eng.hop.st == HOP_GOING || eng.hop.st == HOP_THERE;
 }
 
 // A member: radio silence turned on or off by a net control (7.11), saved as the user's own is (radio-silence.md), and
@@ -4532,6 +4793,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	// of the net it can't decrypt makes it ask too (otar.md 30)
 	// Off the net's channel (away_tick): the HELLO it sends by itself waits until it is back, where its net control
 	// can hear it; the user's Ask for the key goes from where the radio is (its screen says where the net is)
+	changed = hop_tick(v, &n, now) || changed;
 	bool off_chan = away_tick(v, &n, now);
 	changed = auto_req(v, &n, now) || changed;
 	// A backup net control asks the authority as a member does: until 2026-11-29 no net control said HELLO, and a
@@ -5655,6 +5917,14 @@ uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days)
 	if (days != 0 && !v->otar.clock_ok)
 		return UI_NET_NO_CLOCK;
 	sched_put(days, days != 0 ? v->otar.now_min + sched_minutes(days) : 0, hal_millis());
+	// The members' key check-in goes by it (44): to every member now, with the net's channel, when this radio is the
+	// authority and nothing else runs; else at each member's next HELLO, whose answer carries it
+	otar_chan_t c;
+	chan_get(&c);
+	if (c.rx_hz != 0 && authority() == v->dmr.own_id && eng.rk == NULL && !eng.ros.on) {
+		ros_start(0, false, false);
+		eng.ros.chan_only = true;
+	}
 	return UI_NET_OK;
 }
 

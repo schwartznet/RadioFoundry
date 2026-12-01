@@ -240,6 +240,10 @@ static int chan_build(uint8_t type, uint8_t *out, const otar_addr_t *a, const ui
 	put32(&p[4], m->chan.tx_hz);
 	p[8] = m->chan.cc_ts;
 	memcpy(&p[9], m->chan.name, OTAR_CHAN_NAME);
+	p[25] = m->sched;
+	p[26] = (uint8_t)(m->sched_at >> 16);
+	p[27] = (uint8_t)(m->sched_at >> 8);
+	p[28] = (uint8_t)m->sched_at;
 	return seal(out, (int)(OTAR_NETCHAN_LEN - OTAR_MAC), a, k_mac);
 }
 
@@ -277,10 +281,16 @@ static int len_of(uint8_t type)
 	}
 }
 
+// NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44)
+static bool len_ok(uint8_t type, int len)
+{
+	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN);
+}
+
 bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
 {
 	memset(m, 0, sizeof *m);
-	if (msg == NULL || len < (int)OTAR_HDR || msg[0] != 'O' || msg[1] != OTAR_VERSION || len != len_of(msg[2]))
+	if (msg == NULL || len < (int)OTAR_HDR || msg[0] != 'O' || msg[1] != OTAR_VERSION || !len_ok(msg[2], len))
 		return false;
 	m->type = msg[2];
 	m->net_id = (uint16_t)((msg[3] << 8) | msg[4]);
@@ -308,6 +318,13 @@ bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t 
 	memcpy(p, &msg[OTAR_HDR], (size_t)bn);
 	crypt_body(a, k_mac, msg, p, bn);
 	ok = parse(m, p, ukek);
+	if (ok && (m->type == OTAR_NETCHAN || m->type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_LEN) {
+		// The schedule (44): none is all zeros; a schedule (a count, bit 7 hours) names when its next rekey is due
+		m->sched = p[25];
+		m->sched_at = ((uint32_t)p[26] << 16) | ((uint32_t)p[27] << 8) | p[28];
+		ok = m->sched == 0 ? m->sched_at == 0 : (m->sched & 0x7Fu) != 0 && m->sched_at != 0;
+		m->has_sched = ok;
+	}
 	crypto_wipe(p, sizeof p);
 	if (!ok)
 		crypto_wipe(m->tek, sizeof m->tek);

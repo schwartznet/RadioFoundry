@@ -259,6 +259,21 @@ msgctxt "NET_AWAY_BANNER"
 msgid "Off the net channel"
 msgstr "不在网络信道上"
 
+#: core/ui/ui_app.c
+msgctxt "NET_HOP_TOAST"
+msgid "Checking the net key"
+msgstr "正在检查网络密钥"
+
+#: core/ui/ui_app.c
+msgctxt "NET_HOP_FAIL"
+msgid "Key check failed"
+msgstr "密钥检查失败"
+
+#: core/ui/ui_app.c
+msgctxt "NET_HOP_FAIL_GO"
+msgid "Go to "
+msgstr "请转到 "
+
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "NET_AWAY"
 msgid "The net is on "

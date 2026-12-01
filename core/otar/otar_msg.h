@@ -90,7 +90,8 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_SAYHELLO_LEN	(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_LEFT_LEN		(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_POSITION_LEN	(OTAR_HDR + 4u + 1u + 4u + 4u + 2u + 2u + OTAR_MAC)	// 35
-#define OTAR_NETCHAN_LEN	(OTAR_HDR + 4u + 4u + 1u + OTAR_CHAN_NAME + OTAR_MAC)	// 43
+#define OTAR_NETCHAN_LEN	(OTAR_HDR + 4u + 4u + 1u + OTAR_CHAN_NAME + 4u + OTAR_MAC)	// 47
+#define OTAR_NETCHAN_V1_LEN	(OTAR_NETCHAN_LEN - 4u)	// 43: an older net control's, without the schedule (44)
 #define OTAR_WITHDRAW_LEN	(OTAR_HDR + 4u + 1u + OTAR_MAC)				// 23
 #define OTAR_SILENCE_LEN	(OTAR_HDR + 1u + OTAR_MAC)				// 19
 #define OTAR_WIPE_LEN		OTAR_ZEROIZE_LEN
@@ -112,6 +113,11 @@ typedef struct {
 		uint8_t rec[OTAR_ROSTER_REC];	// ROSTER: the entry, as the roster stores it
 		otar_chan_t chan;		// NETCHAN: the net's channel (rx_hz 0: none)
 	};
+	// NETCHAN, MOVE: the net's rekey schedule (otar.md 44): settings_t.otar_sched's coding (0 none) and the next rekey
+	// due, UTC minutes (24 bits). has_sched false: an older net control's 43 octets, which carry none
+	bool has_sched;
+	uint8_t sched;
+	uint32_t sched_at;
 	// ACK (of a ROSTER: CKR 0, keyset 0, the check value the entry's fingerprint)
 	uint8_t result;
 	uint8_t kcv[3];
@@ -161,7 +167,8 @@ int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 int otar_left_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // POSITION (otar.md 7.7): the member's answer to that net control, under the pair's keys, its body encrypted
 int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
-// NETCHAN (otar.md 7.8): a net control tells a member the net's channel, under the pair's keys, its body encrypted
+// NETCHAN (otar.md 7.8): a net control tells a member the net's channel, under the pair's keys, its body encrypted;
+// and the net's rekey schedule (m->sched, m->sched_at; 44)
 int otar_netchan_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // MOVE (7.13): NETCHAN's body under type 16; m->chan is where the net goes (never none)
 int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);

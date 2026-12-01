@@ -182,6 +182,17 @@ rekey", "Join the net again"), then:
 A banner says when the net control changes something: "Net moved to RPT AES", "Zeroized by net control". Home shows
 `OFF NET` while the radio is away from the net's channel.
 
+### Key check-in
+
+When the net rekeys on a schedule (**Rekey every**), members know the schedule and fetch each new key themselves. A
+member on another channel, or scanning, goes to the net's channel about two minutes after each scheduled rekey, asks
+for the key and comes back to where it was, with its scan running again. It takes a few seconds and shows "Checking
+the net key". It waits while a call is on its channel, while a menu is open or a key was pressed in the last few
+seconds, and never goes under radio silence or in dual watch. If it can't get the key before the switch to it, it
+shows "Key check failed / Go to" and the net's channel; going there gets the key at once.
+
+Every radio in the net needs this firmware: an older member drops the net channel message that carries the schedule.
+
 ## Taking over
 
 If the senior net control is lost, net control 2 (or the next one) uses **Take over**. Each member is asked: "NC 2 says

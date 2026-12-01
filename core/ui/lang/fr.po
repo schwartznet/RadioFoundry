@@ -257,6 +257,21 @@ msgctxt "NET_AWAY_BANNER"
 msgid "Off the net channel"
 msgstr "Hors du canal du réseau"
 
+#: core/ui/ui_app.c
+msgctxt "NET_HOP_TOAST"
+msgid "Checking the net key"
+msgstr "Vérif. de la clé"
+
+#: core/ui/ui_app.c
+msgctxt "NET_HOP_FAIL"
+msgid "Key check failed"
+msgstr "Échec vérif. clé"
+
+#: core/ui/ui_app.c
+msgctxt "NET_HOP_FAIL_GO"
+msgid "Go to "
+msgstr "Aller sur "
+
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "NET_AWAY"
 msgid "The net is on "

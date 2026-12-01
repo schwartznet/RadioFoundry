@@ -22,7 +22,9 @@
 #include "fmt.h"
 #include "i18n.h"
 #include "input/input.h"
+#include "hal_time.h"		// hal_millis: the key check-in's age (otar.md 44)
 #include "radio/tones.h"
+#include "radio/scan.h"		// scan_kind_t (key check-in, otar.md 44)
 #include "config.h"
 #include "codeplug/codeplug_modes.h"	// CODEPLUG_KIND_NONE
 #include "zeroize/zeroize.h"		// the wipe's key sequence (header only)
@@ -822,6 +824,56 @@ __attribute__((noinline)) static int handle_event(const ui_event_t *ev)
 		       went ? TR(NET_CHAN_MADE_ON, "Going there now: the net's key comes next") :
 		       ev->ok ? TR(NET_MOVED_NO_ZONE, "Its channel is in no zone: add it to one") :
 		       TR(NET_CHAN_NOT_MADE_WHY, "Free a channel, then join again"));
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_HOP: {
+		// Key check-in (otar.md 44): to the net's channel for a few seconds, from Home with no key pressed lately and
+		// no banner up; a scan running stops (it starts again on the way back)
+		const radio_view_t *hv = ui_view();
+		bool go = sp == 0 && ui_st.banner.kind == UI_BANNER_NONE && input_idle_ms() >= 5000u;
+#if CONFIG_SCAN
+		if (go && (hv->scan == SCAN_ZONE || hv->scan == SCAN_VFO))
+			(void)ui_svc_scan(false);
+#endif
+		go = go && ui_tune_channel(ev->index);
+		ui_svc_net_hop_went(go);
+		if (go) {
+			sb_str(&b, TR(NET_HOP_TOAST, "Checking the net key"));
+			ui_toast(title);
+		}
+		break;
+	}
+	case UI_EV_NET_HOP_BACK: {
+		const radio_view_t *hv = ui_view();
+		uint16_t zone = (uint16_t)ev->id;
+		uint8_t scan = (uint8_t)(ev->id >> 24);
+		if (ev->id & 0x10000u) {
+			if (!hv->vfo)
+				radio_req_vfo(true);
+		} else {
+			if (hv->vfo)
+				radio_req_vfo(false);
+			if (hv->zone_index != zone)
+				radio_req_zone(zone);
+			radio_req_zone_pos(ev->index);
+		}
+#if CONFIG_SCAN
+		if (scan == SCAN_ZONE || scan == SCAN_VFO)
+			(void)ui_svc_scan(true);	// in the channel or the VFO restored above: the scan it was
+#endif
+		ui_st.net_away = scan == SCAN_OFF;	// the strip's mark again (app_tick cleared it on the net's channel)
+		break;
+	}
+	case UI_EV_NET_HOP_FAIL: {
+		sb_str(&b, TR(NET_HOP_FAIL, "Key check failed"));
+		char text[40];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, TR(NET_HOP_FAIL_GO, "Go to "));
+		sb_str(&tb, ev->name);
+		banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
 		ui_st.banner.hold = true;
 		vibrate(UI_VIBE_MESSAGE);
 		break;
@@ -2897,6 +2949,10 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 		ui_st.net_away = false;
 		dirty = true;
 	}
+	// A key pressed during a key check-in (otar.md 44): back to the user's channel at once
+	uint32_t hop_since;
+	if (ui_svc_net_hopping(&hop_since) && input_idle_ms() < (uint32_t)(hal_millis() - hop_since))
+		ui_svc_net_hop_user();
 #endif
 #if CONFIG_USB_NETWORK && CONFIG_HOSTLINK
 	uint8_t usb_net = usb_net_state();
