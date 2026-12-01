@@ -152,6 +152,8 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 3 | P25 trunked | P25T | `CONFIG_P25_TRUNK` and a board whose air interface receives P25; receive, and transmit where the system allows it ([p25-trunking.md](p25-trunking.md) 5, 7) | [p25-codeplug.md](p25-codeplug.md) |
 | 4 | NXDN conventional | NXDN | `CONFIG_NXDN` and a board whose air interface carries NXDN (`radio_nxdn_fits`) | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
+| 6 | Conventional DMR, Kenwood scrambler | KW-SCR | `CONFIG_DMR_CHAN_PRIVACY` | See below |
+| 7 | Conventional DMR, Basic Privacy | DMR BP | `CONFIG_DMR_CHAN_PRIVACY` | See below |
 
 | System type | Name | Short | Built when | Spec |
 |---|---|---|---|---|
@@ -160,6 +162,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 3 | P25 trunked system | P25T | `CONFIG_P25_TRUNK` | [p25-codeplug.md](p25-codeplug.md) |
 | 4 | NXDN conventional system | NXDN | `CONFIG_NXDN` | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
+| 6 | DMR per-channel privacy keys (Kenwood, Basic Privacy) | KW-SCR | `CONFIG_DMR_CHAN_PRIVACY` | See below |
 
 A conventional AES channel uses the normal DMR frequencies, contact, color code and timeslot. Its base record is receive-only.
 The type 5 system block starts with one identity byte. Provision each traffic key in the traffic-key family with its
@@ -178,6 +181,29 @@ AES-128 and ARC4, shown with "AES128" and "ARC4"), then each AES system without 
 share brought, or Generate a key made: [group-key-fill.md](group-key-fill.md) 8.1), and None. Save applies the
 selection. With a key chosen, the Encrypted only row (the editor's **Encrypted only** box) sets bit 0 of the options
 byte; with the bit clear the editor keeps a two-byte block as it is.
+
+### Kenwood scrambler (kind 6) and Basic Privacy (kind 7)
+
+Per-channel DMR voice privacy with the static-keystream schemes of [dmr-voice.md](dmr-voice.md) 5, so a channel picks
+its own scheme and key instead of the radio-wide Settings > Privacy. Both use the normal DMR frequencies, contact,
+color code and timeslot, name a **type 6** system in their tag, and carry their key in that system's traffic-key
+family. Unlike AES these channels may transmit. The scheme algorithm id (the system's own numbering) is also the
+firmware's `dmrPrivacyType_t`: **1** Motorola Basic Privacy (key 1-255), **2** Anytone Basic Privacy (key 0-65535),
+**3** Kenwood 15-bit scrambler (key 1-32767).
+
+A **type 6 system** has no identity bytes and an empty type block; it exists only to hold the keys. Provision each key
+in the traffic-key family (5.4) with the system index, its algorithm (1, 2 or 3), a key ID (the full two-byte ID
+field), no flags, and the key value as two little-endian octets (its scheme's range). Key IDs are unique within a
+system per algorithm.
+
+A **kind 6 (KW-SCR)** tag parameter block is the two-octet little-endian key ID of the Kenwood (algorithm 3) key it
+selects, or empty for no key (the channel then plays and sends clear). A **kind 7 (DMR BP)** block is the two-octet
+key ID followed by one algorithm octet (1 Motorola or 2 Anytone); an empty block is no key, and a missing algorithm
+octet reads as Motorola. A key the system does not hold inhibits scrambling (the channel is clear), never PTT. Packet
+data has no form in these schemes, so it is held back, never sent in the clear ([dmr-data.md](dmr-data.md) 13). The
+editor keeps the keys in the type 6 system's traffic-key table (masked until shown), offers a channel the key IDs of
+its scheme, and writes the tag with the algorithm of the key it names. On the radio the privacy row picks the
+channel's scheme and a provisioned key ID; Save applies it.
 
 A mode claims an id by adding a row to all three in one change, with its spec: the parameter block, the type's
 system block and channel tail, its targets' address format, its traffic keys' algorithm ids and its radio-wide

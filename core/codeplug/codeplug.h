@@ -63,6 +63,13 @@ typedef struct {
 	uint8_t aes_opts;  // the parameter block's options byte as stored: CODEPLUG_AES_ENC_ONLY, other bits kept
 	uint8_t aes_alg;   // its PI algorithm ID: 0x25 AES-256, 0x24 AES-128 or 0x21 ARC4 (0 = 0x25)
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	// Per-channel DMR privacy (channel-modes.md 4, kinds 6/7): the traffic key the channel selects in its type 6
+	// system. priv_alg is the scheme (dmrPrivacyType_t: 1 Motorola, 2 Anytone, 3 Kenwood), 0 when none is chosen;
+	// priv_id is the key ID, valid only when priv_alg is set
+	uint16_t priv_id;
+	uint8_t priv_alg;
+#endif
 } channel_t;
 
 #if CONFIG_DMR_AES

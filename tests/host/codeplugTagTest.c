@@ -667,6 +667,72 @@ static void test_aes_reference(void)
 }
 #endif
 
+#if CONFIG_DMR_CHAN_PRIVACY
+// Per-channel privacy tags (channel-modes.md 4, kinds 6/7): the key ID (and scheme for kind 7) round-trip through the
+// stored block, the byte layout matches the editor, a channel with no key stays tagged, and TX is kept
+static void test_priv_reference(void)
+{
+	fresh();
+	uint8_t v[CODEPLUG_TAG_HEAD_MAX + 8];
+
+	// Kind 6 KW-SCR: a two-octet little-endian Kenwood key ID, transmitting
+	channel_t c = make("Scr", RADIO_MODE_DMR, false);
+	c.kind = CODEPLUG_KIND_DMR_KW_SCR;
+	c.system = 3;
+	c.priv_alg = DMR_PRIVACY_KENWOOD_SCR;
+	c.priv_id = 0x1234;
+	CHECK(codeplug_set_channel(10, &c));
+	CHECK(tag_bytes(10, v, sizeof v) == CODEPLUG_TAG_HDR + 2);
+	CHECK(v[0] == CODEPLUG_KIND_DMR_KW_SCR && v[1] == 3 && (v[4] & CODEPLUG_TAG_TX) &&
+	      v[5] == 0x34 && v[6] == 0x12);
+	c = get(10);
+	CHECK(c.kind == CODEPLUG_KIND_DMR_KW_SCR && c.priv_alg == DMR_PRIVACY_KENWOOD_SCR && c.priv_id == 0x1234 &&
+	      !c.rx_only && strcmp(codeplug_kind_name(c.kind), "KW-SCR") == 0);
+
+	// Drop the key: the block shrinks to the header, the channel stays kind 6 with no key
+	c.priv_alg = 0;
+	c.priv_id = 0;
+	CHECK(codeplug_set_channel(10, &c));
+	CHECK(tag_bytes(10, v, sizeof v) == CODEPLUG_TAG_HDR);
+	c = get(10);
+	CHECK(c.kind == CODEPLUG_KIND_DMR_KW_SCR && c.priv_alg == 0 && codeplug_kind_built(c.kind));
+
+	// Kind 7 Basic Privacy: the key ID then the scheme octet (1 Motorola), receive only
+	c = make("BP", RADIO_MODE_DMR, true);
+	c.kind = CODEPLUG_KIND_DMR_BASIC_PRIVACY;
+	c.system = 3;
+	c.priv_alg = DMR_PRIVACY_MOTOROLA_BP;
+	c.priv_id = 200;
+	CHECK(codeplug_set_channel(12, &c));
+	CHECK(tag_bytes(12, v, sizeof v) == CODEPLUG_TAG_HDR + 3);
+	CHECK(v[0] == CODEPLUG_KIND_DMR_BASIC_PRIVACY && !(v[4] & CODEPLUG_TAG_TX) &&
+	      v[5] == 200 && v[6] == 0 && v[7] == DMR_PRIVACY_MOTOROLA_BP);
+	c = get(12);
+	CHECK(c.priv_alg == DMR_PRIVACY_MOTOROLA_BP && c.priv_id == 200 && c.rx_only &&
+	      strcmp(codeplug_kind_name(c.kind), "DMR BP") == 0);
+
+	// Switch the scheme to Anytone with a wide key ID
+	c.priv_alg = DMR_PRIVACY_ANYTONE_BP;
+	c.priv_id = 5000;
+	CHECK(codeplug_set_channel(12, &c));
+	CHECK(tag_bytes(12, v, sizeof v) == CODEPLUG_TAG_HDR + 3 && v[7] == DMR_PRIVACY_ANYTONE_BP);
+	CHECK(get(12).priv_alg == DMR_PRIVACY_ANYTONE_BP && get(12).priv_id == 5000);
+
+	// A stored two-octet kind 7 block (no scheme octet) reads as no key, as the editor decodes it
+	uint16_t check = codeplug_name_check("BP");
+	uint8_t two[] = { CODEPLUG_KIND_DMR_BASIC_PRIVACY, 3, (uint8_t)check, (uint8_t)(check >> 8), 0, 9, 0 };
+	CHECK(codeplug_kv_set((uint16_t)(CODEPLUG_KEY_CH_TAG + 11u), two, sizeof two));
+	CHECK(get(12).kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY && get(12).priv_alg == 0);
+
+	// Made plain: the tag goes
+	c = get(12);
+	c.kind = CODEPLUG_KIND_NONE;
+	c.system = CODEPLUG_SYSTEM_NONE;
+	CHECK(codeplug_set_channel(12, &c));
+	CHECK(get(12).kind == CODEPLUG_KIND_NONE);
+}
+#endif
+
 // Traffic keys stored, one removed, more stored (an OTAR net's rekeys: otar.md 8): none overwrites another. The area
 // keeps entries in the order written, not sorted, so a gap in the keys walked isn't a free record (found on air: the
 // active key was overwritten and the net control could send no data)
@@ -696,6 +762,9 @@ int main(void)
 	test_traffic_key_slots();
 #if CONFIG_DMR_AES
 	test_aes_reference();
+#endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	test_priv_reference();
 #endif
 	test_name_check();
 	test_tag();
