@@ -101,6 +101,14 @@ On a net control, **Tools > Keys > Net**:
 A member that was off or out of range catches up on its own: when it comes back, or hears the net on a key it doesn't
 have, it asks the net control for the key. On a member, **Tools > Keys > Net > Request rekey** asks at once.
 
+A net control that restarts with no clock in the middle of a rekey timed by the clock can't tell whether the
+changeover time has passed. It asks one member a minute to check in, and the first answer from a member that has
+already changed over is its proof: it changes over too. Members on an older build don't answer that ask; the net
+control then waits for a clock (GPS, **Set the clock**) as before.
+
+A member 32,767 or more rekeys behind (a radio left off for years at a key an hour) can't tell the net's key from an
+old one. It stops asking and its Net screen says "Join the net again".
+
 ## Watching the net
 
 On a net control:
@@ -108,7 +116,7 @@ On a net control:
 | Row | What it does |
 |---|---|
 | Roster | The members. Pick one for its actions (below) |
-| Roll call | Asks every member, in turn, which key it holds |
+| Roll call | Asks every member, in turn, which key it holds: OK, behind, other key, no keys, no answer, or must join again |
 | Send roster | Sends the roster to every member |
 | Send the time | Sets every member's clock from this one. The Net screen then says how many radios took it: "Time: 2 delivered" |
 | Net channel | Makes the channel this radio is on the net's channel. Members away from it show `OFF NET` on Home |
@@ -137,7 +145,7 @@ While a radio is in the net, these remote actions are always allowed: on the mem
 locate** and **Remote silence** read "On" and can't be turned off. **Leave the net** (hold **OK**) is the way out; a
 revoked radio gets the switches back.
 
-A revoked radio shows "Must join again" on the roster. Revoking tells every member, one at a time. A second revoke
+A revoked radio shows "Must join again" on the roster; one that left by itself shows "Left the net" too. Revoking tells every member, one at a time. A second revoke
 made meanwhile takes effect on the net control at once and is told to the net after the first; only for a moment,
 while the roster is being written, does it say "Busy: the roster is going out". Until the net has been told, the
 member's screen on the net control says "Net not told yet"; a net control switched off before then tells the net
@@ -161,7 +169,7 @@ net control goes last.
 ## On a member
 
 **Tools > Keys > Net** shows the net, the radio's fingerprint and its key status ("Key up to date", "Requesting
-rekey"), then:
+rekey", "Join the net again"), then:
 
 | Row | What it does |
 |---|---|
@@ -169,7 +177,7 @@ rekey"), then:
 | Request rekey | Asks the net control for the net's key now |
 | Remote zeroize, Remote locate, Remote silence | On while in a net (above) |
 | Net channel | The net's channel |
-| Leave the net | Erases the radio's key pair and leaves. Rejoining needs the code check again. Hold **OK** |
+| Leave the net | Tells the net control, then erases the radio's key pair and leaves. The net control shows it "Left the net" and tells the rest of the net, as for a revoke. Rejoining needs the code check again. Hold **OK** |
 
 A banner says when the net control changes something: "Net moved to RPT AES", "Zeroized by net control". Home shows
 `OFF NET` while the radio is away from the net's channel.
@@ -178,6 +186,13 @@ A banner says when the net control changes something: "Net moved to RPT AES", "Z
 
 If the senior net control is lost, net control 2 (or the next one) uses **Take over**. Each member is asked: "NC 2 says
 NC 1 is lost", then **Accept the take over** or **Refuse the take over**, the last rows of its Net screen.
+
+A member that was off during the take over is asked when it next hears from the new net control: at its next **Send
+roster**, or at its next rekey, when the member says it needs the roster first and gets the take over before the key.
+Until its user accepts, it keeps the old key and the new net control's Rekey status shows it as refused.
+
+A member that was zeroized and has joined again gets everything from the net control under its new key pair at once;
+until 2026-11-30 the net control had to be restarted first.
 
 ## Known limits
 
