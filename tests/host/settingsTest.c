@@ -1004,8 +1004,9 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, kp_reserved), 610 },
 		{ offsetof(settings_t, kp_salt), 612 },
 		{ offsetof(settings_t, kp_hash), 616 },
+		{ offsetof(settings_t, otar_msched), 632 },	// a member's copy of the rekey schedule (otar.md 44), appended
 	};
-	CHECK(sizeof(settings_t) == 632);
+	CHECK(sizeof(settings_t) == 636);
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);
@@ -1289,6 +1290,7 @@ static void test_write_across_sectors(void)
 }
 
 #include "settingsTest_fork.h"	// the fork's
+#include "settingsTest_fork_record.h"	// the fork's record and its migration
 
 // settings_read_field: one field of the settings in force, whatever its width, as the struct holds it
 static void test_read_field(void)
@@ -1355,6 +1357,7 @@ int main(void)
 	test_settings_owner();
 	test_settings_lost();
 	test_settings_stale();
+	test_settings_fork_record();
 #if CONFIG_ZEROIZE
 	test_scrub_cuts();
 	test_scrub_ring();

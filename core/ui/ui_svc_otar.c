@@ -4157,6 +4157,7 @@ static uint32_t sched_co(uint32_t every)
 #define HOP_TUNE_MS	5000u	// the net's channel reached within this, else back
 #define HOP_MAX_MS	20000u	// at most this long there (a send under way finishes: OTAR_SEND_WAIT_MS)
 #define HOP_SETTLE_MS	4000u	// after the answer: the net's channel and the time that follow it
+#define HOP_RUN_MS	(ACK_WAIT_MS + 6000u)	// after a catch-up key with a run open: the run's REKEY follows ACK_WAIT_MS later
 #define HOP_RETRY_MS	60000u
 #define HOP_EARLY_MS	300000u
 #define HOP_LATE_MS	300000u
@@ -4217,10 +4218,10 @@ static void hop_back(const radio_view_t *v, uint32_t now)
 	bool late = hop_late(v);
 	if (!ok)
 		eng.hop.try_at = now + (late ? HOP_LATE_MS : HOP_RETRY_MS);
-	else if (v->otar.has_next || late || eng.hello.state != UI_HELLO_CURRENT)
-		eng.hop.done = eng.hop.cyc;	// the key it needed, or the answer that says why not (REJOIN)
+	else if (v->otar.has_next || late || eng.hello.state == UI_HELLO_REJOIN)
+		eng.hop.done = eng.hop.cyc;	// the key it needed, or the answer that says why not
 	else
-		eng.hop.try_at = now + HOP_EARLY_MS;
+		eng.hop.try_at = now + HOP_EARLY_MS;	// "up to date", or the catch-up key alone: the run may be late
 }
 
 // A check-in under way
@@ -4257,9 +4258,14 @@ static bool hop_step(const radio_view_t *v, uint32_t now)
 		eng.hop.user = true;	// the user's PTT on the net's channel: back once it ends
 	if (eng.hop.answered == 0 && !eng.hello.on)
 		eng.hop.answered = now;
+	// A member a keyset behind, asking during a run, is sent the net's active key first (the catch-up) and the run's
+	// key ACK_WAIT_MS after: it waits for that too, or it changes over without it (found in review: it came back
+	// after the catch-up and was a keyset behind again at every changeover)
+	bool run_key = eng.hop.answered != 0 && eng.hello.state == UI_HELLO_GOT && !v->otar.has_next && !hop_late(v);
+	uint32_t settle = run_key ? HOP_RUN_MS : HOP_SETTLE_MS;
 	bool idle = eng.out_len == 0 && !eng.sending && v->state != RS_TX;
-	if (idle && (eng.hop.user || (eng.hop.answered != 0 && (uint32_t)(now - eng.hop.answered) >= HOP_SETTLE_MS) ||
-		     (uint32_t)(now - eng.hop.t) >= HOP_MAX_MS)) {
+	if (idle && (eng.hop.user || (eng.hop.answered != 0 && (uint32_t)(now - eng.hop.answered) >= settle) ||
+		     (eng.hop.answered == 0 && (uint32_t)(now - eng.hop.t) >= HOP_MAX_MS))) {
 		hop_back(v, now);
 		return true;
 	}
@@ -4308,7 +4314,9 @@ static __attribute__((noinline)) bool hop_tick(const radio_view_t *v, const otar
 	}
 	if (there)
 		return false;		// the run reaches it as it does every radio
-	if (late && !eng.hop.said) {
+	// Said only by a clock from GPS or a net control's time: one from the real-time clock or set by hand may be wrong,
+	// and a check-in that failed by it isn't one the user can do anything about
+	if (late && !eng.hop.said && (v->otar.clock_src == UTC_SRC_GPS || v->otar.clock_src == UTC_SRC_NET)) {
 		hop_fail_say();
 		return true;
 	}

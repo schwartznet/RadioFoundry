@@ -108,7 +108,7 @@ static void power_levels_check(settings_t *s)
 static uint16_t page_len(unsigned k)
 {
 	size_t off = k * SETTINGS_PAGE_BYTES;
-	size_t n = sizeof(settings_t) - off;
+	size_t n = SETTINGS_UP_BYTES - off;	// (the fork's fields are a record of their own: settings_fork.c)
 	return (uint16_t)(n < SETTINGS_PAGE_BYTES ? n : SETTINGS_PAGE_BYTES);
 }
 
@@ -197,6 +197,9 @@ static void stale_net_drop(void)
 	changed_ms = 0;
 }
 #endif
+
+#define SETTINGS_PART	// the fork's code below is in parts of this file
+#include "settings_fork.c"
 
 settings_load_t settings_init(void)
 {
@@ -288,7 +291,7 @@ settings_load_t settings_init(void)
 		// page 0's save wrote (its sequence number minus the page), never another save's: every tagged save writes
 		// every page, so a page of an older set under a newer page 0 could only be what another firmware's erases
 		// left of two sets
-		for (unsigned k = 1; k < SETTINGS_PAGES; k++) {
+		for (unsigned k = 1; k < SETTINGS_UP_PAGES; k++) {
 			bool found = false;
 			uint32_t qk = 0;
 			uint16_t sk = 0, lk = 0;
@@ -329,6 +332,7 @@ settings_load_t settings_init(void)
 		// after it, and this is the state from before that (settings-store.md 2.2 "Going back"). True until our
 		// next save, which numbers past them
 		stats.stale = own0 && have_u && (int32_t)(seq_u - seq0) > 0;
+		stats.load = fork_load(seq0, own0, n == page_len(0), stats.load);	// the fork's fields (settings_fork.c)
 	}
 	// The defaults over a ring that held something: settings may have been lost, a key PIN with them (key-pin.md 5.1)
 	stats.lost = stats.load == SETTINGS_DEFAULTS && held_any;
@@ -555,7 +559,8 @@ static bool save(const settings_t *s)
 	// takes a fresh copy (settings.failures counts it)
 	uint32_t sum = storage_crc32(0, (const uint8_t *)s, sizeof(*s));
 	save_mask = 0;
-	for (unsigned k = SETTINGS_PAGES; ok && k-- > 0;) {
+	ok = fork_save(s);	// the fork's record first (settings_fork.c)
+	for (unsigned k = SETTINGS_UP_PAGES; ok && k-- > 0;) {
 		ok = (k != 0 || storage_crc32(0, (const uint8_t *)s, sizeof(*s)) == sum) &&
 		     put_record((uint16_t)k, (const uint8_t *)s + k * SETTINGS_PAGE_BYTES, page_len(k));
 	}
@@ -664,7 +669,6 @@ void settings_poll(uint32_t now_ms)
 	}
 }
 
-#define SETTINGS_PART	// the fork's code below is in parts of this file
 #include "settings_keypin.c"
 
 bool settings_flush(void)
