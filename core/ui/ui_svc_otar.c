@@ -839,12 +839,13 @@ static struct {
 	// net's schedule, asks for the key and comes back. st: HOP_*. t: when st began. cyc: the cycle (its rekey's UTC
 	// minute) being worked on, done: the last one this radio has the key of. try_at: the next go. answered: when the
 	// HELLO's answer came, 0 none. The way back: vfo, zone, pos, scan; away, away_at as they were (away_tick). user: a
-	// key pressed during it (back at once). said: the failure told for cyc
+	// key pressed during it (back at once). said: the failure told for cyc. heard: the UTC minute the net control last
+	// answered a HELLO of this radio's with its key or "up to date" (ans_num: that HELLO's message number)
 	struct {
 		uint8_t st, tries, scan, away;
 		bool vfo, user, said;
 		uint16_t zone, pos;
-		uint32_t t, cyc, done, try_at, answered, away_at;
+		uint32_t t, cyc, done, try_at, answered, away_at, heard, ans_num;
 	} hop;
 } eng;
 
@@ -4267,6 +4268,14 @@ static bool hop_step(const radio_view_t *v, uint32_t now)
 
 static __attribute__((noinline)) bool hop_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
+	// The net control's last answer to a HELLO, wherever it was asked (at the start, by the user, at a return): one
+	// after a cycle's changeover means this radio holds that cycle's key (found on air: a member restarted after the
+	// changeover said "Key check failed" for a key it had)
+	if (!eng.hello.on && (eng.hello.state == UI_HELLO_CURRENT || eng.hello.state == UI_HELLO_GOT) &&
+	    eng.hello.num != eng.hop.ans_num && v->otar.clock_ok) {
+		eng.hop.ans_num = eng.hello.num;
+		eng.hop.heard = v->otar.now_min;
+	}
 	if (eng.hop.st != HOP_NONE)
 		return hop_step(v, now);
 	uint32_t at;
@@ -4292,8 +4301,9 @@ static __attribute__((noinline)) bool hop_tick(const radio_view_t *v, const otar
 	}
 	bool late = into >= sched_co(every);
 	bool there = ui_svc_net_on_chan(v);
-	if (v->otar.has_next || (late && there)) {
-		eng.hop.done = c;	// the run reached it, or it was there at the changeover
+	if (v->otar.has_next || (late && there) ||
+	    (eng.hop.heard != 0 && (uint32_t)(eng.hop.heard - c) < every && eng.hop.heard - c >= sched_co(every))) {
+		eng.hop.done = c;	// the run reached it, it was there at the changeover, or answered after it
 		return false;
 	}
 	if (there)

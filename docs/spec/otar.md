@@ -2127,8 +2127,10 @@ rekey minute at or before now, at + q * every. From HOP_AFTER_MIN (2) minutes in
    the channel" HELLO (35) is held (found in the tests: it asked again from the user's channel 5 minutes later).
 
 The cycle is done when the next keyset is held (the run's key reached it), when the answer came after the changeover
-(the key it got is the active one), when it was on the net's channel at the changeover, or when the answer says it
-must join again. "Up to date" before the changeover without a next key means the net control's run is late (a held
+(the key it got is the active one), when it was on the net's channel at the changeover, when any HELLO of its own was
+answered with the key or "up to date" after the changeover (its start's, its user's, a return's: found on air, a
+member restarted without a clock would otherwise have said "Key check failed" for a key it held), or when the answer
+says it must join again. "Up to date" before the changeover without a next key means the net control's run is late (a held
 schedule): once more 5 minutes later. No answer: again a minute later until the changeover, then every 5 minutes until
 the next rekey. At the changeover without the key the user is told once, "Key check failed / Go to AES TEST"
 (`UI_EV_NET_HOP_FAIL`, a held banner). No AES channel on the net's key in the codeplug: no check-in, told at the

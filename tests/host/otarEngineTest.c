@@ -8214,6 +8214,21 @@ static void test_checkin(void)
 	run_c(20u * 60000u);
 	CHECK(hop_n == h && fail_n == f);
 
+	// Started without a clock on the user's channel, after the next changeover; its own Ask for the key answered
+	// "up to date" there, the clock with it: it holds that hour's key, no check-in and nothing said (found on air)
+	uint32_t c6 = c5 + 60u;
+	run_c((c6 + 1u - v_now()->otar.now_min) * 60000u);
+	no_clock = true;
+	run_c(19u * 60000u);
+	CHECK(ui_svc_net_request_keys(v_now()) == UI_NET_OK);
+	run_c(1000);
+	hello_up_to_date();
+	no_clock = false;
+	h = hop_n;
+	f = fail_n;
+	run_c(30u * 60000u);
+	CHECK(hop_n == h && fail_n == f);
+
 	radio_sim = false;
 }
 
