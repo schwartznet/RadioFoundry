@@ -12,6 +12,21 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNEL_PIN"
+msgid " needs the key PIN"
+msgstr " pide el PIN de claves"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_CHANNELS_PIN"
+msgid " need the key PIN"
+msgstr " piden el PIN de claves"
+
+#: core/ui/ui_app.c
+msgctxt "SHARE_BANNER_SYSTEM_MISSING"
+msgid " trunked: no system"
+msgstr " troncales: sin sistema"
+
 #: core/ui/ui_app_events_net.h
 msgctxt "NET_MOVED_TO"
 msgid "Net moved to "
@@ -48,11 +63,6 @@ msgid "Free a channel, then join again"
 msgstr "Libera un canal y vuelve a unirte"
 
 #: core/ui/ui_app_events_net.h
-msgctxt "NET_AWAY_BANNER"
-msgid "Off the net channel"
-msgstr "Fuera del canal de la red"
-
-#: core/ui/ui_app_events_net.h
 msgctxt "NET_HOP_TOAST"
 msgid "Checking the net key"
 msgstr "Comprobando la clave"
@@ -67,25 +77,15 @@ msgctxt "NET_HOP_FAIL_GO"
 msgid "Go to "
 msgstr "Ve a "
 
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_AWAY_BANNER"
+msgid "Off the net channel"
+msgstr "Fuera del canal de la red"
+
 #: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
 msgctxt "NET_AWAY"
 msgid "The net is on "
 msgstr "La red está en "
-
-#: core/ui/ui_app.c
-msgctxt "SHARE_BANNER_CHANNEL_PIN"
-msgid " needs the key PIN"
-msgstr " pide el PIN de claves"
-
-#: core/ui/ui_app.c
-msgctxt "SHARE_BANNER_CHANNELS_PIN"
-msgid " need the key PIN"
-msgstr " piden el PIN de claves"
-
-#: core/ui/ui_app.c
-msgctxt "SHARE_BANNER_SYSTEM_MISSING"
-msgid " trunked: no system"
-msgstr " troncales: sin sistema"
 
 #: core/ui/ui_app_key_silence.h core/ui/ui_menus_net.c
 msgctxt "NET_SET_BY_NET"
@@ -137,25 +137,45 @@ msgctxt "MSG_HINT_OPEN"
 msgid "OK open  Back"
 msgstr "OK abrir  Atrás"
 
-#: core/ui/ui_menus_msg.c
-msgctxt "MSG_ROW_CONTACT_OR_ID"
-msgid "Contact or ID..."
-msgstr "Contacto o ID..."
-
-#: core/ui/ui_menus_msg.c
-msgctxt "MSG_TITLE_NEW"
-msgid "New Message"
-msgstr "Nuevo mensaje"
-
-#: core/ui/ui_menus_msg.c
-msgctxt "MSG_HINT_TO"
-msgid "{0-9 find or ID  OK pick  Back|0-9 find or ID  OK pick}"
-msgstr "{0-9 buscar o ID  OK elegir  Atrás|0-9 buscar o ID  OK elegir}"
-
 #: core/ui/ui_menus.c
 msgctxt "CHAN_LABEL_ENCRYPTED_ONLY"
 msgid "Encrypted only"
 msgstr "Solo encriptado"
+
+#: core/ui/ui_menus.c core/ui/ui_menus_keys.c
+msgctxt "KEYS_TITLE"
+msgid "Keys"
+msgstr "Claves"
+
+#: core/ui/ui_menus.c core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_TITLE"
+msgid "Auto DMR ID"
+msgstr "ID DMR auto"
+
+#: core/ui/ui_menus.c core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_RADIO_SILENCE"
+msgid "Radio silence"
+msgstr "Silencio de radio"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_KEY_TYPE_KW_SCR"
+msgid "{KW-SCR (1-32767)|KW-SCR}"
+msgstr "{KW-SCR (1-32767)|KW-SCR}"
+
+#: core/ui/ui_menus.c
+msgctxt "WHY_NEEDS_NUMBER_KEYS"
+msgid "Needs number keys"
+msgstr "Necesita teclas numéricas"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_SET"
+msgid "Set"
+msgstr "Fijado"
+
+#: core/ui/ui_menus.c
+msgctxt "RESET_ASK_PIN"
+msgid "Reset all settings? The key PIN goes too; keys and channels stay. Can't be undone."
+msgstr "¿Restablecer todos los ajustes? El PIN de claves también se quita; claves y canales se mantienen. No se puede deshacer."
 
 #: core/ui/ui_menus_autoid.c
 msgctxt "AUTOID_LABEL_NOW"
@@ -182,115 +202,10 @@ msgctxt "AUTOID_TOAST_ALREADY"
 msgid "That is this radio's ID already"
 msgstr "Ya es el ID de esta radio"
 
-#: core/ui/ui_menus.c core/ui/ui_menus_autoid.c
-msgctxt "AUTOID_TITLE"
-msgid "Auto DMR ID"
-msgstr "ID DMR auto"
-
 #: core/ui/ui_menus_autoid.c
 msgctxt "AUTOID_HINT"
 msgid "OK set  # next  Back"
 msgstr "OK fijar  # siguiente  Atrás"
-
-#: core/ui/ui_menus.c core/ui/ui_menus_keys.c
-msgctxt "KEYS_TITLE"
-msgid "Keys"
-msgstr "Claves"
-
-#: core/ui/ui_menus_tools_cases.h
-msgctxt "AUTOID_WHY_NO_UID"
-msgid "This radio has no chip ID to use"
-msgstr "Esta radio no tiene ID de chip"
-
-#: core/ui/ui_menus_privacy_values.h
-msgctxt "SET_VALUE_WIPE_KEYS_CODEPLUG"
-msgid "Everything"
-msgstr "Todo"
-
-#: core/ui/ui_menus_privacy_values.h
-msgctxt "SET_VALUE_WIPE_KEYS_ONLY"
-msgid "Keys only"
-msgstr "Solo claves"
-
-#: core/ui/ui_menus_privacy_values.h
-msgctxt "SET_VALUE_WIPE_3_WRONG"
-msgid "3 wrong"
-msgstr "3 errores"
-
-#: core/ui/ui_menus_privacy_values.h
-msgctxt "SET_VALUE_WIPE_5_WRONG"
-msgid "5 wrong"
-msgstr "5 errores"
-
-#: core/ui/ui_menus_privacy_values.h
-msgctxt "SET_VALUE_WIPE_10_WRONG"
-msgid "10 wrong"
-msgstr "10 errores"
-
-#: core/ui/ui_menus.c core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_RADIO_SILENCE"
-msgid "Radio silence"
-msgstr "Silencio de radio"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_PRIVACY_KEY_CHECK"
-msgid "Key check"
-msgstr "Verif. clave"
-
-#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_PRIVACY_KEYS"
-msgid "Stored keys"
-msgstr "Claves guardadas"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_WIPE_CODE"
-msgid "Zeroize code"
-msgstr "Código cero"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_WIPE_WHAT"
-msgid "Zeroize what"
-msgstr "Qué poner a cero"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_WIPE_CONFIRM"
-msgid "Zeroize confirm"
-msgstr "Confirmar cero"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_WIPE_AFTER"
-msgid "Zeroize after"
-msgstr "A cero tras"
-
-#: core/ui/ui_menus_privacy_rows.h core/ui/ui_menus_wipe.c
-msgctxt "SET_LABEL_CLEAR_KEYS"
-msgid "Zeroize all"
-msgstr "Todo a cero"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_KEY_PIN"
-msgid "Key PIN"
-msgstr "PIN de claves"
-
-#: core/ui/ui_menus_privacy_rows.h
-msgctxt "SET_LABEL_KP_WIPE"
-msgid "PIN zeroize after"
-msgstr "PIN: a cero tras"
-
-#: core/ui/ui_menus.c
-msgctxt "WHY_NEEDS_NUMBER_KEYS"
-msgid "Needs number keys"
-msgstr "Necesita teclas numéricas"
-
-#: core/ui/ui_menus.c
-msgctxt "VALUE_SET"
-msgid "Set"
-msgstr "Fijado"
-
-#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
-msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
-msgid "Radios that show the same check value hold the same key"
-msgstr "Las radios que muestran el mismo valor de verificación tienen la misma clave"
 
 #: core/ui/ui_menus_keypin.c
 msgctxt "KP_UNIT_S"
@@ -422,11 +337,6 @@ msgctxt "KP_TOAST_OFF"
 msgid "Key PIN off"
 msgstr "PIN de claves desactivado"
 
-#: core/ui/ui_menus.c
-msgctxt "RESET_ASK_PIN"
-msgid "Reset all settings? The key PIN goes too; keys and channels stay. Can't be undone."
-msgstr "¿Restablecer todos los ajustes? El PIN de claves también se quita; claves y canales se mantienen. No se puede deshacer."
-
 #: core/ui/ui_menus_keys.c
 msgctxt "KEYS_LABEL_PRIVACY"
 msgid "Privacy"
@@ -471,6 +381,16 @@ msgstr "Clave puesta a cero"
 msgctxt "KF_WHY_KEY_TOO_LONG"
 msgid "This key is too long to send"
 msgstr "Esta clave es demasiado larga para enviarla"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
+msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
+msgid "Radios that show the same check value hold the same key"
+msgstr "Las radios que muestran el mismo valor de verificación tienen la misma clave"
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_PRIVACY_KEYS"
+msgid "Stored keys"
+msgstr "Claves guardadas"
 
 #: core/ui/ui_menus_keys.c
 msgctxt "KEYS_EMPTY"
@@ -821,6 +741,21 @@ msgstr "Carga de grupo"
 msgctxt "GK_GEN_TITLE"
 msgid "Generate a key"
 msgstr "Generar una clave"
+
+#: core/ui/ui_menus_msg.c
+msgctxt "MSG_ROW_CONTACT_OR_ID"
+msgid "Contact or ID..."
+msgstr "Contacto o ID..."
+
+#: core/ui/ui_menus_msg.c
+msgctxt "MSG_TITLE_NEW"
+msgid "New Message"
+msgstr "Nuevo mensaje"
+
+#: core/ui/ui_menus_msg.c
+msgctxt "MSG_HINT_TO"
+msgid "{0-9 find or ID  OK pick  Back|0-9 find or ID  OK pick}"
+msgstr "{0-9 buscar o ID  OK elegir  Atrás|0-9 buscar o ID  OK elegir}"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NK_BY_HAND"
@@ -1208,6 +1143,16 @@ msgid "On"
 msgstr "Sí"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_AGO_SEP"
+msgid ", "
+msgstr ", "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AGO_MIN"
+msgid " min ago"
+msgstr " min atrás"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_ASK_CO"
 msgid "Change over to key "
 msgstr "¿Conmutar a la clave "
@@ -1363,14 +1308,14 @@ msgid "Revoked"
 msgstr "Revocada"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_NO_TRAFFIC_KEY"
-msgid "No key: request rekey"
-msgstr "Sin clave: pida recambio"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_REJOIN"
 msgid "Join the net again"
 msgstr "Vuelve a unirte a la red"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_TRAFFIC_KEY"
+msgid "No key: request rekey"
+msgstr "Sin clave: pida recambio"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_HELLO_ASKING"
@@ -1503,6 +1448,26 @@ msgid ", no channel there "
 msgstr ", sin canal allí "
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_ON"
+msgid "Time: sending, "
+msgstr "Hora: enviando, "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_DONE"
+msgid "Time: "
+msgstr "Hora: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_SENT_N"
+msgid " delivered"
+msgstr " entregados"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME_FAILED"
+msgid ", not delivered "
+msgstr ", no entregados "
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_CHANGING"
 msgid "Changing over"
 msgstr "Conmutando"
@@ -1606,36 +1571,6 @@ msgstr "Saneando la red"
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "No hay ID de clave libre"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_TIME_ON"
-msgid "Time: sending, "
-msgstr "Hora: enviando, "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_TIME_DONE"
-msgid "Time: "
-msgstr "Hora: "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_TIME_SENT_N"
-msgid " delivered"
-msgstr " entregados"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_TIME_FAILED"
-msgid ", not delivered "
-msgstr ", no entregados "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_AGO_SEP"
-msgid ", "
-msgstr ", "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_AGO_MIN"
-msgid " min ago"
-msgstr " min atrás"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_TIME_SENT"
@@ -1808,14 +1743,14 @@ msgid "Zeroize its keys? It leaves the net"
 msgstr "¿Poner sus claves a cero? Sale de la red"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_LEFT"
-msgid "Left the net"
-msgstr "Ha salido de la red"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NM_REJOIN"
 msgid "Must join again"
 msgstr "Debe unirse de nuevo"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LEFT"
+msgid "Left the net"
+msgstr "Ha salido de la red"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_UNTOLD"
@@ -2068,14 +2003,14 @@ msgid "other key: "
 msgstr "otra clave: "
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_RC_REJOIN"
-msgid "must join again"
-msgstr "debe unirse de nuevo"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_RC_NO_KEYS"
 msgid "no keys"
 msgstr "sin claves"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RC_REJOIN"
+msgid "must join again"
+msgstr "debe unirse de nuevo"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_RC_ASKING"
@@ -2111,6 +2046,76 @@ msgstr "Lista de red"
 msgctxt "NK_TITLE"
 msgid "Rekey"
 msgstr "Cambio de clave"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_PRIVACY_KEY_CHECK"
+msgid "Key check"
+msgstr "Verif. clave"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_CODE"
+msgid "Zeroize code"
+msgstr "Código cero"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_WHAT"
+msgid "Zeroize what"
+msgstr "Qué poner a cero"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_CONFIRM"
+msgid "Zeroize confirm"
+msgstr "Confirmar cero"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_WIPE_AFTER"
+msgid "Zeroize after"
+msgstr "A cero tras"
+
+#: core/ui/ui_menus_privacy_rows.h core/ui/ui_menus_wipe.c
+msgctxt "SET_LABEL_CLEAR_KEYS"
+msgid "Zeroize all"
+msgstr "Todo a cero"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_KEY_PIN"
+msgid "Key PIN"
+msgstr "PIN de claves"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_KP_WIPE"
+msgid "PIN zeroize after"
+msgstr "PIN: a cero tras"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_KEYS_CODEPLUG"
+msgid "Everything"
+msgstr "Todo"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_KEYS_ONLY"
+msgid "Keys only"
+msgstr "Solo claves"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_3_WRONG"
+msgid "3 wrong"
+msgstr "3 errores"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_5_WRONG"
+msgid "5 wrong"
+msgstr "5 errores"
+
+#: core/ui/ui_menus_privacy_values.h
+msgctxt "SET_VALUE_WIPE_10_WRONG"
+msgid "10 wrong"
+msgstr "10 errores"
+
+#: core/ui/ui_menus_tools_cases.h
+msgctxt "AUTOID_WHY_NO_UID"
+msgid "This radio has no chip ID to use"
+msgstr "Esta radio no tiene ID de chip"
 
 #: core/ui/ui_menus_wipe.c
 msgctxt "WIPE_ROW_CLEAR"
@@ -2283,6 +2288,11 @@ msgid "Emergency sanitize"
 msgstr "Saneado de emergencia"
 
 #: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_SILENCE"
+msgid "SIL"
+msgstr "SIL"
+
+#: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_NET_AWAY"
 msgid "OFF NET"
 msgstr "SIN RED"
@@ -2291,11 +2301,6 @@ msgstr "SIN RED"
 msgctxt "TOP_CHIP_NET_AWAY_SHORT"
 msgid "NET?"
 msgstr "RED?"
-
-#: core/ui/ui_screens.c
-msgctxt "TOP_CHIP_SILENCE"
-msgid "SIL"
-msgstr "SIL"
 
 #: core/ui/ui_screens.c
 msgctxt "HOME_BADGE_NO_KEY"

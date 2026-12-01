@@ -6880,12 +6880,13 @@ static const tr_id_t n_sfrcwid[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_5_MIN, "5 
 	TRN(VALUE_15_MIN, "15 min"), TRN(VALUE_30_MIN, "30 min") };
 #endif
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
-static const int16_t v_ptype[] = { 0, 1, 2 };	// dmrPrivacyType_t
+static const int16_t v_ptype[] = { 0, 1, 2, 3 };	// dmrPrivacyType_t
 // Basic privacy key types, named by key size with the key's range (set_range follows the type)
 // A type's key range drops out where it and the row's label don't both fit: a row keeps its label whole (ui.md)
 static const tr_id_t n_ptype[] = { TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_KEY_TYPE_8_BIT,
 	TEXT_ALT_OPEN "8-bit (1-255)" TEXT_ALT_NEXT "8-bit" TEXT_ALT_CLOSE),
-	TRN(SET_VALUE_KEY_TYPE_16_BIT, TEXT_ALT_OPEN "16-bit (0-65535)" TEXT_ALT_NEXT "16-bit" TEXT_ALT_CLOSE) };
+	TRN(SET_VALUE_KEY_TYPE_16_BIT, TEXT_ALT_OPEN "16-bit (0-65535)" TEXT_ALT_NEXT "16-bit" TEXT_ALT_CLOSE),
+	TRN(SET_VALUE_KEY_TYPE_KW_SCR, TEXT_ALT_OPEN "KW-SCR (1-32767)" TEXT_ALT_NEXT "KW-SCR" TEXT_ALT_CLOSE) };
 #endif
 
 #if CONFIG_SIG_TONES
@@ -7689,6 +7690,10 @@ static void set_range(const set_item_t *s, int32_t *lo, int32_t *hi)
 	if (s->id == UI_SET_PRIVACY_KEY && ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 2) {
 		*lo = 0;
 		*hi = 65535;
+	}
+	if (s->id == UI_SET_PRIVACY_KEY && ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 3) {	// Kenwood 15-bit scrambler
+		*lo = 1;
+		*hi = 32767;
 	}
 
 }
