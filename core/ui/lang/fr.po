@@ -4943,6 +4943,11 @@ msgid "This mode: receive only"
 msgstr "Ce mode: réception seule"
 
 #: core/ui/ui_screens.c
+msgctxt "DENY_WHY_KEY_MISSING"
+msgid "Encryption key missing"
+msgstr "Clé de chiffrement absente"
+
+#: core/ui/ui_screens.c
 msgctxt "DENY_WHY_DATA_ENCRYPTED"
 msgid "Encrypted channels can't send text"
 msgstr "Pas de texte sur canal chiffré"

@@ -4210,6 +4210,9 @@ static void test_ui_requests(void)
 // requests go straight into the state machine here instead of through radio_task.c's queue ----
 
 uint32_t hal_millis(void) { return now; }
+#if CONFIG_P25_ADP
+uint32_t hal_micros(void) { return now * 1000u; }
+#endif
 void hal_delay_ms(uint32_t ms) { now += ms; }	// the PA sweep op's wait
 void radio_get_view(radio_view_t *v) { *v = sm.view; }
 uint32_t radio_view_serial(void) { return sm.serial; }
@@ -7652,6 +7655,130 @@ bool p25_conv_save(uint16_t number, const channel_t *ch, const p25_conv_t *conv)
 	return codeplug_set_channel(number, ch);
 }
 
+#if CONFIG_P25_ADP
+// The key systems' traffic keys (p25_system_key, tested in p25CodeplugTest): one ADP key, in system 1, key ID 0x4D2
+static const uint8_t adp_key[P25_ADP_KEY_BYTES] = { 0x3C, 0x7A, 0x51, 0xE2, 0x9D };
+static bool adp_key_stored = true;
+bool p25_system_key(uint8_t system, uint8_t algid, uint16_t kid, uint8_t *key)
+{
+	if (!adp_key_stored || system != 1 || algid != P25_CP_ALG_ADP || kid != 0x4D2)
+		return false;
+	memcpy(key, adp_key, P25_ADP_KEY_BYTES);
+	return true;
+}
+
+// The far radio's keys: the same key, or (far_key_kid another ID) none
+static uint16_t far_key_kid = 0x4D2;
+static bool far_key(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx)
+{
+	(void)ctx;
+	if (algid != P25_ALGID_ADP || kid != far_key_kid)
+		return false;
+	memcpy(key, adp_key, P25_ADP_KEY_BYTES);
+	return true;
+}
+static void far_seed(uint8_t seed[32], void *ctx) { (void)ctx; memset(seed, 0x5C, 32); }
+static const p25_engine_hooks_t far_adp_hooks = { .rx_start = far_start, .rx_update = far_update, .rx_voice = far_voice,
+						    .rx_end = far_end, .key = far_key, .mi_seed = far_seed };
+
+// The far radio on the channel's NAC and talk group, sending ADP with key ID kid (0: clear)
+static void far_begin_adp(uint16_t kid)
+{
+	p25_engine_cfg_t c = { .rx_nac = P25_NAC_ANY, .tx_nac = 0x2A0, .unit_id = 1001, .silence = imbe_silence,
+			       .talkaround = true, .tx_algid = kid ? P25_ALGID_ADP : P25_ALGID_CLEAR, .tx_kid = kid };
+
+	c.tx_lc.lcf = P25_LCF_GROUP;
+	c.tx_lc.tgid = 201;
+	if (far_running)
+		p25_engine_end(&far_eng);
+	memset(&far_heard, 0, sizeof(far_heard));
+	far_tx = false;
+	far_running = p25_engine_begin(&far_eng, &fake_air1, &c, &far_adp_hooks, NULL);
+	CHECK(far_running);
+}
+
+// A stored P25 channel that sends ADP (docs/spec/p25.md 9): our over is heard and decrypted by a far radio with the
+// key, a far radio's ADP call plays here; without the key PTT is refused and the far call is shown, not played; a
+// listen-only key system is receive only
+static void test_p25_adp(void)
+{
+	static char buf[4096];
+	const radio_p25_view_t *v = &sm.view.p25;
+	p25_engine_view_t fv;
+
+	setup_codeplug_p25();
+	add(3, "P25 ADP", 446100000, RADIO_MODE_DMR, false, 2);
+	chans[3].kind = CODEPLUG_KIND_P25;
+	chans[3].system = 1;
+	stored_p25[3] = (p25_conv_cfg_t){ .conv = { 0x2A0, 0x2A0, P25_SQUELCH_NORMAL, P25_CP_ALG_ADP, 0x4D2 },
+					  .unit_id = 1234567, .target = 201, .talkaround = true };
+	adp_key_stored = true;
+	far_key_kid = 0x4D2;
+	start();
+	p25_defaults();
+	req(RREQ_ZONE_POS, 2);
+	CHECK(sm.view.channel_number == 3 && radio_p25_running());
+	far_begin_adp(0x4D2);
+	run(100);
+
+	// Our over: encrypted, the far radio has the key and plays it
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX && hw.keyed);
+	run(1000);
+	req(RREQ_PTT, 0);
+	run(500);
+	CHECK(sm.view.state == RS_IDLE && !hw.keyed);
+	p25_engine_view(&far_eng, &fv);
+	CHECK(far_heard.starts == 1 && far_heard.ends == 1 && far_heard.call.algid == P25_ALGID_ADP &&
+	      far_heard.call.kid == 0x4D2 && far_heard.call.keyed && far_heard.voice >= 45);
+	CHECK(far_eng.rx.stats.voice_dec >= 45 && far_eng.rx.stats.mi_step >= 1 && far_eng.rx.stats.mi_jump == 0);
+
+	// The far radio's ADP call plays here, shown encrypted
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(800);
+	CHECK(sm.view.state == RS_RX && (v->flags & RADIO_P25_PLAYED) && (v->flags & RADIO_P25_ENC));
+	p25_view_text(buf, sizeof buf);
+	CHECK(strstr(buf, "p25.run.tx_algid=170\np25.run.tx_kid=1234\n") != NULL);
+	p25_engine_tx_stop(&far_eng);
+	run(600);
+	CHECK(sm.view.state == RS_IDLE);
+
+	// A far radio on a key ID we don't hold: shown encrypted, not played
+	far_begin_adp(0x4D3);
+	CHECK(p25_engine_tx_prepare(&far_eng) == false);	// (and it has no key for it either)
+	far_key_kid = 0x4D3;
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(800);
+	CHECK((v->flags & RADIO_P25_RX) && (v->flags & RADIO_P25_ENC) && !(v->flags & RADIO_P25_PLAYED));
+	CHECK(!hw.led[LED_GREEN]);	// green only for a call that plays
+	p25_engine_tx_stop(&far_eng);
+	run(600);
+	far_key_kid = 0x4D2;
+
+	// The key gone from the codeplug: PTT refused, nothing keyed
+	adp_key_stored = false;
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX_DENIED && sm.view.tx_deny == TXDENY_KEY_MISSING && !hw.keyed);
+	req(RREQ_PTT, 0);
+	run(50);
+	adp_key_stored = true;
+
+	// A listen-only key system: receive only
+	stored_p25[3].listen_only = true;
+	req(RREQ_CH_STEP, 1);
+	req(RREQ_CH_STEP, -1);
+	CHECK(sm.view.channel_number == 3);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX_DENIED && sm.view.tx_deny == TXDENY_RX_ONLY && !hw.keyed);
+	req(RREQ_PTT, 0);
+	run(50);
+	stored_p25[3].listen_only = false;
+	far_stop();
+}
+#endif
+
 #if CONFIG_SCAN
 // A zone scan over a stored P25 channel (docs/spec/p25.md 7.1): it stops there, starts the engine, holds on a call
 // that plays and moves on from one that doesn't; a board that can't receive P25 and a trunked channel are left out
@@ -8629,6 +8756,9 @@ static void test_p25(void)
 #endif
 	test_p25_rx();
 	test_p25_stored();
+#if CONFIG_P25_ADP
+	test_p25_adp();
+#endif
 #if CONFIG_SCAN
 	test_p25_scan();
 #if CONFIG_DUAL_WATCH

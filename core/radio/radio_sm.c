@@ -6714,6 +6714,12 @@ static void air_key(radio_sm_t *sm, uint32_t now_ms, uint32_t hz)
 		deny(sm, TXDENY_AIR_NO_TX);	// the provider receives this profile only
 		return;
 	}
+	uint8_t why = o->deny != NULL ? o->deny() : (uint8_t)TXDENY_NONE;
+
+	if (why != TXDENY_NONE) {
+		deny(sm, (tx_deny_t)why);
+		return;
+	}
 	bool primed = o->tx_prepare();
 	sm->air_tx = o->tx_state() != AIR_TX_IDLE;
 	if (!primed) {

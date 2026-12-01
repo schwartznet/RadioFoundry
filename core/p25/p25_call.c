@@ -20,11 +20,56 @@ static void call_start(p25_call_rx_t *c, const p25_rx_unit_t *u, bool late)
 	c->stats.calls++;
 }
 
+#if CONFIG_P25_ADP
+// The key of the call's algorithm and key ID, from the sink, when they came in or changed
+static void call_key(p25_call_rx_t *c)
+{
+	c->call.keyed = c->call.algid == P25_ALGID_ADP && c->sink->key &&
+			c->sink->key(c->call.algid, c->call.kid, c->key, c->ctx);
+	if (!c->call.keyed)
+		p25_crypt_wipe(c->key, sizeof c->key);
+}
+
+// After an LDU2: the MI of the next superframe. Its encryption sync names it (es, NULL when undecodable). A sender
+// that names the superframe's own MI there instead is stepped on from it. Without one, the LFSR steps on only once
+// this call's MIs were seen to follow it
+static void call_mi_next(p25_call_rx_t *c, const uint8_t *es)
+{
+	uint8_t next[P25_MI_BYTES];
+
+	if (c->call.algid == P25_ALGID_CLEAR)
+		return;
+	if (c->mi_ok)
+		p25_mi_next(c->mi, next);
+	if (es && c->mi_ok && !memcmp(es, c->mi, 8)) {
+		memcpy(c->mi, next, sizeof next);
+	} else if (es) {
+		if (c->mi_ok && !memcmp(es, next, 8)) {
+			c->stats.mi_step++;
+			c->lfsr_ok = true;
+		} else if (c->mi_ok) {
+			c->stats.mi_jump++;
+		}
+		memcpy(c->mi, es, P25_MI_BYTES);
+		c->mi_ok = true;
+	} else if (c->mi_ok && c->lfsr_ok) {
+		memcpy(c->mi, next, sizeof next);
+	} else {
+		c->mi_ok = false;
+	}
+}
+#endif
+
 static void call_end(p25_call_rx_t *c)
 {
 	if (!c->active)
 		return;
 	c->active = false;
+#if CONFIG_P25_ADP
+	p25_crypt_wipe(c->key, sizeof c->key);
+	c->call.keyed = false;
+	c->mi_ok = c->lfsr_ok = false;
+#endif
 	if (c->sink->end)
 		c->sink->end(c->ctx);
 }
@@ -34,6 +79,10 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 	p25_call_rx_t *c = ctx;
 	uint8_t buf[P25_HDR_BYTES];
 	bool fresh = false, changed = false;
+#if CONFIG_P25_ADP
+	uint8_t es[P25_ES_BYTES];
+	bool es_ok = false;
+#endif
 
 	c->stats.units++;
 	if (p25_unit_sys_no_tx(u))
@@ -54,6 +103,12 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 			c->call.kid = (uint16_t)(buf[11] << 8 | buf[12]);
 			c->call.lc.mfid = buf[9];
 			c->call.lc.tgid = (uint16_t)(buf[13] << 8 | buf[14]);
+#if CONFIG_P25_ADP
+			// The first superframe's MI
+			memcpy(c->mi, buf, P25_MI_BYTES);
+			c->mi_ok = c->call.algid != P25_ALGID_CLEAR;
+			call_key(c);
+#endif
 		}
 		break;
 	case P25_DUID_LDU1:
@@ -75,18 +130,26 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 				c->call.have_lc = true;
 			}
 		} else {
+#if !CONFIG_P25_ADP
 			uint8_t es[P25_ES_BYTES];
+#endif
 
 			if (p25_ldu_es_get(u->air, es) < 0) {
 				c->stats.es_fail++;
 			} else {
 				uint16_t kid = (uint16_t)(es[10] << 8 | es[11]);
+				bool other = !c->call.have_alg || es[9] != c->call.algid || kid != c->call.kid;
 
-				if (!c->call.have_alg || es[9] != c->call.algid || kid != c->call.kid)
+				if (other)
 					changed = true;
 				c->call.have_alg = true;
 				c->call.algid = es[9];
 				c->call.kid = kid;
+#if CONFIG_P25_ADP
+				es_ok = true;
+				if (other)
+					call_key(c);
+#endif
 			}
 		}
 		break;
@@ -107,11 +170,20 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 	}
 	if (u->duid == P25_DUID_HDU)
 		return;
-	// Encrypted voice decodes to noise: it stays here. (A late entry learns the algorithm with its first LDU2;
-	// an LDU1 before that is taken as clear, as a call without encryption sync is)
-	if (c->call.algid != P25_ALGID_CLEAR)
-		return;
-	for (uint8_t n = 0; n < P25_VOICE_FRAMES; n++) {
+	// Encrypted voice without its key decodes to noise: it stays here. (A late entry learns the algorithm with its
+	// first LDU2; an LDU1 before that is taken as clear, as a call without encryption sync is.) With the key, it
+	// needs its superframe's MI too: the header's, or the LDU2 before's; a late entry plays from the LDU1 after its
+	// first LDU2
+	bool ldu2 = u->duid == P25_DUID_LDU2;
+	bool play = c->call.algid == P25_ALGID_CLEAR;
+#if CONFIG_P25_ADP
+	bool dec = c->call.keyed && c->mi_ok;
+
+	if (c->call.keyed && !c->mi_ok)
+		c->stats.mi_missing++;
+	play = play || dec;
+#endif
+	for (uint8_t n = 0; play && n < P25_VOICE_FRAMES; n++) {
 		uint8_t imbe[P25_IMBE_BYTES];
 		int errs = p25_ldu_voice_get(u->air, n, imbe);
 
@@ -119,9 +191,21 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 		c->stats.voice_bits += (uint32_t)P25_VOICE_ERRS_TOTAL(errs);
 		if (P25_VOICE_ERRS_BAD(errs))
 			c->stats.voice_bad++;
+#if CONFIG_P25_ADP
+		if (dec) {
+			p25_adp_crypt(c->rc4, c->key, c->mi, p25_crypt_voice_at(ldu2, n), imbe, P25_IMBE_BYTES);
+			c->stats.voice_dec++;
+		}
+#endif
 		if (c->sink->voice)
 			c->sink->voice(imbe, (uint8_t)errs, c->ctx);
 	}
+#if CONFIG_P25_ADP
+	if (ldu2)
+		call_mi_next(c, es_ok ? es : NULL);
+#else
+	(void)ldu2;
+#endif
 }
 
 static void on_lost(void *ctx)
@@ -150,13 +234,21 @@ static void tx_unit(p25_call_tx_t *t, uint8_t state)
 		uint8_t hdr[P25_HDR_BYTES] = { 0 };	// no message indicator: clear voice
 
 		hdr[10] = P25_ALGID_CLEAR;
+#if CONFIG_P25_ADP
+		if (t->algid != P25_ALGID_CLEAR) {
+			memcpy(hdr, t->mi, P25_MI_BYTES);
+			hdr[10] = t->algid;
+			hdr[11] = (uint8_t)(t->kid >> 8);
+			hdr[12] = (uint8_t)t->kid;
+		}
+#endif
 		hdr[13] = (uint8_t)(t->tgid >> 8);
 		hdr[14] = (uint8_t)t->tgid;
 		t->nsyms = t->ready = P25_HDU_SYMS;
 		p25_unit_begin(t->unit, t->nsyms, t->nac, P25_DUID_HDU, t->ss);
 		p25_hdu_put(t->unit, hdr);
 	} else if (state == TX_LDU1 || state == TX_LDU2) {
-		static const uint8_t lsd[2] = { 0, 0 };
+		uint8_t lsd[2] = { 0, 0 };
 
 		// Nothing of an LDU goes out before its first voice frame: an end that comes first sends the terminator
 		// right after the LDU before (8.2.2), not an LDU of silence
@@ -169,14 +261,31 @@ static void tx_unit(p25_call_tx_t *t, uint8_t state)
 			uint8_t es[P25_ES_BYTES] = { 0 };
 
 			es[9] = P25_ALGID_CLEAR;
+#if CONFIG_P25_ADP
+			// The next superframe's MI (the header carried this one's)
+			if (t->algid != P25_ALGID_CLEAR) {
+				p25_mi_next(t->mi, es);
+				es[9] = t->algid;
+				es[10] = (uint8_t)(t->kid >> 8);
+				es[11] = (uint8_t)t->kid;
+			}
+#endif
 			p25_ldu_es_put(t->unit, es);
 		}
+#if CONFIG_P25_ADP
+		// The low speed data is encrypted with the voice (the schedule's two octets in each LDU)
+		if (t->algid != P25_ALGID_CLEAR)
+			p25_adp_crypt(t->rc4, t->key, t->mi, p25_crypt_lsd_at(state == TX_LDU2), lsd, sizeof lsd);
+#endif
 		p25_ldu_lsd_put(t->unit, lsd);
 	} else if (state == TX_TERM) {
 		t->nsyms = t->ready = P25_TDU_SYMS;
 		p25_unit_begin(t->unit, t->nsyms, t->nac, P25_DUID_TDU, t->ss);
 	} else {
 		t->nsyms = t->ready = 0;
+#if CONFIG_P25_ADP
+		p25_crypt_wipe(t->key, sizeof t->key);
+#endif
 	}
 }
 
@@ -187,8 +296,22 @@ void p25_call_tx_begin(p25_call_tx_t *t, uint16_t nac, const p25_lc_t *lc, uint8
 	t->ss = ss;
 	t->tgid = lc->lcf == P25_LCF_GROUP ? lc->tgid : 0;
 	p25_lc_build(lc, t->lc);
+#if CONFIG_P25_ADP
+	t->algid = P25_ALGID_CLEAR;
+#endif
 	tx_unit(t, TX_HDU);
 }
+
+#if CONFIG_P25_ADP
+void p25_call_tx_encrypt(p25_call_tx_t *t, uint16_t kid, const uint8_t key[P25_ADP_KEY_BYTES], const uint8_t mi[P25_MI_BYTES])
+{
+	t->algid = P25_ALGID_ADP;
+	t->kid = kid;
+	memcpy(t->key, key, P25_ADP_KEY_BYTES);
+	memcpy(t->mi, mi, P25_MI_BYTES);
+	tx_unit(t, TX_HDU);
+}
+#endif
 
 uint16_t p25_call_tx_ready(const p25_call_tx_t *t, uint16_t *first)
 {
@@ -210,6 +333,11 @@ void p25_call_tx_sent(p25_call_tx_t *t, uint16_t n)
 		tx_unit(t, t->ending ? TX_TERM : TX_LDU2);
 		break;
 	case TX_LDU2:
+#if CONFIG_P25_ADP
+		// A new superframe: the MI its LDU2 named
+		if (t->algid != P25_ALGID_CLEAR)
+			p25_mi_next(t->mi, t->mi);
+#endif
 		tx_unit(t, t->ending ? TX_TERM : TX_LDU1);
 		break;
 	default:
@@ -227,7 +355,16 @@ void p25_call_tx_voice(p25_call_tx_t *t, const uint8_t imbe[P25_IMBE_BYTES])
 {
 	if (!p25_call_tx_wants_voice(t))
 		return;
-	p25_ldu_voice_put(t->unit, t->nvoice, imbe);
+#if CONFIG_P25_ADP
+	if (t->algid != P25_ALGID_CLEAR) {
+		uint8_t enc[P25_IMBE_BYTES];
+
+		memcpy(enc, imbe, sizeof enc);
+		p25_adp_crypt(t->rc4, t->key, t->mi, p25_crypt_voice_at(t->state == TX_LDU2, t->nvoice), enc, sizeof enc);
+		p25_ldu_voice_put(t->unit, t->nvoice, enc);
+	} else
+#endif
+		p25_ldu_voice_put(t->unit, t->nvoice, imbe);
 	t->nvoice++;
 	t->ready = p25_ldu_voice_sym(t->nvoice);
 }

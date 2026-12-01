@@ -345,6 +345,10 @@
 #ifndef CONFIG_P25
 #define CONFIG_P25			0
 #endif
+// P25 voice encryption, ADP (core/p25/p25Crypt.c, docs/spec/p25.md 9). Needs P25 and DMR_AES (its RC4)
+#ifndef CONFIG_P25_ADP
+#define CONFIG_P25_ADP			0
+#endif
 // NXDN conventional voice (core/nxdn, docs/spec/nxdn.md). AIR is on with any air-framed mode
 #ifndef CONFIG_NXDN
 #define CONFIG_NXDN			0
@@ -586,6 +590,9 @@
 #endif
 #if CONFIG_P25_TRUNK && !CONFIG_P25
 #error "CONFIG_P25_TRUNK needs CONFIG_P25"
+#endif
+#if CONFIG_P25_ADP && !(CONFIG_P25 && CONFIG_DMR_AES)
+#error "CONFIG_P25_ADP needs CONFIG_P25 and CONFIG_DMR_AES (its RC4)"
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"

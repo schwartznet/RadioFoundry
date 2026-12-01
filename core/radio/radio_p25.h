@@ -34,7 +34,7 @@ typedef struct {
 #define RADIO_P25_ON		0x01u	// the engine runs on this channel
 #define RADIO_P25_RX		0x02u	// a call is being received
 #define RADIO_P25_PLAYED	0x04u	// ... and passes the squelch (its voice plays)
-#define RADIO_P25_ENC		0x08u	// ... and is encrypted (not played)
+#define RADIO_P25_ENC		0x08u	// ... and is encrypted (played only with its key)
 #define RADIO_P25_UNIT		0x10u	// ... is a unit to unit call (dst is a unit, else a talk group)
 #define RADIO_P25_LATE		0x20u	// ... was entered without its header
 #define RADIO_P25_TALK_UNIT	0x40u	// PTT calls unit talk, else talk group talk (the settings' unit_call)
@@ -81,6 +81,7 @@ typedef struct {
 typedef struct {
 	uint32_t rx_calls, tx_calls, tx_filler;
 	uint32_t units, voice, voice_bad, voice_bits, lc_fail, es_fail;	// the call layer's (p25_call_stats_t)
+	uint32_t voice_dec, mi_missing, mi_step, mi_jump;		// ... its encrypted voice (CONFIG_P25_ADP)
 	uint32_t rx_chunks, tx_underruns, tx_syms;			// the session's
 	uint32_t begins, begin_fails;	// engine starts, and the ones the provider refused (no provider, no fit)
 	uint32_t mem_lent;		// starts that ran in memory lent by the vocoder
@@ -151,6 +152,10 @@ bool radio_p25_trunked(void);
 void radio_p25_retuned(void);
 // The settings or the channel's parameters changed: the engine takes them (not while transmitting)
 void radio_p25_apply(const channel_t *ch, uint16_t number, uint32_t own_id);
+#if CONFIG_P25_ADP
+// What the engine sends while it runs: the algorithm (P25_ALGID_CLEAR, or ADP) and key ID. False: not running
+bool radio_p25_tx_crypt(uint8_t *algid, uint16_t *kid);
+#endif
 // Every tick: the voice stream, the view and the counters. True when the view changed
 bool radio_p25_poll(radio_p25_view_t *v);
 

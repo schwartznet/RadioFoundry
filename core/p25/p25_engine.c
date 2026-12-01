@@ -33,7 +33,7 @@ static bool wanted(const p25_engine_t *e, const p25_call_t *c)
 
 static void rx_fields(p25_engine_t *e, const p25_call_t *c, bool start)
 {
-	bool play = wanted(e, c) && c->algid == P25_ALGID_CLEAR;
+	bool play = wanted(e, c) && (c->algid == P25_ALGID_CLEAR || c->keyed);
 
 #if CONFIG_P25_TRUNK
 	if (e->hooks.rx_call)
@@ -100,6 +100,18 @@ static void on_end(void *ctx)
 	e->played = false;
 }
 
+#if CONFIG_P25_ADP
+static bool on_key(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx)
+{
+	p25_engine_t *e = ctx;
+
+	return e->hooks.key != NULL && e->hooks.key(algid, kid, key, e->ctx);
+}
+#define SINK_KEY	on_key,
+#else
+#define SINK_KEY
+#endif
+
 #if CONFIG_P25_TRUNK
 static void on_unit(const p25_rx_unit_t *u, void *ctx)
 {
@@ -109,9 +121,9 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 		e->hooks.rx_unit(u, e->ctx);
 }
 
-static const p25_call_sink_t sink = { on_start, on_update, on_voice, on_end, on_unit };
+static const p25_call_sink_t sink = { on_start, on_update, on_voice, on_end, SINK_KEY on_unit };
 #else
-static const p25_call_sink_t sink = { on_start, on_update, on_voice, on_end };
+static const p25_call_sink_t sink = { on_start, on_update, on_voice, on_end, SINK_KEY };
 #endif
 
 // ── Transmit ──
@@ -214,9 +226,28 @@ bool p25_engine_tx_prepare(p25_engine_t *e)
 	if (!air_session_is_open(&e->session) || !(e->session.fit & AIR_FIT_TX) || !e->cfg.silence)
 		return false;
 	if (air_session_tx_state(&e->session) == AIR_TX_IDLE) {
+#if CONFIG_P25_ADP
+		uint8_t key[P25_ADP_KEY_BYTES], mi[P25_MI_BYTES], seed[32];
+		bool enc = e->cfg.tx_algid != 0 && e->cfg.tx_algid != P25_ALGID_CLEAR;
+
+		// An encrypted channel sends nothing in the clear: without its key, no transmission
+		if (enc && (e->cfg.tx_algid != P25_ALGID_ADP || e->hooks.key == NULL || e->hooks.mi_seed == NULL ||
+			    !e->hooks.key(e->cfg.tx_algid, e->cfg.tx_kid, key, e->ctx))) {
+			p25_crypt_wipe(key, sizeof key);
+			return false;
+		}
+#endif
 		lc.src = e->cfg.unit_id;
 		e->tx_stop = e->tx_ended = false;
 		p25_call_tx_begin(&e->tx, e->cfg.tx_nac, &lc, e->cfg.talkaround ? P25_SS_TALKAROUND : P25_SS_UNKNOWN);
+#if CONFIG_P25_ADP
+		if (enc) {
+			e->hooks.mi_seed(seed, e->ctx);
+			p25_adp_new_mi(e->tx.rc4, key, seed, sizeof seed, mi);
+			p25_call_tx_encrypt(&e->tx, e->cfg.tx_kid, key, mi);
+			p25_crypt_wipe(key, sizeof key);
+		}
+#endif
 	}
 	return air_session_tx_prime(&e->session);
 }
