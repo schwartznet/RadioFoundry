@@ -38,10 +38,13 @@
 		break;
 	}
 	case UI_EV_NET_HOP: {
-		// Key check-in (otar.md 44): to the net's channel for a few seconds, from Home with no key pressed lately and
-		// no banner up; a scan running stops (it starts again on the way back)
+		// Key check-in (otar.md 44): to the net's channel for a few seconds, from Home with no key pressed for 5 s, or
+		// from a screen left open for 2 minutes (it goes back to Home). A banner doesn't hold it: until 2026-12-01 any
+		// banner did, and a held one (its own "Key check failed", a message) held every check-in until the user came
+		// back (found on air). A scan running stops (it starts again on the way back)
 		const radio_view_t *hv = ui_view();
-		bool go = sp == 0 && ui_st.banner.kind == UI_BANNER_NONE && input_idle_ms() >= 5000u;
+		uint32_t idle = input_idle_ms();
+		bool go = (sp == 0 && idle >= 5000u) || idle >= 120000u;
 #if CONFIG_SCAN
 		if (go && (hv->scan == SCAN_ZONE || hv->scan == SCAN_VFO))
 			(void)ui_svc_scan(false);
@@ -73,6 +76,10 @@
 			(void)ui_svc_scan(true);	// in the channel or the VFO restored above: the scan it was
 #endif
 		ui_st.net_away = scan == SCAN_OFF;	// the strip's mark again (app_tick cleared it on the net's channel)
+		// The key came: an earlier "Key check failed" still up is out of date
+		if (ev->ok && ui_st.banner.kind != UI_BANNER_NONE &&
+		    strcmp(ui_st.banner.title, TR(NET_HOP_FAIL, "Key check failed")) == 0)
+			ui_st.banner.kind = UI_BANNER_NONE;
 		break;
 	}
 	case UI_EV_NET_HOP_FAIL: {
@@ -83,7 +90,7 @@
 		sb_str(&tb, TR(NET_HOP_FAIL_GO, "Go to "));
 		sb_str(&tb, ev->name);
 		banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
-		ui_st.banner.hold = true;
+		ui_st.banner.hold = true;	// cleared by the next check-in that gets the key (UI_EV_NET_HOP_BACK)
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}

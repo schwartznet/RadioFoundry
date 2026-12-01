@@ -4308,7 +4308,9 @@ static __attribute__((noinline)) bool hop_tick(const radio_view_t *v, const otar
 	}
 	if (there)
 		return false;		// the run reaches it as it does every radio
-	if (late && !eng.hop.said) {
+	// Said only by a clock from GPS or a net control's time: one from the real-time clock or set by hand may be wrong,
+	// and a check-in that failed by it isn't one the user can do anything about
+	if (late && !eng.hop.said && (v->otar.clock_src == UTC_SRC_GPS || v->otar.clock_src == UTC_SRC_NET)) {
 		hop_fail_say();
 		return true;
 	}

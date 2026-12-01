@@ -2115,9 +2115,10 @@ rekey minute at or before now, at + q * every. From HOP_AFTER_MIN (2) minutes in
    idle), no OTAR message of its own in flight, not its user's own Ask for the key, no radio silence (the check-in
    transmits), no dual watch, a zone or VFO scan only while it listens (not stopped on a signal).
 2. The UI goes to the net's channel (`UI_EV_NET_HOP`, the AES channel on the net's key that MOVE would pick,
-   `move_find`) only from Home with no banner up and no key pressed for 5 s, stopping a running scan; it says
-   "Checking the net key" in a toast. Otherwise it answers that it can't (`ui_svc_net_hop_went(false)`) and the
-   engine tries again a minute later.
+   `move_find`) from Home with no key pressed for 5 s, or from any screen left alone for 2 minutes (back to Home),
+   stopping a running scan; it says "Checking the net key" in a toast. Otherwise it answers that it can't
+   (`ui_svc_net_hop_went(false)`) and the engine tries again a minute later. A banner doesn't hold it: as first
+   built, any banner did, and a held one held every check-in until the user came back (found on air, below).
 3. There the HELLO goes at once (the spread was the wait). The answer (the run's key, the catch-up key flagged now, or
    "up to date") and what follows it (the time, the net's channel with the schedule) are taken as anywhere.
 4. Back 4 s after the answer once nothing is being sent, at most 20 s after arriving, at once when the user presses
@@ -2133,7 +2134,8 @@ member restarted without a clock would otherwise have said "Key check failed" fo
 says it must join again. "Up to date" before the changeover without a next key means the net control's run is late (a held
 schedule): once more 5 minutes later. No answer: again a minute later until the changeover, then every 5 minutes until
 the next rekey. At the changeover without the key the user is told once, "Key check failed / Go to AES TEST"
-(`UI_EV_NET_HOP_FAIL`, a held banner). No AES channel on the net's key in the codeplug: no check-in, told at the
+(`UI_EV_NET_HOP_FAIL`, a held banner), and only by a clock from GPS or a net control's TIME; a later check-in that
+gets the key takes that banner down. No AES channel on the net's key in the codeplug: no check-in, told at the
 changeover.
 
 **Cost.** Per member and rekey: a few seconds off its own channel and one HELLO with its answer (about 3 s on air),
@@ -2152,3 +2154,10 @@ watch and a scan on a signal each hold it; a listening zone scan goes and comes 
 the changeover, then every 5 minutes; no schedule, no check-in; a key held already, none) and `test_checkin_nc` (the
 schedule in every NETCHAN, a new one sent to the members at once, none as zeros). Each check fails with its line of
 the engine taken out or changed (19 changes tried).
+
+**Found on air (2026-12-01, the member flashed at 17:49 UTC).** Its real-time clock came up at day 1152 (2029) and
+was taken as the time until GPS put it right 20 minutes later. By that clock the cycle was past its changeover, so it
+said "Key check failed" at once, a held banner; and the UI refused every check-in while a banner was up, so the
+18:32 one never went, the 18:45 changeover passed it and it stayed a keyset behind. Now a banner holds no check-in, a
+successful one takes "Key check failed" down, and the failure is said only by a clock from GPS or the net. Tests:
+`test_checkin` (a real-time clock three years ahead says nothing; back on GPS time the next check-in takes the key).

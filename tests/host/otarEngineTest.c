@@ -492,6 +492,7 @@ bool ui_notify(const ui_event_t *ev)
 	return true;
 }
 static bool no_clock;		// the radio has no clock yet (after a restart, before a GPS fix)
+static bool clock_rtc;		// the clock is the real-time clock's (key check-in, otar.md 44), not GPS
 static int32_t clock_ahead_min;	// the radio's clock is this many minutes ahead of the real time (set by hand, wrong)
 static uint16_t next_heard_n;	// calls heard under the next keyset's key
 static bool view_prev;		// the view shows the previous keyset (its overlap runs)
@@ -514,7 +515,7 @@ static const radio_view_t *v_now(void)
 	view.otar.changeover = keys.changeover;
 	view.otar.clock_ok = !no_clock;
 	view.otar.now_min = no_clock ? 0u : (uint32_t)((int32_t)(30u * 1440u + now_ms / 60000u) + clock_ahead_min);
-	view.otar.clock_src = no_clock ? 0u : UTC_SRC_GPS;
+	view.otar.clock_src = no_clock ? 0u : clock_rtc ? UTC_SRC_RTC : UTC_SRC_GPS;
 	return &view;
 }
 
@@ -8228,6 +8229,31 @@ static void test_checkin(void)
 	f = fail_n;
 	run_c(30u * 60000u);
 	CHECK(hop_n == h && fail_n == f);
+
+	// A real-time clock three years ahead, past that "hour's" changeover (found on air: a member started at day 1152
+	// said "Key check failed" at once, a held banner): nothing said by a clock that isn't GPS's or the net's
+	clock_rtc = true;
+	clock_ahead_min = 3 * 365 * 1440 + 30;
+	run_c(3u * 60000u);
+	CHECK(fail_n == f);
+	// GPS puts it right: the next hour's check-in as usual, the key taken, nothing said
+	clock_rtc = false;
+	clock_ahead_min = 0;
+	uint32_t c7 = c6 + 60u;
+	while (c7 <= v_now()->otar.now_min)
+		c7 += 60u;
+	h = hop_n;
+	run_c((c7 + 2u - v_now()->otar.now_min) * 60000u - (uint32_t)(now_ms % 60000u) + spread + 1000u);
+	CHECK(hop_n > h);
+	ci_went();
+	run_c(300);
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	rekey_msg(&m, 11, 99, 0x40, OTAR_RK_CLOCK);
+	m.changeover = c7 + 15u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run_c(6000);
+	CHECK(v_now()->otar.has_next && ev_last.kind == UI_EV_NET_HOP_BACK && ev_last.ok && fail_n == f);
+	ci_work_chan();
 
 	radio_sim = false;
 }
