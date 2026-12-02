@@ -13,15 +13,16 @@
 #endif
 
 // The ranges, both ends in. Never the broadcast band (65-108 MHz, the broadcast receiver's) nor the air band (108-137
-// MHz: aircraft, in AM; refused as before, TXDENY_AM): the DM-32's FD6818 tunes from 16 MHz, the rated bands are
-// 136-174 and 400-480 MHz, and the stock firmware mods reach 23-630 MHz
+// MHz: aircraft listen in AM and this radio transmits FM only, so a carrier there blocks the frequency and carries no
+// usable call; refused as before, TXDENY_AM): everything else the DM-32's FD6818 tunes, 16 MHz to the codeplug's 1 GHz
+// limit. The rated bands are 136-174 and 400-480 MHz
 #define TX_EXT_ROWS	3
-#define TX_EXT_LO0	23000000u	// 23-65 MHz: 10 m, CB, 6 m
+#define TX_EXT_LO0	16000000u	// 16-65 MHz: 15 m up, CB, 10 m, 6 m
 #define TX_EXT_HI0	65000000u
 #define TX_EXT_LO1	174000001u	// 174-400 MHz: 1.25 m and the rest between the bands
 #define TX_EXT_HI1	399999999u
-#define TX_EXT_LO2	480000001u	// 480-630 MHz
-#define TX_EXT_HI2	630000000u
+#define TX_EXT_LO2	480000001u	// 480 MHz-1 GHz: past the FD6818's last band row from 740 MHz, unmeasured
+#define TX_EXT_HI2	999999999u
 
 // The board has TX past bands (false: the setting is hidden)
 bool board_tx_ext_have(void);

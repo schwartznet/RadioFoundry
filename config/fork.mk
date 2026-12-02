@@ -39,7 +39,7 @@ CONFIG_RADIO_SILENCE ?= y
 # whose flash it doesn't fit (760 bytes; the board has OTAR off for the same reason): CONFIG_DMR_CHAN_PRIVACY=y there
 # needs room made first
 CONFIG_DMR_CHAN_PRIVACY ?= $(if $(filter mduv380,$(BOARD)),n,$(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n))
-# TX past bands: Settings > Advanced > TX past bands lets the radio transmit on 23-65, 174-400 and 480-630 MHz (never
+# TX past bands: Settings > Advanced > TX past bands lets the radio transmit on 16-65, 174-400 and 480-1000 MHz (never
 # the broadcast or air band), FM only, at the lowest power levels, refused when the synthesizer doesn't lock; and
 # RX past bands reaches 1 GHz (docs/spec/tx-ext.md). Off until the user turns it on. Only the DM-32 (its FD6818 tunes
 # 16 MHz and up, hardware-dm32.md 8.3). Needs UI_SETTINGS
