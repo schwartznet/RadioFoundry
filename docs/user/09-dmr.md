@@ -292,8 +292,9 @@ been checked against another radio yet ([Radio reference](23-radios.md)).
   the radio sends no text messages or other data: a message you send fails. Scrambled data the radio can't read is
   not shown.
 - **\***, **6** turns privacy on for your calls ("Privacy on for now"). Home names the scheme in a blue badge at the
-  right end of the channel's name: **BP8** or **BP16** (on a long name, a padlock). Basic privacy is a fixed
-  keystream, not encryption: the badge says which so it is never mistaken for AES. **Back** on Home turns it off again.
+  right end of the channel's name: **BP8**, **BP16**, or **KW-SCR** (on a long name, a padlock). Basic privacy and the
+  Kenwood scrambler are a fixed keystream, not encryption: the badge says which so it is never mistaken for AES.
+  **Back** on Home turns it off again.
 
 Most countries don't allow encrypted or scrambled messages on amateur frequencies: read
 [Encryption on amateur frequencies](04-programming.md#encryption-on-amateur-frequencies) before using basic privacy or AES
@@ -363,12 +364,13 @@ What AES does not do:
   settings were restored while the radio was off or you're unsure the repair was saved.
 - Change a key that has carried a lot of traffic, for example once a year on a busy channel.
 
-To set a basic privacy key on the radio, open **Settings > Privacy** (**OK**, **7**, **4**).
+To set a basic privacy or Kenwood scrambler key on the radio, open **Settings > Privacy** (**OK**, **7**, **4**).
 
-1. On **Key type**, press **OK** until the screen shows **8-bit (1-255)** or **16-bit (0-65535)** (just **8-bit** or
-   **16-bit** where the range doesn't fit beside the name).
-2. On **Key**, press **OK**. Type the key in decimal with the number keys (8-bit 1 to 255, 16-bit 0 to 65535).
-   Press **OK** again.
+1. On **Key type**, press **OK** until the screen shows the scheme you want: **8-bit (1-255)**, **16-bit (0-65535)**,
+   or **KW-SCR (1-32767)** for the Kenwood scrambler (just **8-bit**, **16-bit**, or **KW-SCR** where the range
+   doesn't fit beside the name).
+2. On **Key**, press **OK**. Type the key in decimal with the number keys (8-bit 1 to 255, 16-bit 0 to 65535,
+   KW-SCR 1 to 32767). Press **OK** again.
 
 The radio keeps the key across restarts. Setting the type back to Off removes the key and turns privacy off. The codeplug
 doesn't store these basic privacy keys. Developers can also load a key over USB with the debug tool:
@@ -381,6 +383,40 @@ tools/rfoundry_debug.py radio privacy off
 
 Without a key, the Privacy tile shows "No privacy key: set one in Settings > Privacy". The keys are stored without
 protection in the radio's flash.
+
+### Kenwood scrambler
+
+The Kenwood scrambler (**KW-SCR** on the badge) is the 15-bit digital voice scrambler Kenwood NEXEDGE radios use, run
+on DMR voice so you can talk to those radios. Like basic privacy it is a fixed keystream, not encryption: it keeps
+casual listeners out, nothing more. Keys are 1 to 32767.
+
+Set one key for the whole radio in **Settings > Privacy** as above: choose **KW-SCR** on **Key type** and type the
+key. **\***, **6** turns it on and Home shows the **KW-SCR** badge. A received call made with the scrambler plays in
+the clear when your key matches, and stays scrambled when it doesn't. A call with a different scheme — a DMR
+encryption header, say — is not descrambled; it shows as encrypted, not played. To give different channels different
+scrambler keys, use per-channel privacy below.
+
+### Per-channel privacy keys
+
+A DMR channel can carry its own privacy key instead of the one radio-wide key — a Kenwood scrambler key, or a
+Motorola or Anytone basic privacy key. Different channels then scramble with different keys, and the badge names each
+one. The key model matches the Kenwood-scrambler builds of other RadioFoundry forks, so codeplugs move between them
+and this one.
+
+Provision the keys in the Codeplug Editor:
+
+1. Open **Systems** and add a **KW-SCR** system; name it (for example "Scrambler").
+2. In the system's **Traffic keys** table, add each key: its **Algorithm** — **Kenwood** (1-32767), **Motorola**
+   (8-bit, 1-255), or **Anytone** (16-bit, 0-65535) — a **key ID**, and the key value.
+3. On the channel, set the **Mode** to **KW-SCR** (Kenwood) or **DMR BP** (Motorola/Anytone basic privacy), choose the
+   system and key ID, and write the codeplug to the radio.
+
+On the handset, open the DMR channel editor and press **OK** on **Privacy** to step through the system's keys;
+**None** removes the channel's key. Save the channel to keep the choice. Home shows the channel's own scheme in the
+badge — **KW-SCR**, **BP8**, or **BP16** — read from the channel's key, not the radio-wide **Settings > Privacy**
+setting. The channel runs its DMR normally: it is scanned and keyed like any channel, and it both sends and receives
+with the key you chose. A received call on the channel's key plays in the clear; a call made with a different key or
+scheme stays scrambled.
 
 ### Checking that two radios have the same key
 
