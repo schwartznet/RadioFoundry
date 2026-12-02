@@ -736,6 +736,10 @@ static bool parked(const channel_t *ch)
 	}
 	if (ch->kind == CODEPLUG_KIND_DMR_AES)
 		return ch->mode != RADIO_MODE_DMR;
+#if CONFIG_DMR_CHAN_PRIVACY
+	if (radio_priv_channel(ch))	// kinds 6/7 run on the record's DMR, like AES
+		return ch->mode != RADIO_MODE_DMR;
+#endif
 	return ch->kind != CODEPLUG_KIND_DMR_TRUNK && ch->mode != RADIO_MODE_P25 && ch->mode != RADIO_MODE_NXDN;
 }
 
