@@ -1240,6 +1240,16 @@ static void test_parked_kind(void)
 	CHECK(sm.view.tx_deny == TXDENY_MODE && hw.tx_calls == 0);
 	req(RREQ_PTT, 0);
 	rx_signal(120, true);
+#if CONFIG_DMR_CHAN_PRIVACY
+	// Per-channel privacy (kinds 6/7) is DMR with a key, never parked: the modem runs
+	static const uint8_t priv_kinds[] = { CODEPLUG_KIND_DMR_KW_SCR, CODEPLUG_KIND_DMR_BASIC_PRIVACY };
+	for (unsigned i = 0; i < sizeof priv_kinds; i++) {
+		chans[6].kind = priv_kinds[i];
+		req(RREQ_ZONE, 0);
+		req(RREQ_ZONE, 1);
+		CHECK(sm.view.ch.kind == priv_kinds[i] && sm.board_mode == RADIO_MODE_DMR && sim.started);
+	}
+#endif
 #if CONFIG_AIR
 	air_nofit = false;
 #endif
