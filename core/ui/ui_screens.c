@@ -1170,15 +1170,23 @@ static int draw_padlock(int x, int top, int h, color_t c)
 	return w;
 }
 
-// Basic privacy's name by its scheme (dmrPrivacyType_t), by key size: BP8 for the 1-255 key, BP16 for the 16-bit one
+// A DMR privacy scheme's short badge name by its dmrPrivacyType_t code: BP8 for Motorola (1-255), BP16 for Anytone
+// (16-bit), KW-SCR for the Kenwood scrambler. Shared by the radio-wide setting and a channel's own priv_alg
+static const char *priv_scheme_badge(int32_t alg)
+{
+	if (alg == 1)
+		return "BP8";		// DMR_PRIVACY_MOTOROLA_BP
+	if (alg == 2)
+		return "BP16";		// DMR_PRIVACY_ANYTONE_BP
+	if (alg == 3)
+		return "KW-SCR";	// DMR_PRIVACY_KENWOOD_SCR
+	return "BP";
+}
+
+// The radio-wide basic-privacy scheme's name (Settings > Privacy > Key type)
 static const char *bp_name(void)
 {
-	int32_t t = ui_svc_setting_get(UI_SET_PRIVACY_TYPE);
-	if (t == 1)
-		return "BP8";
-	if (t == 2)
-		return "BP16";
-	return "BP";
+	return priv_scheme_badge(ui_svc_setting_get(UI_SET_PRIVACY_TYPE));
 }
 
 // The encryption's short name for Home's badge: AES256, or BP8 / BP16 for basic privacy (by key size, not
@@ -1193,7 +1201,11 @@ static const char *enc_badge_text(const radio_view_t *v)
 	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
 		return codeplug_channel_cipher_name(&v->ch);	// AES256, AES128 or ARC4
 #endif
-	return bp_name();
+#if CONFIG_DMR_CHAN_PRIVACY
+	if (v->ch.kind == CODEPLUG_KIND_DMR_KW_SCR || v->ch.kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY)
+		return priv_scheme_badge(v->ch.priv_alg);	// a per-channel key: its own scheme, not the radio-wide one
+#endif
+	return bp_name();	// radio-wide privacy
 }
 
 static bool home_badge_drawn;	// this frame's name line has the type badge (the chips line then leaves the type out)
