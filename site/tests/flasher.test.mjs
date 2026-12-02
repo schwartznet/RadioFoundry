@@ -1080,3 +1080,21 @@ test("the backup after a first install reads through the loader the new build of
 	const done = src.slice(src.indexOf("function doneView()"));
 	assert.match(done.slice(0, done.indexOf("backupNow(")), /afterOffer: f4Board\(\) \? await Stub\.rfoundryOffer\(link\) : null/);
 });
+
+// A fork's own preset marked first (config/variants/<id>.mk "## first: yes", site/rfoundrysite/repo.py variants()) is
+// the card a radio's install starts with; without one, the full build
+test("a radio's install starts with the preset marked first, else the full build", () => {
+	const app = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
+	assert.match(app, /const firstVariant = \(\) => S\.data\.variants\.find\(\(v\) => v\.first\);/);
+	assert.match(app, /S\.selection\.useVariant\(firstVariant\(\)\?\.id \|\| "full"\);/);
+	// the lead under "Select Features" names the preset picked to start with
+	assert.match(app, /firstVariant\(\) \? t\("flash\.build\.lead_first", \{ first: vtitle\(firstVariant\(\)\) \}\) : t\("flash\.build\.lead"\)/);
+});
+
+// A test site carries prebuilt images only: no offer to add a radio language, which would need a build it doesn't have
+test("a test site offers no language pack for the build", () => {
+	const app = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
+	// nor a Radio language its image leaves out
+	assert.match(app, /const langs = startLanguages\(S\.data\.features, sel\)\.filter\(\(l\) => !TEST_SITE \|\| l\.included\);/);
+	assert.match(app, /const packNotice = \(\) => \{\n\t\tif \(TEST_SITE\) return null;/);
+});

@@ -184,7 +184,9 @@ def feature_matrix():
 # variants: config/variants/*.mk
 
 def variants():
-	"""The full build first, then each config/variants/<id>.mk: title, summary, the switches it turns off and why."""
+	"""The full build first, then each config/variants/<id>.mk: title, summary, the switches it turns off and why. A
+	variant marked "## first: yes" (a fork's own preset) comes before the full build, and the flasher picks it to start
+	with."""
 	out = [{"id": "full", "title": "Full", "summary": "Every feature the radio supports.",
 		"off": []}]
 	for p in sorted(glob.glob(path("config", "variants", "*.mk"))):
@@ -193,6 +195,9 @@ def variants():
 		with open(p, encoding="utf-8") as f:
 			for line in f:
 				line = line.rstrip("\n")
+				if re.match(r"^## first: yes\s*$", line):
+					v["first"] = True
+					continue
 				m = re.match(r"^## (title|summary): (.*)", line)
 				if m:
 					key = m.group(1)
@@ -213,7 +218,10 @@ def variants():
 		if not v["title"]:
 			raise SourceError("%s: no '## title:' line" % p)
 		out.append(v)
-	return out
+	firsts = [v for v in out if v.get("first")]
+	if len(firsts) > 1:
+		raise SourceError("config/variants: only one variant can be first: %s" % ", ".join(v["id"] for v in firsts))
+	return firsts + [v for v in out if not v.get("first")]
 
 
 # ---------------------------------------------------------------------------------------------------------------
