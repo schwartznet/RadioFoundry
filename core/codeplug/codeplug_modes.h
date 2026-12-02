@@ -45,7 +45,8 @@ bool radio_nxdn_fits(void);
 // System types: the first byte of a system record
 #define CODEPLUG_SYSTEM_TYPES(X) \
 	X(1, DMR_TRUNK, "T3", CONFIG_DMR_TRUNK)	/* a DMR Tier III system */ \
-	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK)	/* a P25 trunked system (2 is reserved for a P25 conventional one) */ \
+	X(2, P25, "P25", CODEPLUG_RUNS_P25)	/* P25 conventional identity and traffic keys (p25/p25_codeplug.h) */ \
+	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK)	/* a P25 trunked system */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN) /* NXDN conventional identity and traffic keys */ \
 	X(5, DMR_AES, "AES", CONFIG_DMR_AES)	\
 	X(6, DMR_KW_SCR, "KW-SCR", CONFIG_DMR_CHAN_PRIVACY)	/* per-channel DMR privacy traffic keys (Kenwood, Basic Privacy) */

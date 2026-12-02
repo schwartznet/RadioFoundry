@@ -347,6 +347,11 @@ silent.
   a slip costs nothing. Saving the channel as another mode removes its P25 settings: the radio asks first ("Save as
   FM?", "Save as DMR?", or "Unsaved Changes" for NXDN), and "No, keep editing" is the default. **Save as new channel** leaves the P25 channel as it is.
 - Scan stops on P25 channels and holds on a call you would hear there. Dual watch takes one as A or B.
+- **ADP encryption** (on a radio that runs it): a channel can hear and send ADP, the 40-bit encryption of other makes'
+  P25 radios. Its key and key ID are set in the Codeplug Editor ([P25 ADP encryption](04-programming.md#p25-adp-encryption)).
+  An ADP call whose key the radio holds plays with **ENC** on Home; one without shows "Encrypted: not played". A
+  channel set to send ADP refuses PTT with "Encryption key missing" when its key isn't in the codeplug. The VFO is
+  clear only.
 
 ### P25 trunked channels
 

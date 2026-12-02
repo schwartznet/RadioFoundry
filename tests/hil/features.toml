@@ -90,6 +90,12 @@ spec = "docs/spec/p25.md"
 source = ["core/p25", "core/radio/radio_p25.c", "core/radio/radio_p25.h", "core/air", "core/fec", "core/mbe",
           "hal/hal_air.h", "hal/hal_baseband.h"]
 
+[feature.p25_adp]
+switch = "P25_ADP"
+spec = "docs/spec/p25.md"
+source = ["core/p25/p25Crypt.c", "core/p25/p25_call.c", "core/p25/p25_engine.c", "core/radio/radio_p25.c"]
+manual = "A P25 radio of another make with the same ADP key and key ID plays our over from key-up and as a late entry, and we play its over; the debug link's p25.mi_step counts and p25.mi_jump stays 0 while receiving it (the MI LFSR confirmed)"
+
 [feature.p25_trunk]
 switch = "P25_TRUNK"
 spec = "docs/spec/p25-trunking.md"

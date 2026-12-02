@@ -11,7 +11,7 @@ runs a trunked channel (kind 3) the same way ([p25-trunking.md](p25-trunking.md)
 
 | Id | Kind | System type |
 |---|---|---|
-| 2 | P25 conventional | reserved: a conventional system that holds identity and keys, laid out with encryption |
+| 2 | P25 conventional | P25 conventional key system: identity and ADP traffic keys (5) |
 | 3 | P25 trunked | P25 trunked system |
 
 ## 1. Radio-wide record (kind 2)
@@ -27,17 +27,21 @@ narrowest one set counts. The radio-wide one is also the VFO's.
 
 ## 2. Conventional channel (kind 2)
 
-The tag ([channel-modes.md](channel-modes.md) 2): no system, flag bit 0 transmit allowed. The parameter block:
+The tag ([channel-modes.md](channel-modes.md) 2): a key system (type 2, 5) or none, flag bit 0 transmit allowed. The
+parameter block:
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 1 | Bits 0-1 squelch: 0 normal (every call of the RX NAC), 1 selective (2.1); 2 and 3 read as normal. Bits 2-7: 0 |
 | 1 | 2 | RX NAC: bit 15 set = bits 11-0 hold the NAC, 0xF7E = any NAC; clear = 0x293. Bits 12-14: 0 |
 | 3 | 2 | TX NAC: the same encoding; clear = the RX NAC, 0x293 when the RX NAC is any |
+| 5 | 1 | Encryption algorithm sent (2.4): 0 or 0x80 clear, 0xAA ADP |
+| 6 | 2 | Key ID (KID) of that algorithm in the tag's key system |
 
-A zeroed block, or none, is normal squelch on NAC 0x293 both ways; with the tag's flag bit 0 clear, receive only.
-0xF7F is refused as an RX NAC (read as 0x293), and 0xF7E and 0xF7F as a TX NAC (read as the default). Encryption
-fields (algorithm and key ID, selecting a traffic key of a system of type 2) are appended later.
+A zeroed block, or none, is normal squelch on NAC 0x293 both ways, clear; with the tag's flag bit 0 clear, receive
+only. 0xF7F is refused as an RX NAC (read as 0x293), and 0xF7E and 0xF7F as a TX NAC (read as the default). The
+radio writes the first 5 octets and keeps the rest of a stored block (2.3), so the encryption fields survive an edit
+on the radio.
 
 The base record carries:
 
@@ -88,6 +92,21 @@ stay, and under a tag with the base-record flag the record keeps its own mode. A
 edited NACs in place of the settings'. A channel the editor's Mode row made P25 is written the same way with a new
 tag and block: NAC 0x293 both ways (unless edited), squelch normal, its talk target and talkaround as the editor shows
 them.
+
+### 2.4 Encryption (ADP)
+
+`CONFIG_P25_ADP` ([p25.md](p25.md) 9). A channel that sends ADP names a key system (5) in its tag and algorithm 0xAA
+with a key ID in its block. Receive plays ADP calls under any ADP key of the tag's key system, chosen by the KID the
+call carries, on clear and encrypted channels alike.
+
+| Block | Transmit |
+|---|---|
+| Algorithm 0 or 0x80 | clear |
+| 0xAA, the key system holds an ADP key of the KID | ADP with that key |
+| 0xAA without the key, or another algorithm | refused ("Encryption key missing"): never sent in the clear |
+
+A channel whose key system is listen only (flag bit 1 clear), missing, or not of type 2 is receive only. A firmware
+without `CONFIG_P25_ADP` reads the fields and ignores them: it sends clear and plays clear calls only.
 
 ## 3. Trunked system (type 3)
 
@@ -157,3 +176,25 @@ channel's own fallback, else the system's; kind bit 4: no fallback on this chann
 
 The talk group is the record's contact, the groups followed its RX group list (group IDs 1-65535). Following every
 group is the channel's choice, so one system can have a channel that follows all and others that follow a few.
+
+## 5. Conventional key system (type 2)
+
+The generic header ([channel-modes.md](channel-modes.md) 7.1) with identity length 0 (no identity: two key systems
+are never the same system) and an empty type block. Flag bit 1 (transmit side) is set by default in the Codeplug
+Editor; clear, every channel naming the system is receive only. The own ID is the radio's unit ID on the channels
+that name the system, 0 = the radio-wide one (1); a channel's own ID still comes first.
+
+Its traffic keys ([channel-modes.md](channel-modes.md) 5.4):
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | System (the key system's number) |
+| 1 | 1 | Algorithm: 0xAA ADP |
+| 2 | 2 | Key ID (KID), 0-0xFFFF, little endian |
+| 4 | 1 | Flags: 0 |
+| 5 | 5 | The ADP key |
+
+A key of another length or algorithm is kept and not used. Key IDs are unique in a system. The Codeplug Editor shows
+the system as "P25 Conventional keys (ADP)", the KID in hex, the key masked until shown, with **Generate** filling a
+key from `crypto.getRandomValues()`; it keeps the keys out of a shared zone and out of an image saved without keys,
+as for every traffic key.

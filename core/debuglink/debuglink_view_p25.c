@@ -46,6 +46,14 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 		dl_text(t, "p25.run.unit_call=%u\np25.run.tx_dst=%u\np25.run.unit_id=%u\n", s.unit_call,
 			(unsigned)s.tx_dst, (unsigned)s.unit_id);
 	}
+#if CONFIG_P25_ADP
+	uint8_t alg;
+	uint16_t kid;
+
+	// What our overs are encrypted with: the algorithm (128 clear, 170 ADP) and key ID, never the key
+	if (radio_p25_tx_crypt(&alg, &kid))
+		dl_text(t, "p25.run.tx_algid=%u\np25.run.tx_kid=%u\n", alg, kid);
+#endif
 	radio_p25_stats(&c);
 	dl_text(t, "p25.begins=%u\np25.begin_fails=%u\np25.mem_lent=%u\np25.rx_calls=%u\np25.tx_calls=%u\n",
 		(unsigned)c.begins, (unsigned)c.begin_fails, (unsigned)c.mem_lent, (unsigned)c.rx_calls,
@@ -56,6 +64,11 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "p25.lc_fail=%u\np25.es_fail=%u\np25.rx_chunks=%u\np25.tx_underruns=%u\np25.tx_syms=%u\n",
 		(unsigned)c.lc_fail, (unsigned)c.es_fail, (unsigned)c.rx_chunks, (unsigned)c.tx_underruns,
 		(unsigned)c.tx_syms);
+#if CONFIG_P25_ADP
+	// Encrypted calls: frames decrypted, LDUs not played for want of their MI, LDU2 MIs that followed the LFSR or not
+	dl_text(t, "p25.voice_dec=%u\np25.mi_missing=%u\np25.mi_step=%u\np25.mi_jump=%u\n", (unsigned)c.voice_dec,
+		(unsigned)c.mi_missing, (unsigned)c.mi_step, (unsigned)c.mi_jump);
+#endif
 #if CONFIG_IMBE
 	p25_voice_stats_t vs;
 

@@ -20,6 +20,14 @@ typedef struct {
 	// Transmit, from the provider's task: the next encoded voice frame, false when none is ready. NULL: every
 	// frame is `silence`
 	bool (*tx_voice)(uint8_t imbe[P25_IMBE_BYTES], void *ctx);
+#if CONFIG_P25_ADP
+	// The traffic key of an algorithm and key ID (P25_ADP_KEY_BYTES for ADP), false: none. From the provider's task
+	// for a call received, from the radio core's at p25_engine_tx_prepare for ours. NULL: no keys
+	bool (*key)(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx);
+	// At p25_engine_tx_prepare of an encrypted transmission: 32 octets that differ from call to call, for its first
+	// MI (p25_adp_new_mi)
+	void (*mi_seed)(uint8_t seed[32], void *ctx);
+#endif
 #if CONFIG_P25_TRUNK
 	// A trunked channel (cfg.trunk), from the provider's task: every unit taken, trunking signaling included, and
 	// every call's fields as they come in, played or not (a trunking follower, p25_follow.h, takes both)
@@ -38,6 +46,12 @@ typedef struct {
 	p25_lc_t tx_lc;		// what we call: a talk group or a unit (src is set from unit_id)
 	bool talkaround;	// status symbols say direct (P25_SS_TALKAROUND); else unknown, as to a repeater
 	const uint8_t *silence;	// a voice frame of silence (P25_IMBE_BYTES), from the vocoder
+#if CONFIG_P25_ADP
+	// What we send: 0 or P25_ALGID_CLEAR clear, or P25_ALGID_ADP with the key of tx_kid (hooks.key); without it PTT
+	// is refused
+	uint8_t tx_algid;
+	uint16_t tx_kid;
+#endif
 #if CONFIG_P25_TRUNK
 	bool trunk;		// trunking signaling is received too (a control channel, or a voice channel it granted)
 #endif
@@ -80,7 +94,7 @@ void p25_engine_retuned(p25_engine_t *e);
 // transmitting
 void p25_engine_set(p25_engine_t *e, const p25_engine_cfg_t *cfg);
 
-// Transmit (the radio core's task). prepare: the header is queued; then hal_radio_t.tx(), then go. stop: the
+// Transmit (the radio core's task). prepare: the header is queued (false also for an encrypted channel without its key); then hal_radio_t.tx(), then go. stop: the
 // operator let go: the LDU on air is finished and a terminator sent. state: AIR_TX_DONE = switch the transmitter
 // off (hal_radio_t.tx_off), then clear
 bool p25_engine_tx_prepare(p25_engine_t *e);

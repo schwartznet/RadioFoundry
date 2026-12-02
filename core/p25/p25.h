@@ -13,6 +13,9 @@
 
 #include "../config.h"
 #include "../air/air_framer.h"
+#if CONFIG_P25_ADP
+#include "p25Crypt.h"
+#endif
 
 // Data unit IDs (table 8-4)
 #define P25_DUID_HDU		0x0
@@ -162,8 +165,9 @@ typedef struct {
 	bool have_lc;		// lc is from the air (the header alone gives only a talk group, in lc.tgid)
 	p25_lc_t lc;
 	bool have_alg;		// algid and kid are from the air
-	uint8_t algid;		// P25_ALGID_CLEAR, or the call is encrypted: its voice is not handed on
+	uint8_t algid;		// P25_ALGID_CLEAR, or the call is encrypted: its voice is handed on only with its key
 	uint16_t kid;
+	bool keyed;		// encrypted, and its key is held: its voice is decrypted (CONFIG_P25_ADP)
 	int16_t rssi_dbm;
 } p25_call_t;
 
@@ -174,6 +178,11 @@ typedef struct {
 	// corrected, packed (P25_VOICE_ERRS_*)
 	void (*voice)(const uint8_t imbe[P25_IMBE_BYTES], uint8_t errs, void *ctx);
 	void (*end)(void *ctx);				// a terminator, or the signal is gone
+#if CONFIG_P25_ADP
+	// The traffic key of an encrypted call's algorithm and key ID (P25_ADP_KEY_BYTES for ADP): false, none. Called
+	// when a call's algorithm or key ID comes in or changes. NULL: no keys
+	bool (*key)(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx);
+#endif
 #if CONFIG_P25_TRUNK
 	// Every unit taken, before the call layer reads it (NULL: none). Trunking signaling goes only here
 	void (*unit)(const p25_rx_unit_t *u, void *ctx);
@@ -183,6 +192,9 @@ typedef struct {
 typedef struct {
 	uint32_t units, voice, voice_bad, voice_bits, lc_fail, es_fail, calls;
 	uint32_t sys_no_tx;	// LDU1s and TDULCs whose link control names a blocked system (p25_unit_sys_no_tx)
+	// Encrypted voice (CONFIG_P25_ADP): frames decrypted; LDUs not played for want of their MI; LDU2s whose MI
+	// was the LFSR's step from the one before (mi_step) or not (mi_jump)
+	uint32_t voice_dec, mi_missing, mi_step, mi_jump;
 } p25_call_stats_t;
 
 typedef struct {
@@ -192,6 +204,14 @@ typedef struct {
 	bool active;
 	p25_call_t call;
 	p25_call_stats_t stats;
+#if CONFIG_P25_ADP
+	// The encrypted call in hand: its key (call.keyed), the MI of the superframe the next LDU belongs to
+	uint8_t key[P25_ADP_KEY_BYTES];
+	uint8_t mi[P25_MI_BYTES];
+	bool mi_ok;		// mi is known
+	bool lfsr_ok;		// this call's MIs followed the LFSR once: a lost encryption sync is stepped over
+	uint8_t rc4[256];	// scratch
+#endif
 } p25_call_rx_t;
 
 // nac as p25_rx_init. Hand &c->rx to air_framer_init as the mode's context
@@ -208,10 +228,22 @@ typedef struct {
 	uint8_t nvoice;		// voice frames in the LDU in hand
 	bool ending;
 	uint16_t nsyms, ready, sent;	// of the unit in hand: its length, how far it is final, how far it went out
+#if CONFIG_P25_ADP
+	uint8_t algid;		// P25_ALGID_CLEAR, or P25_ALGID_ADP with key and kid
+	uint16_t kid;
+	uint8_t key[P25_ADP_KEY_BYTES];
+	uint8_t mi[P25_MI_BYTES];	// the superframe in hand's
+	uint8_t rc4[256];	// scratch
+#endif
 	uint8_t unit[P25_UNIT_BYTES_MAX];
 } p25_call_tx_t;
 
 void p25_call_tx_begin(p25_call_tx_t *t, uint16_t nac, const p25_lc_t *lc, uint8_t ss);
+#if CONFIG_P25_ADP
+// Right after begin: the transmission is encrypted with ADP under key (key ID kid), its first superframe's MI mi (the
+// header is made again with them)
+void p25_call_tx_encrypt(p25_call_tx_t *t, uint16_t kid, const uint8_t key[P25_ADP_KEY_BYTES], const uint8_t mi[P25_MI_BYTES]);
+#endif
 // The symbols that can go out now: n of t->unit from symbol *first. 0: waiting for a voice frame, or done
 uint16_t p25_call_tx_ready(const p25_call_tx_t *t, uint16_t *first);
 // n of them went out

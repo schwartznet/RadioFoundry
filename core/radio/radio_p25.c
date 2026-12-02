@@ -9,9 +9,14 @@
 #include "radio/radio_p25.h"
 #include "p25/p25_codeplug.h"
 #include "codeplug/codeplug_modes.h"
+#include "codeplug/codeplug_tag.h"
+#include "radio/radio.h"
 #include "radio/radio_bands.h"
 #if CONFIG_IMBE
 #include "p25/p25Voice.h"
+#endif
+#if CONFIG_P25_ADP
+#include "hal_time.h"
 #endif
 #if CONFIG_P25_TRUNK
 #include "hal_time.h"
@@ -122,6 +127,13 @@ static void nogo_add(uint32_t hz)
 }
 
 static uint32_t conv_hz;		// a conventional channel's frequency
+#if CONFIG_P25_ADP
+// The stored channel in use's key system (type 2, CODEPLUG_SYSTEM_NONE: none) and whether its transmit side is off.
+// Set by the radio task (radio_p25_params); the provider's task reads the system for a call's key
+static volatile uint8_t key_system = CODEPLUG_SYSTEM_NONE;
+static bool sys_listen_only;
+static uint32_t mi_calls;		// encrypted transmissions since power on: part of each one's MI seed
+#endif
 
 // The call layer heard link control naming a blocked system on this conventional channel: its frequency in the table
 static void conv_keep(void)
@@ -136,6 +148,29 @@ static bool p25_no_tx(void)
 		return false;
 	conv_keep();
 	return nogo_full || nogo_has(conv_hz);
+}
+
+// A conventional channel on a listen-only key system is receive only; one that sends ADP needs its key
+static uint8_t p25_deny(void)
+{
+#if CONFIG_P25_ADP
+	uint8_t key[P25_ADP_KEY_BYTES];
+	bool have;
+
+	if (mem == NULL || radio_p25_trunked())
+		return TXDENY_NONE;
+	if (sys_listen_only)
+		return TXDENY_RX_ONLY;
+	if (mem->eng.cfg.tx_algid == 0 || mem->eng.cfg.tx_algid == P25_ALGID_CLEAR)
+		return TXDENY_NONE;
+	if (mem->eng.cfg.tx_algid != P25_ALGID_ADP)
+		return TXDENY_KEY_MISSING;	// an algorithm this radio can't run: never sent in the clear
+	have = p25_system_key(key_system, mem->eng.cfg.tx_algid, mem->eng.cfg.tx_kid, key);
+	p25_crypt_wipe(key, sizeof key);
+	return have ? TXDENY_NONE : TXDENY_KEY_MISSING;
+#else
+	return TXDENY_NONE;
+#endif
 }
 
 #if CONFIG_P25_TRUNK
@@ -194,6 +229,11 @@ void radio_p25_params(const channel_t *ch, uint16_t number, uint32_t own_id, p25
 
 	memset(cfg, 0, sizeof(*cfg));
 	cfg->silence = SILENCE;
+#if CONFIG_P25_ADP
+	cfg->tx_algid = P25_ALGID_CLEAR;
+	key_system = CODEPLUG_SYSTEM_NONE;
+	sys_listen_only = false;
+#endif
 	if (number != 0 && p25_conv_load(number, ch, &cc)) {
 		// A stored P25 channel (docs/spec/p25-codeplug.md 2). Selective: its talk group, everyone and unit calls to
 		// us; a channel that calls a unit or everyone keeps only the last two
@@ -204,6 +244,15 @@ void radio_p25_params(const channel_t *ch, uint16_t number, uint32_t own_id, p25
 		cfg->unit_id = (set.unit_id != 0 ? set.unit_id : cc.unit_id) & 0xFFFFFFu;
 		talk_lc(&cfg->tx_lc, cc.target_unit, cc.target);
 		cfg->talkaround = cc.talkaround;
+#if CONFIG_P25_ADP
+		// Its key system: every key there is heard by its algorithm and key ID; ours is sent with the one it names
+		key_system = ch->system;
+		sys_listen_only = cc.listen_only;
+		if (cc.conv.algid != 0) {
+			cfg->tx_algid = cc.conv.algid;	// (one this radio can't run refuses PTT: p25_deny)
+			cfg->tx_kid = cc.conv.kid;
+		}
+#endif
 		return;
 	}
 	cfg->rx_nac = set.rx_nac;
@@ -592,6 +641,37 @@ void radio_p25_trunk_burst_drop(void)
 }
 #endif
 
+#if CONFIG_P25_ADP
+// Engine hooks: a call's key from the channel's key system (either task), and the seed of our MI (radio task)
+static bool key_hook(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx)
+{
+	(void)ctx;
+	return algid == P25_ALGID_ADP && p25_system_key(key_system, algid, kid, key);
+}
+
+static void mi_seed_hook(uint8_t seed[32], void *ctx)
+{
+	hal_chip_t chip;
+	uint32_t w[8];
+
+	(void)ctx;
+	memset(&chip, 0, sizeof(chip));
+	if (board.system == NULL || board.system->chip == NULL || !board.system->chip(&chip))
+		memset(chip.uid, 0, sizeof(chip.uid));
+	// What differs from call to call: the count since power on, the time to the microsecond, what the receiver
+	// took in; and from radio to radio: the chip and the unit ID
+	w[0] = chip.uid[0];
+	w[1] = chip.uid[1];
+	w[2] = chip.uid[2];
+	w[3] = ++mi_calls;
+	w[4] = hal_millis();
+	w[5] = hal_micros();
+	w[6] = mem != NULL ? mem->eng.cfg.unit_id : 0u;
+	w[7] = mem != NULL ? mem->eng.session.stats.rx_chunks ^ mem->eng.rx.stats.units << 16 : 0u;
+	memcpy(seed, w, sizeof w);
+}
+#endif
+
 bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 {
 	p25_engine_cfg_t cfg;
@@ -600,6 +680,10 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 
 	radio_p25_end();
 	stats.begins++;
+#if CONFIG_P25_ADP
+	key_system = CODEPLUG_SYSTEM_NONE;	// a trunked channel has none; a conventional one's is set by its parameters
+	sys_listen_only = false;
+#endif
 	mem = mem_get();
 	if (mem == NULL || board.air == NULL || p25_engine_fit(board.air) == 0) {
 		mem = NULL;
@@ -627,6 +711,14 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 #if CONFIG_IMBE
 	p25VoiceBegin(&mem->voice);
 	hooks = p25VoiceHooks();
+#endif
+#if CONFIG_P25_ADP
+	static p25_engine_hooks_t kh;
+
+	kh = *hooks;
+	kh.key = key_hook;
+	kh.mi_seed = mi_seed_hook;
+	hooks = &kh;
 #endif
 	conv_hz = ch->rx_hz;
 #if CONFIG_P25_TRUNK
@@ -691,6 +783,10 @@ static void count(const p25_engine_view_t *ev)
 	stats.voice_bits += c->voice_bits - call_base.voice_bits;
 	stats.lc_fail += c->lc_fail - call_base.lc_fail;
 	stats.es_fail += c->es_fail - call_base.es_fail;
+	stats.voice_dec += c->voice_dec - call_base.voice_dec;
+	stats.mi_missing += c->mi_missing - call_base.mi_missing;
+	stats.mi_step += c->mi_step - call_base.mi_step;
+	stats.mi_jump += c->mi_jump - call_base.mi_jump;
 	stats.rx_chunks += a->rx_chunks - air_base.rx_chunks;
 	stats.tx_underruns += a->tx_underruns - air_base.tx_underruns;
 	stats.tx_syms += a->tx_syms - air_base.tx_syms;
@@ -747,6 +843,19 @@ void radio_p25_apply(const channel_t *ch, uint16_t number, uint32_t own_id)
 	radio_p25_params(ch, number, own_id, &cfg);
 	p25_engine_set(&mem->eng, &cfg);
 }
+
+#if CONFIG_P25_ADP
+bool radio_p25_tx_crypt(uint8_t *algid, uint16_t *kid)
+{
+	p25_mem_t *m = mem;
+
+	if (m == NULL)
+		return false;
+	*algid = m->eng.cfg.tx_algid;
+	*kid = m->eng.cfg.tx_kid;
+	return true;
+}
+#endif
 
 // What the screen shows of the parameters: the NAC heard and what PTT calls. Those in force while the engine runs (a
 // stored channel's own), else the settings
@@ -901,7 +1010,7 @@ void radio_p25_tx_clear(void)
 }
 
 const radio_air_ops_t radio_p25_air = {
-	radio_p25_running, p25_no_tx, radio_p25_tx_prepare, radio_p25_tx_go, radio_p25_tx_stop, radio_p25_tx_abort,
+	radio_p25_running, p25_no_tx, p25_deny, radio_p25_tx_prepare, radio_p25_tx_go, radio_p25_tx_stop, radio_p25_tx_abort,
 	radio_p25_tx_state, radio_p25_tx_clear,
 };
 
