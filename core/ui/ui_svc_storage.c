@@ -893,6 +893,65 @@ void ui_svc_next_aes_key(channel_t *c)
 }
 
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
+// The per-channel privacy key row's steps (channel-modes.md 4): None, then every traffic key of a type 6 system, by
+// system, then scheme (Kenwood is kind 6, Motorola and Anytone are kind 7), then key ID; then None again. The keys are
+// provisioned in the Codeplug Editor; the radio only picks which one a channel uses
+static const uint8_t priv_algs_order[] = { DMR_PRIVACY_KENWOOD_SCR, DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP };
+
+static uint32_t priv_key_rank(uint8_t system, uint8_t alg, uint16_t id)
+{
+	uint32_t ai = 0;
+	for (uint32_t a = 0; a < sizeof priv_algs_order; a++)
+		if (priv_algs_order[a] == alg)
+			ai = a;
+	return ((uint32_t)system * (uint32_t)sizeof priv_algs_order + ai) * 0x10000u + id + 1u;	// 0 = None
+}
+
+void ui_svc_next_priv_key(channel_t *c)
+{
+	bool priv = c->kind == CODEPLUG_KIND_DMR_KW_SCR || c->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY;
+	uint32_t current = priv && c->priv_alg != 0 ? priv_key_rank(c->system, c->priv_alg, c->priv_id) : 0;
+	uint32_t best = 0;
+	bool found = false;
+	codeplug_kv_cursor_t cursor;
+	uint8_t hdr[CODEPLUG_TRAFFIC_HDR];
+	uint16_t record;
+	int len;
+	codeplug_system_t sys;
+	uint8_t block[CODEPLUG_SYS_HDR];
+	codeplug_kv_begin(&cursor, CODEPLUG_KEY_TRAFFIC, CODEPLUG_KEY_TRAFFIC + 1023);
+	while ((len = codeplug_kv_next(&cursor, &record, hdr, sizeof hdr)) >= 0) {
+		uint32_t a = 0;
+		while (a < sizeof priv_algs_order && priv_algs_order[a] != hdr[1])
+			a++;
+		// A two-octet privacy key (channel-modes.md 5.4) of a type 6 system
+		if (a == sizeof priv_algs_order || len != (int)(CODEPLUG_TRAFFIC_HDR + 2) || hdr[0] == CODEPLUG_SYSTEM_NONE)
+			continue;
+		if (codeplug_system(hdr[0], &sys, block, 0) < 0 || sys.type != CODEPLUG_SYSTYPE_DMR_KW_SCR)
+			continue;
+		uint32_t rank = priv_key_rank(hdr[0], hdr[1], (uint16_t)(hdr[2] | (hdr[3] << 8)));
+		if (rank > current && (!found || rank < best)) {
+			best = rank;
+			found = true;
+		}
+	}
+	if (!found) {	// nothing past the current selection: back to None
+		c->kind = CODEPLUG_KIND_NONE;
+		c->system = CODEPLUG_SYSTEM_NONE;
+		c->priv_alg = 0;
+		c->priv_id = 0;
+		return;
+	}
+	uint32_t r = best - 1u;
+	uint8_t alg = priv_algs_order[(r >> 16) % sizeof priv_algs_order];
+	c->kind = alg == DMR_PRIVACY_KENWOOD_SCR ? CODEPLUG_KIND_DMR_KW_SCR : CODEPLUG_KIND_DMR_BASIC_PRIVACY;
+	c->system = (uint8_t)((r >> 16) / sizeof priv_algs_order);
+	c->priv_alg = alg;
+	c->priv_id = (uint16_t)(r & 0xFFFFu);
+}
+
+#endif
 #if CONFIG_DMR_AES
 uint8_t ui_svc_aes_system_make(void)
 {

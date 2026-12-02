@@ -32,9 +32,14 @@ CONFIG_KEY_PIN ?= $(if $(and $(filter y,$(CONFIG_UI_SETTINGS)),$(filter y,$(CONF
 # radio silence: a setting (Settings > Privacy, or a side key) under which the radio transmits only what its user
 # starts: no automatic replies, registrations, beacons, probes, repeating or host traffic (docs/spec/radio-silence.md)
 CONFIG_RADIO_SILENCE ?= y
+# per-channel DMR voice privacy: a channel picks its own scheme and key (Kenwood 15-bit scrambler, kind 6; Motorola /
+# Anytone Basic Privacy, kind 7) instead of only the radio-wide Settings > Privacy, matching commercial radios and the
+# fengcps editor so codeplugs interoperate (docs/spec/channel-modes.md, dmr-voice.md 5). The keys live in a type-6
+# system's traffic-key list. Needs DMR_PRIVACY (the schemes) and DMR (the records)
+CONFIG_DMR_CHAN_PRIVACY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
 
-FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE
-FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY
 
 # Dependencies
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))
@@ -44,6 +49,7 @@ $(if $(and $(call feature_on,AUTO_DMR_ID),$(if $(call feature_on,DMR),,x)),$(err
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_KEY_CHECK=y))
 $(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))
 $(if $(and $(call feature_on,OTAR),$(if $(and $(call feature_on,DMR_AES),$(call feature_on,KEY_FILL)),,x)),$(error CONFIG_OTAR=y needs CONFIG_DMR_AES=y and CONFIG_KEY_FILL=y))
+$(if $(and $(call feature_on,DMR_CHAN_PRIVACY),$(if $(and $(call feature_on,DMR),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_DMR_CHAN_PRIVACY=y needs CONFIG_DMR=y and CONFIG_DMR_PRIVACY=y))
 
 # Derived: key fill runs over the shared packet data code (features.mk's CONFIG_DMR_DATA_CORE)
 ifneq ($(call feature_on,KEY_FILL),)

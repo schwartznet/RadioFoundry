@@ -334,6 +334,9 @@ void ui_svc_gk_zeroize(void);			// the emergency wipe's RAM step (zeroize_ram_ho
 #define UI_AES_NEW_ID		1u	// the key ID a channel on a system without keys starts on
 #define UI_AES_NEW_NETWORK	1u	// a new system's network identity, the Codeplug Editor's default
 void ui_svc_next_aes_key(channel_t *ch);
+#if CONFIG_DMR_CHAN_PRIVACY
+void ui_svc_next_priv_key(channel_t *ch);
+#endif
 #if CONFIG_DMR_AES
 // The DMR AES-256 system Generate a key makes on a plain DMR channel (group-key-fill.md 8.1), on the storage task: one
 // with network identity UI_AES_NEW_NETWORK, transmit allowed, shared as a whole system (a zone share carries it to a

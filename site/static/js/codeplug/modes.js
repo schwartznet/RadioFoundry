@@ -11,6 +11,7 @@ import { t3Kind, t3System } from "./mode_t3.js";
 import { p25Kind, p25TrunkKind, p25System } from "./mode_p25.js";
 import { aesKind, aesSystem } from "./mode_aes.js";
 import { nxdnKind, nxdnSystem } from "./mode_nxdn.js";
+import { kwScrKind, kwScrSystem, basicPrivacyKind } from "./mode_kwscr.js";
 
 // id, the C token, the short name the radio shows, the feature that runs it, its module
 export const KINDS = [
@@ -19,6 +20,8 @@ export const KINDS = [
 	{ id: 3, token: "P25_TRUNK", short: "P25T", feature: "P25_TRUNK", module: p25TrunkKind },
 	{ id: 4, token: "NXDN", short: "NXDN", feature: "NXDN", module: nxdnKind },
 	{ id: 5, token: "DMR_AES", short: "AES", feature: "DMR_AES", module: aesKind },
+	{ id: 6, token: "DMR_KW_SCR", short: "KW-SCR", feature: "DMR_PRIVACY", module: kwScrKind },
+	{ id: 7, token: "DMR_BASIC_PRIVACY", short: "DMR BP", feature: "DMR_PRIVACY", module: basicPrivacyKind },
 ];
 
 export const SYSTEM_TYPES = [
@@ -26,6 +29,7 @@ export const SYSTEM_TYPES = [
 	{ id: 3, token: "P25_TRUNK", short: "P25T", feature: "P25_TRUNK", module: p25System },
 	{ id: 4, token: "NXDN", short: "NXDN", feature: "NXDN", module: nxdnSystem },
 	{ id: 5, token: "DMR_AES", short: "AES", feature: "DMR_AES", module: aesSystem },
+	{ id: 6, token: "DMR_KW_SCR", short: "KW-SCR", feature: "DMR_PRIVACY", module: kwScrSystem },
 ];
 
 export const kindRow = (id) => KINDS.find((k) => k.id === id) ?? null;

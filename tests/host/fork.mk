@@ -168,5 +168,6 @@ run-keypin: keypinTest keypinTestNoOtar
 # depends on them all, and an edit to one rebuilds whatever may use it
 FORK_PARTS := $(wildcard $(CORE)/ui/ui_svc_fork.h $(CORE)/ui/ui_menus_*.c $(CORE)/ui/ui_menus_*.h $(CORE)/ui/ui_app_*.c \
 	      $(CORE)/ui/ui_app_*.h $(CORE)/radio/radio_aes_otar.c $(CORE)/codeplug/codeplug_kv_*.c \
+	      $(CORE)/codeplug/codeplug_tag_priv.c \
 	      $(CORE)/settings/settings_*.c *Test_*.h sim/ui_sim_*.h)
 $(TESTS): $(FORK_PARTS)

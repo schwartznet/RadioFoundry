@@ -106,6 +106,7 @@
 #include "ui/ui_svc_aprs.h"
 #include "codeplug/codeplug_tag.h"
 #include "codeplug/key_store.h"
+#include "dmr/dmrPrivacy.h"
 #include "keypin/keypin.h"
 #include "support/kcv.h"
 #if CONFIG_KEY_FILL
@@ -2694,6 +2695,37 @@ void ui_svc_next_aes_key(channel_t *c)
 }
 #endif
 
+#if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
+static bool sim_priv_keys;	// privkeys
+
+// The codeplug's per-channel privacy keys as ui_svc_storage.c steps them: system 4 (index 3), a Kenwood key (ID 100,
+// kind 6) then a Motorola Basic Privacy key (ID 5, kind 7), then none
+void ui_svc_next_priv_key(channel_t *c)
+{
+	static const struct { uint8_t kind; uint8_t alg; uint16_t id; } steps[] = {
+		{ CODEPLUG_KIND_DMR_KW_SCR, DMR_PRIVACY_KENWOOD_SCR, 100 },
+		{ CODEPLUG_KIND_DMR_BASIC_PRIVACY, DMR_PRIVACY_MOTOROLA_BP, 5 },
+	};
+	int cur = -1;
+	if ((c->kind == CODEPLUG_KIND_DMR_KW_SCR || c->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY) && c->priv_alg)
+		for (int s = 0; s < 2; s++)
+			if (steps[s].alg == c->priv_alg && steps[s].id == c->priv_id)
+				cur = s;
+	int next = cur + 1;
+	if (!sim_priv_keys || next >= 2) {
+		c->kind = CODEPLUG_KIND_NONE;
+		c->system = CODEPLUG_SYSTEM_NONE;
+		c->priv_alg = 0;
+		c->priv_id = 0;
+		return;
+	}
+	c->kind = steps[next].kind;
+	c->system = 3;
+	c->priv_alg = steps[next].alg;
+	c->priv_id = steps[next].id;
+}
+#endif
+
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	emergency_on = false;
@@ -2749,6 +2781,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	memset(&sim_rec, 0, sizeof sim_rec);
 #if CONFIG_DMR_AES
 	sim_aes_keys = false;
+#endif
+#if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
+	sim_priv_keys = false;
 #endif
 #if CONFIG_SATELLITE_TLE
 	sim_satellite_predicting = false;
@@ -3909,6 +3944,12 @@ static bool run_token(char *t, char *err, size_t len)
 		sim_aes_keys = true;
 		return true;
 	}
+#if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
+	if (strcmp(t, "privkeys") == 0) {
+		sim_priv_keys = true;
+		return true;
+	}
+#endif
 #if CONFIG_OTAR
 	if (strcmp(t, "noutc") == 0) {	// noutc: the clock gone (a restart without GPS)
 		view.otar.clock_ok = false;

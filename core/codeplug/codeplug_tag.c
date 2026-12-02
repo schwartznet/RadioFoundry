@@ -9,6 +9,13 @@
 
 #define TAG_PARAMS_MAX	64u	// the longest parameter block this firmware writes (it reads and keeps any length)
 
+#if CONFIG_DMR_CHAN_PRIVACY
+// The fork's per-channel privacy tag hooks (codeplug_tag_priv.c, #included at the bottom where its helpers are defined)
+static void codeplug_tag_apply_priv(uint16_t number, channel_t *ch, const codeplug_tag_t *t);
+static bool codeplug_tag_priv_after_write(uint16_t number, const channel_t *ch, uint8_t action,
+					  const codeplug_tag_t *t, bool *ok);
+#endif
+
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static void wr16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static uint16_t tag_key(uint16_t number) { return (uint16_t)(CODEPLUG_KEY_CH_TAG + number - 1u); }
@@ -192,6 +199,9 @@ void codeplug_tag_apply(uint16_t number, channel_t *ch)
 		ch->aes_opts = n >= 3 ? block[2] : 0;	// a block written before the options byte: all off
 	}
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	codeplug_tag_apply_priv(number, ch, &t);
+#endif
 	ch->rx_only = (t.flags & CODEPLUG_TAG_TX) == 0;
 }
 
@@ -229,6 +239,12 @@ bool codeplug_tag_after_write(uint16_t number, const channel_t *ch, uint8_t acti
 		return codeplug_tag_write(number, ch->name, &aes, params, sizeof params);
 	}
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	bool priv_ok;
+	if (codeplug_tag_priv_after_write(number, ch, action, t, &priv_ok)) {
+		return priv_ok;
+	}
+#endif
 	if (action == CODEPLUG_TAG_W_REMOVE) {
 		return codeplug_tag_remove(number);
 	}
@@ -244,3 +260,8 @@ bool codeplug_tag_after_write(uint16_t number, const channel_t *ch, uint8_t acti
 	codeplug_kv_op_t op = { tag_key(number), (uint16_t)(CODEPLUG_TAG_HDR | CODEPLUG_KV_HEAD), v };
 	return codeplug_kv_write(&op, 1);
 }
+
+#if CONFIG_DMR_CHAN_PRIVACY
+#define CODEPLUG_TAG_PRIV_PART
+#include "codeplug_tag_priv.c"
+#endif

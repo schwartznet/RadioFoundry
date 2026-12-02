@@ -158,6 +158,11 @@ msgid "Radio silence"
 msgstr "Silencio de radio"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_KEY_TYPE_KW_SCR"
+msgid "{KW-SCR (1-32767)|KW-SCR}"
+msgstr "{KW-SCR (1-32767)|KW-SCR}"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_NEEDS_NUMBER_KEYS"
 msgid "Needs number keys"
 msgstr "Necesita teclas numéricas"

@@ -32,6 +32,7 @@
 #endif
 #if CONFIG_DMR_AES
 #include "radio/radio_aes.h"
+#include "radio/radio_priv.h"
 #endif
 #include "radio/beep.h"	// beep_t (beep_play only with CONFIG_BEEP)
 #include "radio/spk_aux.h"
@@ -1903,10 +1904,21 @@ static void dmr_configure(radio_sm_t *sm)
 #endif
 	bool privacy = false;
 #if CONFIG_DMR_PRIVACY
-	privacy = ch->kind != CODEPLUG_KIND_DMR_AES && sm->privacy_type != DMR_PRIVACY_OFF;
-	if (privacy) {
+	// A kind 6/7 channel picks its own scheme and key (channel-modes.md 4); it never takes the radio-wide setting, and
+	// runs clear when it has named no key or the key is gone
+	bool chan_priv = false;
+#if CONFIG_DMR_CHAN_PRIVACY
+	chan_priv = radio_priv_channel(ch);
+	if (chan_priv && radio_priv_configure(ch, &privacy_key)) {
+		privacy = true;
+	}
+#endif
+	if (!privacy && !chan_priv && ch->kind != CODEPLUG_KIND_DMR_AES && sm->privacy_type != DMR_PRIVACY_OFF) {
 		privacy_key.type = (dmrPrivacyType_t)sm->privacy_type;
 		privacy_key.key = sm->privacy_key;
+		privacy = true;
+	}
+	if (privacy) {
 		cfg.privacy = dmrPrivacyCallHook;
 		cfg.privacy_ctx = &privacy_key;
 		cfg.tx_fid = dmrPrivacyFID(privacy_key.type, cfg.tx_fid);
@@ -3404,9 +3416,18 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 	}
 	c.channelKey = h;
 #if CONFIG_DMR_PRIVACY
-	// The voice key is the data key: data is encrypted or held back as the scheme says
-	data_key.type = (dmrPrivacyType_t)sm->privacy_type;
-	data_key.key = sm->privacy_key;
+	// The voice key is the data key: data is encrypted or held back as the scheme says. A kind 6/7 channel uses its
+	// own scheme and key (clear when it has none), never the radio-wide one
+#if CONFIG_DMR_CHAN_PRIVACY
+	if (radio_priv_channel(ch)) {
+		if (!radio_priv_configure(ch, &data_key))
+			data_key.type = DMR_PRIVACY_OFF;	// no key: data goes clear, as the voice does
+	} else
+#endif
+	{
+		data_key.type = (dmrPrivacyType_t)sm->privacy_type;
+		data_key.key = sm->privacy_key;
+	}
 	dmrPrivacyDataConfig(&data_key, &c.privacy);
 #endif
 #if CONFIG_DMR_AES
