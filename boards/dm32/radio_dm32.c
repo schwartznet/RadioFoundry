@@ -77,9 +77,8 @@ static const pa_keyup_cfg_t keyup_cfg[2] = {
 // with these writes on top. Which one the radio has is found at start-up (rf_detect)
 #define RF_PROBE_HZ		145000000u	// in band on both sections
 #define RF_LOCK_MS		20u		// the probe's wait for the lock bit after the tune
-#if CONFIG_TX_220
-#define TX220_CAL_HZ		174000000u	// 220 MHz transmit: the calibration point used (docs/spec/tx-220.md)
-#define TX220_MAX_LEVEL		1u		// ... and the highest power level (L)
+#if CONFIG_TX_EXT
+#define TX_EXT_MAX_LEVEL	1u		// TX past bands: the highest power level (L; docs/spec/tx-ext.md)
 #endif
 #define FD_REG_CSS_A		0x2Eu		// set-up B: two words by the receive sub-audio type
 #define FD_REG_CSS_B		0x2Fu
@@ -534,23 +533,23 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 	if (!board_in_band(hz, true) || rf_unlocked) {
 		return false;
 	}
-#if CONFIG_TX_220
-	// 220-225 MHz (docs/spec/tx-220.md): FM only, past the VHF calibration's last point. The drive is the 174 MHz
-	// point's at the lowest two levels, never more; the FM band byte the VHF one's there
-	bool b220 = tx220_in(hz);
-	if (b220 && mode != RADIO_MODE_FM) {
+#if CONFIG_TX_EXT
+	// TX past bands (docs/spec/tx-ext.md): FM only, past the calibration's points. Drive, FM band byte and modulation
+	// bias from the nearest rated point on the same PA path, at the lowest two levels, never more
+	bool ext = tx_ext_in(hz);
+	if (ext && mode != RADIO_MODE_FM) {
 		return false;
 	}
-	uint32_t cal_hz = b220 ? TX220_CAL_HZ : hz;
+	uint32_t cal_hz = ext ? tx_ext_cal_hz(hz) : hz;
 #else
 	uint32_t cal_hz = hz;
 #endif
 	wake();
 	tx_uhf = hz >= UHF_FROM_HZ;
 	tx_drive = level_drive(cal_hz, power);
-#if CONFIG_TX_220
-	if (b220) {
-		tx_drive = level_drive(cal_hz, power > TX220_MAX_LEVEL ? TX220_MAX_LEVEL : power);
+#if CONFIG_TX_EXT
+	if (ext) {
+		tx_drive = level_drive(cal_hz, power > TX_EXT_MAX_LEVEL ? TX_EXT_MAX_LEVEL : power);
 	}
 #endif
 	if (drive_override != 0u) {
@@ -562,12 +561,12 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 	}
 #endif
 	tx_hz = hz;
-	write_mod_bias(hz);
+	write_mod_bias(cal_hz);
 	// DMR keeps listening on the RX frequency until a burst (burst_on retunes per burst); on a split channel the
 	// synthesizer on the TX frequency here left the radio deaf to the repeater's downlink
 	fd6818_set_freq(&fd, synth_hz(mode == RADIO_MODE_DMR && have_rx ? rx_hz : hz));
-#if CONFIG_TX_220
-	if (b220 && !fd6818_pll_locked(&fd, RF_LOCK_MS)) {
+#if CONFIG_TX_EXT
+	if (ext && !fd6818_pll_locked(&fd, RF_LOCK_MS)) {
 		if (have_rx) {
 			retune(false);	// unlocked past the rated band: nothing keyed, back to receive
 		}

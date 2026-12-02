@@ -21,8 +21,8 @@ static void fork_sample(settings_t *s, uint8_t seed)
 	s->otar_msched = OTAR_SCHED_HOURS | 1u;
 	s->otar_msched_at[2] = 0x77;
 	// Appended after the old layout's 224 bytes: no set of that layout held them (its migration reads them as 0)
-	s->tx220 = 0;
-	memset(s->tx220_reserved, 0, sizeof s->tx220_reserved);
+	s->tx_ext = 0;
+	memset(s->tx_ext_reserved, 0, sizeof s->tx_ext_reserved);
 }
 
 // The newest record of the ring in force: page field and payload length of slot (sector, slot)
@@ -45,7 +45,7 @@ static void test_settings_fork_record(void)
 	sim_flash_create(FLASH_SIZE, &map);
 	boot();
 	fork_sample(&old, 3);
-	old.tx220 = 1;
+	old.tx_ext = 1;
 	*settings_begin() = old;
 	settings_end(0);
 	CHECK(settings_flush());

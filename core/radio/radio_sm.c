@@ -1613,9 +1613,9 @@ static uint8_t tx_check(const radio_sm_t *sm)
 	if (!trunk && !board_in_band(ch->tx_hz, true)) {
 		return TXDENY_BAND;
 	}
-#if CONFIG_TX_220
-	if (!trunk && tx220_in(ch->tx_hz) && ch->mode != RADIO_MODE_FM) {
-		return TXDENY_MODE;	// 220 MHz transmit is FM only (docs/spec/tx-220.md)
+#if CONFIG_TX_EXT
+	if (!trunk && tx_ext_in(ch->tx_hz) && ch->mode != RADIO_MODE_FM) {
+		return TXDENY_MODE;	// TX past bands is FM only (docs/spec/tx-ext.md)
 	}
 #endif
 	if (board_hwopt_pending() != NULL) {

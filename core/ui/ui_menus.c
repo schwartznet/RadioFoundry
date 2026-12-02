@@ -7178,8 +7178,8 @@ static const set_item_t s_advanced[] = {
 #if CONFIG_RX_EXT
 	TOGGLE(TRN(SET_LABEL_RX_PAST_BANDS, "RX past bands"), "extended out of band receive range", UI_SET_RX_EXT),
 #endif
-#if CONFIG_TX_220
-	TOGGLE(TRN(SET_LABEL_TX220, "TX 220 MHz"), "transmit 1.25 m 220 222 band", UI_SET_TX220),
+#if CONFIG_TX_EXT
+	TOGGLE(TRN(SET_LABEL_TX_PAST_BANDS, "TX past bands"), "transmit unlock extended out of band cb 6m 220 range", UI_SET_TX_EXT),
 #endif
 #if CONFIG_REF_TRIM
 	NUMBER(TRN(SET_ROW_FREQ_TRIM, "Freq trim"), "frequency offset reference oscillator calibration ppm",
@@ -7258,9 +7258,9 @@ static bool set_hidden(const set_item_t *s)
 	if (s->type != ST_ACTION && s->id == UI_SET_RX_EXT)
 		return board.rx_ext_count == 0;	// a board with no measured range past its bands
 #endif
-#if CONFIG_TX_220
-	if (s->type != ST_ACTION && s->id == UI_SET_TX220)
-		return !board_tx220_have();
+#if CONFIG_TX_EXT
+	if (s->type != ST_ACTION && s->id == UI_SET_TX_EXT)
+		return !board_tx_ext_have();
 #endif
 	if (s->type != ST_ACTION && s->id == UI_SET_REF_TRIM)
 		return !(feats() & UI_FEAT_REF_TRIM);	// only a radio whose board has the trim

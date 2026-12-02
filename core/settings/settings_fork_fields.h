@@ -72,7 +72,7 @@ uint8_t kp_hash[16];
 // otar_sched and otar_sched_at are. An older record reads none: no key check-in until the next NETCHAN
 uint8_t otar_msched;
 uint8_t otar_msched_at[3];
-// 220 MHz transmit (docs/spec/tx-220.md), appended: 1 while Settings > Advanced > TX 220 MHz is on. An older record
+// TX past bands (docs/spec/tx-ext.md), appended: 1 while Settings > Advanced > TX past bands is on. An older record
 // reads off. Cleared by a factory reset
-uint8_t tx220;
-uint8_t tx220_reserved[3];	// 0
+uint8_t tx_ext;
+uint8_t tx_ext_reserved[3];	// 0
