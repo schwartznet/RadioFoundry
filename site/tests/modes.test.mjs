@@ -341,14 +341,14 @@ test("channel form: the mode list offers the radio's kinds; picking one makes th
 	assert.deepEqual(mode(channelForm(m, t, { features: "FM,DMR" })).options(c).map(([v]) => v), ["fm", "dmr"]);
 	const form = channelForm(m, t, { features: "FM,DMR,P25" });
 	const f = mode(form);
-	assert.deepEqual(f.options(c).map(([v]) => v), ["fm", "dmr", "k2"]);
+	assert.deepEqual(f.options(c).map(([v]) => v), ["fm", "dmr", "p25"]);
 	const work = { ...c };
-	f.set(work, "k2");
+	f.set(work, "p25");
 	assert.equal(work.kind, 2);
 	assert.equal(work.mode, "dmr");
 	assert.equal(work.rxOnly, true, "the record is the stand-in");
 	assert.equal(work.tagTx, true, "transmit allowed carries over");
-	assert.equal(f.get(work), "k2");
+	assert.equal(f.get(work), "p25");
 	// the RX-only box shows the tag's transmit allowed
 	const rxOnly = form.find((x) => x.key === "rxOnly");
 	assert.equal(rxOnly.get(work), false);
@@ -380,8 +380,8 @@ test("channel table: a channel of a kind shows its mode, offers every mode, and 
 	assert.equal(col("mode").format(conv.mode, conv), "P25");
 	assert.equal(col("mode").readOnly, false, "the kind can be changed in the table too");
 	const offered = col("mode").options(conv).map(([v]) => v);
-	assert.ok(["fm", "dmr", "k2", "k3"].every((v) => offered.includes(v)), "FM, DMR and the kinds, with no radio connected");
-	assert.equal(col("mode").get(conv), "k2");
+	assert.ok(["fm", "dmr", "p25", "p25_t"].every((v) => offered.includes(v)), "FM, DMR and the kinds, with no radio connected");
+	assert.equal(col("mode").get(conv), "p25");
 	assert.equal(col("timeslot").readOnly(conv), true);
 	assert.equal(col("contact").readOnly(conv), false);
 	assert.equal(col("rxHz").readOnly(conv), false);

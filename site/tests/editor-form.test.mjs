@@ -93,7 +93,7 @@ test("channel form: a new DMR channel made DMR AES and given a system in the sam
 
 	let saved = null;
 	const form = openForm(channelForm(m, t, { features: "FM,DMR,DMR_AES" }), c, (work) => (saved = work));
-	form.pick("mode", kindName(5));
+	form.pick("privacy", t("editor.enc.aes"));
 	assert.deepEqual(form.choices("k5.id"), ["editor.none"], "no system yet: no key");
 	form.pick("k5.system", "Ops");
 	assert.deepEqual(form.choices("k5.id"), ["editor.none", "3", "7"], "the system's keys, without saving first");
@@ -122,7 +122,7 @@ test("channel form: the AES key list follows a change of system and keeps a key 
 
 	let saved = null;
 	const form = openForm(channelForm(m, t, { features: "FM,DMR,DMR_AES" }), c, (work) => (saved = work));
-	form.pick("mode", kindName(5));
+	form.pick("privacy", t("editor.enc.aes"));
 	form.pick("k5.system", "North");
 	form.pick("k5.id", "2");
 	form.pick("k5.system", "South");

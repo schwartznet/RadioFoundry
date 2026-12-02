@@ -61,24 +61,73 @@ const kindText = (id, t) => {
 	const key = `editor.mode_name.${kindRow(id)?.token}`, s = kindRow(id) ? t(key) : key;
 	return s === key ? kindName(id) : s;
 };
-const modeText = (r, t) => (r.kind ? kindText(r.kind, t) : r.mode === "dmr" ? "DMR" : listenBand(r.rxHz) ? t(`editor.mode.${listenBand(r.rxHz)}`) : "FM");
+// --- Modulation and encryption, split from the single Mode dropdown ---
+// A channel's modulation: fm, dmr (kind 0), or the kind's own (DMR Tier III, P25, P25 Trunking, NXDN). The DMR
+// privacy kinds (AES, KW-SCR, Basic Privacy) are DMR with a cipher chosen in the Encryption column.
+const MOD_KIND = { dmr_t3: 1, p25: 2, p25_t: 3, nxdn: 4 };
+const KIND_MOD = { 1: "dmr_t3", 2: "p25", 3: "p25_t", 4: "nxdn", 5: "dmr", 6: "dmr", 7: "dmr" };
+const channelMod = (r) => (r.kind ? KIND_MOD[r.kind] ?? "dmr" : r.mode);
+const modLabel = (id, t) => (id === "fm" ? "FM" : id === "dmr" ? "DMR" : kindText(MOD_KIND[id], t));
+const setMod = (m, r, id) => (MOD_KIND[id] ? setKind(m, r, MOD_KIND[id]) : setKind(m, r, 0, id));
 
-// A channel's Mode, in its form and in the table: FM, DMR and the kinds offered (modes.js), the channel's own kind too.
-// The value is "fm", "dmr" or "k<kind>"
+// A channel's encryption (DMR only): none, aes, kwscr, bp8 (Motorola 8-bit), bp16 (Anytone 16-bit). BP8/BP16 are the
+// one DMR_BASIC_PRIVACY kind with its key algorithm (Motorola / Anytone), so both keep the same codeplug bytes.
+const ENC_KIND = { 5: "aes", 6: "kwscr" };
+const channelEnc = (r) => (r.kind === 7 ? (r.params?.algorithm === 2 ? "bp16" : "bp8") : ENC_KIND[r.kind] ?? "none");
+const encLabel = (id, t) => (id === "none" ? t("editor.none") : t(`editor.enc.${id}`));
+function setEnc(m, r, id) {
+	if (id === "aes") return setKind(m, r, 5);
+	if (id === "kwscr") return setKind(m, r, 6);
+	if (id === "bp8" || id === "bp16") {
+		setKind(m, r, 7);
+		r.params = { ...r.params, algorithm: id === "bp16" ? 2 : 1 };
+		return;
+	}
+	setKind(m, r, 0, "dmr");
+}
+
+const modeText = (r, t) => {
+	const id = channelMod(r);
+	return id === "fm" && listenBand(r.rxHz) ? t(`editor.mode.${listenBand(r.rxHz)}`) : modLabel(id, t);
+};
+
+// The Mode column: the modulation only (FM, DMR, DMR Tier III, P25, P25 Trunking, NXDN). Value is the modulation id.
 function modeColumn(m, t, features) {
 	const kinds = offeredKinds(m, features);
+	const has = (k) => kinds.some((x) => x.id === k);
 	return {
 		options: (r) => {
-			const out = [["fm", "FM"], ["dmr", "DMR"], ...kinds.map((k) => [`k${k.id}`, kindText(k.id, t)])];
-			if (r?.kind && !kinds.some((k) => k.id === r.kind)) out.push([`k${r.kind}`, kindText(r.kind, t)]);
+			const out = [["fm", "FM"], ["dmr", "DMR"]];
+			for (const [id, k] of Object.entries(MOD_KIND)) if (has(k)) out.push([id, modLabel(id, t)]);
+			const cur = channelMod(r);
+			if (r && !out.some(([v]) => v === cur)) out.push([cur, modLabel(cur, t)]);
 			return out;
 		},
-		get: (r) => (r.kind ? `k${r.kind}` : r.mode),
-		set: (r, v) => {
-			if (v === (r.kind ? `k${r.kind}` : r.mode)) return;
-			if (v.startsWith("k")) setKind(m, r, Number(v.slice(1)));
-			else setKind(m, r, 0, v);
+		get: (r) => channelMod(r),
+		set: (r, v) => { if (v !== channelMod(r)) setMod(m, r, v); },
+	};
+}
+
+// The Privacy column: the method offered for a DMR channel (None, AES-256, Kenwood Scrambler, Basic Privacy BP8/BP16).
+// Named "Privacy", not "Encryption": the scrambler and basic privacy obscure but don't encrypt. Only None on a mode
+// with no method yet. Value is the method id.
+function privacyColumn(m, t, features) {
+	const kinds = offeredKinds(m, features);
+	const has = (k) => kinds.some((x) => x.id === k);
+	return {
+		options: (r) => {
+			const out = [["none", t("editor.none")]];
+			if (channelMod(r) === "dmr") {
+				if (has(5)) out.push(["aes", t("editor.enc.aes")]);
+				if (has(6)) out.push(["kwscr", t("editor.enc.kwscr")]);
+				if (has(7)) out.push(["bp8", t("editor.enc.bp8")], ["bp16", t("editor.enc.bp16")]);
+			}
+			const cur = channelEnc(r);
+			if (r && !out.some(([v]) => v === cur)) out.push([cur, encLabel(cur, t)]);
+			return out;
 		},
+		get: (r) => channelEnc(r),
+		set: (r, v) => { if (v !== channelEnc(r)) setEnc(m, r, v); },
 	};
 }
 const kindMod = (r) => (r.kind ? kindRow(r.kind)?.module ?? null : null);
@@ -193,6 +242,7 @@ export function columns(table, m, t, { features = null } = {}) {
 			num,
 			col("name", "editor.col.name", "text", name(LIMITS.name)(t)),
 			{ ...col("mode", "editor.col.mode", "select", pick), ...modeColumn(m, t, features), readOnly: false, format: (v, r) => modeText(r, t) },
+			{ ...col("privacy", "editor.col.privacy", "select", pick), ...privacyColumn(m, t, features), readOnly: (r) => channelMod(r) !== "dmr", format: (v, r) => encLabel(channelEnc(r), t) },
 			own(col("rxHz", "editor.col.rx", "text", (r, k, v) => {
 				// a simplex channel stays simplex: TX follows RX when they were the same
 				const was = r.rxHz;
@@ -314,6 +364,7 @@ export function channelForm(m, t, { features = null } = {}) {
 	const sfr = (f, label, options) => dmr({ ...sfrField(...f), label: t(label), type: "select", options, show: (r) => r.sfr && !r.kind });
 	const kinds = offeredKinds(m, features);
 	const mode = modeColumn(m, t, features);
+	const priv = privacyColumn(m, t, features);
 	const kindFields = [];
 	for (const k of kinds) {
 		const mod = k.module, on = (r) => r.kind === k.id;
@@ -346,6 +397,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		{ group: t("editor.form.basic") },
 		txt("name", "editor.col.name", name(LIMITS.name)(t)),
 		sel("mode", "editor.col.mode", mode.options, { get: mode.get, set: mode.set }),
+		{ ...sel("privacy", "editor.col.privacy", priv.options, { get: priv.get, set: priv.set }), show: (r) => channelMod(r) === "dmr" },
 		{ type: "note", key: "kindNote", text: (value, w) => (w?.kind && !ownFreqs(w) ? t("editor.modes.freqs_system") : "") },
 		{ ...sel("power", "editor.col.power", () => powerOptions(t)), disabled: noTx },
 		// in a receive-only band TX follows RX, locked (rxFreq); RX Only locks TX where it is
