@@ -37,9 +37,13 @@ CONFIG_RADIO_SILENCE ?= y
 # fengcps editor so codeplugs interoperate (docs/spec/channel-modes.md, dmr-voice.md 5). The keys live in a type-6
 # system's traffic-key list. Needs DMR_PRIVACY (the schemes) and DMR (the records)
 CONFIG_DMR_CHAN_PRIVACY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
+# 220 MHz transmit: Settings > Advanced > TX 220 MHz puts 220-225 MHz in the band table as a transmit band, FM only, at
+# the lowest power levels, refused when the synthesizer doesn't lock (docs/spec/tx-220.md). Off until the user turns it
+# on. Only the DM-32, whose 220 MHz range shares the VHF PA path (hardware-dm32.md 8.5). Needs UI_SETTINGS
+CONFIG_TX_220 ?= $(if $(filter dm32,$(BOARD)),$(CONFIG_UI_SETTINGS),n)
 
-FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY
-FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_220
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_220
 
 # Dependencies
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))
@@ -50,6 +54,7 @@ $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(
 $(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))
 $(if $(and $(call feature_on,OTAR),$(if $(and $(call feature_on,DMR_AES),$(call feature_on,KEY_FILL)),,x)),$(error CONFIG_OTAR=y needs CONFIG_DMR_AES=y and CONFIG_KEY_FILL=y))
 $(if $(and $(call feature_on,DMR_CHAN_PRIVACY),$(if $(and $(call feature_on,DMR),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_DMR_CHAN_PRIVACY=y needs CONFIG_DMR=y and CONFIG_DMR_PRIVACY=y))
+$(if $(and $(call feature_on,TX_220),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_TX_220=y needs CONFIG_UI_SETTINGS=y))
 
 # Derived: key fill runs over the shared packet data code (features.mk's CONFIG_DMR_DATA_CORE)
 ifneq ($(call feature_on,KEY_FILL),)

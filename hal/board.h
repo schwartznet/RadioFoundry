@@ -172,6 +172,7 @@ typedef struct {
 } board_t;
 
 extern const board_t board;
+#include "board_fork.h"	// the fork's board hooks
 
 // The entries of board.bands in force now: the receive-only extension counts only while it is on
 static inline uint8_t board_band_count(void)

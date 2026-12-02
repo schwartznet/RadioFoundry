@@ -22,9 +22,18 @@
 static bool rx_ext_on;
 #endif
 
-static const band_t bands[] = {
+#if CONFIG_TX_220
+#define BANDS_CONST		// the 220 MHz row changes with its setting (board_tx220_set)
+#define BAND_220		2
+#else
+#define BANDS_CONST const
+#endif
+static BANDS_CONST band_t bands[] = {
 	{ 136000000, 174000000, true },
 	{ 400000000, 480000000, true },
+#if CONFIG_TX_220
+	{ 1, 0, false },	// 220-225 MHz while Settings > Advanced > TX 220 MHz is on (docs/spec/tx-220.md), empty until then
+#endif
 #if CONFIG_AM_RX
 	{ 108000000, 136000000, false },	// the air band, AM receive only (docs/spec/airband-and-broadcast.md 3)
 #endif
@@ -149,6 +158,28 @@ const board_t board = {
 	.bcast = &rda5807m_hal,
 #endif
 };
+
+#if CONFIG_TX_220
+bool board_tx220_have(void)
+{
+	return true;
+}
+
+// The radio task reads the row while the UI writes it: a transmit flag never stands over a range it doesn't mean
+void board_tx220_set(bool on)
+{
+	band_t *b = &bands[BAND_220];
+	if (on) {
+		b->lo_hz = TX220_LO_HZ;
+		b->hi_hz = TX220_HI_HZ;
+		b->tx = true;
+	} else {
+		b->tx = false;
+		b->lo_hz = 1;
+		b->hi_hz = 0;
+	}
+}
+#endif
 
 static SemaphoreHandle_t lcdbus;
 

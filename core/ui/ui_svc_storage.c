@@ -281,6 +281,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_RX_EXT:
 		return (SETTINGS_FIELD(cp_flags) & SETTINGS_CP_RX_EXT) != 0;
 #endif
+#if CONFIG_TX_220
+	case UI_SET_TX220:
+		return SETTINGS_FIELD(tx220) != 0;
+#endif
 	case UI_SET_HOTSPOT_AUTO:
 		return SETTINGS_FIELD(hotspot_allowed) != 0;
 	case UI_SET_MIC_GAIN: {
@@ -641,6 +645,15 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		settings_end(hal_millis());
 		radio_req_reload();	// the default squelch is a preference the radio core reads on reload
 		return true;
+#if CONFIG_TX_220
+	case UI_SET_TX220:
+		st = settings_begin();
+		st->tx220 = value != 0 ? 1u : 0u;
+		settings_end(hal_millis());
+		board_tx220_set(value != 0);
+		radio_req_reload();	// channels on 220-225 MHz become transmit, or receive only again
+		return true;
+#endif
 #if CONFIG_RX_EXT
 	case UI_SET_RX_EXT:
 		st = settings_begin();

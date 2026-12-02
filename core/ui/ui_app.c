@@ -2153,6 +2153,12 @@ void ui_apply_setting(uint8_t id, int32_t v)
 			ui_toast(TR(SET_TOAST_RX_PAST_BANDS, "Receive only. Sensitivity not rated"));
 		break;
 #endif
+#if CONFIG_TX_220
+	case UI_SET_TX220:
+		if (v != 0)
+			ui_toast(TR(SET_TOAST_TX220, "FM, low power. Power not rated: check it"));
+		break;
+#endif
 	case UI_SET_BRIGHTNESS: ui_st.brightness = (uint8_t)(v >= 10 && v <= 100 ? v : 100); break;
 	case UI_SET_HINTS: ui_st.hints = v != 0; break;
 	case UI_SET_LARGE_TEXT: ui_st.large_text = v != 0; break;

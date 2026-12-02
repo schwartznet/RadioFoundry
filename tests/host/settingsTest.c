@@ -1005,8 +1005,9 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, kp_salt), 612 },
 		{ offsetof(settings_t, kp_hash), 616 },
 		{ offsetof(settings_t, otar_msched), 632 },	// a member's copy of the rekey schedule (otar.md 44), appended
+		{ offsetof(settings_t, tx220), 636 },	// 220 MHz transmit (tx-220.md), appended
 	};
-	CHECK(sizeof(settings_t) == 636);
+	CHECK(sizeof(settings_t) == 640);
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);

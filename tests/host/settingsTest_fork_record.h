@@ -20,6 +20,9 @@ static void fork_sample(settings_t *s, uint8_t seed)
 	s->zz_flags = SETTINGS_ZZ_SET;
 	s->otar_msched = OTAR_SCHED_HOURS | 1u;
 	s->otar_msched_at[2] = 0x77;
+	// Appended after the old layout's 224 bytes: no set of that layout held them (its migration reads them as 0)
+	s->tx220 = 0;
+	memset(s->tx220_reserved, 0, sizeof s->tx220_reserved);
 }
 
 // The newest record of the ring in force: page field and payload length of slot (sector, slot)
@@ -34,21 +37,22 @@ static void test_settings_fork_record(void)
 	settings_t old, s, d;
 	settings_stats_t st;
 
-	CHECK(SETTINGS_UP_BYTES == 412 && SETTINGS_FORK_BYTES == 224);
+	CHECK(SETTINGS_UP_BYTES == 412 && SETTINGS_FORK_BYTES == 228);
 	CHECK(SETTINGS_UP_PAGES == 2 && SETTINGS_FORK_PAGES == 1);
 
-	// 1. A save: the fork's record first (page 8, its set's page 0 number then the fork's 224 bytes), then upstream's
+	// 1. A save: the fork's record first (page 8, its set's page 0 number then the fork's 228 bytes), then upstream's
 	// two pages as upstream writes them (236 and 176 bytes), page 0 last
 	sim_flash_create(FLASH_SIZE, &map);
 	boot();
 	fork_sample(&old, 3);
+	old.tx220 = 1;
 	*settings_begin() = old;
 	settings_end(0);
 	CHECK(settings_flush());
 	settings_get_stats(&st);
 	unsigned at = st.slot;	// page 0
 	CHECK((slot_field(st.sector, at - 2u) >> SETTINGS_PAGE_SHIFT) == SETTINGS_FORK_PAGE0 &&
-	      slot_n(st.sector, at - 2u) == 4u + 224u);
+	      slot_n(st.sector, at - 2u) == 4u + 228u);
 	CHECK((slot_field(st.sector, at - 1u) >> SETTINGS_PAGE_SHIFT) == 1 && slot_n(st.sector, at - 1u) == 176);
 	CHECK((slot_field(st.sector, at) >> SETTINGS_PAGE_SHIFT) == 0 && slot_n(st.sector, at) == 236);
 	const uint8_t *fr = &sim_flash_data[map.settings_addr + st.sector * STORAGE_SECTOR + (at - 2u) * 256u];

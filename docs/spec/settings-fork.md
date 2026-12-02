@@ -12,7 +12,7 @@ them on the flash.
 
 `settings_t` ends with an anonymous struct holding the fork's fields, so code reads `s->otar` as before.
 `SETTINGS_UP_BYTES` is the offset of the first fork field (412 today): the bytes before it are upstream's part,
-`SETTINGS_FORK_BYTES` (224 today) the fork's. New fork fields are appended to `settings_fork_fields.h` only; new
+`SETTINGS_FORK_BYTES` (228 today) the fork's. New fork fields are appended to `settings_fork_fields.h` only; new
 upstream fields go above the anonymous struct.
 
 ## 2. On the flash
@@ -48,7 +48,7 @@ in the codeplug are kept.
 ## 4. The fields
 
 Offsets are in `settings_t` (RAM). In the record, a field at offset o is in page 8 + (o - 412) / 232, at byte
-4 + (o - 412) % 232 of its payload (after the sequence number). The fields are 224 bytes today, so all of them are in page 8. "A record from before" is a set saved before the field
+4 + (o - 412) % 232 of its payload (after the sequence number). The fields are 228 bytes today, so all of them are in page 8. "A record from before" is a set saved before the field
 existed: the field reads its default. Every field below was appended in order; the rules of
 [settings-store.md](settings-store.md) 3 hold for them too.
 
@@ -65,6 +65,7 @@ existed: the field reads its default. Every field below was appended in order; t
 | OTAR remote silence | Offset 604 `otar_sil` ([otar.md](otar.md) 7.11): bit 0 the user turned Net > Remote silence off (0: a net control may turn radio silence on and off, the default, also in a record from before; cleared again whenever the radio joins or starts a net), bit 1 radio silence is on because a net control turned it on (its SILENCE off may end it; cleared once silence is off). Offsets 605-606 `otar_run` ([otar.md](otar.md) 9, 31; they were reserved, so a record from before reads none): 605 is 1 while this net control holds a next keyset it made itself and its rekey run is open, 606 that keyset's key ID; set when the radio takes the key as its next keyset, cleared at the changeover, by Cancel the change, by leaving, starting or joining a net and by a wipe. A net control that restarts with it set takes the run up again. Offset 607 `otar_wipe_pend` ([otar.md](otar.md) 7.5, 32; it was reserved, so a record from before reads none): the mark of a wipe owed ([zeroize.md](zeroize.md) 4.6), in every build with the wipe: a net control's ZEROIZE or WIPE taken and not yet done, the Nth wrong key PIN's, any wipe under way. Bits 0-1: 1 the keys, 2 the whole radio, 3 the clean-up alone (the keys went, old copies may be left); bits 2-3 zero, anything else there is no mark; bits 4-7 the runs that ended with a flash step failed (was always 0: a mark of 1 or 2 from before reads the same). Saved before the answer goes out; a radio that starts with it set runs what it names, at up to 3 starts whose run fails; cleared by the wipe when every flash step went |
 | key PIN | Offsets 608-631, appended after `otar_sil` (a record from before reads no PIN): `kp_flags` (bit 0 a key PIN is set, bit 1 the settings were lost with keys still stored ([key-pin.md](key-pin.md) 5.1; was reserved: an older record reads 0), bits 2-3 reserved (0), bits 4-7 the consecutive wrong PINs, saturating at 15, kept so a restart doesn't reset the back-off), `kp_wipe` (wipe the keys after this many wrong PINs, 0 off), `kp_reserved[2]` (0), `kp_salt` and `kp_hash[16]`, the first 16 octets of SHA-256 over a label, the MCU's UID, the salt, the PIN's length and the PIN: never the PIN ([key-pin.md](key-pin.md) 2, 5). Cleared by a factory reset and the emergency wipe of keys and codeplug; the keys-only wipe keeps it |
 | OTAR member schedule | Offsets 632-635, appended after the key PIN (a record from before reads none): `otar_msched` and `otar_msched_at[3]`, a member's copy of its net's rekey schedule from the authority's NETCHAN ([otar.md](otar.md) 44), coded as `otar_sched` and `otar_sched_at`. The key check-in goes by it |
+| 220 MHz transmit | Offset 636: `tx220`, 1 while Settings > Advanced > TX 220 MHz is on ([tx-220.md](tx-220.md)), offsets 637-639 `tx220_reserved` (0). A record from before reads off. Cleared by a factory reset |
 
 ## 5. Testing
 

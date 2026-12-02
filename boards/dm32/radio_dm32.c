@@ -77,6 +77,10 @@ static const pa_keyup_cfg_t keyup_cfg[2] = {
 // with these writes on top. Which one the radio has is found at start-up (rf_detect)
 #define RF_PROBE_HZ		145000000u	// in band on both sections
 #define RF_LOCK_MS		20u		// the probe's wait for the lock bit after the tune
+#if CONFIG_TX_220
+#define TX220_CAL_HZ		174000000u	// 220 MHz transmit: the calibration point used (docs/spec/tx-220.md)
+#define TX220_MAX_LEVEL		1u		// ... and the highest power level (L)
+#endif
 #define FD_REG_CSS_A		0x2Eu		// set-up B: two words by the receive sub-audio type
 #define FD_REG_CSS_B		0x2Fu
 // Set-up B on this board, on top of the shared tables: 0x7D (b12:8 receive digital gain 9, the low byte the analog
@@ -530,9 +534,25 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 	if (!board_in_band(hz, true) || rf_unlocked) {
 		return false;
 	}
+#if CONFIG_TX_220
+	// 220-225 MHz (docs/spec/tx-220.md): FM only, past the VHF calibration's last point. The drive is the 174 MHz
+	// point's at the lowest two levels, never more; the FM band byte the VHF one's there
+	bool b220 = tx220_in(hz);
+	if (b220 && mode != RADIO_MODE_FM) {
+		return false;
+	}
+	uint32_t cal_hz = b220 ? TX220_CAL_HZ : hz;
+#else
+	uint32_t cal_hz = hz;
+#endif
 	wake();
 	tx_uhf = hz >= UHF_FROM_HZ;
-	tx_drive = level_drive(hz, power);
+	tx_drive = level_drive(cal_hz, power);
+#if CONFIG_TX_220
+	if (b220) {
+		tx_drive = level_drive(cal_hz, power > TX220_MAX_LEVEL ? TX220_MAX_LEVEL : power);
+	}
+#endif
 	if (drive_override != 0u) {
 		tx_drive = drive_override;
 	}
@@ -546,6 +566,14 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 	// DMR keeps listening on the RX frequency until a burst (burst_on retunes per burst); on a split channel the
 	// synthesizer on the TX frequency here left the radio deaf to the repeater's downlink
 	fd6818_set_freq(&fd, synth_hz(mode == RADIO_MODE_DMR && have_rx ? rx_hz : hz));
+#if CONFIG_TX_220
+	if (b220 && !fd6818_pll_locked(&fd, RF_LOCK_MS)) {
+		if (have_rx) {
+			retune(false);	// unlocked past the rated band: nothing keyed, back to receive
+		}
+		return false;
+	}
+#endif
 	hrc_dac_b_power(true);
 	transmitting = true;
 	rx_gate();	// closed before the FD6818 switches to TX
@@ -568,7 +596,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 		if (bf_cal_valid()) {
 			// The band's calibration byte; without calibration the variant's word stays. The next rx() puts the
 			// band word back (fd6818_set_freq)
-			fd6818_fm_tx_cal(&fd, bf_cal_tx_byte(hz, BF_ROW_REG40));
+			fd6818_fm_tx_cal(&fd, bf_cal_tx_byte(cal_hz, BF_ROW_REG40));
 		}
 		tx_wide = bw == RADIO_BW_25K;
 		hrc7000_set_subtone(&modem, true, c7_tone(tone != NULL ? tone->type : TONE_NONE),

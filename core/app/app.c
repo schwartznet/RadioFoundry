@@ -148,6 +148,9 @@ static __attribute__((noinline)) void startup_init(void)
 		cp->cp_flags &= (uint8_t)~SETTINGS_CP_ACCEPTED;	// "Use anyway" was for the codeplug replaced
 	}
 	codeplug_accept((cp->cp_flags & SETTINGS_CP_ACCEPTED) != 0);
+#if CONFIG_TX_220
+	board_tx220_set(cp->tx220 != 0);	// the same: 220-225 MHz transmit (docs/spec/tx-220.md)
+#endif
 	board_rx_ext_set((cp->cp_flags & SETTINGS_CP_RX_EXT) != 0);	// before the radio core checks the stored VFO against the bands
 	settings_end(hal_millis());
 	codeplug_init();

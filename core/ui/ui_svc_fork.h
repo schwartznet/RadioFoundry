@@ -418,8 +418,10 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // press (1 on), the wrong codes typed while locked before a wipe (0 off, else 3, 5 or 10)
 // UI_SET_SILENCE: radio silence (radio_settings_t.silence, docs/spec/radio-silence.md): 0 off, 1 on
 // UI_SET_KP_WIPE: the key PIN: wipe the keys after this many wrong PINs in a row (key-pin.md 4.1): 0 off, 5, 10
+// UI_SET_TX220: 220 MHz transmit (Settings > Advanced, settings_t.tx220, docs/spec/tx-220.md): 0 off, 1 on
 #define UI_SET_FORK \
-	UI_SET_WIPE_CODE, UI_SET_WIPE_SCOPE, UI_SET_WIPE_CONFIRM, UI_SET_WIPE_TRIES, UI_SET_SILENCE, UI_SET_KP_WIPE,
+	UI_SET_WIPE_CODE, UI_SET_WIPE_SCOPE, UI_SET_WIPE_CONFIRM, UI_SET_WIPE_TRIES, UI_SET_SILENCE, UI_SET_KP_WIPE, \
+	UI_SET_TX220,
 
 // ui_event_kind_t's fork members, after UI_EV_APRS_MESSAGE (ui_svc.h):
 // UI_EV_NET_MOVED: the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to

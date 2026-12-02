@@ -1613,6 +1613,11 @@ static uint8_t tx_check(const radio_sm_t *sm)
 	if (!trunk && !board_in_band(ch->tx_hz, true)) {
 		return TXDENY_BAND;
 	}
+#if CONFIG_TX_220
+	if (!trunk && tx220_in(ch->tx_hz) && ch->mode != RADIO_MODE_FM) {
+		return TXDENY_MODE;	// 220 MHz transmit is FM only (docs/spec/tx-220.md)
+	}
+#endif
 	if (board_hwopt_pending() != NULL) {
 		// Unset, or stored but not applied until a restart: the transmitter may be set up for the wrong hardware
 		return TXDENY_HWOPT;
