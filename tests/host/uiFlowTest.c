@@ -216,6 +216,19 @@ static const flow_t flows[] = {
 	{ "Encrypted only row: toggled and saved", "aeskeys ok 5 ok down down down down down down down ok down", "ok long:ok",
 	  "writes=1 toast=Saved_channel_3 focus=Encrypted_only shows=On", 2, true },
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	// The per-channel privacy row (channel-modes.md 4): shown on a DMR channel once the codeplug holds Kenwood or
+	// Basic Privacy keys; OK steps through them (system / key ID, and the Basic Privacy scheme) and None
+	{ "Privacy row: hidden without keys", "", "ok 5 ok", "screen=channel hides=Privacy", 3, false },
+	{ "Privacy row: none set", "privkeys", "ok 5 ok down down down down down down down",
+	  "screen=channel focus=Privacy shows=None", 10, false },
+	{ "Privacy row: steps to the Kenwood key", "privkeys ok 5 ok down down down down down down down", "ok",
+	  "focus=Privacy shows=4/100", 1, false },
+	{ "Privacy row: steps to the Basic Privacy key", "privkeys ok 5 ok down down down down down down down", "ok ok",
+	  "focus=Privacy shows=4/5 shows=Moto", 2, false },
+	{ "Privacy row: back to none", "privkeys ok 5 ok down down down down down down down", "ok ok ok",
+	  "focus=Privacy shows=None", 3, false },
+#endif
 #if CONFIG_CHANNEL_EDIT
 	// A channel saved from P25 (New from current): P25 and its NAC, no FM or DMR-only rows, talkaround automatic
 	{ "P25 new from current: its rows", "dlmode:p25", "ok 5 up up up ok down down down",

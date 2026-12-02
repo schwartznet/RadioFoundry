@@ -102,6 +102,11 @@ bool ui_svc_save_channel(void);
 // copy of a channel of a kind takes its mode with it (channel-modes.md 2.4). false: a write is still going on, or no
 // codeplug storage in this build
 void ui_svc_next_aes_key(channel_t *ch);
+#if CONFIG_DMR_CHAN_PRIVACY
+// The per-channel privacy key row (channel-modes.md 4): step the channel to the next Kenwood / Basic Privacy key of a
+// type 6 system, or None. Like ui_svc_next_aes_key but for kinds 6/7
+void ui_svc_next_priv_key(channel_t *ch);
+#endif
 bool ui_svc_write_channel(uint16_t number, const channel_t *ch, uint16_t from);
 #if CONFIG_P25 || CONFIG_NXDN
 // A P25 or NXDN channel's own settings, its tag's parameter block (p25-codeplug.md 2, nxdn-codeplug.md 2)

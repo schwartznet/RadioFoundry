@@ -28,6 +28,7 @@
 #endif
 #include "dmr/dmrAes.h"
 #include "dmr/dmrArc4.h"
+#include "dmr/dmrPrivacy.h"
 #include "dmr/dmrDataService.h"
 #include "config.h"
 #include "hal_time.h"
@@ -1413,6 +1414,14 @@ static bool ced_is_nxdn(const channel_t *ch)
 }
 #endif
 
+#if CONFIG_DMR_CHAN_PRIVACY
+// A per-channel privacy channel (channel-modes.md 4): kind 6 Kenwood scrambler or kind 7 Basic Privacy
+static bool ced_is_priv(const channel_t *ch)
+{
+	return ch->kind == CODEPLUG_KIND_DMR_KW_SCR || ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY;
+}
+#endif
+
 // A trunked channel whose system isn't set up (dmr-trunking-codeplug.md 4) is locked out: selecting it says why
 static bool ch_locked(uint16_t num)
 {
@@ -2645,7 +2654,7 @@ static const ui_scr_def_t chlist_screen = {
 // Without CONFIG_CHANNEL_EDIT the rows are read only and OK goes to the channel
 
 enum { CE_NAME, CE_NUMBER, CE_MODE, CE_CODE, CE_RATE, CE_RX, CE_TX, CE_POWER, CE_RX_ONLY, CE_BW, CE_RX_TONE, CE_TX_TONE, CE_VOX,
-       CE_BURST, CE_AES, CE_ENC_ONLY, CE_CC, CE_TS, CE_CONTACT, CE_LIST, CE_ID, CE_DMO, CE_BEEP, CE_ALIAS1, CE_ALIAS2, CE_TOT, CE_SCAN, CE_ECO,
+       CE_BURST, CE_AES, CE_ENC_ONLY, CE_PRIV, CE_CC, CE_TS, CE_CONTACT, CE_LIST, CE_ID, CE_DMO, CE_BEEP, CE_ALIAS1, CE_ALIAS2, CE_TOT, CE_SCAN, CE_ECO,
        CE_ZONES, CE_GO, CE_SHARE, CE_SAVE, CE_SAVE_NEW, CE_COUNT, CE_NONE = 0xFF };
 
 static channel_t ced_ch;		// what the screen shows (the working copy when editing)
@@ -2680,6 +2689,7 @@ static void ced_air_default(uint8_t mode)
 }
 #endif
 static bool ced_keys_available;
+static bool ced_priv_keys_available;	// a type 6 system holds a privacy key the channel editor can offer (kinds 6/7)
 static uint8_t ced_rows[CE_COUNT];
 static uint8_t ced_n;
 
@@ -2842,6 +2852,11 @@ static bool ced_changed(uint8_t r)
 	if (r == CE_ENC_ONLY)
 		return ((ced_ch.aes_opts ^ ced_orig.aes_opts) & CODEPLUG_AES_ENC_ONLY) != 0;
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	if (r == CE_PRIV)
+		return ced_ch.kind != ced_orig.kind || ced_ch.system != ced_orig.system ||
+		       ced_ch.priv_alg != ced_orig.priv_alg || ced_ch.priv_id != ced_orig.priv_id;
+#endif
 #if CONFIG_P25 || CONFIG_NXDN
 	if (r == CE_CODE || r == CE_RATE)
 		return ced_air_changed(r);
@@ -2907,6 +2922,11 @@ static void ced_air_read(uint16_t number, const channel_t *ch)
 	ui_svc_next_aes_key(&first);
 	ced_keys_available = first.kind == CODEPLUG_KIND_DMR_AES;
 #endif
+#if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
+	channel_t priv_first = { 0 };
+	ui_svc_next_priv_key(&priv_first);
+	ced_priv_keys_available = priv_first.kind != CODEPLUG_KIND_NONE;
+#endif
 #if CONFIG_P25 || CONFIG_NXDN
 	const radio_view_t *v = ui_view();
 	bool here = ch->kind == CODEPLUG_KIND_NONE && (v->vfo ? number == 0 : v->channel_number == number);
@@ -2968,6 +2988,15 @@ static void ced_build(void)
 		// Only with a key chosen: the switch is the AES block's
 		if (r == CE_ENC_ONLY && (!CONFIG_DMR_AES || !dmr || into || ced_ch.kind != CODEPLUG_KIND_DMR_AES))
 			continue;
+#if CONFIG_DMR_CHAN_PRIVACY
+		// The per-channel privacy row: on a DMR channel that is kind 6/7 already, or a plain one when keys exist
+		if (r == CE_PRIV && ((!ced_priv_keys_available && !ced_is_priv(&ced_ch)) || !dmr || into ||
+				     (ced_ch.kind && !ced_is_priv(&ced_ch))))
+			continue;
+#else
+		if (r == CE_PRIV)
+			continue;
+#endif
 		bool fm_only = r == CE_BW || r == CE_RX_TONE || r == CE_TX_TONE || r == CE_VOX || r == CE_BURST;
 		bool dmr_only = r >= CE_CC && r <= CE_ALIAS2;
 		bool tone = r == CE_RX_TONE || r == CE_TX_TONE;
@@ -3170,7 +3199,8 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		TRN(WORD_RX_ONLY, "RX only"), TRN(CHAN_LABEL_BANDWIDTH, "Bandwidth"),
 		TRN(CHAN_LABEL_RX_TONE, "RX CTCSS/DCS"), TRN(CHAN_LABEL_TX_TONE, "TX CTCSS/DCS"), TRX(WORD_VOX, "VOX"),
 		TRN(WORD_TONE_BURST, "Tone burst"), TRN(CHAN_AES_KEY, "AES key"),
-		TRN(CHAN_LABEL_ENCRYPTED_ONLY, "Encrypted only"), TRN(CHAN_LABEL_COLOR_CODE, "Color code"),
+		TRN(CHAN_LABEL_ENCRYPTED_ONLY, "Encrypted only"), TRN(SET_ROW_PRIVACY, "Privacy"),
+		TRN(CHAN_LABEL_COLOR_CODE, "Color code"),
 		TRN(LABEL_TIMESLOT, "Timeslot"), TRN(CHAN_LABEL_TX_CONTACT, "TX contact"),
 		TRN(CHAN_LABEL_RX_GROUP_LIST, "RX group list"), TRN(CHAN_LABEL_OWN_ID, "Own ID"),
 		TRN(CHAN_LABEL_DIRECT_MODE, "Direct mode"), TRN(CHAN_LABEL_TALK_PERMIT_BEEPS, "Talk permit beeps"),
@@ -3339,6 +3369,19 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		break;
 	case CE_ENC_ONLY:
 		sb_onoff(&b, ch->aes_opts & CODEPLUG_AES_ENC_ONLY);
+		break;
+#endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	case CE_PRIV:
+		if (ced_is_priv(ch)) {
+			sb_u32(&b, ch->system + 1u, 1);
+			sb_chr(&b, '/');
+			if (ch->priv_alg) sb_u32(&b, ch->priv_id, 1);
+			else sb_chr(&b, '?');
+			// The Mode row names the kind (KW-SCR / DMR BP); here say which Basic Privacy scheme
+			if (ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY)
+				sb_str(&b, ch->priv_alg == DMR_PRIVACY_ANYTONE_BP ? " Anytone" : " Moto");
+		} else sb_str(&b, TR(VALUE_NONE, "None"));
 		break;
 #endif
 	case CE_DMO:
@@ -3787,7 +3830,7 @@ static void chinfo_select(uint16_t i, bool hold)
 	uint8_t r = ced_rows[i];
 	// Going to the channel and its zones change nothing of it; every other row of a channel of a kind, and the rows
 	// that pick a key on any channel, want the key PIN first
-	if (r != CE_GO && r != CE_ZONES && ced_kp_ask(r == CE_AES || r == CE_ENC_ONLY))
+	if (r != CE_GO && r != CE_ZONES && ced_kp_ask(r == CE_AES || r == CE_ENC_ONLY || r == CE_PRIV))
 		return;
 	switch (r) {
 	case CE_NAME: ui_text_open(c->name, CODEPLUG_NAME_LEN); break;
@@ -3868,6 +3911,9 @@ static void chinfo_select(uint16_t i, bool hold)
 		break;
 	}
 	case CE_ENC_ONLY: c->aes_opts ^= CODEPLUG_AES_ENC_ONLY; break;
+#endif
+#if CONFIG_DMR_CHAN_PRIVACY
+	case CE_PRIV: ui_svc_next_priv_key(c); break;
 #endif
 	case CE_DMO: c->dmo = !c->dmo; break;
 	case CE_BEEP: c->no_beep = !c->no_beep; break;
