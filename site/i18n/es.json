@@ -1786,6 +1786,7 @@
  "editor.kwscr.motorola": "Motorola",
  "editor.kwscr.anytone": "Anytone",
  "editor.enc.aes": "AES-256",
+ "editor.enc.adp": "ADP (P25)",
  "editor.enc.kwscr": "Codificador Kenwood (KW-SCR)",
  "editor.enc.bp8": "Privacidad básica (BP8)",
  "editor.enc.bp16": "Privacidad básica (BP16)",

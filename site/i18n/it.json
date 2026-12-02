@@ -1786,6 +1786,7 @@
  "editor.kwscr.motorola": "Motorola",
  "editor.kwscr.anytone": "Anytone",
  "editor.enc.aes": "AES-256",
+ "editor.enc.adp": "ADP (P25)",
  "editor.enc.kwscr": "Scrambler Kenwood (KW-SCR)",
  "editor.enc.bp8": "Privacy di base (BP8)",
  "editor.enc.bp16": "Privacy di base (BP16)",

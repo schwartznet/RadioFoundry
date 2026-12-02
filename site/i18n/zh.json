@@ -1786,6 +1786,7 @@
  "editor.kwscr.motorola": "摩托罗拉",
  "editor.kwscr.anytone": "Anytone",
  "editor.enc.aes": "AES-256",
+ "editor.enc.adp": "ADP (P25)",
  "editor.enc.kwscr": "建伍扰频器 (KW-SCR)",
  "editor.enc.bp8": "基本隐私 (BP8)",
  "editor.enc.bp16": "基本隐私 (BP16)",
