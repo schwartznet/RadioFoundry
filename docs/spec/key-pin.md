@@ -19,7 +19,7 @@ screens, and what can be done from them.
 |---|---|
 | The PIN's hash, set / check / clear, the back-off, settings lost with keys stored (5.1) | `core/keypin/keypin.c` (`keypin.h`; the back-off's times are header only) |
 | At start-up: the look for lost settings (5.1), a wipe owed (4.1) | `core/app/app.c` (`keys_stored`, `keypin_lost_check`, `zeroize_boot`) |
-| Stored | `settings_t.kp_*` (`core/settings/settings.h`, [settings-store.md](settings-store.md) 3) |
+| Stored | `settings_t.kp_*` (`core/settings/settings_fork_fields.h`, [settings-fork.md](settings-fork.md) 4) |
 | For the UI | `core/ui/ui_svc_keypin.c` (`ui_svc_keypin_*`, `ui_svc.h`) |
 | The gates, the unlock and its lifetime | `core/ui/ui_app.c` (`ui_push`, `kp_key`, `kp_open`) |
 | Which screens are guarded, the PIN screen, the Privacy row | `core/ui/ui_menus.c` (`ui_kp_guarded`, `key_pin_screen`) |
@@ -136,7 +136,7 @@ Injected key presses (the debug link) meet the same rule: with it set, guessing 
 | `kp_salt` | 4 | The salt (2) |
 | `kp_hash` | 16 | The hash (2) |
 
-Appended at offsets 608-631 ([settings-store.md](settings-store.md) 3): a record from before reads 0, no PIN. The emergency
+Appended at offsets 608-631 of `settings_t`, in the fork's settings record ([settings-fork.md](settings-fork.md) 4): a record from before reads 0, no PIN. The emergency
 wipe of keys and codeplug clears it (`settings_defaults`). The keys-only wipe and Zeroize all keep it: the radio's
 owner still chose it.
 

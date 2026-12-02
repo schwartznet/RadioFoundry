@@ -406,7 +406,7 @@ why; moved over, it had its keys in seconds). The net therefore has a channel th
 says when the radio is away from it. Net channel alone moves no radio; Move net to channel (7.13) does.
 
 **What it is.** Receive and transmit frequencies, color code and timeslot, and the channel's name for the screen
-(`otar_chan_t`, in the settings record: [settings-store.md](settings-store.md) 3). It is described by those, not by a
+(`otar_chan_t`, in the fork's settings record: [settings-fork.md](settings-fork.md) 4). It is described by those, not by a
 channel number, because radios in a net don't always share a codeplug: a radio is on the net's channel when it is on
 DMR with the same frequencies, color code and timeslot, whatever its channel is called there. The talkgroup isn't part
 of it: the messages to one radio don't use one. The name is the net control's, so the screen says what its user calls it.
@@ -844,13 +844,13 @@ as a time of day.
 
 | Part | What it does |
 |---|---|
-| Key pair | `settings_t.otar_net` (page 2 of the settings record, [settings-store.md](settings-store.md)): the net ID, this radio's rank, flags and its X25519 private key. Made from the randomness pool the first time the radio joins, adds a member or starts a net. The public key is worked out from it when needed. The emergency wipe of the keys clears it with them |
+| Key pair | `settings_t.otar_net` (the fork's settings record, [settings-fork.md](settings-fork.md) 4): the net ID, this radio's rank, flags and its X25519 private key. Made from the randomness pool the first time the radio joins, adds a member or starts a net. The public key is worked out from it when needed. The emergency wipe of the keys clears it with them |
 | Roster | Codeplug records 0x1E00-0x1E3F ([channel-modes.md](channel-modes.md) 3), 37 octets each: DMR ID (3), rank (1), flags (1), public key (32). Public: it may be shared with the codeplug |
 | Joining | A key fill session ([key-fill.md](key-fill.md)) where both radios use their key pair instead of a fresh one: the six-digit code the users compare authenticates the two public keys themselves. The net control sends payload class 3 (5 octets: 3, net ID, its rank, 0). The new member stores the net control in its roster and the net in its settings, and answers DONE with its own public key's fingerprint; the net control stores the member in its roster only when that fingerprint is the key the session used. A radio receiving a key (not joining) refuses class 3, and a joining radio refuses classes 1 and 2 |
 | UKEK | `otar_pair_keys` (`core/otar/otar_crypto.c`): X25519 of the two key pairs, HKDF-SHA-256 with salt "RFOTAR1", the net ID and both DMR IDs (lower first), expanded to the UKEK and the MAC key (5). Both sides get the same. Used by phase 3's REKEY |
 | Crypto | AES-256 decryption (FIPS-197), AES key wrap and unwrap (RFC 3394), AES-256-CMAC (NIST SP 800-38B), checked against those documents' vectors (`otarCryptoTest`) |
 | UI | Tools > Keys > 6 Net. Not in a net: Start a net (this radio net control 1; random key presses first), Join a net (key fill's receiver). In a net: Members (each DMR ID, "NC" and its rank, and the fingerprint), Add a member (net control only: the member's DMR ID, then key fill's sender), Leave the net (the roster cleared, the key pair kept). The info line: the net ID and this radio's role, and its fingerprint |
-| Settings record | Now 3 pages (508 octets); the tests' page arithmetic follows `SETTINGS_PAGES` |
+| Settings record | The fork's own record (224 octets, page 8), apart from upstream's pages ([settings-fork.md](settings-fork.md)); the tests' page arithmetic follows `SETTINGS_UP_PAGES` and `SETTINGS_FORK_PAGES` |
 | Size | Phases 1 and 2 together: see [feature-matrix.md](../feature-matrix.md) |
 
 Not in phase 2: the roster isn't sent to other members (each member knows only its net control); rekeying over the
@@ -2103,7 +2103,7 @@ one-receiver handheld. So each member knows the net's schedule and goes to fetch
 to every member at the join (the join's roster run), after every Send member list, and after every HELLO the authority
 answers, so a member learns the schedule at the join and has it checked at every key request; a new schedule set on
 net control 1 goes to every member at once in a channel-only run (as Net channel's), else at their next HELLO. A
-member keeps it in `settings_t.otar_msched`, `otar_msched_at` (settings-store.md 3; saved only when it changed, so the
+member keeps it in `settings_t.otar_msched`, `otar_msched_at` (settings-fork.md 4; saved only when it changed, so the
 NETCHAN after every answer costs no flash). The 43-octet NETCHAN of an older net control is still taken: the member
 keeps the schedule it has. An older member drops the 47-octet one, so every radio of a net needs this build.
 

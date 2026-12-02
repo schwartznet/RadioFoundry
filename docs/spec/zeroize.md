@@ -52,7 +52,7 @@ debug link's read window, the CPS shim's area 1 reads) and knows the format abov
 keeps the code from being read at a glance, nothing more. The keys the wipe protects sit in the same flash in plain
 text (settings-store.md 3.1), so the code is no weaker than what it guards.
 
-**Where.** In the settings store (settings-store.md 3, `zz_*` fields), not the codeplug. A codeplug is a file people
+**Where.** In the settings store (the fork's record, settings-fork.md 4, `zz_*` fields), not the codeplug. A codeplug is a file people
 copy, share and load into other radios: a wipe code in it would travel with every copy (and its hash with it), and a
 radio loaded with a group's codeplug would take a code its owner never chose. The settings store stays with the radio.
 For the same reason the Codeplug Editor has no wipe code field: the editor writes codeplugs.
