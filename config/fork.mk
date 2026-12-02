@@ -35,8 +35,10 @@ CONFIG_RADIO_SILENCE ?= y
 # per-channel DMR voice privacy: a channel picks its own scheme and key (Kenwood 15-bit scrambler, kind 6; Motorola /
 # Anytone Basic Privacy, kind 7) instead of only the radio-wide Settings > Privacy, matching commercial radios and the
 # fengcps editor so codeplugs interoperate (docs/spec/channel-modes.md, dmr-voice.md 5). The keys live in a type-6
-# system's traffic-key list. Needs DMR_PRIVACY (the schemes) and DMR (the records)
-CONFIG_DMR_CHAN_PRIVACY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
+# system's traffic-key list. Needs DMR_PRIVACY (the schemes) and DMR (the records). Off by default on the MD-UV380,
+# whose flash it doesn't fit (760 bytes; the board has OTAR off for the same reason): CONFIG_DMR_CHAN_PRIVACY=y there
+# needs room made first
+CONFIG_DMR_CHAN_PRIVACY ?= $(if $(filter mduv380,$(BOARD)),n,$(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n))
 # 220 MHz transmit: Settings > Advanced > TX 220 MHz puts 220-225 MHz in the band table as a transmit band, FM only, at
 # the lowest power levels, refused when the synthesizer doesn't lock (docs/spec/tx-220.md). Off until the user turns it
 # on. Only the DM-32, whose 220 MHz range shares the VHF PA path (hardware-dm32.md 8.5). Needs UI_SETTINGS
