@@ -33,6 +33,9 @@ MCU_DEFS += -DGFX_FB_BYTES=$(DM32_FB_BYTES)u
 CONFIG_NET_USRP ?= n
 # VOX reads the microphone level through hal_power_t.mic_level, which this board doesn't have yet
 CONFIG_VOX ?= n
+# Fork: no Spanish on the DM-32 in any preset (the user's rule for the fork; Off Grid already leaves it out). With
+# the fork's features every other switch on, the Full preset was 4.9 KB over the flash with it (about 28 KB)
+CONFIG_LANG_ES ?= n
 # The platform's three TCP connections; a fourth costs about 1.4 KB of main RAM. ci's maximal configuration has
 # every switch but USB and USB_NETWORK (platform/hrc7000/config.mk), and NAND_STORAGE (below), and keeps about
 # 520 B free
