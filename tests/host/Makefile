@@ -141,6 +141,13 @@ nxdnScrambleTest: nxdnScrambleTest.c $(CORE)/nxdn/nxdn_scramble.c $(CORE)/nxdn/n
 run: run-nxdn-scramble
 run-nxdn-scramble: nxdnScrambleTest
 	./nxdnScrambleTest
+
+TESTS   += radioPrivTest
+radioPrivTest: radioPrivTest.c $(CORE)/radio/radio_priv.c $(CORE)/radio/radio_priv.h $(CORE)/dmr/dmrPrivacy.c
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -o $@ radioPrivTest.c $(CORE)/radio/radio_priv.c $(CORE)/dmr/dmrPrivacy.c $(CORE)/dmr/ambe/ambeFec.c
+run: run-radio-priv
+run-radio-priv: radioPrivTest
+	./radioPrivTest
 .PHONY: run-nxdn-scramble
 nxdnTest: nxdnTest.c $(NXDN) $(wildcard $(CORE)/nxdn/*.h) $(CORE)/air/air_framer.c $(FEC) $(CORE)/dmr/ambe/ambeFec.c
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ nxdnTest.c $(NXDN) $(CORE)/air/air_framer.c $(FEC) $(CORE)/dmr/ambe/ambeFec.c

@@ -3432,7 +3432,7 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 	// own scheme and key (clear when it has none), never the radio-wide one
 #if CONFIG_DMR_CHAN_PRIVACY
 	if (radio_priv_channel(ch)) {
-		if (!radio_priv_configure(ch, &data_key))
+		if (!radio_priv_configured(ch, &data_key))	// every tick: the voice setup's lookup, not the flash
 			data_key.type = DMR_PRIVACY_OFF;	// no key: data goes clear, as the voice does
 	} else
 #endif
