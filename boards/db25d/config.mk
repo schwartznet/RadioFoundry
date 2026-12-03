@@ -7,6 +7,8 @@
 # window (memory.ld). The switches that are off are listed below; USB, PPP and TCP_CONNS follow the platform
 # (platform/hrc7000/config.mk)
 # The core's storage over RadioFoundry's NAND block range (hardware-db25d.md 6.6)
+# Fork: English-only, as the other fork boards (the user's rule for the fork)
+CONFIG_LANG_ES ?= n
 CONFIG_NAND_STORAGE ?= y
 # DMR (hardware-db25d.md 4.5, 9): receive and transmit checked on the SDR bench. Voice needs the codec merged (8). With
 # it the hotspot (the MMDVM host port on UART1) is on: simplex whole calls through the same per-burst TX path as a call
