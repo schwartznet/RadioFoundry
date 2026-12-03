@@ -112,9 +112,15 @@ function modeColumn(m, t, features) {
 	};
 }
 
-// The Privacy column: the method offered for a DMR channel (None, AES-256, Kenwood Scrambler, Basic Privacy BP8/BP16).
-// Named "Privacy", not "Encryption": the scrambler and basic privacy obscure but don't encrypt. Only None on a mode
-// with no method yet. Value is the method id.
+// The Privacy column: for a DMR channel the method (None, AES-256, Kenwood Scrambler, Basic Privacy BP8/BP16); for a P25
+// channel the key it transmits with (None, or a key from a P25 key system, shown by its ID and the key's algorithm, ADP
+// or AES-256). Named "Privacy", not "Encryption": the scrambler and basic privacy obscure but don't encrypt. Only None
+// on a mode with no method or no key yet. The value is the method id (DMR) or the chosen key record (P25).
+const p25Kid = (id) => id.toString(16).toUpperCase().padStart(4, "0");
+const p25AlgShort = (alg) => (alg === 0x84 ? "AES-256" : "ADP");	// 0x84 AES-256, else ADP (0xAA)
+const p25KeyOf = (r) => (r.system?.trafficKeys ?? []).find((k) => k.id === r.params?.keyId) ?? null;
+const p25Systems = (m) => (m.systems ?? []).filter((s) => s.type === 2);
+const p25HasKeys = (m) => p25Systems(m).some((s) => (s.trafficKeys ?? []).length);
 function privacyColumn(m, t, features) {
 	const kinds = offeredKinds(m, features);
 	const has = (k) => kinds.some((x) => x.id === k);
@@ -125,13 +131,38 @@ function privacyColumn(m, t, features) {
 				if (has(5)) out.push(["aes", t("editor.enc.aes")]);
 				if (has(6)) out.push(["kwscr", t("editor.enc.kwscr")]);
 				if (has(7)) out.push(["bp8", t("editor.enc.bp8")], ["bp16", t("editor.enc.bp16")]);
+				const cur = channelEnc(r);
+				if (r && !out.some(([v]) => v === cur)) out.push([cur, encLabel(cur, t)]);
+			} else if (channelMod(r) === "p25") {
+				// its system's keys, and every other P25 key system's: picking a key sets the channel's system too
+				const multi = p25Systems(m).length > 1;
+				for (const s of p25Systems(m))
+					for (const k of s.trafficKeys ?? [])
+						out.push([k, `${multi ? `${s.name}: ` : ""}${p25Kid(k.id)} (${p25AlgShort(k.alg)})`]);
+				const cur = p25KeyOf(r);
+				if (cur && !out.some(([v]) => v === cur)) out.push([cur, `${p25Kid(cur.id)} (${p25AlgShort(cur.alg)})`]);
 			}
-			const cur = channelEnc(r);
-			if (r && !out.some(([v]) => v === cur)) out.push([cur, encLabel(cur, t)]);
 			return out;
 		},
-		get: (r) => channelEnc(r),
-		set: (r, v) => { if (v !== channelEnc(r)) setEnc(m, r, v); },
+		get: (r) => (channelMod(r) === "p25" ? (p25KeyOf(r) ?? "none") : channelEnc(r)),
+		set: (r, v) => {
+			if (channelMod(r) === "p25") {
+				const params = { ...r.params };
+				if (v == null || v === "none") {
+					delete params.keyId;
+					delete params.keyAlg;
+				} else {
+					const sys = p25Systems(m).find((s) => (s.trafficKeys ?? []).includes(v));
+					if (sys) r.system = sys;
+					params.keyId = v.id;
+					if (v.alg === 0x84) params.keyAlg = 0x84;
+					else delete params.keyAlg;
+				}
+				r.params = params;
+				return;
+			}
+			if (v !== channelEnc(r)) setEnc(m, r, v);
+		},
 	};
 }
 const kindMod = (r) => (r.kind ? kindRow(r.kind)?.module ?? null : null);
@@ -246,7 +277,7 @@ export function columns(table, m, t, { features = null } = {}) {
 			num,
 			col("name", "editor.col.name", "text", name(LIMITS.name)(t)),
 			{ ...col("mode", "editor.col.mode", "select", pick), ...modeColumn(m, t, features), readOnly: false, format: (v, r) => modeText(r, t) },
-			{ ...col("privacy", "editor.col.privacy", "select", pick), ...privacyColumn(m, t, features), readOnly: (r) => channelMod(r) !== "dmr", format: (v, r) => encLabel(channelEnc(r), t) },
+			{ ...col("privacy", "editor.col.privacy", "select", pick), ...privacyColumn(m, t, features), readOnly: (r) => !(channelMod(r) === "dmr" || (channelMod(r) === "p25" && p25HasKeys(m))), format: (v, r) => encLabel(channelEnc(r), t) },
 			own(col("rxHz", "editor.col.rx", "text", (r, k, v) => {
 				// a simplex channel stays simplex: TX follows RX when they were the same
 				const was = r.rxHz;
