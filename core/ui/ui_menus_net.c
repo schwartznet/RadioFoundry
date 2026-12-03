@@ -1329,13 +1329,14 @@ static void members_select(uint16_t i, bool hold)
 // A member's actions (otar.md 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio. Its
 // rank (net control 1 only), revoke it, wipe its keys, ask which keys it holds (INVENTORY) and where it is (LOCATE),
 // wipe the whole radio (WIPE), its radio silence on or off (SILENCE), and a silent revoke: the body shows the answers
-// Edit name (otar.md 45), last so no row moves: the senior net control names a member, this radio too (its own row's
-// only one); on the text screen, so only with it
-enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE,
+// Edit name (otar.md 45) first: the senior net control names a member, this radio too (its own row's only one); on
+// the text screen, so only with it. First, not last: the answers above the rows (its key, silence, location) pushed a
+// last row below the screen on the DM-32 (found on the bench, 2026-12-03: no Edit name to see, though 9 opened it)
+enum {
 #if CONFIG_CHANNEL_EDIT
        NM_NAME,
 #endif
-       NM_ROWS };
+       NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
 // radio leaves the net) and Wipe the radio: a held OK (otar_ask_key). Found on the bench: a single stray press sent a
@@ -1393,14 +1394,14 @@ static uint16_t nm_row(uint16_t i)
 
 static void nm_item(uint16_t at, ui_item_t *it)
 {
-	static const tr_id_t names[] = { TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
-					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
-					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
-					 TRN(NM_SREVOKE, "Silent revoke"),
+	static const tr_id_t names[] = {
 #if CONFIG_CHANNEL_EDIT
 					 TRN(NM_NAME, "Edit name"),
 #endif
-	};
+					 TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
+					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
+					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
+					 TRN(NM_SREVOKE, "Silent revoke") };
 	_Static_assert(sizeof names / sizeof names[0] == NM_ROWS, "a label per row");
 	uint16_t i = nm_row(at);
 	uint32_t id = 0;

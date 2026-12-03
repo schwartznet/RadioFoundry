@@ -2177,8 +2177,7 @@ everywhere it is listed: the roster (Net > Roster), its own screen, Rekey status
 Until it is named, a member is its DMR ID, so nothing changes for a net that names nobody.
 
 **Who names.** The senior net control (the authority, 10: net control 1, or after a take over the best-ranked net
-control left), as it alone gives ranks. On it, Net > Roster, a member, 9 Edit name (the last row, so no other row
-moves); its own row has Edit name alone (a member's own row has nothing else to do). Edit name also opens from Rekey
+control left), as it alone gives ranks. On it, Net > Roster, a member, 1 Edit name; its own row has Edit name alone (a member's own row has nothing else to do). Edit name also opens from Rekey
 status and Roll call: OK on a member there opens the same screen. The radio's text screen (the channel editor's: keys
 cycle letters, # switches ABC/123/abc, Back deletes) starts from the name it has, empty while it has none (a name is
 typed, not 7 digits deleted first). OK sends it ("Name sent to the net"); an empty name names it back to its DMR ID;
@@ -2231,6 +2230,12 @@ radio of the net with this build.
 **Not covered.** Two radios can be given the same name. A name isn't shown on the voice screen for a call (the
 contact list's names are; a net's names are the roster's).
 
+**Edit name is the first row (found on the bench, 2026-12-03).** As first built it was the last, row 9, so no other row
+moved. But the member screen puts the member's answers above its rows (its key, radio silence, its location), and with
+them row 9 was below the bottom of the DM-32's screen: the user saw no Edit name, though 9 still opened it. It is row 1
+now, where no answer pushes it off, and the others moved down one: 2 Rank, 3 Revoke, 4 Zeroize, 5 Key inventory,
+6 Locate, 7 Sanitize, 8 Radio silence, 9 Silent revoke.
+
 Tests: `otarEngineTest` `test_names` (the names allowed: 10 letters, digits and spaces, no punctuation; a member is its
 DMR ID by default, Send roster in the 55-octet form; names that aren't one, a radio not on the roster; named on the net
 control and sent at once in the 65-octet form, the entry
@@ -2240,7 +2245,8 @@ Leave clears the names; a rename during an open rekey run, sent between its REKE
 same again held with nothing written, the 55-octet form keeps the name, new members with and without names, named
 back to the DMR ID, punctuation not answered; a backup net control's name not taken), `otarCryptoTest` (the 65-octet
 round trip, 10 characters, an empty name, a control character and punctuation refused, other lengths), `zeroizeTest` (the
-keys-only wipe erases the names), `uiFlowTest` (Edit name the last row, the text screen, a name sent and shown on the
+keys-only wipe erases the names), `uiFlowTest` (the text screen, a name sent and shown on the
 member's screen, in the roster and on the location screen, punctuation refused, starting from the name, empty back to the DMR ID, Back keeping it, a trailing space
-dropped, the net control naming itself, a backup told first, edited from Rekey status and from Roll call; a backup's
+dropped, the net control naming itself, a backup told first, edited from Rekey status and from Roll call; Edit name the
+first row and on screen under a member's answers (it fails with Edit name last again); a backup's
 own row still has nothing). Each check fails with its line taken out or changed (36 changes tried).
