@@ -35,10 +35,10 @@ CONFIG_RADIO_SILENCE ?= y
 # per-channel DMR voice privacy: a channel picks its own scheme and key (Kenwood 15-bit scrambler, kind 6; Motorola /
 # Anytone Basic Privacy, kind 7) instead of only the radio-wide Settings > Privacy, matching commercial radios and the
 # fengcps editor so codeplugs interoperate (docs/spec/channel-modes.md, dmr-voice.md 5). The keys live in a type-6
-# system's traffic-key list. Needs DMR_PRIVACY (the schemes) and DMR (the records). Off by default on the MD-UV380,
-# whose flash it doesn't fit (760 bytes; the board has OTAR off for the same reason): CONFIG_DMR_CHAN_PRIVACY=y there
-# needs room made first
-CONFIG_DMR_CHAN_PRIVACY ?= $(if $(filter mduv380,$(BOARD)),n,$(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n))
+# system's traffic-key list. Needs DMR_PRIVACY (the schemes) and DMR (the records). On wherever both are on. It was
+# off on the MD-UV380 for flash (about 1 KB); the English-only build (CONFIG_LANG_ES=n, commit 894f5397b) freed ~34 KB,
+# so it now fits there too with ~29 KB to spare.
+CONFIG_DMR_CHAN_PRIVACY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
 # TX past bands: Settings > Advanced > TX past bands lets the radio transmit on 16-65, 174-400 and 480-1000 MHz (never
 # the broadcast or air band), FM only, at the lowest power levels, refused when the synthesizer doesn't lock; and
 # RX past bands reaches 1 GHz (docs/spec/tx-ext.md). Off until the user turns it on. Only the DM-32 (its FD6818 tunes
