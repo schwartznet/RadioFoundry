@@ -30,6 +30,8 @@
 #define P25_CP_CONV_ENC_LEN	8u	// with the algorithm (offset 5) and the key ID (6, 2 octets)
 #define P25_CP_ALG_ADP		0xAAu	// the algorithm IDs a channel can name: ADP (RC4, 5-octet key)
 #define P25_CP_ADP_KEY_LEN	5u
+#define P25_CP_ALG_AES256	0x84u	// AES-256 (OFB, 32-octet key)
+#define P25_CP_AES256_KEY_LEN	32u
 enum { P25_SQUELCH_NORMAL, P25_SQUELCH_SELECTIVE };
 typedef struct {
 	uint16_t rx_nac;	// P25_NAC_ANY: every NAC

@@ -24,7 +24,7 @@ static void call_start(p25_call_rx_t *c, const p25_rx_unit_t *u, bool late)
 // The key of the call's algorithm and key ID, from the sink, when they came in or changed
 static void call_key(p25_call_rx_t *c)
 {
-	c->call.keyed = c->call.algid == P25_ALGID_ADP && c->sink->key &&
+	c->call.keyed = p25_algid_runs(c->call.algid) && c->sink->key &&
 			c->sink->key(c->call.algid, c->call.kid, c->key, c->ctx);
 	if (!c->call.keyed)
 		p25_crypt_wipe(c->key, sizeof c->key);
@@ -193,7 +193,7 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 			c->stats.voice_bad++;
 #if CONFIG_P25_ADP
 		if (dec) {
-			p25_adp_crypt(c->rc4, c->key, c->mi, p25_crypt_voice_at(ldu2, n), imbe, P25_IMBE_BYTES);
+			p25_voice_crypt(c->call.algid, c->rc4, c->key, c->mi, p25_crypt_voice_at(ldu2, n), imbe, P25_IMBE_BYTES);
 			c->stats.voice_dec++;
 		}
 #endif
@@ -275,7 +275,7 @@ static void tx_unit(p25_call_tx_t *t, uint8_t state)
 #if CONFIG_P25_ADP
 		// The low speed data is encrypted with the voice (the schedule's two octets in each LDU)
 		if (t->algid != P25_ALGID_CLEAR)
-			p25_adp_crypt(t->rc4, t->key, t->mi, p25_crypt_lsd_at(state == TX_LDU2), lsd, sizeof lsd);
+			p25_voice_crypt(t->algid, t->rc4, t->key, t->mi, p25_crypt_lsd_at(state == TX_LDU2), lsd, sizeof lsd);
 #endif
 		p25_ldu_lsd_put(t->unit, lsd);
 	} else if (state == TX_TERM) {
@@ -303,11 +303,11 @@ void p25_call_tx_begin(p25_call_tx_t *t, uint16_t nac, const p25_lc_t *lc, uint8
 }
 
 #if CONFIG_P25_ADP
-void p25_call_tx_encrypt(p25_call_tx_t *t, uint16_t kid, const uint8_t key[P25_ADP_KEY_BYTES], const uint8_t mi[P25_MI_BYTES])
+void p25_call_tx_encrypt(p25_call_tx_t *t, uint8_t algid, uint16_t kid, const uint8_t key[P25_KEY_BYTES_MAX], const uint8_t mi[P25_MI_BYTES])
 {
-	t->algid = P25_ALGID_ADP;
+	t->algid = algid;
 	t->kid = kid;
-	memcpy(t->key, key, P25_ADP_KEY_BYTES);
+	memcpy(t->key, key, P25_KEY_BYTES_MAX);
 	memcpy(t->mi, mi, P25_MI_BYTES);
 	// The link control's service options say the voice is protected (bit 6 of octet 2, group and unit calls alike),
 	// as other makes' radios send it
@@ -363,7 +363,7 @@ void p25_call_tx_voice(p25_call_tx_t *t, const uint8_t imbe[P25_IMBE_BYTES])
 		uint8_t enc[P25_IMBE_BYTES];
 
 		memcpy(enc, imbe, sizeof enc);
-		p25_adp_crypt(t->rc4, t->key, t->mi, p25_crypt_voice_at(t->state == TX_LDU2, t->nvoice), enc, sizeof enc);
+		p25_voice_crypt(t->algid, t->rc4, t->key, t->mi, p25_crypt_voice_at(t->state == TX_LDU2, t->nvoice), enc, sizeof enc);
 		p25_ldu_voice_put(t->unit, t->nvoice, enc);
 	} else
 #endif

@@ -179,9 +179,9 @@ typedef struct {
 	void (*voice)(const uint8_t imbe[P25_IMBE_BYTES], uint8_t errs, void *ctx);
 	void (*end)(void *ctx);				// a terminator, or the signal is gone
 #if CONFIG_P25_ADP
-	// The traffic key of an encrypted call's algorithm and key ID (P25_ADP_KEY_BYTES for ADP): false, none. Called
-	// when a call's algorithm or key ID comes in or changes. NULL: no keys
-	bool (*key)(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx);
+	// The traffic key of an encrypted call's algorithm and key ID (P25_ADP_KEY_BYTES for ADP, P25_AES256_KEY_BYTES
+	// for AES-256): false, none. Called when a call's algorithm or key ID comes in or changes. NULL: no keys
+	bool (*key)(uint8_t algid, uint16_t kid, uint8_t key[P25_KEY_BYTES_MAX], void *ctx);
 #endif
 #if CONFIG_P25_TRUNK
 	// Every unit taken, before the call layer reads it (NULL: none). Trunking signaling goes only here
@@ -206,7 +206,7 @@ typedef struct {
 	p25_call_stats_t stats;
 #if CONFIG_P25_ADP
 	// The encrypted call in hand: its key (call.keyed), the MI of the superframe the next LDU belongs to
-	uint8_t key[P25_ADP_KEY_BYTES];
+	uint8_t key[P25_KEY_BYTES_MAX];
 	uint8_t mi[P25_MI_BYTES];
 	bool mi_ok;		// mi is known
 	bool lfsr_ok;		// this call's MIs followed the LFSR once: a lost encryption sync is stepped over
@@ -231,7 +231,7 @@ typedef struct {
 #if CONFIG_P25_ADP
 	uint8_t algid;		// P25_ALGID_CLEAR, or P25_ALGID_ADP with key and kid
 	uint16_t kid;
-	uint8_t key[P25_ADP_KEY_BYTES];
+	uint8_t key[P25_KEY_BYTES_MAX];
 	uint8_t mi[P25_MI_BYTES];	// the superframe in hand's
 	uint8_t rc4[256];	// scratch
 #endif
@@ -240,9 +240,9 @@ typedef struct {
 
 void p25_call_tx_begin(p25_call_tx_t *t, uint16_t nac, const p25_lc_t *lc, uint8_t ss);
 #if CONFIG_P25_ADP
-// Right after begin: the transmission is encrypted with ADP under key (key ID kid), its first superframe's MI mi (the
-// header is made again with them)
-void p25_call_tx_encrypt(p25_call_tx_t *t, uint16_t kid, const uint8_t key[P25_ADP_KEY_BYTES], const uint8_t mi[P25_MI_BYTES]);
+// Right after begin: the transmission is encrypted with algid (P25_ALGID_ADP or P25_ALGID_AES256) under key (key ID
+// kid), its first superframe's MI mi (the header is made again with them)
+void p25_call_tx_encrypt(p25_call_tx_t *t, uint8_t algid, uint16_t kid, const uint8_t key[P25_KEY_BYTES_MAX], const uint8_t mi[P25_MI_BYTES]);
 #endif
 // The symbols that can go out now: n of t->unit from symbol *first. 0: waiting for a voice frame, or done
 uint16_t p25_call_tx_ready(const p25_call_tx_t *t, uint16_t *first);

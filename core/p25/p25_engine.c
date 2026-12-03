@@ -101,7 +101,7 @@ static void on_end(void *ctx)
 }
 
 #if CONFIG_P25_ADP
-static bool on_key(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx)
+static bool on_key(uint8_t algid, uint16_t kid, uint8_t key[P25_KEY_BYTES_MAX], void *ctx)
 {
 	p25_engine_t *e = ctx;
 
@@ -227,11 +227,12 @@ bool p25_engine_tx_prepare(p25_engine_t *e)
 		return false;
 	if (air_session_tx_state(&e->session) == AIR_TX_IDLE) {
 #if CONFIG_P25_ADP
-		uint8_t key[P25_ADP_KEY_BYTES], mi[P25_MI_BYTES], seed[32];
+		uint8_t key[P25_KEY_BYTES_MAX], mi[P25_MI_BYTES], seed[32];
 		bool enc = e->cfg.tx_algid != 0 && e->cfg.tx_algid != P25_ALGID_CLEAR;
 
-		// An encrypted channel sends nothing in the clear: without its key, no transmission
-		if (enc && (e->cfg.tx_algid != P25_ALGID_ADP || e->hooks.key == NULL || e->hooks.mi_seed == NULL ||
+		// An encrypted channel sends nothing in the clear: without its key, or an algorithm this build can't run, no
+		// transmission
+		if (enc && (!p25_algid_runs(e->cfg.tx_algid) || e->hooks.key == NULL || e->hooks.mi_seed == NULL ||
 			    !e->hooks.key(e->cfg.tx_algid, e->cfg.tx_kid, key, e->ctx))) {
 			p25_crypt_wipe(key, sizeof key);
 			return false;
@@ -244,7 +245,7 @@ bool p25_engine_tx_prepare(p25_engine_t *e)
 		if (enc) {
 			e->hooks.mi_seed(seed, e->ctx);
 			p25_adp_new_mi(e->tx.rc4, key, seed, sizeof seed, mi);
-			p25_call_tx_encrypt(&e->tx, e->cfg.tx_kid, key, mi);
+			p25_call_tx_encrypt(&e->tx, e->cfg.tx_algid, e->cfg.tx_kid, key, mi);
 			p25_crypt_wipe(key, sizeof key);
 		}
 #endif

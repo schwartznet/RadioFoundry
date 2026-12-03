@@ -13,6 +13,9 @@
 #include <string.h>
 
 #include "dmr/dmrArc4.h"
+#if CONFIG_P25_AES256
+#include "dmr/dmrAes.h"
+#endif
 
 uint8_t p25_crypt_voice_at(bool ldu2, uint8_t n)
 {
@@ -107,5 +110,60 @@ void p25_crypt_wipe(void *p, uint16_t n)
 
 	while (n--)
 		*v++ = 0;
+}
+
+#if CONFIG_P25_AES256
+void p25_aes256_keystream(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
+			  uint8_t *out, uint8_t n)
+{
+	aes256_ctx_t ctx;
+	uint8_t block[16];
+	uint16_t pos = 0, end = (uint16_t)at + n;
+
+	aes256Init(&ctx, key);
+	// OFB seed: the 9-octet MI in the first 9 octets, the next 7 its first 7 (the 72-bit MI expanded to the block)
+	memcpy(block, mi, P25_MI_BYTES);
+	memcpy(block + P25_MI_BYTES, mi, 16 - P25_MI_BYTES);
+	// Each keystream block is the cipher of the last (no skip); keep the octets of the asked window
+	while (pos < end) {
+		aes256Encrypt(&ctx, block, block);
+		for (uint8_t i = 0; i < 16 && pos < end; i++, pos++)
+			if (pos >= at)
+				out[pos - at] = block[i];
+	}
+	p25_crypt_wipe(block, sizeof block);
+	p25_crypt_wipe(&ctx, sizeof ctx);
+}
+
+void p25_aes256_crypt(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		      uint8_t *buf, uint8_t n)
+{
+	uint8_t ks[16];
+
+	while (n) {
+		uint8_t m = n < sizeof ks ? n : (uint8_t)sizeof ks;
+
+		p25_aes256_keystream(key, mi, at, ks, m);
+		for (uint8_t i = 0; i < m; i++)
+			buf[i] ^= ks[i];
+		buf += m;
+		at = (uint8_t)(at + m);
+		n = (uint8_t)(n - m);
+	}
+	p25_crypt_wipe(ks, sizeof ks);
+}
+#endif	// CONFIG_P25_AES256
+
+void p25_voice_crypt(uint8_t algid, uint8_t *rc4, const uint8_t *key, const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		     uint8_t *buf, uint8_t n)
+{
+#if CONFIG_P25_AES256
+	if (algid == P25_ALGID_AES256) {
+		p25_aes256_crypt(key, mi, at, buf, n);
+		return;
+	}
+#endif
+	(void)algid;
+	p25_adp_crypt(rc4, key, mi, at, buf, n);
 }
 #endif	// CONFIG_P25_ADP

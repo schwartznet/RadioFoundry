@@ -1075,18 +1075,21 @@ static void draw_chips_dmr(const radio_view_t *v, const ui_state_t *s);
 // (CONFIG_DMR_AES), or basic privacy on for DMR. The VFO counts the same way
 bool ui_home_encrypted(const radio_view_t *v)
 {
+#if CONFIG_P25_ADP
+	if (v->ch.mode == RADIO_MODE_P25)
+		return radio_p25_tx_enc() == RADIO_P25_TX_ENC;	// ADP with its key loaded, else ui_home_no_key
+#endif
 #if CONFIG_DMR
-	if (v->ch.mode != RADIO_MODE_DMR)
-		return false;
+	if (v->ch.mode == RADIO_MODE_DMR) {
 #if CONFIG_DMR_AES
-	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
-		return v->ch.aes_ref != 0 && v->dmr.privacy;	// the key loaded (radio_aes_configure), else ui_home_no_key
+		if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
+			return v->ch.aes_ref != 0 && v->dmr.privacy;	// the key loaded (radio_aes_configure), else ui_home_no_key
 #endif
-	return v->dmr.privacy;
-#else
-	(void)v;	// no DMR: nothing on Home is encrypted
+		return v->dmr.privacy;
+	}
+#endif
+	(void)v;	// otherwise nothing on Home is encrypted
 	return false;
-#endif
 }
 
 // An AES channel the radio has no key for: none bound, or the bound one not in the key store (wiped, erased, or a
@@ -1094,12 +1097,16 @@ bool ui_home_encrypted(const radio_view_t *v)
 // Home says so rather than promising a lock
 bool ui_home_no_key(const radio_view_t *v)
 {
+#if CONFIG_P25_ADP
+	if (v->ch.mode == RADIO_MODE_P25)
+		return radio_p25_tx_enc() == RADIO_P25_TX_NO_KEY;	// the channel sends ADP but its key is not loaded
+#endif
 #if CONFIG_DMR_AES
-	return v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && !ui_home_encrypted(v);
-#else
+	if (v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES)
+		return !ui_home_encrypted(v);
+#endif
 	(void)v;
 	return false;
-#endif
 }
 
 // The padlock, hand drawn at three sizes (a row a word, the leftmost pixel in bit w - 1): a round-topped shackle, a
@@ -1197,6 +1204,19 @@ static const char *enc_badge_text(const radio_view_t *v)
 		return TR(HOME_BADGE_NO_KEY, "NO KEY");	// in the warning color (draw_name)
 	if (!ui_home_encrypted(v))
 		return NULL;
+#if CONFIG_P25_AES256
+	if (v->ch.mode == RADIO_MODE_P25) {
+		uint8_t algid;
+		uint16_t kid;
+
+		if (radio_p25_tx_crypt(&algid, &kid) && algid == P25_ALGID_AES256)
+			return "AES256";		// P25 AES-256
+		return "ADP";			// P25 ADP (Motorola 40-bit RC4)
+	}
+#elif CONFIG_P25_ADP
+	if (v->ch.mode == RADIO_MODE_P25)
+		return "ADP";		// P25 ADP (Motorola 40-bit RC4), not translated
+#endif
 #if CONFIG_DMR_AES
 	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
 		return codeplug_channel_cipher_name(&v->ch);	// AES256, AES128 or ARC4

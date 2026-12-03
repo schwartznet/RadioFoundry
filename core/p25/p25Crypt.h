@@ -51,4 +51,39 @@ void p25_adp_new_mi(uint8_t s[256], const uint8_t key[P25_ADP_KEY_BYTES], const 
 // Zero a buffer of key material in a way the compiler keeps
 void p25_crypt_wipe(void *p, uint16_t n);
 
+#if CONFIG_P25_AES256
+// AES-256 (FIPS-197) in OFB (TIA-102.AAAD): the same superframe schedule and MI rule as ADP, the keystream from the
+// AES-256 cipher (core/dmr/dmrAes.c) in output feedback instead of RC4. The OFB seed is the 9-octet MI expanded to the
+// 128-bit block by its first 7 octets; each keystream block is the cipher of the last, with no skip. The 32-octet key
+#define P25_ALGID_AES256	0x84
+#define P25_AES256_KEY_BYTES	32
+
+// n octets of the superframe's AES-256 keystream from schedule octet `at` on
+void p25_aes256_keystream(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
+			  uint8_t *out, uint8_t n);
+// XOR n octets of it onto buf (encrypt and decrypt alike)
+void p25_aes256_crypt(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		      uint8_t *buf, uint8_t n);
+#define P25_KEY_BYTES_MAX	P25_AES256_KEY_BYTES	// the longest algorithm key a call carries
+#else
+#define P25_KEY_BYTES_MAX	P25_ADP_KEY_BYTES
+#endif
+
+// Encrypt or decrypt n octets at schedule octet `at` by the call's algorithm: ADP (RC4, rc4 the 256-octet scratch) or
+// AES-256. key holds that algorithm's key. Encrypt and decrypt are the same
+void p25_voice_crypt(uint8_t algid, uint8_t *rc4, const uint8_t *key, const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		     uint8_t *buf, uint8_t n);
+
+// Whether this build's voice crypto runs an algorithm: ADP always, AES-256 when built
+static inline bool p25_algid_runs(uint8_t algid)
+{
+	if (algid == P25_ALGID_ADP)
+		return true;
+#if CONFIG_P25_AES256
+	if (algid == P25_ALGID_AES256)
+		return true;
+#endif
+	return false;
+}
+
 #endif
