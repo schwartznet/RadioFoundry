@@ -840,10 +840,11 @@ static struct {
 	// minute) being worked on, done: the last one this radio has the key of. try_at: the next go. answered: when the
 	// HELLO's answer came, 0 none. The way back: vfo, zone, pos, scan; away, away_at as they were (away_tick). user: a
 	// key pressed during it (back at once). said: the failure told for cyc. heard: the UTC minute the net control last
-	// answered a HELLO of this radio's with its key or "up to date" (ans_num: that HELLO's message number)
+	// answered a HELLO of this radio's with its key or "up to date" (ans_num: that HELLO's message number). backs: the
+	// way back asked again (HOP_BACK_TRIES), kept: a key pressed on the way back (the user's channel now, not asked again)
 	struct {
-		uint8_t st, tries, scan, away;
-		bool vfo, user, said;
+		uint8_t st, tries, scan, away, backs;
+		bool vfo, user, said, kept;
 		uint16_t zone, pos;
 		uint32_t t, cyc, done, try_at, answered, away_at, heard, ans_num;
 	} hop;
@@ -4159,6 +4160,7 @@ static uint32_t sched_co(uint32_t every)
 #define HOP_SETTLE_MS	4000u	// after the answer: the net's channel and the time that follow it
 #define HOP_RUN_MS	(ACK_WAIT_MS + 6000u)	// after a catch-up key with a run open: the run's REKEY follows ACK_WAIT_MS later
 #define HOP_RETRY_MS	60000u
+#define HOP_BACK_TRIES	3u	// the way back asked again, HOP_TUNE_MS apart, while the radio is still on the net's channel
 #define HOP_EARLY_MS	300000u
 #define HOP_LATE_MS	300000u
 
@@ -4199,21 +4201,28 @@ static bool hop_late(const radio_view_t *v)
 	return s != 0 && (uint32_t)(v->otar.now_min - eng.hop.cyc) >= sched_co(sched_minutes(s));
 }
 
+static void hop_back_say(void)
+{
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_HOP_BACK;
+	ev.ok = eng.hop.answered != 0;
+	ev.index = eng.hop.pos;
+	ev.id = (uint32_t)eng.hop.zone | (eng.hop.vfo ? 0x10000u : 0u) | ((uint32_t)eng.hop.scan << 24);
+	(void)ui_notify(&ev);
+}
+
 // Back to where the radio was. The HELLO answered (eng.hop.answered): this cycle is done unless "up to date" came
 // before the changeover with no next key
 static void hop_back(const radio_view_t *v, uint32_t now)
 {
 	bool ok = eng.hop.answered != 0;
-	ui_event_t ev;
-	memset(&ev, 0, sizeof ev);
-	ev.kind = UI_EV_NET_HOP_BACK;
-	ev.ok = ok;
-	ev.index = eng.hop.pos;
-	ev.id = (uint32_t)eng.hop.zone | (eng.hop.vfo ? 0x10000u : 0u) | ((uint32_t)eng.hop.scan << 24);
-	(void)ui_notify(&ev);
+	hop_back_say();
 	// Leaving: until the UI has tuned back, away_tick holds off (back on the net's channel it would ask by itself)
 	eng.hop.st = HOP_LEAVING;
 	eng.hop.t = now;
+	eng.hop.backs = 0;
+	eng.hop.kept = false;
 	eng.hello.on = false;
 	bool late = hop_late(v);
 	if (!ok)
@@ -4228,8 +4237,27 @@ static void hop_back(const radio_view_t *v, uint32_t now)
 static bool hop_step(const radio_view_t *v, uint32_t now)
 {
 	if (eng.hop.st == HOP_LEAVING) {
-		if (ui_svc_net_on_chan(v) && (uint32_t)(now - eng.hop.t) < HOP_TUNE_MS)
+		if (ui_svc_net_on_chan(v)) {
+			if ((uint32_t)(now - eng.hop.t) < HOP_TUNE_MS)
+				return false;
+			// Still there: the radio drops a retune while it transmits (radio_sm_request), and a reply of its own
+			// can start between the answer and the way back. Asked again, unless the user has taken over (found
+			// on air 2026-12-03: a member stayed on the net's channel after a check-in amid the net control's run)
+			if (!eng.hop.kept && eng.hop.backs < HOP_BACK_TRIES) {
+				if (v->state == RS_TX || eng.sending || eng.out_len != 0)
+					return false;	// once it's done
+				eng.hop.backs++;
+				eng.hop.t = now;
+				hop_back_say();
+				return true;
+			}
+			// Kept there (the user's doing, or the way back refused every time): on the net's channel, not away,
+			// and the key it just took needs no HELLO of a return
+			eng.hop.st = HOP_NONE;
+			eng.away = 0;
+			eng.hello.on = false;
 			return false;
+		}
 		// Away again, as before, and already said: no "Off the net channel" after every check-in. Its own HELLO
 		// isn't left asking from the user's channel (away_tick lets one go from anywhere after AWAY_HOLD_MS): the
 		// next go asks
@@ -4362,13 +4390,15 @@ void ui_svc_net_hop_user(void)
 {
 	if (eng.hop.st == HOP_GOING || eng.hop.st == HOP_THERE)
 		eng.hop.user = true;
+	else if (eng.hop.st == HOP_LEAVING)
+		eng.hop.kept = true;
 }
 
 bool ui_svc_net_hopping(uint32_t *since)
 {
 	if (since != NULL)
 		*since = eng.hop.t;
-	return eng.hop.st == HOP_GOING || eng.hop.st == HOP_THERE;
+	return eng.hop.st != HOP_NONE;
 }
 
 // A member: radio silence turned on or off by a net control (7.11), saved as the user's own is (radio-silence.md), and

@@ -2138,6 +2138,12 @@ the next rekey. At the changeover without the key the user is told once, "Key ch
 gets the key takes that banner down. No AES channel on the net's key in the codeplug: no check-in, told at the
 changeover.
 
+The way back is asked again (up to 3 times, 5 s apart, each once the radio isn't transmitting) while the radio is
+still on the net's channel 5 s after it was asked: the radio drops a retune that comes while it transmits, and a reply
+of its own can start between the answer and the way back. A key pressed on the way back is the user taking over: not
+asked again. Found on air 2026-12-03: amid the net control's run a member stayed on the net's channel for good after
+its second check-in of the hour (the net's channel then counted as its own, so no later check-in brought it back).
+
 **Cost.** Per member and rekey: a few seconds off its own channel and one HELLO with its answer (about 3 s on air),
 plus the NETCHAN that follows. For an hourly net of 64 members all away, about 3 minutes of air time spread over the
 90 s after HOP_AFTER_MIN, which the net control answers at its usual pace (one HELLO every 2 s).
@@ -2148,7 +2154,8 @@ not set doesn't know the cycle: it catches up as before (35, 9).
 
 Tests: `otarEngineTest`: `test_checkin` (the schedule kept from net control 1's NETCHAN and a wrongly coded one
 dropped; no check-in on the net's channel; the check-in at 2 minutes plus the spread and not before, nothing sent from
-the user's channel; the HELLO at once there, the key taken, back to zone 2 position 5; nothing more that hour; no answer
+the user's channel; the HELLO at once there, the key taken, back to zone 2 position 5, the way back asked again while
+still there and not while transmitting, and not after a key pressed on the way; nothing more that hour; no answer
 gives back after 20 s and again a minute later; the UI refusing, a key pressed, a call heard, radio silence, dual
 watch and a scan on a signal each hold it; a listening zone scan goes and comes back scanning; the failure said once at
 the changeover, then every 5 minutes; no schedule, no check-in; a key held already, none) and `test_checkin_nc` (the

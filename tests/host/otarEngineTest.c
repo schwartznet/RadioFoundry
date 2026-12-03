@@ -8113,7 +8113,23 @@ static void test_checkin(void)
 	run_c(4000);
 	CHECK(back_n == 1 && ev_last.kind == UI_EV_NET_HOP_BACK && ev_last.ok && ev_last.index == 5 &&
 	      ev_last.id == 2u);
+	// The radio dropped the way back (a reply of its own went out: found on air 2026-12-03), still on the net's
+	// channel: asked again once it isn't transmitting, the same way back
+	view.state = RS_TX;
+	view.tx_auto = true;
+	run_c(6000);
+	CHECK(back_n == 1);
+	view.state = RS_IDLE;
+	view.tx_auto = false;
+	run_c(200);
+	CHECK(back_n == 2 && ev_last.kind == UI_EV_NET_HOP_BACK && ev_last.ok && ev_last.index == 5 &&
+	      ev_last.id == 2u);
+	// ... a key pressed on the way: the user's own doing, not asked again
+	ui_svc_net_hop_user();
+	run_c(12000);
+	CHECK(back_n == 2);
 	ci_work_chan();
+	back_n = 1;	// the counts below as before
 	// Done for this hour: no other check-in, no failure said, nothing sent from here
 	out_n = 0;
 	run_c(40u * 60000u);
@@ -8273,7 +8289,7 @@ static void test_checkin(void)
 	rekey_msg(&m, 13, 101, 0x42, OTAR_RK_CLOCK);	// the run's key
 	m.changeover = c8 + 15u;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
-	run_c(6000);
+	run_c(4000);	// within HOP_TUNE_MS of the way back: the UI here tunes only at ci_work_chan
 	CHECK(v_now()->otar.has_next && back_n == b + 1 && ev_last.ok);
 	ci_work_chan();
 	run_c(30u * 60000u);
