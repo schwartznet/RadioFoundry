@@ -1317,6 +1317,15 @@ static void members_item(uint16_t i, ui_item_t *it)
 	kcv_text(fp, it->value);
 }
 
+// OK on a member opens its screen (Edit name and the rest) on a net control, so its hint says so; a member's OK does
+// nothing there (found on the bench, 2026-12-03: "Back" alone, nothing said Edit name was one OK away)
+static const char *members_hint(void)
+{
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	return n.in_net && n.rank != 0 ? TR(HINT_OK_EDIT_BACK, "OK edit  Back") : TR(HINT_BACK, "Back");
+}
+
 static void members_select(uint16_t i, bool hold)
 {
 	(void)hold;
@@ -2009,8 +2018,8 @@ static const ui_scr_def_t net_rollcall_screen = {
 };
 
 static const ui_scr_def_t net_members_screen = {
-	.name = "net-members", .flags = SF_LIST, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
-	.hint = TRN(HINT_BACK, "Back"), .empty = TRN(NET_NO_MEMBERS, "No members"),
+	.name = "net-members", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
+	.hint_fn = members_hint, .empty = TRN(NET_NO_MEMBERS, "No members"),
 	.count = members_count, .item = members_item, .select = members_select,
 };
 

@@ -2235,6 +2235,8 @@ moved. But the member screen puts the member's answers above its rows (its key, 
 them row 9 was below the bottom of the DM-32's screen: the user saw no Edit name, though 9 still opened it. It is row 1
 now, where no answer pushes it off, and the others moved down one: 2 Rank, 3 Revoke, 4 Zeroize, 5 Key inventory,
 6 Locate, 7 Sanitize, 8 Radio silence, 9 Silent revoke.
+The roster's hint said "Back" alone, so nothing told the user OK opens a member: on a net control it says "OK edit
+Back" now (a member's roster, where OK does nothing, still "Back").
 
 Tests: `otarEngineTest` `test_names` (the names allowed: 10 letters, digits and spaces, no punctuation; a member is its
 DMR ID by default, Send roster in the 55-octet form; names that aren't one, a radio not on the roster; named on the net

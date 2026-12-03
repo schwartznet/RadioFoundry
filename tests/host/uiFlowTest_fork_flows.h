@@ -226,6 +226,9 @@
 	{ "O start a net", NET_OPEN " 1 1 2 3", "net:full",
 	  "shows=Net_1A2B:_net_control_1 shows=This_radio:_AB12CD shows=Roster shows=Add_to_roster", 0, false },
 	{ "O the net control is its roster's first", NET_STARTED, "1", "screen=net-members shows=9996543_NC1", 1, false },
+	// The roster's hint on a net control: OK opens a member (Edit name and the rest); on a member OK does nothing
+	{ "O a net control's roster says OK edits", NET_STARTED, "1", "screen=net-members shows=OK_edit", 1, false },
+	{ "O a member's roster says Back alone", NET_JOINED, "1", "screen=net-members hides=OK_edit shows=Back", 1, false },
 	{ "O join a net is key fill's receiver", NET_OPEN, "2", "screen=key-fill shows=Press_keys_at_random", 1, false },
 	{ "O joined: a member, the net control in the roster", NET_JOINED, "1",
 	  "screen=net-members shows=9991234_NC1 shows=9996543", 1, false },
