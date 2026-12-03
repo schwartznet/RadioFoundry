@@ -8493,6 +8493,164 @@ static void test_names(void)
 	CHECK(last_out(&r) && r.result == OTAR_ACK_HELD && otar_name_get(ENGINE_ID, nm) == -1);
 }
 
+// ===================== missed names at the next HELLO (otar.md 45)
+// The member's roster entry on the net control: OTAR_M_OWED set
+static bool owed(uint32_t id)
+{
+	otar_member_t e;
+	return otar_roster_find(id, &e) && (e.flags & OTAR_M_OWED);
+}
+
+// The net control: a rename the member didn't take is owed to it; its next HELLO brings every named entry, at once,
+// during an open rekey run too; taken, nothing is owed and the next HELLO brings none
+static void test_names_owed_nc(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t r, m;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	run(3000);
+	// The net control names itself; the member is off the net's channel and never answers
+	out_n = 0;
+	CHECK(ui_svc_net_set_name(v_now(), ENGINE_ID, "Net Ctl") == UI_NET_OK);
+	run(4u * 60000u);
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) >= 3);
+	run(3000);
+	CHECK(owed(PEER_ID) && !owed(ENGINE_ID));
+	// A name not missed: a run whose entry has no name owes nothing (the 55-octet form, ros_fail)
+	CHECK(otar_name_put(ENGINE_ID, "Net Ctl"));
+	// Back on the channel, its HELLO: answered, then the named entry to it alone
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(3000);
+	CHECK(last_of(OTAR_ROSTER, &r) && r.has_name && strcmp(r.name, "Net Ctl") == 0);
+	otar_member_t e;
+	CHECK(otar_member_unpack(r.rec, OTAR_ROSTER_REC, &e) && e.id == ENGINE_ID);
+	ack_roster(&r);
+	run(3000);
+	CHECK(!owed(PEER_ID));
+	// The next HELLO: nothing more
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(3000);
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) == 0);
+	// A run whose entries have no name, missed: nothing owed
+	CHECK(otar_roster_clear());
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	out_n = 0;
+	CHECK(ui_svc_net_roster_send(0) == UI_NET_OK);
+	run(4u * 60000u);
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) >= 1);
+	run(3000);
+	CHECK(!owed(PEER_ID));
+
+	// During an open rekey run (an hourly net's check-in comes while it is open): the names go between its REKEYs
+	uint32_t b;
+	uint8_t b_km[32], kcv[3];
+	nc_two(&b, b_km);
+	CHECK(otar_name_put(ENGINE_ID, "Net Ctl"));
+	otar_member_t pm;
+	CHECK(otar_roster_find(PEER_ID, &pm));
+	pm.flags |= OTAR_M_OWED;
+	CHECK(otar_roster_put(&pm));
+	run_half_done(b, 60, &r, kcv, buf);
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 5;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	for (int i = 0; i < 4; i++)
+		run(30000);
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) >= 1);
+}
+
+// A member on a check-in stays on the net's channel while missed names come in after the answer, then goes back; never
+// past HOP_NAMES_MS (60 s) there
+static void test_names_checkin(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = true;
+	chans_n = 0;
+	ci_net = chan_add("AES TEST", 464500000u, 464500000u, 1, 1, true, 0);
+	ci_work = chan_add("FM CALL", 446000000u, 446000000u, 1, 1, false, 0);
+	ci_net_chan();
+	view.state = RS_IDLE;
+	view.scan = SCAN_OFF;
+	radio_silence_flag = false;
+	live.otar_chan.rx_hz = live.otar_chan.tx_hz = 464500000u;
+	live.otar_chan.cc_ts = 1u;
+	memcpy(live.otar_chan.name, "AES TEST", 8);
+	out_n = 0;
+	run(25000 + jit(2));
+	hello_up_to_date();
+	uint32_t at = v_now()->otar.now_min + 3u;
+	chan_msg(&m, 464500000u, 1u, "AES TEST");
+	m.sched = OTAR_SCHED_HOURS | 1u;
+	m.sched_at = at;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_NETCHAN, &m, buf));
+	run(1000);
+	run_c((uint32_t)(at + 16u - v_now()->otar.now_min) * 60000u);
+	ci_work_chan();
+	hop_n = back_n = fail_n = 0;
+	uint32_t c2 = at + 60u;
+	uint32_t to_go = (c2 + 2u - v_now()->otar.now_min) * 60000u - (uint32_t)(now_ms % 60000u) +
+			 hop_spread_of(ENGINE_ID) + 1000u;
+	run_c(to_go);
+	CHECK(hop_n == 1);
+	ci_went();
+	run_c(300);
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	// Answered with the run's key, then three named entries 3 s apart: it stays for each
+	rekey_msg(&m, 5, 78, 0x20, OTAR_RK_CLOCK);
+	m.changeover = c2 + 15u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run_c(1000);
+	otar_member_t e;
+	CHECK(otar_roster_find(ENGINE_ID, &e));
+	static const char *const nm[] = { "Alpha", "Bravo", "Charlie" };
+	for (int i = 0; i < 3; i++) {
+		run_c(3000);
+		CHECK(back_n == 0);
+		deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &e, 1, nm[i]));
+	}
+	run_c(1000);
+	char got[UI_NET_NAME_MAX];
+	CHECK(otar_name_get(ENGINE_ID, got) == 7 && strcmp(got, "Charlie") == 0 && back_n == 0);
+	run_c(5000);
+	CHECK(back_n == 1 && ev_last.ok);	// back once they stopped
+	ci_work_chan();
+
+	// The next hour: names keep coming every 3 s; back 60 s after arriving all the same
+	uint32_t c3 = c2 + 60u;
+	run_c((c3 + 2u - v_now()->otar.now_min) * 60000u - (uint32_t)(now_ms % 60000u) + hop_spread_of(ENGINE_ID) + 1000u);
+	CHECK(hop_n == 2);
+	ci_went();
+	run_c(300);
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	hello_up_to_date();
+	char n2[8];
+	for (int i = 0; i < 25 && back_n == 1; i++) {
+		snprintf(n2, sizeof n2, "N%d", i);
+		deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &e, 1, n2));
+		run_c(3000);
+	}
+	CHECK(back_n == 2);
+	CHECK(otar_name_get(ENGINE_ID, got) > 0 && got[0] == 'N' && atoi(&got[1]) >= 17 && atoi(&got[1]) <= 21);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -8586,6 +8744,8 @@ int main(void)
 	test_scrub_owed();
 	test_rekey_soak();
 	test_names();
+	test_names_owed_nc();
+	test_names_checkin();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

@@ -2223,6 +2223,18 @@ named entry, and also sends each member its own entry when it is named (a whole 
 entry, which it holds; now a rename it missed is put right). Joining: the new member gets every entry, named ones with
 their names, as before.
 
+**Missed names (2026-12-03, found on air).** A member off the net's channel at a rename (the key check-in keeps
+members on their own channels, 44) answered none of its run's tries and kept the old name until someone ran Send
+roster while it was back. Now a ROSTER carrying a name that a member doesn't take (no answer after its tries, or any
+result but stored or held) marks that member owed on the net control: `OTAR_M_OWED` (0x08) in its roster record, the
+net control's own like `OTAR_M_UNTOLD`, never sent, kept over a restart; stored between runs and other roster writes
+(`owed_step`). At the member's next HELLO the net control first answers it as before (the key, the time, the net's
+channel), then sends it every named entry, its own included, alone (a names run, `eng.ros.names_to`), between an open
+rekey run's REKEYs as a revoke's run goes: at an hourly net's check-in a run is open. When the names run ends with
+nothing missed, the mark is cleared. The member on a check-in stays on the net's channel while they come: each ROSTER
+after the answer starts its 4 s settle again, and it goes back 60 s after arriving whatever comes (`HOP_NAMES_MS`): about
+15 entries at 3 s each; a net with more names finishes them over the next check-ins or a Send roster.
+
 **Mixed builds.** A radio of an earlier build drops the 65-octet ROSTER as a length it doesn't know: the net control
 counts it as no answer for that entry. A net that names nobody works as before. Once any member is named, flash every
 radio of the net with this build.
@@ -2243,7 +2255,9 @@ DMR ID by default, Send roster in the 55-octet form; names that aren't one, a ra
 control and sent at once in the 65-octet form, the entry
 unchanged; Send roster carries it, to the member itself too, the net control's unnamed entry still 55 octets; the net
 control names itself; an empty name, the DMR ID again, still sent; the roster place for Rekey status and Roll call;
-Leave clears the names; a rename during an open rekey run, sent between its REKEYs; a backup net control and a member can't name; on a member: the authority's name stored, the
+Leave clears the names; a rename during an open rekey run, sent between its REKEYs; `test_names_owed_nc` (a missed rename owed, sent at the member's next
+HELLO and the mark cleared, nothing at the HELLO after, a run without names owes nothing, during an open rekey run);
+`test_names_checkin` (a member on a check-in stays while names come and goes back after, never past 60 s); a backup net control and a member can't name; on a member: the authority's name stored, the
 same again held with nothing written, the 55-octet form keeps the name, new members with and without names, named
 back to the DMR ID, punctuation not answered; a backup net control's name not taken), `otarCryptoTest` (the 65-octet
 round trip, 10 characters, an empty name, a control character and punctuation refused, other lengths), `zeroizeTest` (the

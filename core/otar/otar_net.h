@@ -19,6 +19,9 @@
 // doesn't lose it; never sent (a ROSTER carries OTAR_M_REVOKED alone)
 #define OTAR_M_UNTOLD		0x02u
 #define OTAR_M_LEFT		0x04u	// a net control's own too: the revoke was the member's own LEFT (43.4); never sent
+// ... a named entry this member didn't take (off the net's channel at a rename): its named entries go to it at its
+// next HELLO (otar.md 45). Never sent
+#define OTAR_M_OWED		0x08u
 
 #define KF_CLASS_NET		3u	// key fill payload class 3 (key-fill.md 4.3): joining a net
 #define OTAR_JOIN_LEN		5u	// class, net ID (2), the sender's rank, flags (0)
