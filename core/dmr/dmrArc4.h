@@ -23,6 +23,9 @@
 #define DMR_ARC4_FRAME_KS_BYTES		7	// keystream bytes a frame takes (49 bits used)
 #define DMR_ARC4_BURST_KS_BYTES		(3 * DMR_ARC4_FRAME_KS_BYTES)	// 21
 
+// RC4 (the published key schedule and output generator): n keystream bytes from byte `from` on, under key (key_len
+// bytes, 1..255). s is scratch for the state, left wiped. Also P25's ADP (core/p25/p25Crypt.h)
+void arc4Keystream(uint8_t s[256], const uint8_t *key, uint8_t key_len, uint16_t from, uint8_t *out, uint16_t n);
 // The MI of the next superframe: 32 steps of the LFSR (shift left, the new LSB is the parity of state & 0x8000000A)
 uint32_t dmrArc4MiNext(uint32_t w);
 // The MI of superframe sf (0 = the one after the PI header) of a call whose PI header carried mi

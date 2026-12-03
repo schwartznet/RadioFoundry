@@ -10,6 +10,16 @@ check 1687 T3 Ops
 check CDD2 Sixteen chars!!!
 check 15B3 P25 Ops
 #
+# p25crypt <block> <algorithm, 0 = clear> <key ID>: the encryption a conventional channel's block names (offset 5, 6)
+p25crypt - 0 0
+p25crypt 0000000000 0 0
+p25crypt 0000000000AAD204 AA 4D2
+p25crypt 0034800000AA0100 AA 1
+p25crypt 0000000000AA AA 0
+p25crypt 000000000080D204 0 0
+p25crypt 000000000000D204 0 0
+p25crypt 000000000081D204 81 4D2
+p25crypt 0000000000AAFFFFEE AA FFFF
 # p25conv <block> <RX NAC> <TX NAC> <squelch>: decoding a conventional channel's block
 p25conv - 293 293 0
 p25conv 0000000000 293 293 0

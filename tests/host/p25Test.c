@@ -2,13 +2,16 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // P25 data units (core/p25): the NID against the standard's parity table, status symbol places, every field's round
 // trip clean and through bit errors, the voice code word, and a whole call through a noisy channel, the framer
-// (core/air) and the receive hooks.
+// (core/air) and the receive hooks. Built a second time with ADP (p25AdpTest): its known answers and encrypted calls.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "p25/p25.h"
 #include "air/air_syms.h"
+#if CONFIG_P25_ADP
+#include "dmr/dmrArc4.h"
+#endif
 
 static int failures, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -484,7 +487,7 @@ static void cs_voice(const uint8_t imbe[P25_IMBE_BYTES], uint8_t errs, void *ctx
 	if (errs > cs.worst)
 		cs.worst = errs;
 }
-static const p25_call_sink_t cs_sink = { cs_start, cs_update, cs_voice, cs_end };
+static const p25_call_sink_t cs_sink = { .start = cs_start, .update = cs_update, .voice = cs_voice, .end = cs_end };
 
 // A transmission of nframes voice frames onto air[]; the symbols go out in pulls of any size, a voice frame comes
 // only when nothing else can go out (so a symbol sent before its frame was in would show as a wrong frame)
@@ -603,6 +606,253 @@ static void testCallLayer(void)
 	CHECK(cs.nvoice == 9, "only the LDU before the encryption sync was played: %u frames", cs.nvoice);
 }
 
+#if CONFIG_P25_ADP
+// ── ADP (p25Crypt.h): known answers, then encrypted calls through the call layer ──
+// The vectors are from a separate reference (a plain RC4 and the LFSR written from their descriptions, outside the
+// tree), under a throwaway key and MI
+static const uint8_t ADP_KEY[P25_ADP_KEY_BYTES] = { 0x3C, 0x7A, 0x51, 0xE2, 0x9D };
+static const uint8_t ADP_MI0[P25_MI_BYTES] = { 0x41, 0x6E, 0x0B, 0xD3, 0x92, 0x17, 0xC5, 0x08, 0x00 };
+static const uint8_t ADP_MI1[9] = { 0xED, 0x39, 0x48, 0xB9, 0xDB, 0x85, 0x20, 0xDD, 0x00 };
+static const uint8_t ADP_MI2[9] = { 0xAD, 0x4A, 0x51, 0xE8, 0x4A, 0xC8, 0x97, 0x5D, 0x00 };
+static const uint8_t ADP_KS_L1F0[11] = { 0x98, 0x54, 0x17, 0x3A, 0xD6, 0x78, 0x13, 0xC7, 0xC3, 0xE1, 0x4A };
+static const uint8_t ADP_KS_L1F8[11] = { 0xAA, 0xF7, 0xA6, 0x0D, 0x4C, 0xE0, 0xB0, 0xE2, 0x82, 0xBF, 0x09 };
+static const uint8_t ADP_KS_L1LSD[2] = { 0x86, 0xFD };
+static const uint8_t ADP_KS_L2F0[11] = { 0x20, 0x81, 0x38, 0x7C, 0x47, 0x21, 0x8C, 0x2C, 0x5D, 0x69, 0xE1 };
+static const uint8_t ADP_KS_L2F8[11] = { 0xAD, 0x5E, 0xA6, 0xA4, 0x83, 0x3C, 0x1D, 0x19, 0x3F, 0xF9, 0xD5 };
+static const uint8_t ADP_KS_L2LSD[2] = { 0x5A, 0x68 };
+static const uint8_t ADP_KS_SF2_L1F0[11] = { 0x7C, 0xCA, 0x90, 0x83, 0x11, 0x71, 0xF1, 0x3C, 0x27, 0x53, 0x7F };
+#define ADP_KID		0x4D2
+
+static void testAdpVectors(void)
+{
+	uint8_t s[256], ks[16], mi[P25_MI_BYTES];
+	// RC4 itself against RFC 6229: the 40-bit key 0x0102030405, octets 256-271
+	static const uint8_t rfc_k[5] = { 1, 2, 3, 4, 5 };
+	static const uint8_t rfc_256[16] = { 0x1c, 0xfc, 0xf6, 0x2b, 0x03, 0xed, 0xdb, 0x64, 0x1d, 0x77, 0xdf, 0xcf,
+					     0x7f, 0x8d, 0x8c, 0x93 };
+
+	arc4Keystream(s, rfc_k, sizeof rfc_k, 256, ks, 16);
+	CHECK(!memcmp(ks, rfc_256, 16), "RC4: RFC 6229 octets 256-271");
+
+	// The schedule: 213 octets, LDU1's voice after 11, the low speed data before each LDU's ninth frame
+	CHECK(p25_crypt_voice_at(false, 0) == 11 && p25_crypt_voice_at(false, 7) == 88 && p25_crypt_lsd_at(false) == 99 &&
+	      p25_crypt_voice_at(false, 8) == 101 && p25_crypt_voice_at(true, 0) == 112 && p25_crypt_lsd_at(true) == 200 &&
+	      p25_crypt_voice_at(true, 8) == 202 && p25_crypt_voice_at(true, 8) + 11 == P25_CRYPT_SF_BYTES, "schedule");
+
+	p25_mi_next(ADP_MI0, mi);
+	CHECK(!memcmp(mi, ADP_MI1, P25_MI_BYTES), "MI after one superframe");
+	p25_mi_next(mi, mi);
+	CHECK(!memcmp(mi, ADP_MI2, P25_MI_BYTES), "MI after two (in place)");
+
+	static const struct { bool ldu2; int8_t n; const uint8_t *want; uint8_t len; } v[] = {
+		{ false, 0, ADP_KS_L1F0, 11 }, { false, 8, ADP_KS_L1F8, 11 }, { false, -1, ADP_KS_L1LSD, 2 },
+		{ true, 0, ADP_KS_L2F0, 11 }, { true, 8, ADP_KS_L2F8, 11 }, { true, -1, ADP_KS_L2LSD, 2 },
+	};
+	for (unsigned i = 0; i < sizeof v / sizeof v[0]; i++) {
+		uint8_t at = v[i].n < 0 ? p25_crypt_lsd_at(v[i].ldu2) : p25_crypt_voice_at(v[i].ldu2, (uint8_t)v[i].n);
+
+		memset(s, 0xA5, sizeof s);
+		p25_adp_keystream(s, ADP_KEY, ADP_MI0, at, ks, v[i].len);
+		CHECK(!memcmp(ks, v[i].want, v[i].len), "ADP keystream %u", i);
+		unsigned left = 0;
+
+		for (unsigned k = 0; k < sizeof s; k++)
+			left += s[k] != 0;
+		CHECK(left == 0, "RC4 state wiped (%u octets left)", left);
+	}
+	p25_adp_keystream(s, ADP_KEY, ADP_MI1, p25_crypt_voice_at(false, 0), ks, 11);
+	CHECK(!memcmp(ks, ADP_KS_SF2_L1F0, 11), "ADP keystream, second superframe");
+
+	// A transmission's first MI: never zero, another for another seed
+	uint8_t seed[32] = { 0 }, mi2[P25_MI_BYTES];
+
+	p25_adp_new_mi(s, ADP_KEY, seed, sizeof seed, mi);
+	seed[31] = 1;
+	p25_adp_new_mi(s, ADP_KEY, seed, sizeof seed, mi2);
+	CHECK(memcmp(mi, mi2, 8) && mi[8] == 0 && mi2[8] == 0, "new MIs differ");
+}
+
+static uint16_t key_kid = ADP_KID;	// the one key the receiver holds
+static uint8_t key_asks;
+static bool cs_key(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx)
+{
+	(void)ctx;
+	key_asks++;
+	if (algid != P25_ALGID_ADP || kid != key_kid)
+		return false;
+	memcpy(key, ADP_KEY, P25_ADP_KEY_BYTES);
+	return true;
+}
+static const p25_call_sink_t cs_key_sink = { .start = cs_start, .update = cs_update, .voice = cs_voice, .end = cs_end,
+						 .key = cs_key };
+
+// The unit that starts at air symbol `at`, packed
+static void unit_at(uint32_t at, uint16_t nsyms, uint8_t *unit)
+{
+	for (uint16_t i = 0; i < nsyms; i++)
+		air_sym_put(unit, i, air[at + i]);
+}
+
+static void unit_back(uint32_t at, uint16_t nsyms, const uint8_t *unit)
+{
+	for (uint16_t i = 0; i < nsyms; i++)
+		air[at + i] = air_sym_get(unit, i);
+}
+
+static void adp_receive(p25_call_rx_t *c, const p25_call_sink_t *sink)
+{
+	static uint8_t fbuf[P25_UNIT_BYTES_MAX];
+	air_framer_t fr;
+
+	memset(&cs, 0, sizeof(cs));
+	key_asks = 0;
+	p25_call_rx_init(c, 0x293, sink, c);
+	air_framer_init(&fr, &p25_air_mode, &c->rx, fbuf, NULL, P25_UNIT_SYMS_MAX);
+	run(&fr, 100, 0, 0);
+}
+
+static void testAdpCall(void)
+{
+	static p25_call_tx_t t;
+	static uint8_t unit[P25_UNIT_BYTES_MAX];
+	p25_lc_t lc = { .lcf = P25_LCF_GROUP, .tgid = 77, .src = 3101234 };
+	p25_call_rx_t c;
+	uint8_t hdr[P25_HDR_BYTES], es[P25_ES_BYTES], imbe[P25_IMBE_BYTES], lsd[2];
+	uint8_t bad = 0;
+
+	// 40 voice frames: header, three LDUs and one filled up with silence (36 + 4), each encrypted
+	air_n = 0;
+	air_noise(100);
+	p25_call_tx_begin(&t, 0x293, &lc, P25_SS_UNKNOWN);
+	p25_call_tx_encrypt(&t, ADP_KID, ADP_KEY, ADP_MI0);
+	{
+		// (transmit() begins its own call: run it encrypted by hand, the same way)
+		uint8_t given = 0;
+		uint16_t first, n;
+
+		tx_units = 0;
+		for (uint32_t guard = 0; guard < 100000 && !p25_call_tx_done(&t); guard++) {
+			n = p25_call_tx_ready(&t, &first);
+			if (n) {
+				if (first == 0 && tx_units < 8)
+					tx_at[tx_units++] = air_n;
+				for (uint16_t i = 0; i < n; i++)
+					air[air_n++] = air_sym_get(t.unit, (uint16_t)(first + i));
+				p25_call_tx_sent(&t, n);
+			} else if (given < 40) {
+				fill(tx_voice[given], P25_IMBE_BYTES);
+				p25_call_tx_voice(&t, tx_voice[given++]);
+			} else {
+				p25_call_tx_end(&t, silence);
+			}
+		}
+	}
+	air_noise(300);
+	CHECK(p25_call_tx_done(&t) && tx_units == 7, "encrypted transmission: %u units", tx_units);
+	unsigned key_left = 0;
+
+	for (unsigned k = 0; k < sizeof t.key; k++)
+		key_left += t.key[k] != 0;
+	CHECK(key_left == 0, "the transmitter's key is wiped at the end");
+
+	// On air: the header names ADP, the key ID and the first MI; the voice is the plain frame XOR the reference
+	// keystream; each LDU2 names the next superframe's MI; the low speed data (zeros) is encrypted too
+	unit_at(tx_at[0], P25_HDU_SYMS, unit);
+	CHECK(p25_hdu_get(unit, hdr) == 0 && !memcmp(hdr, ADP_MI0, 9) && hdr[10] == P25_ALGID_ADP && hdr[11] == 0x04 && hdr[12] == 0xD2, "header: MI, ALGID, KID");
+	unit_at(tx_at[1], P25_LDU_SYMS, unit);
+	p25_ldu_voice_get(unit, 0, imbe);
+	for (int k = 0; k < 11; k++)
+		imbe[k] ^= ADP_KS_L1F0[k];
+	CHECK(!memcmp(imbe, tx_voice[0], 11), "LDU1 frame 1 on air = plain ^ keystream");
+	p25_ldu_voice_get(unit, 8, imbe);
+	for (int k = 0; k < 11; k++)
+		imbe[k] ^= ADP_KS_L1F8[k];
+	CHECK(!memcmp(imbe, tx_voice[8], 11), "LDU1 frame 9 on air");
+	CHECK(p25_ldu_lsd_get(unit, lsd) >= 0 && lsd[0] == ADP_KS_L1LSD[0] && lsd[1] == ADP_KS_L1LSD[1], "LDU1 low speed data encrypted");
+	{
+		uint8_t raw[P25_LC_BYTES];
+
+		CHECK(p25_ldu_lc_get(unit, raw) >= 0 && (raw[2] & 0x40) && raw[4] == 0 && raw[5] == 77, "LC: clear, the protected-voice option set");
+	}
+	unit_at(tx_at[2], P25_LDU_SYMS, unit);
+	p25_ldu_voice_get(unit, 0, imbe);
+	for (int k = 0; k < 11; k++)
+		imbe[k] ^= ADP_KS_L2F0[k];
+	CHECK(!memcmp(imbe, tx_voice[9], 11), "LDU2 frame 1 on air");
+	p25_ldu_voice_get(unit, 8, imbe);
+	for (int k = 0; k < 11; k++)
+		imbe[k] ^= ADP_KS_L2F8[k];
+	CHECK(!memcmp(imbe, tx_voice[17], 11), "LDU2 frame 9 on air");
+	CHECK(p25_ldu_lsd_get(unit, lsd) >= 0 && lsd[0] == ADP_KS_L2LSD[0] && lsd[1] == ADP_KS_L2LSD[1], "LDU2 low speed data encrypted");
+	CHECK(p25_ldu_es_get(unit, es) >= 0 && !memcmp(es, ADP_MI1, 9) && es[9] == P25_ALGID_ADP && es[10] == 0x04 && es[11] == 0xD2, "first LDU2: the next superframe's MI");
+	unit_at(tx_at[3], P25_LDU_SYMS, unit);
+	p25_ldu_voice_get(unit, 0, imbe);
+	for (int k = 0; k < 11; k++)
+		imbe[k] ^= ADP_KS_SF2_L1F0[k];
+	CHECK(!memcmp(imbe, tx_voice[18], 11), "second superframe's LDU1 under its MI");
+	unit_at(tx_at[4], P25_LDU_SYMS, unit);
+	CHECK(p25_ldu_es_get(unit, es) >= 0 && !memcmp(es, ADP_MI2, 9), "second LDU2: the third superframe's MI");
+
+	// Received with the key: every frame back, the call keyed, the MIs seen following the LFSR
+	adp_receive(&c, &cs_key_sink);
+	CHECK(cs.starts == 1 && cs.ends == 1 && cs.call.algid == P25_ALGID_ADP && cs.call.kid == ADP_KID && cs.call.keyed, "keyed call: algid %02x kid %x keyed %d", cs.call.algid, cs.call.kid, cs.call.keyed);
+	CHECK(cs.nvoice == 45, "decrypted voice frames: %u", cs.nvoice);
+	for (uint8_t i = 0; i < 45 && i < cs.nvoice; i++)
+		if (memcmp(cs.voice[i], i < 40 ? tx_voice[i] : silence, P25_IMBE_BYTES))
+			bad++;
+	CHECK(bad == 0, "%u decrypted frames differ", bad);
+	CHECK(c.stats.voice_dec == 45 && c.stats.mi_step == 2 && c.stats.mi_jump == 0 && c.stats.mi_missing == 0, "stats: dec %u step %u jump %u missing %u", c.stats.voice_dec, c.stats.mi_step, c.stats.mi_jump, c.stats.mi_missing);
+	key_left = 0;
+	for (unsigned k = 0; k < sizeof c.key; k++)
+		key_left += c.key[k] != 0;
+	CHECK(key_left == 0 && !c.mi_ok, "the receiver's key is wiped at the end");
+
+	// Without the key (another key ID held): fields shown, nothing played, the key asked for once
+	key_kid = ADP_KID + 1;
+	adp_receive(&c, &cs_key_sink);
+	CHECK(cs.starts == 1 && cs.call.algid == P25_ALGID_ADP && !cs.call.keyed && cs.nvoice == 0 && key_asks == 1, "no key: keyed %d voice %u asks %u", cs.call.keyed, cs.nvoice, key_asks);
+	key_kid = ADP_KID;
+	// No key hook at all (a build's sink without keys): the same
+	adp_receive(&c, &cs_sink);
+	CHECK(!cs.call.keyed && cs.nvoice == 0, "no key hook: voice %u", cs.nvoice);
+
+	// Late entry 200 symbols into the first LDU1: the LDU2 after it has no MI yet (not played), its encryption sync
+	// gives the next superframe's, and the voice plays from the LDU1 after it (frame 18 on)
+	{
+		uint32_t cut = tx_at[1] + 200, n0 = air_n;
+		static uint8_t keep[AIR_MAX];
+
+		memcpy(keep, air, n0);
+		memmove(air, air + cut, air_n - cut);
+		air_n -= cut;
+		adp_receive(&c, &cs_key_sink);
+		CHECK(cs.call.late && cs.call.keyed && c.stats.mi_missing == 1 && cs.nvoice == 27, "late entry: missing %u voice %u", c.stats.mi_missing, cs.nvoice);
+		CHECK(cs.nvoice >= 1 && !memcmp(cs.voice[0], tx_voice[18], P25_IMBE_BYTES), "late entry: plays from the next superframe");
+		memcpy(air, keep, n0);
+		air_n = n0;
+	}
+
+	// A sender whose LDU2 names its own superframe's MI instead: the receiver steps on from it, every frame plays
+	unit_at(tx_at[2], P25_LDU_SYMS, unit);
+	memcpy(es, ADP_MI0, 9);
+	es[9] = P25_ALGID_ADP;
+	es[10] = 0x04;
+	es[11] = 0xD2;
+	p25_ldu_es_put(unit, es);
+	unit_back(tx_at[2], P25_LDU_SYMS, unit);
+	unit_at(tx_at[4], P25_LDU_SYMS, unit);
+	memcpy(es, ADP_MI1, 9);
+	p25_ldu_es_put(unit, es);
+	unit_back(tx_at[4], P25_LDU_SYMS, unit);
+	adp_receive(&c, &cs_key_sink);
+	bad = 0;
+	for (uint8_t i = 0; i < 40 && i < cs.nvoice; i++)
+		if (memcmp(cs.voice[i], tx_voice[i], P25_IMBE_BYTES))
+			bad++;
+	CHECK(cs.nvoice == 45 && bad == 0, "LDU2 naming its own MI: %u frames, %u differ", cs.nvoice, bad);
+}
+#endif
+
 int main(void)
 {
 	testNid();
@@ -612,6 +862,10 @@ int main(void)
 	testVoice();
 	testCall();
 	testCallLayer();
+#if CONFIG_P25_ADP
+	testAdpVectors();
+	testAdpCall();
+#endif
 	printf("p25Test: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

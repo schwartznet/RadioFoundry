@@ -24,13 +24,19 @@
 #define P25_CP_TG_ALL		0xFFFFu	// the all-call contact's talk group
 #define P25_CP_UNIT_MAX		0xFFFFFEu
 
-// A conventional channel's parameter block (2)
+// A conventional channel's parameter block (2): squelch and NACs; then the encryption the channel sends, written by
+// the Codeplug Editor and kept by the radio's writes
 #define P25_CP_CONV_LEN		5u
+#define P25_CP_CONV_ENC_LEN	8u	// with the algorithm (offset 5) and the key ID (6, 2 octets)
+#define P25_CP_ALG_ADP		0xAAu	// the algorithm IDs a channel can name: ADP (RC4, 5-octet key)
+#define P25_CP_ADP_KEY_LEN	5u
 enum { P25_SQUELCH_NORMAL, P25_SQUELCH_SELECTIVE };
 typedef struct {
 	uint16_t rx_nac;	// P25_NAC_ANY: every NAC
 	uint16_t tx_nac;
 	uint8_t squelch;	// P25_SQUELCH_*
+	uint8_t algid;		// 0: clear; P25_CP_ALG_ADP: encrypted with the system's key kid; another: not runnable
+	uint16_t kid;
 } p25_conv_t;
 
 // Decode len bytes of a block (a short one, or none, takes the defaults); never fails: a value out of range is read as
@@ -50,12 +56,16 @@ typedef struct {
 	uint32_t target;	// talk group or unit
 	bool target_unit;	// target is a unit (a private contact)
 	bool talkaround;
+	bool listen_only;	// the system the tag names (type 2) is listen only, or missing
 } p25_conv_cfg_t;
 // Channel number's set-up from its tag, the radio-wide record and its record ch (read by codeplug_channel); false when
 // it isn't a live P25 conventional channel
 bool p25_conv_load(uint16_t number, const channel_t *ch, p25_conv_cfg_t *out);
 // The parameter block alone, without the contact and the unit ID (a list row, channel info): false as p25_conv_load
 bool p25_conv_params(uint16_t number, const channel_t *ch, p25_conv_t *out);
+// The traffic key (P25_CP_ADP_KEY_LEN octets) of algorithm algid and key ID kid in system (type 2): false when there
+// is none of that length
+bool p25_system_key(uint8_t system, uint8_t algid, uint16_t kid, uint8_t *key);
 // Write ch at number as a P25 conventional channel (channel-modes.md 2.4): the base record in its safe stand-in shape,
 // then the tag with conv's block, transmit allowed unless ch->rx_only. A channel that is P25 already keeps its tag's
 // system, fallback, other flags and what its block holds after conv's (codeplug_tag_rewrite), and under a base-own

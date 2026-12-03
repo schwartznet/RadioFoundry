@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// The P25 mode modules of the Codeplug Editor (docs/spec/p25-codeplug.md): kind 2 (conventional), kind 3 (trunked)
-// and system type 3 on the channel-mode layer (channelmodes.js). Bytes to fields and back, and the fields the pages
+// The P25 mode modules of the Codeplug Editor (docs/spec/p25-codeplug.md): kind 2 (conventional), kind 3 (trunked),
+// system type 2 (a conventional channel's ADP keys) and system type 3 on the channel-mode layer (channelmodes.js). Bytes to fields and back, and the fields the pages
 // show, as data. Talk targets are the contact list's: a group contact is a talk group, a private one a unit.
 
-import { u8, u16, u24, u32, s8, put16, put24, put32, grow } from "./modebytes.js";
+import { u8, u16, u24, u32, s8, put16, put24, put32, grow, hex as hexBytes, unhex } from "./modebytes.js";
 
 export const NAC_DEFAULT = 0x293, NAC_ANY = 0xF7E, NAC_REPEAT_ANY = 0xF7F, NAC_SET = 0x8000;
 export const UNIT_MAX = 0xFFFFFE;
@@ -15,6 +15,9 @@ export const WACN_ANY = 0xFFFFFF, SYSID_ANY = 0xFFFF, P25_UNKNOWN = 0xFF;
 // copies only let the editor show it; core/p25/p25.h (P25_WACN_NO_TX, P25_WACN_NO_TX_MASK, P25_SYSID_NO_TX) is the
 // source, and a test compares the two.
 export const WACN_NO_TX = 0xBEE00, WACN_NO_TX_MASK = 0xFFF00, SYSID_NO_TX = 0x00A;
+// Voice encryption a conventional channel can send (p25-codeplug.md 2.4): ADP, Motorola's 40-bit RC4 (algorithm ID 0xAA,
+// a 5-octet key), chosen by its key ID (KID, 16 bits) among system type 2's traffic keys
+export const ADP_ALG = 0xAA, ADP_KEY_BYTES = 5, KID_MAX = 0xFFFF, CONV_SYSTEM = 2;
 
 const hex = (v, digits) => v.toString(16).toUpperCase().padStart(digits, "0");
 
@@ -45,16 +48,41 @@ export function decodeConv(b) {
 	const txDflt = rx === NAC_ANY ? NAC_DEFAULT : rx;
 	let tx = nacField(u16(b, 3), txDflt);
 	if (tx === NAC_ANY || tx === NAC_REPEAT_ANY) tx = txDflt;
-	return { squelch: sq === 1 ? 1 : 0, rxNac: rx, txNac: tx };
+	const out = { squelch: sq === 1 ? 1 : 0, rxNac: rx, txNac: tx };
+	// The encryption it sends (offset 5: algorithm, 0 and 0x80 clear; 6: key ID), only when it names one. An
+	// algorithm the editor doesn't offer is kept as read (the radio refuses to transmit on it)
+	const alg = u8(b, 5);
+	if (b && b.length >= 6 && alg !== 0 && alg !== 0x80) {
+		out.keyId = u16(b, 6);
+		if (alg !== ADP_ALG) out.keyAlg = alg;
+	}
+	return out;
 }
 
 export function encodeConv(p, prev = null) {
-	const v = grow(prev, 5);
+	const enc = p.keyId != null;
+	const v = grow(prev, enc ? 8 : 5);
 	v[0] = (v[0] & ~3) | (p.squelch === 1 ? 1 : 0);
 	put16(v, 1, nacOut(p.rxNac, NAC_DEFAULT));
 	put16(v, 3, nacOut(p.txNac, p.rxNac === NAC_ANY ? NAC_DEFAULT : p.rxNac));
+	if (enc) {
+		v[5] = p.keyAlg ?? ADP_ALG;
+		put16(v, 6, p.keyId);
+	} else if (v.length >= 6) {
+		v.fill(0, 5, Math.min(v.length, 8));
+	}
 	return v;
 }
+
+// The keys a conventional channel can pick: its system's ADP keys, by key ID (KID, shown in hex)
+const kidText = (id) => id.toString(16).toUpperCase().padStart(4, "0");
+const keyOptions = (r) => {
+	const ids = (r?.system?.trafficKeys ?? []).filter((k) => (k.alg ?? ADP_ALG) === ADP_ALG).map((k) => k.id).sort((a, b) => a - b);
+	const current = r?.params?.keyId;
+	const out = [[null, "editor.p25.key_clear"], ...ids.map((id) => [id, `${kidText(id)} (ADP)`])];
+	if (current != null && !ids.includes(current)) out.push([current, `${kidText(current)} (?)`]);
+	return out;
+};
 
 // The radio-wide record (1): {unitId: 0 = the radio's DMR ID}
 export function decodeUnit(b) {
@@ -68,7 +96,11 @@ const nacFieldDef = (key, label) => ({ key, label, type: "hex", min: 0, max: 0xF
 export const p25Kind = {
 	id: 2,
 	feature: "P25",
-	systemType: null,
+	// its ADP keys' system (type 2), when it encrypts
+	systemType: CONV_SYSTEM,
+	optionalSystem: true,
+	// in the params only when set: the ADP key the channel sends with
+	optionalParams: ["keyId", "keyAlg"],
 	contacts: true,
 	ownFreqs: true,
 	defaultTx: true,
@@ -82,9 +114,19 @@ export const p25Kind = {
 		// blank: the default NAC; the TX NAC's, the RX NAC
 		{ ...nacFieldDef("rxNac", "editor.p25.rx_nac"), blank: NAC_DEFAULT, help: "editor.p25.nac_any" },
 		{ ...nacFieldDef("txNac", "editor.p25.tx_nac"), blank: (p) => (p.rxNac === NAC_ANY ? NAC_DEFAULT : p.rxNac) },
+		// the keys are the system's, picked in the same form: the list follows it (dynamic)
+		{ key: "keyId", label: "editor.p25.key", type: "select", dynamic: true, options: keyOptions, help: "editor.p25.key_help" },
 	],
+	// a key picked: the channel transmits encrypted (Clear: not)
+	encryptsTx: (c, p) => p?.keyId != null,
 	validate(c, p, problem) {
 		tgRange(c, problem);
+		if (p?.keyId != null) {
+			if (p.keyAlg != null) problem.err("keyId", "p25_key_alg", { alg: p.keyAlg.toString(16).toUpperCase() });
+			else if (!c.system || typeof c.system !== "object") problem.err("system", "p25_key_system");
+			else if (!(c.system.trafficKeys ?? []).some((k) => k.id === p.keyId && (k.alg ?? ADP_ALG) === ADP_ALG))
+				problem.err("keyId", "p25_key_missing", { id: kidText(p.keyId) });
+		}
 		if (p.rxNac === NAC_REPEAT_ANY) problem.err("rxNac", "p25_nac_repeat");
 		if (p.txNac === NAC_ANY || p.txNac === NAC_REPEAT_ANY) problem.err("txNac", "p25_nac_any_tx");
 	},
@@ -100,6 +142,54 @@ export const p25Kind = {
 		fields: [{ key: "unitId", label: "editor.p25.unit_id", type: "int", min: 0, max: UNIT_MAX, blank: 0, help: "editor.p25.unit_id_help" }],
 		validate(s, problem) {
 			if (s.unitId > UNIT_WARN) problem.warn("unitId", "p25_unit_long", { max: UNIT_WARN });
+		},
+	},
+};
+
+// --- Conventional key system (2): no identity, only traffic keys ---
+
+// A fresh key from the browser's CSPRNG: typed keys tend to be weak
+const randomKey = (rng = globalThis.crypto) => hexBytes(rng.getRandomValues(new Uint8Array(ADP_KEY_BYTES)));
+
+export const p25ConvSystem = {
+	id: CONV_SYSTEM,
+	feature: "P25_ADP",
+	label: "editor.p25.key_system",
+	idLen: 0,
+	conventional: true,
+	ownIdMax: UNIT_MAX,
+	defaultTx: true,
+	sharingHelp: "editor.p25.key_sharing_help",
+	classes: [],
+	newFields: () => ({}),
+	decode: () => ({}),
+	encode: (_, prev) => grow(prev, 0),
+	fields: () => [],
+	identity: () => "",
+	ownedKeys: () => [],
+	validate() {},
+	// Record: system, algorithm 0xAA, key ID (u16), flags, the 5 key octets
+	traffic: {
+		max: 256,
+		labels: { title: "editor.p25.keys", add: "editor.p25.add_key", show: "editor.p25.show_keys" },
+		columns: [
+			{ key: "id", label: "editor.p25.kid", type: "hex", min: 0, max: KID_MAX, digits: 4, format: kidText },
+			{ key: "alg", label: "editor.p25.alg", type: "select", options: () => [[ADP_ALG, "ADP"]] },
+			{ key: "key", label: "editor.p25.key_bytes", type: "hexbytes", bytes: ADP_KEY_BYTES, secret: true, generate: () => randomKey() },
+		],
+		decode(v) {
+			if (v.length !== 5 + ADP_KEY_BYTES || v[1] !== ADP_ALG) return null;
+			return { id: u16(v, 2), alg: ADP_ALG, key: hexBytes(v.subarray(5)), flags: v[4] };
+		},
+		encode(system, { id, key, flags = 0 }) {
+			const bytes = unhex(key);
+			if (bytes?.length !== ADP_KEY_BYTES || !Number.isInteger(id) || id < 0 || id > KID_MAX)
+				throw new Error("Invalid P25 traffic key");
+			const v = new Uint8Array(5 + ADP_KEY_BYTES);
+			v.set([system, ADP_ALG, 0, 0, flags]);
+			put16(v, 2, id);
+			v.set(bytes, 5);
+			return v;
 		},
 	},
 };

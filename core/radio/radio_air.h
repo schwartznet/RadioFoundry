@@ -14,6 +14,9 @@ typedef struct {
 	// The provider can't transmit this mode's profile (it opened for receive only): PTT is refused with
 	// TXDENY_AIR_NO_TX before anything is queued. NULL: not checked (the prepare refuses instead)
 	bool (*no_tx)(void);
+	// Why this channel can't transmit now (a tx_deny_t: a missing key, a listen-only system), TXDENY_NONE when it
+	// can. NULL: nothing to check
+	uint8_t (*deny)(void);
 	bool (*tx_prepare)(void);	// the preamble and first frame queued; false: refused
 	bool (*tx_go)(void);		// after hal_radio_t.tx(): the provider starts
 	void (*tx_stop)(void);		// PTT released: the frame on air is finished, then the end of the transmission

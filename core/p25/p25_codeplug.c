@@ -42,6 +42,10 @@ void p25_conv_decode(const uint8_t *b, int len, p25_conv_t *out)
 	}
 	out->rx_nac = rx;
 	out->tx_nac = tx;
+	// Encryption: 0 and 0x80 are clear. Another algorithm is kept as named: the radio core refuses to transmit what
+	// it can't encrypt, never sends it in the clear
+	out->algid = len >= 6 && b[5] != 0x80u ? b[5] : 0u;
+	out->kid = out->algid ? rd16(b, len, 6) : 0u;
 }
 
 void p25_conv_encode(const p25_conv_t *c, uint8_t out[P25_CP_CONV_LEN])
@@ -118,14 +122,47 @@ bool p25_conv_params(uint16_t number, const channel_t *ch, p25_conv_t *out)
 
 bool p25_conv_load(uint16_t number, const channel_t *ch, p25_conv_cfg_t *out)
 {
+	uint32_t own = 0u;
+
 	if (!p25_conv_params(number, ch, &out->conv)) {
 		return false;
 	}
-	out->unit_id = unit_id(ch, 0u);
+	// A system of type 2: its own ID and its transmit side (channel-modes.md 7.1)
+	out->listen_only = false;
+	if (ch->system != CODEPLUG_SYSTEM_NONE) {
+		codeplug_system_t s;
+		uint8_t header[CODEPLUG_SYS_HDR];
+
+		if (codeplug_system(ch->system, &s, header, 0) >= 0 && s.type == CODEPLUG_SYSTYPE_P25) {
+			own = s.own_id;
+			out->listen_only = (s.flags & CODEPLUG_SYS_TX) == 0;
+		} else {
+			out->listen_only = true;
+		}
+	}
+	out->unit_id = unit_id(ch, own);
 	talk_target(ch, &out->target, &out->target_unit);
 	// Talkaround (2): the record's direct mode turns it on; clear, it is on where RX and TX are one frequency
 	out->talkaround = ch->rx_hz == ch->tx_hz || ch->dmo;
 	return true;
+}
+
+bool p25_system_key(uint8_t system, uint8_t algid, uint16_t kid, uint8_t *key)
+{
+	codeplug_system_t s;
+	uint8_t header[CODEPLUG_SYS_HDR];
+	uint8_t k[P25_CP_ADP_KEY_LEN];
+	bool ok = algid == P25_CP_ALG_ADP && system != CODEPLUG_SYSTEM_NONE &&
+		  codeplug_system(system, &s, header, 0) >= 0 && s.type == CODEPLUG_SYSTYPE_P25 &&
+		  codeplug_traffic_key(system, algid, kid, k, sizeof k) == (int)sizeof k;
+
+	if (ok)
+		memcpy(key, k, sizeof k);
+	volatile uint8_t *v = k;
+
+	for (unsigned i = 0; i < sizeof k; i++)
+		v[i] = 0;
+	return ok;
 }
 
 bool p25_conv_save(uint16_t number, const channel_t *ch, const p25_conv_t *conv)

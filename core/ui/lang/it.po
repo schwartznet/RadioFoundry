@@ -4953,6 +4953,11 @@ msgid "This mode: receive only"
 msgstr "Questo modo: solo RX"
 
 #: core/ui/ui_screens.c
+msgctxt "DENY_WHY_KEY_MISSING"
+msgid "Encryption key missing"
+msgstr "Chiave di cifratura assente"
+
+#: core/ui/ui_screens.c
 msgctxt "DENY_WHY_DATA_ENCRYPTED"
 msgid "Encrypted channels can't send text"
 msgstr "Niente testo su canali cifrati"

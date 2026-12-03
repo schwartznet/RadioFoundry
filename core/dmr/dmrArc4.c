@@ -30,12 +30,8 @@ uint32_t dmrArc4Mi(uint32_t mi, uint32_t sf)
 	return mi;
 }
 
-void dmrArc4BurstKeystream(uint8_t s[256], const uint8_t key[DMR_ARC4_KEY_BYTES], uint32_t sf_mi,
-			   uint8_t voice_index, uint8_t ks[DMR_ARC4_BURST_KS_BYTES])
+void arc4Keystream(uint8_t s[256], const uint8_t *key, uint8_t key_len, uint16_t from, uint8_t *out, uint16_t n)
 {
-	const uint8_t k[DMR_ARC4_KEY_BYTES + 4] = { key[0], key[1], key[2], key[3], key[4],
-						    (uint8_t)(sf_mi >> 24), (uint8_t)(sf_mi >> 16),
-						    (uint8_t)(sf_mi >> 8), (uint8_t)sf_mi };
 	unsigned i, j = 0;
 
 	for (i = 0; i < 256; i++)
@@ -43,28 +39,42 @@ void dmrArc4BurstKeystream(uint8_t s[256], const uint8_t key[DMR_ARC4_KEY_BYTES]
 	for (i = 0; i < 256; i++) {
 		uint8_t t = s[i];
 
-		j = (j + t + k[i % sizeof k]) & 255u;
+		j = (j + t + key[i % key_len]) & 255u;
 		s[i] = s[j];
 		s[j] = t;
 	}
 
-	unsigned from = DMR_ARC4_SKIP_BYTES + (unsigned)(voice_index % 6) * DMR_ARC4_BURST_KS_BYTES;
-	unsigned to = from + DMR_ARC4_BURST_KS_BYTES;
+	unsigned to = (unsigned)from + n;
 
 	i = j = 0;
-	for (unsigned n = 0; n < to; n++) {
+	for (unsigned k = 0; k < to; k++) {
 		i = (i + 1) & 255u;
 		uint8_t t = s[i];
 
 		j = (j + t) & 255u;
 		s[i] = s[j];
 		s[j] = t;
-		if (n >= from)
-			ks[n - from] = s[(uint8_t)(s[i] + s[j])];
+		if (k >= from)
+			out[k - from] = s[(uint8_t)(s[i] + s[j])];
 	}
 	// Through a volatile pointer: a wipe the compiler can't drop as a dead store
 	volatile uint8_t *v = s;
 
 	for (i = 0; i < 256; i++)
+		v[i] = 0;
+}
+
+void dmrArc4BurstKeystream(uint8_t s[256], const uint8_t key[DMR_ARC4_KEY_BYTES], uint32_t sf_mi,
+			   uint8_t voice_index, uint8_t ks[DMR_ARC4_BURST_KS_BYTES])
+{
+	uint8_t k[DMR_ARC4_KEY_BYTES + 4] = { key[0], key[1], key[2], key[3], key[4],
+					      (uint8_t)(sf_mi >> 24), (uint8_t)(sf_mi >> 16),
+					      (uint8_t)(sf_mi >> 8), (uint8_t)sf_mi };
+	uint16_t from = (uint16_t)(DMR_ARC4_SKIP_BYTES + (unsigned)(voice_index % 6) * DMR_ARC4_BURST_KS_BYTES);
+
+	arc4Keystream(s, k, sizeof k, from, ks, DMR_ARC4_BURST_KS_BYTES);
+	volatile uint8_t *v = k;
+
+	for (unsigned i = 0; i < sizeof k; i++)
 		v[i] = 0;
 }

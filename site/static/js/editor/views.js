@@ -70,10 +70,14 @@ const channelMod = (r) => (r.kind ? KIND_MOD[r.kind] ?? "dmr" : r.mode);
 const modLabel = (id, t) => (id === "fm" ? "FM" : id === "dmr" ? "DMR" : kindText(MOD_KIND[id], t));
 const setMod = (m, r, id) => (MOD_KIND[id] ? setKind(m, r, MOD_KIND[id]) : setKind(m, r, 0, id));
 
-// A channel's encryption (DMR only): none, aes, kwscr, bp8 (Motorola 8-bit), bp16 (Anytone 16-bit). BP8/BP16 are the
-// one DMR_BASIC_PRIVACY kind with its key algorithm (Motorola / Anytone), so both keep the same codeplug bytes.
+// A channel's encryption: none, aes, kwscr, bp8 (Motorola 8-bit), bp16 (Anytone 16-bit) on DMR; adp on P25 (shown when
+// the channel names an ADP key, read only here — the key itself is picked in the channel form's P25 key field). BP8/BP16
+// are the one DMR_BASIC_PRIVACY kind with its key algorithm (Motorola / Anytone), so both keep the same codeplug bytes.
 const ENC_KIND = { 5: "aes", 6: "kwscr" };
-const channelEnc = (r) => (r.kind === 7 ? (r.params?.algorithm === 2 ? "bp16" : "bp8") : ENC_KIND[r.kind] ?? "none");
+const channelEnc = (r) =>
+	r.kind === 7 ? (r.params?.algorithm === 2 ? "bp16" : "bp8")
+	: r.kind === 2 ? (r.params?.keyId != null ? "adp" : "none")
+	: ENC_KIND[r.kind] ?? "none";
 const encLabel = (id, t) => (id === "none" ? t("editor.none") : t(`editor.enc.${id}`));
 function setEnc(m, r, id) {
 	if (id === "aes") return setKind(m, r, 5);

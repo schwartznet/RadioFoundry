@@ -17,6 +17,10 @@
 // the key isn't provisioned or valid (the channel then runs clear, never inhibited). key->type/key are untouched on
 // false
 bool radio_priv_configure(const channel_t *ch, dmrPrivacyKey_t *key);
+// The same answer as the last radio_priv_configure for this channel's system, scheme and key, without reading the
+// codeplug: for what asks every tick (the data layer). The voice setup's radio_priv_configure reads the key afresh, so
+// the data key follows the voice key; another channel's key, or none asked yet, is read once
+bool radio_priv_configured(const channel_t *ch, dmrPrivacyKey_t *key);
 // Whether this channel defines its own privacy (kind 6/7): such a channel never takes the radio-wide setting
 static inline bool radio_priv_channel(const channel_t *ch)
 {

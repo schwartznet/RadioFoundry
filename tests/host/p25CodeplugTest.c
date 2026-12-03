@@ -97,8 +97,12 @@ static void test_vectors(void)
 			p25_conv_t c;
 			p25_conv_decode(b, unhex(w[1], b, sizeof b), &c);
 			CHECK(c.rx_nac == h(w[2]) && c.tx_nac == h(w[3]) && c.squelch == h(w[4]));
+		} else if (strcmp(w[0], "p25crypt") == 0) {
+			p25_conv_t c;
+			p25_conv_decode(b, unhex(w[1], b, sizeof b), &c);
+			CHECK(c.algid == h(w[2]) && c.kid == h(w[3]));
 		} else if (strcmp(w[0], "p25enc") == 0) {
-			p25_conv_t c = { (uint16_t)h(w[1]), (uint16_t)h(w[2]), (uint8_t)h(w[3]) };
+			p25_conv_t c = { (uint16_t)h(w[1]), (uint16_t)h(w[2]), (uint8_t)h(w[3]), 0, 0 };
 			uint8_t e[P25_CP_CONV_LEN];
 			p25_conv_encode(&c, e);
 			CHECK(unhex(w[4], b, sizeof b) == P25_CP_CONV_LEN && memcmp(e, b, P25_CP_CONV_LEN) == 0);
@@ -154,7 +158,7 @@ static void test_conv_load(void)
 	CHECK(codeplug_set_dmr_id(1234567));
 	channel_t c = make("P25 Ops", 453100000, 458100000);
 	CHECK(codeplug_set_channel(10, &c));
-	p25_conv_t pc = { 0x34, 0x293, P25_SQUELCH_SELECTIVE };
+	p25_conv_t pc = { 0x34, 0x293, P25_SQUELCH_SELECTIVE, 0, 0 };
 	uint8_t blk[P25_CP_CONV_LEN];
 	p25_conv_encode(&pc, blk);
 	codeplug_tag_t t = { .kind = CODEPLUG_KIND_P25, .system = CODEPLUG_SYSTEM_NONE, .flags = CODEPLUG_TAG_TX };
@@ -204,7 +208,7 @@ static void test_conv_save(void)
 	c.mode = RADIO_MODE_P25;	// as the radio core runs it
 	c.rx_only = false;
 	c.contact = 0;
-	p25_conv_t pc = { 0x2A0, 0x2A1, P25_SQUELCH_SELECTIVE };
+	p25_conv_t pc = { 0x2A0, 0x2A1, P25_SQUELCH_SELECTIVE, 0, 0 };
 	// Over a plain channel with a stale tag of another kind at the number: the tag is replaced
 	channel_t old = make("Old", 453100000, 453100000);
 	CHECK(codeplug_set_channel(30, &old));
@@ -246,7 +250,7 @@ static void test_conv_save(void)
 	strcpy(r.name, "Kept");
 	r.rx_only = false;
 	r.mode = RADIO_MODE_P25;
-	p25_conv_t ed = { 0x123, 0x124, P25_SQUELCH_NORMAL };
+	p25_conv_t ed = { 0x123, 0x124, P25_SQUELCH_NORMAL, 0, 0 };
 	CHECK(p25_conv_save(33, &r, &ed));
 	CHECK(codeplug_channel(33, &r) && r.kind == CODEPLUG_KIND_P25 && r.system == 2 && !r.rx_only &&
 	      r.mode == RADIO_MODE_DMR && strcmp(r.name, "Kept") == 0);
@@ -278,6 +282,73 @@ static void test_conv_save(void)
 	CHECK(p25_conv_params(34, &r, &back) && back.rx_nac == 0x123 && back.tx_nac == 0x124);
 	CHECK(codeplug_tag_remove(34) && codeplug_channel(34, &r) && r.kind == CODEPLUG_KIND_NONE && !r.rx_only &&
 	      r.mode == RADIO_MODE_FM && r.bw == RADIO_BW_25K);
+}
+
+// A channel bound to an ADP key (2, channel-modes.md 5.4): its tag names a key system (type 2) and its block the
+// algorithm and key ID; the key is the system's traffic key of that algorithm and ID, 5 octets
+static void test_conv_keys(void)
+{
+	static const uint8_t key[5] = { 0x3C, 0x7A, 0x51, 0xE2, 0x9D };
+	uint8_t hd[CODEPLUG_SYS_HDR], v[16], got[5];
+
+	fresh();
+	CHECK(codeplug_set_dmr_id(1234567));
+	// System 4: a P25 key system, transmit side on, its own unit ID 0x2222
+	memset(hd, 0, sizeof hd);
+	hd[0] = CODEPLUG_SYSTYPE_P25;
+	hd[1] = CODEPLUG_SYS_TX;
+	hd[4] = 0x22;
+	hd[5] = 0x22;
+	memset(&hd[12], 0xFF, CODEPLUG_NAME_LEN);
+	memcpy(&hd[12], "Keys", 4);
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 4, hd, sizeof hd));
+	// Its ADP key 0x4D2, a key of another length under 0x4D3, the same ID in system 5 (another type)
+	uint8_t rec[5 + 5] = { 4, P25_CP_ALG_ADP, 0xD2, 0x04, 0 };
+	memcpy(&rec[5], key, 5);
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 0, rec, sizeof rec));
+	rec[2] = 0xD3;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 1, rec, sizeof rec - 1));
+	hd[0] = CODEPLUG_SYSTYPE_DMR_AES;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 5, hd, sizeof hd));
+	rec[0] = 5;
+	rec[2] = 0xD2;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 2, rec, sizeof rec));
+
+	CHECK(p25_system_key(4, P25_CP_ALG_ADP, 0x4D2, got) && !memcmp(got, key, 5));
+	CHECK(!p25_system_key(4, P25_CP_ALG_ADP, 0x4D3, got));		// 4 octets: no ADP key
+	CHECK(!p25_system_key(4, P25_CP_ALG_ADP, 0x4D4, got));		// none
+	CHECK(!p25_system_key(4, 0x81, 0x4D2, got));			// an algorithm not run
+	CHECK(!p25_system_key(5, P25_CP_ALG_ADP, 0x4D2, got));		// a system of another type
+	CHECK(!p25_system_key(CODEPLUG_SYSTEM_NONE, P25_CP_ALG_ADP, 0x4D2, got));
+
+	// The channel: its key ID and the system's identity and transmit side
+	channel_t c = make("ADP", 453100000, 453100000);
+	CHECK(codeplug_set_channel(40, &c));
+	p25_conv_t pc = { 0x2A0, 0x2A0, P25_SQUELCH_NORMAL, 0, 0 };
+	p25_conv_encode(&pc, v);
+	v[5] = P25_CP_ALG_ADP;
+	v[6] = 0xD2;
+	v[7] = 0x04;
+	codeplug_tag_t t = { .kind = CODEPLUG_KIND_P25, .system = 4, .flags = CODEPLUG_TAG_TX };
+	CHECK(codeplug_tag_write(40, "ADP", &t, v, P25_CP_CONV_ENC_LEN));
+	CHECK(codeplug_channel(40, &c) && c.kind == CODEPLUG_KIND_P25 && c.system == 4);
+	p25_conv_cfg_t cfg;
+	CHECK(p25_conv_load(40, &c, &cfg) && cfg.conv.algid == P25_CP_ALG_ADP && cfg.conv.kid == 0x4D2 &&
+	      cfg.conv.rx_nac == 0x2A0 && !cfg.listen_only && cfg.unit_id == 0x2222);
+	// The NAC edited on the radio: the encryption fields after the block stay
+	pc.rx_nac = pc.tx_nac = 0x2A5;
+	c.rx_only = false;
+	CHECK(p25_conv_save(40, &c, &pc) && codeplug_channel(40, &c));
+	CHECK(p25_conv_load(40, &c, &cfg) && cfg.conv.rx_nac == 0x2A5 && cfg.conv.algid == P25_CP_ALG_ADP &&
+	      cfg.conv.kid == 0x4D2);
+	// A listen-only key system, and one of another type: receive only
+	hd[0] = CODEPLUG_SYSTYPE_P25;
+	hd[1] = 0;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 4, hd, sizeof hd));
+	CHECK(p25_conv_load(40, &c, &cfg) && cfg.listen_only);
+	t.system = 5;
+	CHECK(codeplug_tag_write(40, "ADP", &t, v, P25_CP_CONV_ENC_LEN) && codeplug_channel(40, &c));
+	CHECK(p25_conv_load(40, &c, &cfg) && cfg.listen_only && cfg.unit_id == 1234567);
 }
 
 #if CONFIG_P25_TRUNK
@@ -390,6 +461,7 @@ int main(void)
 	test_vectors();
 	test_conv_load();
 	test_conv_save();
+	test_conv_keys();
 #if CONFIG_P25_TRUNK
 	test_trunk_load();
 #endif
