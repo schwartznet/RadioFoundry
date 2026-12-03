@@ -151,13 +151,16 @@ bool p25_system_key(uint8_t system, uint8_t algid, uint16_t kid, uint8_t *key)
 {
 	codeplug_system_t s;
 	uint8_t header[CODEPLUG_SYS_HDR];
-	uint8_t k[P25_CP_ADP_KEY_LEN];
-	bool ok = algid == P25_CP_ALG_ADP && system != CODEPLUG_SYSTEM_NONE &&
+	uint8_t k[P25_CP_AES256_KEY_LEN];	// the longest P25 traffic key (AES-256)
+	// ADP's key is 5 octets, AES-256's 32; another algorithm has no key here
+	int want = algid == P25_CP_ALG_ADP ? (int)P25_CP_ADP_KEY_LEN :
+		   algid == P25_CP_ALG_AES256 ? (int)P25_CP_AES256_KEY_LEN : -1;
+	bool ok = want > 0 && system != CODEPLUG_SYSTEM_NONE &&
 		  codeplug_system(system, &s, header, 0) >= 0 && s.type == CODEPLUG_SYSTYPE_P25 &&
-		  codeplug_traffic_key(system, algid, kid, k, sizeof k) == (int)sizeof k;
+		  codeplug_traffic_key(system, algid, kid, k, sizeof k) == want;
 
 	if (ok)
-		memcpy(key, k, sizeof k);
+		memcpy(key, k, (unsigned)want);
 	volatile uint8_t *v = k;
 
 	for (unsigned i = 0; i < sizeof k; i++)

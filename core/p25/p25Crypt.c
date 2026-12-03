@@ -153,4 +153,17 @@ void p25_aes256_crypt(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[
 	p25_crypt_wipe(ks, sizeof ks);
 }
 #endif	// CONFIG_P25_AES256
+
+void p25_voice_crypt(uint8_t algid, uint8_t *rc4, const uint8_t *key, const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		     uint8_t *buf, uint8_t n)
+{
+#if CONFIG_P25_AES256
+	if (algid == P25_ALGID_AES256) {
+		p25_aes256_crypt(key, mi, at, buf, n);
+		return;
+	}
+#endif
+	(void)algid;
+	p25_adp_crypt(rc4, key, mi, at, buf, n);
+}
 #endif	// CONFIG_P25_ADP

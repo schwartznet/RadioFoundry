@@ -154,7 +154,7 @@ static bool p25_no_tx(void)
 static uint8_t p25_deny(void)
 {
 #if CONFIG_P25_ADP
-	uint8_t key[P25_ADP_KEY_BYTES];
+	uint8_t key[P25_KEY_BYTES_MAX];
 	bool have;
 
 	if (mem == NULL || radio_p25_trunked())
@@ -163,7 +163,7 @@ static uint8_t p25_deny(void)
 		return TXDENY_RX_ONLY;
 	if (mem->eng.cfg.tx_algid == 0 || mem->eng.cfg.tx_algid == P25_ALGID_CLEAR)
 		return TXDENY_NONE;
-	if (mem->eng.cfg.tx_algid != P25_ALGID_ADP)
+	if (!p25_algid_runs(mem->eng.cfg.tx_algid))
 		return TXDENY_KEY_MISSING;	// an algorithm this radio can't run: never sent in the clear
 	have = p25_system_key(key_system, mem->eng.cfg.tx_algid, mem->eng.cfg.tx_kid, key);
 	p25_crypt_wipe(key, sizeof key);
@@ -172,6 +172,25 @@ static uint8_t p25_deny(void)
 	return TXDENY_NONE;
 #endif
 }
+
+#if CONFIG_P25_ADP
+// Home's badge view of the channel: clear, ADP encrypted (key loaded) or ADP with the key missing. As p25_deny, but it
+// tells an encrypted channel from a clear one (both are TXDENY_NONE to key up)
+uint8_t radio_p25_tx_enc(void)
+{
+	uint8_t key[P25_KEY_BYTES_MAX];
+	bool have;
+
+	if (mem == NULL || radio_p25_trunked() || mem->eng.cfg.tx_algid == 0 ||
+	    mem->eng.cfg.tx_algid == P25_ALGID_CLEAR)
+		return RADIO_P25_TX_CLEAR;
+	if (!p25_algid_runs(mem->eng.cfg.tx_algid))
+		return RADIO_P25_TX_NO_KEY;	// an algorithm this radio can't run: never sent in the clear
+	have = p25_system_key(key_system, mem->eng.cfg.tx_algid, mem->eng.cfg.tx_kid, key);
+	p25_crypt_wipe(key, sizeof key);
+	return have ? RADIO_P25_TX_ENC : RADIO_P25_TX_NO_KEY;
+}
+#endif
 
 #if CONFIG_P25_TRUNK
 // The follower blocked this system: its programmed control channels and the one held, for the rest of this power on
@@ -643,10 +662,10 @@ void radio_p25_trunk_burst_drop(void)
 
 #if CONFIG_P25_ADP
 // Engine hooks: a call's key from the channel's key system (either task), and the seed of our MI (radio task)
-static bool key_hook(uint8_t algid, uint16_t kid, uint8_t key[P25_ADP_KEY_BYTES], void *ctx)
+static bool key_hook(uint8_t algid, uint16_t kid, uint8_t key[P25_KEY_BYTES_MAX], void *ctx)
 {
 	(void)ctx;
-	return algid == P25_ALGID_ADP && p25_system_key(key_system, algid, kid, key);
+	return p25_algid_runs(algid) && p25_system_key(key_system, algid, kid, key);
 }
 
 static void mi_seed_hook(uint8_t seed[32], void *ctx)

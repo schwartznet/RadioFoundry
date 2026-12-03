@@ -64,6 +64,26 @@ void p25_aes256_keystream(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t
 // XOR n octets of it onto buf (encrypt and decrypt alike)
 void p25_aes256_crypt(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
 		      uint8_t *buf, uint8_t n);
+#define P25_KEY_BYTES_MAX	P25_AES256_KEY_BYTES	// the longest algorithm key a call carries
+#else
+#define P25_KEY_BYTES_MAX	P25_ADP_KEY_BYTES
 #endif
+
+// Encrypt or decrypt n octets at schedule octet `at` by the call's algorithm: ADP (RC4, rc4 the 256-octet scratch) or
+// AES-256. key holds that algorithm's key. Encrypt and decrypt are the same
+void p25_voice_crypt(uint8_t algid, uint8_t *rc4, const uint8_t *key, const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		     uint8_t *buf, uint8_t n);
+
+// Whether this build's voice crypto runs an algorithm: ADP always, AES-256 when built
+static inline bool p25_algid_runs(uint8_t algid)
+{
+	if (algid == P25_ALGID_ADP)
+		return true;
+#if CONFIG_P25_AES256
+	if (algid == P25_ALGID_AES256)
+		return true;
+#endif
+	return false;
+}
 
 #endif
