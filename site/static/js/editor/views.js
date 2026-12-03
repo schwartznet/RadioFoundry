@@ -76,7 +76,7 @@ const setMod = (m, r, id) => (MOD_KIND[id] ? setKind(m, r, MOD_KIND[id]) : setKi
 const ENC_KIND = { 5: "aes", 6: "kwscr" };
 const channelEnc = (r) =>
 	r.kind === 7 ? (r.params?.algorithm === 2 ? "bp16" : "bp8")
-	: r.kind === 2 ? (r.params?.keyId != null ? "adp" : "none")
+	: r.kind === 2 ? (r.params?.keyId == null ? "none" : r.params?.keyAlg === 0x84 ? "p25aes" : "adp")	// 0x84 AES-256
 	: ENC_KIND[r.kind] ?? "none";
 const encLabel = (id, t) => (id === "none" ? t("editor.none") : t(`editor.enc.${id}`));
 function setEnc(m, r, id) {

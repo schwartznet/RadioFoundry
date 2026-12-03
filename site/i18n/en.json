@@ -1798,6 +1798,7 @@
  "editor.kwscr.anytone": "Anytone",
  "editor.enc.aes": "AES-256",
  "editor.enc.adp": "ADP (P25)",
+ "editor.enc.p25aes": "AES-256 (P25)",
  "editor.enc.kwscr": "Kenwood Scrambler (KW-SCR)",
  "editor.enc.bp8": "Basic Privacy (BP8)",
  "editor.enc.bp16": "Basic Privacy (BP16)",
