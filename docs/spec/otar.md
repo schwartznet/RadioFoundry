@@ -2231,9 +2231,13 @@ net control's own like `OTAR_M_UNTOLD`, never sent, kept over a restart; stored 
 (`owed_step`). At the member's next HELLO the net control first answers it as before (the key, the time, the net's
 channel), then sends it every named entry, its own included, alone (a names run, `eng.ros.names_to`), between an open
 rekey run's REKEYs as a revoke's run goes: at an hourly net's check-in a run is open. When the names run ends with
-nothing missed, the mark is cleared. The member on a check-in stays on the net's channel while they come: each ROSTER
-after the answer starts its 4 s settle again, and it goes back 60 s after arriving whatever comes (`HOP_NAMES_MS`): about
-15 entries at 3 s each; a net with more names finishes them over the next check-ins or a Send roster.
+nothing missed, the mark is cleared. The member on a check-in stays on the net's channel while they come: its 4 s
+settle counts from the end of its own last sending (each message it is sent, the net's channel, the time, a name, it
+ACKs), and it goes back 60 s after arriving whatever comes (`HOP_NAMES_MS`): about 8 entries at 1.7 s on air each way;
+a net with more names finishes them over the next check-ins or a Send roster. Found on air the first hour (15:17): the
+settle counted from the answer alone, and the member left before the first name came, behind the net's channel and
+its ACK; the names run ended "0 sent, no answer 1". Two members checking in together: the second's HELLO finds the
+first's names run under way and starts none; it gets its names at a later HELLO.
 
 **Mixed builds.** A radio of an earlier build drops the 65-octet ROSTER as a length it doesn't know: the net control
 counts it as no answer for that entry. A net that names nobody works as before. Once any member is named, flash every

@@ -1779,10 +1779,6 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
 		return;
-	// A check-in: a ROSTER after the answer (the names it missed, otar.md 45) keeps it on the net's channel for the
-	// next, up to HOP_NAMES_MS there (hop_step)
-	if (eng.hop.st == HOP_THERE && eng.hop.answered != 0)
-		eng.hop.answered = now;
 	memset(&eng.ack, 0, sizeof eng.ack);
 	eng.ack.net_id = n->net_id;
 	eng.ack.rank = n->rank;
@@ -4343,6 +4339,12 @@ static bool hop_step(const radio_view_t *v, uint32_t now)
 	bool run_key = eng.hop.answered != 0 && eng.hello.state == UI_HELLO_GOT && !v->otar.has_next && !hop_late(v);
 	uint32_t settle = run_key ? HOP_RUN_MS : HOP_SETTLE_MS;
 	bool idle = eng.out_len == 0 && !eng.sending && v->state != RS_TX;
+	// The settle counts from the end of its own sending: each message the net control sends after the answer (the
+	// net's channel, the time, the names it missed, otar.md 45) is ACKed, so it stays while they come, never past
+	// HOP_NAMES_MS there. Found on air 2026-12-03: counted from the answer alone, it left before the first name came,
+	// behind the net's channel and its ACK at 1.7 s on air each
+	if (!idle && eng.hop.answered != 0)
+		eng.hop.answered = now;
 	if (idle && (eng.hop.user || (eng.hop.answered != 0 && (uint32_t)(now - eng.hop.answered) >= settle) ||
 		     (eng.hop.answered == 0 && (uint32_t)(now - eng.hop.t) >= HOP_MAX_MS) ||
 		     (uint32_t)(now - eng.hop.t) >= HOP_NAMES_MS)) {

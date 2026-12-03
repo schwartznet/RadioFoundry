@@ -8613,11 +8613,22 @@ static void test_names_checkin(void)
 	ci_went();
 	run_c(300);
 	CHECK(last_out(&r) && r.type == OTAR_HELLO);
-	// Answered with the run's key, then three named entries 3 s apart: it stays for each
+	// Answered with the run's key, then the net's channel 3 s later, then three named entries 3 s apart: it stays for
+	// each. As on air (found 2026-12-03): the first name comes more than the 4 s settle after the answer, behind the
+	// net's channel and its ACK, 1.7 s on air each
 	rekey_msg(&m, 5, 78, 0x20, OTAR_RK_CLOCK);
 	m.changeover = c2 + 15u;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
-	run_c(1000);
+	run_c(3000);
+	CHECK(back_n == 0);
+	chan_msg(&m, 464500000u, 1u, "AES TEST");
+	m.sched = OTAR_SCHED_HOURS | 1u;
+	m.sched_at = c2;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_NETCHAN, &m, buf));
+	send_state = OTAR_SEND_SENDING;	// its ACK on air for 3.5 s: the settle counts from its end
+	run_c(3500);
+	send_state = OTAR_SEND_SENT;
+	CHECK(back_n == 0);
 	otar_member_t e;
 	CHECK(otar_roster_find(ENGINE_ID, &e));
 	static const char *const nm[] = { "Alpha", "Bravo", "Charlie" };
