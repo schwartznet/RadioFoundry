@@ -51,4 +51,19 @@ void p25_adp_new_mi(uint8_t s[256], const uint8_t key[P25_ADP_KEY_BYTES], const 
 // Zero a buffer of key material in a way the compiler keeps
 void p25_crypt_wipe(void *p, uint16_t n);
 
+#if CONFIG_P25_AES256
+// AES-256 (FIPS-197) in OFB (TIA-102.AAAD): the same superframe schedule and MI rule as ADP, the keystream from the
+// AES-256 cipher (core/dmr/dmrAes.c) in output feedback instead of RC4. The OFB seed is the 9-octet MI expanded to the
+// 128-bit block by its first 7 octets; each keystream block is the cipher of the last, with no skip. The 32-octet key
+#define P25_ALGID_AES256	0x84
+#define P25_AES256_KEY_BYTES	32
+
+// n octets of the superframe's AES-256 keystream from schedule octet `at` on
+void p25_aes256_keystream(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
+			  uint8_t *out, uint8_t n);
+// XOR n octets of it onto buf (encrypt and decrypt alike)
+void p25_aes256_crypt(const uint8_t key[P25_AES256_KEY_BYTES], const uint8_t mi[P25_MI_BYTES], uint8_t at,
+		      uint8_t *buf, uint8_t n);
+#endif
+
 #endif

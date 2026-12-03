@@ -119,11 +119,13 @@ P25     := $(CORE)/p25/p25_unit.c $(CORE)/p25/p25_rx.c $(CORE)/p25/p25_call.c
 TESTS   += p25Test
 p25Test: p25Test.c $(P25) $(CORE)/p25/p25.h $(CORE)/air/air_framer.c $(CORE)/air/air_framer.h $(FEC)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ p25Test.c $(P25) $(CORE)/air/air_framer.c $(FEC)
-# The same with ADP voice encryption (CONFIG_P25_ADP): known answers from a separate reference, encrypted calls
+# The same with ADP and AES-256 voice encryption (CONFIG_P25_ADP, CONFIG_P25_AES256): known answers from a separate
+# reference, encrypted calls
 TESTS   += p25AdpTest
-P25ADP  := -DCONFIG_P25=1 -DCONFIG_DMR_PRIVACY=1 -DCONFIG_DMR_AES=1 -DCONFIG_P25_ADP=1
-p25AdpTest: p25Test.c $(P25) $(CORE)/p25/p25.h $(CORE)/p25/p25Crypt.c $(CORE)/p25/p25Crypt.h $(CORE)/dmr/dmrArc4.c $(CORE)/air/air_framer.c $(FEC)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow $(P25ADP) -o $@ p25Test.c $(P25) $(CORE)/p25/p25Crypt.c $(CORE)/dmr/dmrArc4.c $(CORE)/air/air_framer.c $(FEC)
+P25ADP  := -DCONFIG_P25=1 -DCONFIG_DMR_PRIVACY=1 -DCONFIG_DMR_AES=1 -DCONFIG_P25_ADP=1 -DCONFIG_P25_AES256=1
+p25AdpTest: p25Test.c $(P25) $(CORE)/p25/p25.h $(CORE)/p25/p25Crypt.c $(CORE)/p25/p25Crypt.h $(CORE)/dmr/dmrArc4.c $(CORE)/dmr/dmrAes.c $(CORE)/air/air_framer.c $(FEC)
+	# -ffunction-sections + --gc-sections drop dmrAes.c's DMR-voice functions (AMBE deps); only its AES-256 cipher is used
+	$(CC) $(CFLAGS) -ffunction-sections -Wl,--gc-sections -I$(ROOT)/hal -Wshadow $(P25ADP) -o $@ p25Test.c $(P25) $(CORE)/p25/p25Crypt.c $(CORE)/dmr/dmrArc4.c $(CORE)/dmr/dmrAes.c $(CORE)/air/air_framer.c $(FEC)
 
 # The HR_C6000 as an air interface provider (its physical layer mode) on a simulated chip
 HRCAIR  := $(ROOT)/drivers/modem/hrc_common/hrc6000_air.c $(ROOT)/drivers/modem/hrc_common/hrc6000_dmr.c $(CORE)/dmr/ambe/ambeFec.c \

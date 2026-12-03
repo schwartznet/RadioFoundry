@@ -851,6 +851,40 @@ static void testAdpCall(void)
 			bad++;
 	CHECK(cs.nvoice == 45 && bad == 0, "LDU2 naming its own MI: %u frames, %u differ", cs.nvoice, bad);
 }
+
+#if CONFIG_P25_AES256
+// AES-256 OFB keystream against an independent reference (openssl AES-256-OFB over zeros, IV = the 9-octet MI then its
+// first 7), under a throwaway key and MI; then a crypt round trip
+static void testAesVectors(void)
+{
+	static const uint8_t AES_KEY[P25_AES256_KEY_BYTES] = {
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+		0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f };
+	static const uint8_t AES_MI[P25_MI_BYTES] = { 0x41, 0x6E, 0x0B, 0xD3, 0x92, 0x17, 0xC5, 0x08, 0x00 };
+	static const uint8_t AES_KS0[32] = {
+		0x05, 0x8e, 0x52, 0x6c, 0xcd, 0x58, 0x56, 0xf2, 0xef, 0xa5, 0xa6, 0x00, 0x71, 0x9b, 0x0c, 0x4a,
+		0x6c, 0x1f, 0x10, 0x11, 0x4f, 0x80, 0x31, 0xcd, 0x50, 0xb7, 0x47, 0x2a, 0x97, 0x05, 0xbd, 0xed };
+	uint8_t ks[32], buf[16], orig[16];
+
+	p25_aes256_keystream(AES_KEY, AES_MI, 0, ks, sizeof ks);
+	CHECK(!memcmp(ks, AES_KS0, sizeof ks), "AES-256 OFB keystream vs reference");
+	// a window partway in matches the same octets of the whole stream
+	uint8_t at = p25_crypt_voice_at(true, 0), mid[11];
+
+	p25_aes256_keystream(AES_KEY, AES_MI, at, mid, sizeof mid);
+	uint8_t whole[P25_CRYPT_SF_BYTES];
+
+	p25_aes256_keystream(AES_KEY, AES_MI, 0, whole, sizeof whole);
+	CHECK(!memcmp(mid, whole + at, sizeof mid), "AES keystream window at %u", at);
+	// crypt is its own inverse
+	for (int i = 0; i < 16; i++)
+		buf[i] = orig[i] = (uint8_t)(i * 7 + 1);
+	p25_aes256_crypt(AES_KEY, AES_MI, at, buf, sizeof buf);
+	CHECK(memcmp(buf, orig, sizeof buf) != 0, "AES crypt changes the data");
+	p25_aes256_crypt(AES_KEY, AES_MI, at, buf, sizeof buf);
+	CHECK(!memcmp(buf, orig, sizeof buf), "AES crypt twice is identity");
+}
+#endif
 #endif
 
 int main(void)
@@ -865,6 +899,9 @@ int main(void)
 #if CONFIG_P25_ADP
 	testAdpVectors();
 	testAdpCall();
+#endif
+#if CONFIG_P25_AES256
+	testAesVectors();
 #endif
 	printf("p25Test: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
