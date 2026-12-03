@@ -155,6 +155,10 @@ void radio_p25_apply(const channel_t *ch, uint16_t number, uint32_t own_id);
 #if CONFIG_P25_ADP
 // What the engine sends while it runs: the algorithm (P25_ALGID_CLEAR, or ADP) and key ID. False: not running
 bool radio_p25_tx_crypt(uint8_t *algid, uint16_t *kid);
+// The current conventional channel's transmit encryption, for Home's badge (p25_deny's view): clear, ADP with its key
+// loaded (encrypted), or ADP with the key missing (refused, never sent in the clear). Trunked channels are clear here.
+enum { RADIO_P25_TX_CLEAR, RADIO_P25_TX_ENC, RADIO_P25_TX_NO_KEY };
+uint8_t radio_p25_tx_enc(void);
 #endif
 // Every tick: the voice stream, the view and the counters. True when the view changed
 bool radio_p25_poll(radio_p25_view_t *v);
