@@ -40,7 +40,7 @@ than on 70 cm. Receive sensitivity falls off the same way. Nobody has measured a
 |---|---|---|
 | The ranges above only | `hal/board_fork.h` | All the FD6818 tunes, less the broadcast and air bands |
 | FM only | `radio_sm.c` tx_check (TXDENY_MODE), `radio_dm32.c` tx | DMR, P25 and NXDN need the modulation calibrated; the cal page has points only in the rated bands |
-| Power levels L- and L only | `radio_dm32.c` tx (`TX_EXT_MAX_LEVEL`) | Past the last point the stock formula extrapolates upward (11.3). A higher level transmits at L |
+| Power levels 500 mW and 1 W only | `radio_dm32.c` tx (`TX_EXT_MAX_LEVEL`) | Past the last point the stock formula extrapolates upward (11.3). A higher level transmits at 1 W |
 | Drive, FM band byte and modulation bias of the nearest rated point on the same PA path | `tx_ext_cal_hz` | 136 MHz below the VHF band, 174 MHz up to 280 MHz, 400 MHz from 280 MHz, 470 MHz above the UHF band. The stock band byte lookup takes 200 MHz and up as UHF |
 | Refused unless the synthesizer locks | `radio_dm32.c` tx (`fd6818_pll_locked`, `RF_LOCK_MS`) | Unlocked, the carrier would go out off frequency; nothing is keyed and the radio goes back to receive |
 
@@ -48,6 +48,6 @@ The debug link's PA drive override (power calibration) still applies, so the dri
 
 ## 3. To check on the bench
 
-Into a 50 ohm dummy load through a wattmeter, FM, power L, at 27.185, 50.200, 222.100, 300.000, 600.000 and 902.000 MHz: the
+Into a 50 ohm dummy load through a wattmeter, FM, power 1 W, at 27.185, 50.200, 222.100, 300.000, 600.000 and 902.000 MHz: the
 power, the frequency (an SDR or a counter), and the second and third harmonics against the carrier. Receive: a signal
 generator or a known station at 27, 50, 222, 600 and 850 MHz. Record the results here before using it on the air.
