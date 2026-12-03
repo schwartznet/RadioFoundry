@@ -18,6 +18,9 @@ export const WACN_NO_TX = 0xBEE00, WACN_NO_TX_MASK = 0xFFF00, SYSID_NO_TX = 0x00
 // Voice encryption a conventional channel can send (p25-codeplug.md 2.4): ADP, Motorola's 40-bit RC4 (algorithm ID 0xAA,
 // a 5-octet key), chosen by its key ID (KID, 16 bits) among system type 2's traffic keys
 export const ADP_ALG = 0xAA, ADP_KEY_BYTES = 5, KID_MAX = 0xFFFF, CONV_SYSTEM = 2;
+// AES-256 (algorithm 0x84, a 32-octet key): the other voice algorithm a P25 conventional key system can hold
+export const AES256_ALG = 0x84, AES256_KEY_BYTES = 32;
+const p25KeyBytes = (alg) => (alg === AES256_ALG ? AES256_KEY_BYTES : ADP_KEY_BYTES);
 
 const hex = (v, digits) => v.toString(16).toUpperCase().padStart(digits, "0");
 
@@ -74,13 +77,16 @@ export function encodeConv(p, prev = null) {
 	return v;
 }
 
-// The keys a conventional channel can pick: its system's ADP keys, by key ID (KID, shown in hex)
+// The keys a conventional channel can pick: its system's ADP and AES-256 keys, by key ID (KID, shown in hex)
 const kidText = (id) => id.toString(16).toUpperCase().padStart(4, "0");
+const p25AlgName = (alg) => (alg === AES256_ALG ? "AES-256" : "ADP");
+const channelKey = (r) => (r?.system?.trafficKeys ?? []).find((k) => k.id === r?.params?.keyId);
 const keyOptions = (r) => {
-	const ids = (r?.system?.trafficKeys ?? []).filter((k) => (k.alg ?? ADP_ALG) === ADP_ALG).map((k) => k.id).sort((a, b) => a - b);
+	const keys = (r?.system?.trafficKeys ?? [])
+		.filter((k) => (k.alg ?? ADP_ALG) === ADP_ALG || k.alg === AES256_ALG).slice().sort((a, b) => a.id - b.id);
 	const current = r?.params?.keyId;
-	const out = [[null, "editor.p25.key_clear"], ...ids.map((id) => [id, `${kidText(id)} (ADP)`])];
-	if (current != null && !ids.includes(current)) out.push([current, `${kidText(current)} (?)`]);
+	const out = [[null, "editor.p25.key_clear"], ...keys.map((k) => [k.id, `${kidText(k.id)} (${p25AlgName(k.alg ?? ADP_ALG)})`])];
+	if (current != null && !keys.some((k) => k.id === current)) out.push([current, `${kidText(current)} (?)`]);
 	return out;
 };
 
@@ -109,6 +115,11 @@ export const p25Kind = {
 	newParams: () => ({ squelch: 0, rxNac: NAC_DEFAULT, txNac: NAC_DEFAULT }),
 	decode: decodeConv,
 	encode: encodeConv,
+	// the channel transmits the algorithm of the traffic key it picked (ADP 0xAA or AES-256 0x84)
+	effectiveParams: (c) => {
+		const k = channelKey(c);
+		return k ? { ...c.params, keyAlg: k.alg ?? ADP_ALG } : c.params;
+	},
 	fields: () => [
 		{ key: "squelch", label: "editor.p25.squelch", type: "select", options: () => [[0, "editor.p25.squelch0"], [1, "editor.p25.squelch1"]] },
 		// blank: the default NAC; the TX NAC's, the RX NAC
@@ -122,9 +133,11 @@ export const p25Kind = {
 	validate(c, p, problem) {
 		tgRange(c, problem);
 		if (p?.keyId != null) {
-			if (p.keyAlg != null) problem.err("keyId", "p25_key_alg", { alg: p.keyAlg.toString(16).toUpperCase() });
+			if (p.keyAlg != null && p.keyAlg !== AES256_ALG)
+				problem.err("keyId", "p25_key_alg", { alg: p.keyAlg.toString(16).toUpperCase().padStart(2, "0") });
 			else if (!c.system || typeof c.system !== "object") problem.err("system", "p25_key_system");
-			else if (!(c.system.trafficKeys ?? []).some((k) => k.id === p.keyId && (k.alg ?? ADP_ALG) === ADP_ALG))
+			else if (!(c.system.trafficKeys ?? []).some((k) => k.id === p.keyId &&
+				((k.alg ?? ADP_ALG) === ADP_ALG || k.alg === AES256_ALG)))
 				problem.err("keyId", "p25_key_missing", { id: kidText(p.keyId) });
 		}
 		if (p.rxNac === NAC_REPEAT_ANY) problem.err("rxNac", "p25_nac_repeat");
@@ -148,8 +161,8 @@ export const p25Kind = {
 
 // --- Conventional key system (2): no identity, only traffic keys ---
 
-// A fresh key from the browser's CSPRNG: typed keys tend to be weak
-const randomKey = (rng = globalThis.crypto) => hexBytes(rng.getRandomValues(new Uint8Array(ADP_KEY_BYTES)));
+// A fresh key from the browser's CSPRNG (the algorithm's length): typed keys tend to be weak
+const randomKey = (alg, rng = globalThis.crypto) => hexBytes(rng.getRandomValues(new Uint8Array(p25KeyBytes(alg))));
 
 export const p25ConvSystem = {
 	id: CONV_SYSTEM,
@@ -168,25 +181,27 @@ export const p25ConvSystem = {
 	identity: () => "",
 	ownedKeys: () => [],
 	validate() {},
-	// Record: system, algorithm 0xAA, key ID (u16), flags, the 5 key octets
+	// Record: system, algorithm (0xAA ADP or 0x84 AES-256), key ID (u16), flags, the key octets (5 ADP, 32 AES-256)
 	traffic: {
 		max: 256,
 		labels: { title: "editor.p25.keys", add: "editor.p25.add_key", show: "editor.p25.show_keys" },
 		columns: [
 			{ key: "id", label: "editor.p25.kid", type: "hex", min: 0, max: KID_MAX, digits: 4, format: kidText },
-			{ key: "alg", label: "editor.p25.alg", type: "select", options: () => [[ADP_ALG, "ADP"]] },
-			{ key: "key", label: "editor.p25.key_bytes", type: "hexbytes", bytes: ADP_KEY_BYTES, secret: true, generate: () => randomKey() },
+			{ key: "alg", label: "editor.p25.alg", type: "select", options: () => [[ADP_ALG, "ADP"], [AES256_ALG, "AES-256"]] },
+			{ key: "key", label: "editor.p25.key_bytes", type: "hexbytes", bytes: (r) => p25KeyBytes(r?.alg), secret: true,
+			  generate: (r) => randomKey(r?.alg) },
 		],
 		decode(v) {
-			if (v.length !== 5 + ADP_KEY_BYTES || v[1] !== ADP_ALG) return null;
-			return { id: u16(v, 2), alg: ADP_ALG, key: hexBytes(v.subarray(5)), flags: v[4] };
+			const alg = v[1];
+			if (v.length !== 5 + p25KeyBytes(alg) || (alg !== ADP_ALG && alg !== AES256_ALG)) return null;
+			return { id: u16(v, 2), alg, key: hexBytes(v.subarray(5)), flags: v[4] };
 		},
-		encode(system, { id, key, flags = 0 }) {
+		encode(system, { id, key, alg = ADP_ALG, flags = 0 }) {
 			const bytes = unhex(key);
-			if (bytes?.length !== ADP_KEY_BYTES || !Number.isInteger(id) || id < 0 || id > KID_MAX)
+			if (bytes?.length !== p25KeyBytes(alg) || !Number.isInteger(id) || id < 0 || id > KID_MAX)
 				throw new Error("Invalid P25 traffic key");
-			const v = new Uint8Array(5 + ADP_KEY_BYTES);
-			v.set([system, ADP_ALG, 0, 0, flags]);
+			const v = new Uint8Array(5 + bytes.length);
+			v.set([system, alg, 0, 0, flags]);
 			put16(v, 2, id);
 			v.set(bytes, 5);
 			return v;
