@@ -83,6 +83,9 @@ static struct {
 	volatile bool job_running;
 	volatile bool put_done, put_ok;	// the last put: done, and stored
 	otar_member_t member;
+	// ... and with it member's name (otar.md 45): name_put, the name stored too ("" its DMR ID)
+	bool name_put;
+	char name[OTAR_NAME_LEN + 1];
 	// A page of the roster for the Members screen, kept until the codeplug changes or a second passes
 	bool page_ok;
 	uint8_t page_serial;
@@ -246,7 +249,9 @@ static void net_job(void *ctx)
 {
 	(void)ctx;
 	if (net.job == 1) {
-		net.put_ok = otar_roster_put(&net.member);
+		// The entry, then its name: a write that changes nothing writes nothing (a name alone changed)
+		net.put_ok = otar_roster_put(&net.member) && (!net.name_put || otar_name_put(net.member.id, net.name));
+		net.name_put = false;
 		net.put_done = true;
 	} else if (net.job == 2) {
 		(void)otar_roster_clear();
@@ -1794,6 +1799,14 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	bool rank_set = ok && !same && !auth && ((found && old->rank != e->rank) || (!found && e->rank != 0));
 	bool new_or_key = ok && !auth && (!found || memcmp(old->pub, e->pub, X25519_LEN) != 0);
 	bool unrevoke = found && (old->flags & OTAR_M_REVOKED) && !(e->flags & OTAR_M_REVOKED);
+	// The entry's name (otar.md 45): from the authority alone, as ranks, and only a name that changes what this radio
+	// holds (none held and none sent is the same). Another net control's, or the 55-octet form, leaves it as it is
+	bool name_new = false;
+	if (ok && auth && m->has_name) {
+		char held[OTAR_NAME_LEN + 1];
+		int hl = otar_name_get(e->id, held);
+		name_new = hl < 0 ? m->name[0] != 0 : strcmp(held, m->name) != 0;
+	}
 	if (!ok || (higher && !takeover) || above || own || rank_set || new_or_key || unrevoke ||
 	    (self_out && n->rank != 0 && nc.rank >= n->rank)) {
 		eng.ack.result = OTAR_ACK_REFUSED;
@@ -1804,10 +1817,12 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 			eng.pend.e = *e;
 		}
 		eng.ack.result = OTAR_ACK_ASKED;
-	} else if (same) {
+	} else if (same && !name_new) {
 		eng.ack.result = OTAR_ACK_HELD;
 	} else {
 		net.member = *e;	// stored by the housekeeping task, then ACKed (engine_tick)
+		net.name_put = name_new;
+		memcpy(net.name, m->name, sizeof net.name);
 		net.put_done = false;
 		net.want_put = true;
 		eng.ros_due = true;
@@ -3316,8 +3331,12 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 		return false;	// a radio just revoked still gets its own entry (Removed from the net)
 	if (eng.ros.one)
 		return e->id == eng.ros.only && (d->id != eng.ros.only || eng.ros.to_it);
-	if (e->id == d->id)
-		return false;
+	if (e->id == d->id) {
+		// A member's own entry, which it holds already: in a whole roster's run only for its name (otar.md 45), so
+		// Send roster puts right a rename it missed
+		char nm[OTAR_NAME_LEN + 1];
+		return eng.ros.only == 0 && otar_name_get(e->id, nm) >= 0;
+	}
 	if (eng.ros.only == 0)
 		return true;
 	// A member just added: every entry but the revoked members'. Each is a message of its own, a minute and more of
@@ -3418,6 +3437,9 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		m->msgnum = next_msgnum(now);
 		e->flags &= OTAR_M_REVOKED;	// this radio's own flags stay here
 		otar_member_pack(e, m->rec);
+		// Its name with it, when it was ever given one (otar.md 45): the 55-octet form for a member never named, so
+		// a net that names nobody works with builds from before
+		m->has_name = otar_name_get(e->id, m->name) >= 0;
 		otar_addr_t a = { v->dmr.own_id, d->id };
 		out_set(d->id, false, otar_roster_build(eng.out, &a, eng.kmac, m));
 		eng.ros.dst = d->id;
@@ -5516,6 +5538,97 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
 	m.rank = rank;
 	put_and_tell(&m, true);
 	return UI_NET_OK;
+}
+
+uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name)
+{
+	if (own_rank() == 0)
+		return UI_NET_NOT_NC;
+	// The authority alone names, as it alone ranks (otar.md 10, 45): members take a name from it alone
+	if (authority() != v->dmr.own_id)
+		return UI_NET_NOT_FIRST;
+	if (name == NULL || !otar_name_ok(name))
+		return UI_NET_BAD_NAME;
+	// Not held by a rekey run, as a revoke isn't: on a net that rekeys every hour one is open most of the time. The
+	// entry's one-entry run goes between the run's REKEYs (ros_step)
+	if (roster_busy())
+		return UI_NET_BUSY;
+	otar_member_t m;
+	if (!otar_roster_find(id, &m))
+		return UI_NET_NO_MEMBER;
+	// The entry as it is (its rank, flags and key unchanged), its name with it, then to every member, the member
+	// itself too; a revoked one is sent nothing (ros_wanted)
+	net.name_put = true;
+	memset(net.name, 0, sizeof net.name);
+	memcpy(net.name, name, strlen(name));
+	put_and_tell(&m, true);
+	return UI_NET_OK;
+}
+
+_Static_assert(UI_NET_NAME_MAX == OTAR_NAME_LEN + 1u, "a name and its terminator");
+// Names as the lists show them, a few kept: a list draws its rows each frame, and each look is a walk of the
+// codeplug area (otar_roster_each's note). Kept until the codeplug changes or a second passes
+static struct {
+	bool ok;
+	uint8_t serial, next;
+	uint32_t at;
+	struct {
+		uint32_t id;
+		char name[UI_NET_NAME_MAX];
+	} e[8];
+} names;
+
+void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX])
+{
+	uint32_t now = hal_millis();
+	if (!names.ok || names.serial != codeplug_kv_serial() || now - names.at >= 1000u) {
+		memset(&names, 0, sizeof names);
+		names.ok = true;
+		names.serial = codeplug_kv_serial();
+		names.at = now;
+	}
+	for (unsigned i = 0; i < sizeof names.e / sizeof names.e[0]; i++)
+		if (names.e[i].id == id && id != 0) {
+			memcpy(out, names.e[i].name, UI_NET_NAME_MAX);
+			return;
+		}
+	char nm[OTAR_NAME_LEN + 1];
+	if (otar_name_get(id, nm) > 0) {
+		memcpy(out, nm, sizeof nm);
+	} else {	// its DMR ID in digits
+		char d[10];
+		unsigned n = 0;
+		uint32_t x = id;
+		do {
+			d[n++] = (char)('0' + x % 10u);
+			x /= 10u;
+		} while (x != 0 && n < sizeof d);
+		for (unsigned i = 0; i < n; i++)
+			out[i] = d[n - 1u - i];
+		out[n] = 0;
+	}
+	uint8_t k = names.next;
+	names.next = (uint8_t)((k + 1u) % (sizeof names.e / sizeof names.e[0]));
+	names.e[k].id = id;
+	memcpy(names.e[k].name, out, UI_NET_NAME_MAX);
+}
+
+static bool index_scan(const otar_member_t *m, void *ctx)
+{
+	int32_t *c = ctx;	// the DMR ID looked for, the index found, the count so far
+	if (m->id == (uint32_t)c[0]) {
+		c[1] = c[2];
+		return false;
+	}
+	c[2]++;
+	return true;
+}
+
+int ui_svc_net_member_index(uint32_t id)
+{
+	int32_t c[3] = { (int32_t)id, -1, 0 };
+	(void)otar_roster_each(index_scan, c);
+	return c[1];
 }
 
 uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)

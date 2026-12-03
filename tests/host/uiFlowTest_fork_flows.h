@@ -517,6 +517,35 @@
 	// Back from a member returns to Members (the screens were deeper than the screen stack, and Back from a member
 	// skipped Members: found on the bench)
 	{ "O back from a member is Members", NET_ADDED " 1 down ok", "back", "screen=net-members", 1, false },
+	// Members' names (otar.md 45): a member is its DMR ID until named. Edit name, the last row, on the text screen;
+	// OK sends it to the net, and every list names it. An empty name is the DMR ID again; Back on an empty field
+	// keeps the name. The senior net control alone names, from the roster, Rekey status or Roll call
+	{ "O a member's last row is Edit name", NET_ADDED " 1 down ok", "up",
+	  "screen=net-member shows=Edit_name shows=4675810", 1, false },
+	{ "O edit name is the text screen", NET_ADDED " 1 down ok", "9", "screen=text", 1, false },
+	{ "O a member named", NET_ADDED " 1 down ok", "9 2 3 4 ok",
+	  "screen=net-member toast=Name_sent_to_the_net shows=ADG", 5, false },
+	{ "O a space typed last isn't kept", NET_ADDED " 1 down ok", "9 2 3 0 ok",
+	  "screen=net-member toast=Name_sent_to_the_net shows=AD", 5, false },
+	{ "O the location screen names it", NET_ADDED " 1 down ok 9 2 3 4 ok", "5",
+	  "screen=net-location shows=ADG hides=4675810", 1, false },
+	{ "O punctuation isn't a name", NET_ADDED " 1 down ok", "9 2 1 ok",
+	  "screen=net-member toast=Letters,_digits,_space_only shows=4675810", 4, false },
+	{ "O the roster names it", NET_ADDED " 1 down ok 9 2 3 4 ok", "back",
+	  "screen=net-members shows=ADG hides=4675810", 1, false },
+	{ "O edit name starts from its name", NET_ADDED " 1 down ok 9 2 3 4 ok", "9", "screen=text shows=ADG", 1, false },
+	{ "O an empty name is its DMR ID again", NET_ADDED " 1 down ok 9 2 3 4 ok", "9 back back back ok back",
+	  "screen=net-members shows=4675810 hides=ADG", 6, false },
+	{ "O back on an empty name keeps it", NET_ADDED " 1 down ok", "9 back",
+	  "screen=net-member toast=none shows=4675810", 2, false },
+	{ "O the net control names itself", NET_ADDED " 1", "ok 1 6 3 8 ok back",
+	  "screen=net-members shows=MDT_NC1 hides=9996543", 7, false },
+	{ "O a backup net control doesn't name", NET_NC2 " 1", "ok 9",
+	  "screen=net-member toast=Only_the_senior_net_control", 2, false },
+	{ "O a name edited from Rekey status", NET_ADDED " 3", "ok 9 2 3 4 ok back",
+	  "screen=net-status shows=ADG hides=4675810", 7, false },
+	{ "O a name edited from Roll call", NET_ADDED " 8", "ok 9 2 3 4 ok back",
+	  "screen=net-rollcall shows=ADG hides=4675810", 7, false },
 	// Revoke, Wipe its keys, Wipe the radio and Silent revoke: a held OK says yes (ui.md 2.6). A revoked radio is sent
 	// no wipe, so Revoke's question says to wipe a lost radio first
 	{ "O revoke asks first", NET_ADDED " 1 down ok", "2", "toast=none shows=Revoke_for_good? hides=revoked", 1,
@@ -541,15 +570,18 @@
 	{ "O a wipe sent", NET_ADDED " 1 down ok", "3 long:ok", "toast=Zeroize_sent", 2, false },
 	{ "O back sends no wipe", NET_ADDED " 1 down ok", "3 back", "toast=none hides=Zeroize_its_keys? hides=Zeroize:", 2,
 	  false },
-	{ "O this radio's own row has no actions", NET_ADDED " 1", "ok", "screen=net-member shows=Nothing_to_do", 1,
-	  false },
+	// Its own row: Edit name alone, on the senior net control (otar.md 45); nothing on a backup's
+	{ "O this radio's own row has Edit name alone", NET_ADDED " 1", "ok",
+	  "screen=net-member shows=Edit_name hides=Revoke hides=Rank", 1, false },
+	{ "O a backup net control's own row has no actions", NET_NC2 " 1 down", "ok",
+	  "screen=net-member shows=Nothing_to_do", 1, false },
 	{ "O remote wipe on", NET_JOINED, "3", "screen=net shows=Remote_zeroize shows=On", 1, false },
 	{ "O ask a member's keys", NET_ADDED " 1 down ok", "4", "shows=Key_inventory shows=Its_key:_keyset_1_OK", 1, false },
 	// Get location (otar.md 7.7): asking, then the member's answer below the other lines; the sim's member is 1.2 km
 	// north-east, its fix 40 s old. Share location on a member: On after joining (Remote wipe turned on first, so an
 	// Off on the screen is Share location's), and Off once chosen
-	{ "O get location is a member's row", NET_ADDED " 1 down ok", "up", "screen=net-member shows=Locate", 1,
-	  false },
+	{ "O get location is a member's row", NET_ADDED " 1 down ok", "down down down down",
+	  "screen=net-member shows=Locate", 4, false },
 	// Everything the net does to one radio (otar.md 7.10-7.12, 29): Wipe the radio, Radio silence, Silent revoke
 	{ "O a member's last row is Silent revoke", NET_ADDED " 1 down ok", "up",
 	  "screen=net-member shows=Sanitize shows=Radio_silence shows=Silent_revoke", 1, false },

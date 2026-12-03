@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include "otar/otar_crypto.h"
 #include "otar/otar_keys.h"
+#include "otar/otar_net.h"	// OTAR_NAME_LEN
 
 #define OTAR_PORT		4103u	// UDP source and destination port
 // 4: ACK echoes its request's number; 3: HELLO keysets, TIME per member; 2: body encrypted. ACK results 8-10 came
@@ -83,6 +84,10 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_CHANGEOVER_LEN	(OTAR_HDR + 4u + 1u + OTAR_MAC)				// 23
 #define OTAR_ROSTER_REC		37u	// a roster record (otar_net.h OTAR_REC_LEN): DMR ID, rank, flags, public key
 #define OTAR_ROSTER_LEN		(OTAR_HDR + OTAR_ROSTER_REC + OTAR_MAC)			// 55
+// ROSTER with the entry's name (otar.md 45): the record, then the name zero-padded to OTAR_NAME_LEN. The 55-octet
+// form stays: it is sent for a member never named, so a net with no name works with builds from before, and taken
+// from them, the name this radio holds kept
+#define OTAR_ROSTER_N_LEN	(OTAR_ROSTER_LEN + OTAR_NAME_LEN)			// 65
 #define OTAR_ZEROIZE_LEN	(OTAR_HDR + 3u + OTAR_MAC)				// 21
 #define OTAR_INVENTORY_LEN	(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_TIME_LEN		(OTAR_HDR + 4u + OTAR_MAC)				// 22
@@ -118,6 +123,9 @@ typedef struct {
 	bool has_sched;
 	uint8_t sched;
 	uint32_t sched_at;
+	// ROSTER: has_name, the 65-octet form: the entry's name ("" its DMR ID); else the 55-octet form, no name said
+	bool has_name;
+	char name[OTAR_NAME_LEN + 1];
 	// ACK (of a ROSTER: CKR 0, keyset 0, the check value the entry's fingerprint)
 	uint8_t result;
 	uint8_t kcv[3];

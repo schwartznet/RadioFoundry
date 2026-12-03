@@ -261,6 +261,29 @@ static void test_msgs(void)
 	CHECK(!otar_open(buf, n, &swapped, NULL, kmac, &got));
 	buf[20] ^= 1;
 	CHECK(!otar_open(buf, n, &a, NULL, kmac, &got));
+	// ... the 55-octet form says no name (otar.md 45); with one, 65 octets: the entry, then the name zero-padded
+	CHECK(!got.has_name);
+	m.has_name = true;
+	memcpy(m.name, "Alpha 1", 8);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(n == (int)OTAR_ROSTER_N_LEN && n == 65 && n <= (int)OTAR_MSG_MAX && otar_open(buf, n, &a, NULL, kmac, &got));
+	CHECK(got.has_name && strcmp(got.name, "Alpha 1") == 0 && memcmp(got.rec, m.rec, OTAR_ROSTER_REC) == 0);
+	memset(m.name, 0, sizeof m.name);	// named back to its DMR ID: a name of zeros
+	memcpy(m.name, "ABCDEFGHIJ", 10);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(otar_open(buf, n, &a, NULL, kmac, &got) && got.has_name && strcmp(got.name, "ABCDEFGHIJ") == 0);
+	m.name[0] = 0;
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(n == 65 && otar_open(buf, n, &a, NULL, kmac, &got) && got.has_name && got.name[0] == 0);
+	// A name with a control character or punctuation in it: malformed, not opened
+	memcpy(m.name, "Al\x01pha", 6);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(!otar_open(buf, n, &a, NULL, kmac, &got));
+	memcpy(m.name, "Al.pha", 6);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(!otar_open(buf, n, &a, NULL, kmac, &got));
+	// Any other length: not a ROSTER
+	CHECK(!otar_peek(buf, 60, &got) && !otar_peek(buf, 67, &got));
 
 	// ZEROIZE: the target's DMR ID
 	memset(&m, 0, sizeof m);

@@ -155,7 +155,15 @@ int otar_roster_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 {
 	header(out, OTAR_ROSTER, m);
 	memcpy(&out[OTAR_HDR], m->rec, OTAR_ROSTER_REC);
-	return seal(out, (int)(OTAR_ROSTER_LEN - OTAR_MAC), a, k_mac);
+	if (!m->has_name)
+		return seal(out, (int)(OTAR_ROSTER_LEN - OTAR_MAC), a, k_mac);
+	// The entry's name after it (otar.md 45), zero-padded: all zeros, named back to its DMR ID
+	size_t n = 0;
+	while (n < OTAR_NAME_LEN && m->name[n] != 0)
+		n++;
+	memset(&out[OTAR_HDR + OTAR_ROSTER_REC], 0, OTAR_NAME_LEN);
+	memcpy(&out[OTAR_HDR + OTAR_ROSTER_REC], m->name, n);
+	return seal(out, (int)(OTAR_ROSTER_N_LEN - OTAR_MAC), a, k_mac);
 }
 
 static int wipe_build(uint8_t type, uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN],
@@ -281,10 +289,12 @@ static int len_of(uint8_t type)
 	}
 }
 
-// NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44)
+// NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44); ROSTER also with the
+// entry's name (45)
 static bool len_ok(uint8_t type, int len)
 {
-	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN);
+	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN) ||
+	       (type == OTAR_ROSTER && len == (int)OTAR_ROSTER_N_LEN);
 }
 
 bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
@@ -324,6 +334,19 @@ bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t 
 		m->sched_at = ((uint32_t)p[26] << 16) | ((uint32_t)p[27] << 8) | p[28];
 		ok = m->sched == 0 ? m->sched_at == 0 : (m->sched & 0x7Fu) != 0 && m->sched_at != 0;
 		m->has_sched = ok;
+	}
+	if (ok && m->type == OTAR_ROSTER && len == (int)OTAR_ROSTER_N_LEN) {
+		// The name (45): letters, digits and spaces, then zeros; none at all is named back to the DMR ID
+		const uint8_t *q = &p[OTAR_ROSTER_REC];
+		for (unsigned i = 0, end = 0; i < OTAR_NAME_LEN && ok; i++) {
+			if (q[i] == 0)
+				end = 1;
+			else if (end || !otar_name_char(q[i]))
+				ok = false;
+		}
+		memcpy(m->name, q, OTAR_NAME_LEN);
+		m->name[OTAR_NAME_LEN] = 0;
+		m->has_name = ok;
 	}
 	crypto_wipe(p, sizeof p);
 	if (!ok)

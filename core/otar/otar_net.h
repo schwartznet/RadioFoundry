@@ -53,6 +53,29 @@ bool otar_roster_clear(void);
 // when an entry couldn't be removed (nc is then not stored) or the write fails. Housekeeping task
 bool otar_roster_join(const otar_member_t *nc);
 
+// Members' names (otar.md 45): a name the senior net control gave a member, shown in place of its DMR ID. A record of
+// its own per named member, in the fork's codeplug keys (0x7E00-0x7EFF): DMR ID (3), then the name (0 to OTAR_NAME_LEN
+// letters, digits and spaces, no terminator). No record: the member is shown by its DMR ID, as before names. A record with
+// no name: named back to its DMR ID, which a net control still sends (so members that hold a name drop it). Apart
+// from the roster record so the roster's 37 octets stay what the web editor, the CPS tools and older builds read
+#define OTAR_NAME_LEN		10u
+#define CODEPLUG_KEY_OTAR_NAME	0x7E00u		// 0x7E00 + n, n < OTAR_ROSTER_MAX (0x7E00-0x7E3F)
+#define OTAR_NAME_REC_MAX	(3u + OTAR_NAME_LEN)
+// Whether name (NUL-terminated) is one a member may have: at most OTAR_NAME_LEN letters (A-Z, a-z), digits and spaces,
+// neither starting nor ending with a space. "" is one (no name)
+bool otar_name_ok(const char *name);
+// A character a name may have
+static inline bool otar_name_char(uint8_t c)
+{
+	return c == ' ' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+// Member id's name into out (OTAR_NAME_LEN + 1): its length, "" and 0 for a record without one, -1 when there is no
+// record
+int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1]);
+// Store member id's name ("" for none: its DMR ID): over its record, else in the first free one. False when the
+// name isn't one (otar_name_ok), the names are full or the write fails. Housekeeping task (a storage job)
+bool otar_name_put(uint32_t id, const char *name);
+
 // The join payload (class 3), and back: false for a payload that isn't one
 int otar_join_build(uint16_t net_id, uint8_t rank, uint8_t *out, int cap);
 bool otar_join_parse(const uint8_t *p, int len, uint16_t *net_id, uint8_t *rank);

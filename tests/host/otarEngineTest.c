@@ -8282,6 +8282,217 @@ static void test_checkin(void)
 	radio_sim = false;
 }
 
+// ===================== members' names (otar.md 45)
+// The engine's last ROSTER to the test's radio answered: stored, with the entry's fingerprint
+static void ack_roster(const otar_msg_t *r)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_member_t e;
+	otar_msg_t a;
+	memset(&a, 0, sizeof a);
+	CHECK(otar_member_unpack(r->rec, OTAR_ROSTER_REC, &e));
+	otar_fingerprint(e.pub, a.kcv);
+	a.result = OTAR_ACK_STORED;
+	a.echo = r->msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &a, buf));
+	run(500);
+}
+
+// A ROSTER to the engine carrying entry e, from the test's radio (sender's rank), with a name (NULL: the 55-octet form)
+static int roster_named(uint8_t *buf, const otar_member_t *e, uint8_t rank, const char *name)
+{
+	otar_msg_t m;
+	memset(&m, 0, sizeof m);
+	m.rank = rank;
+	otar_member_pack(e, m.rec);
+	if (name != NULL) {
+		m.has_name = true;
+		snprintf(m.name, sizeof m.name, "%s", name);
+	}
+	return build(OTAR_ROSTER, &m, buf);
+}
+
+static void test_names(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	char nm[UI_NET_NAME_MAX];
+	otar_msg_t r;
+	otar_member_t e, me;
+
+	// The names allowed: letters, digits and spaces, at most 10, no space first or last; "" (none)
+	CHECK(otar_name_ok("") && otar_name_ok("Alpha 1") && otar_name_ok("SGT SMITH") && otar_name_ok("ABCDEFGHIJ") &&
+	      otar_name_ok("truck 12"));
+	CHECK(!otar_name_ok("ABCDEFGHIJK") && !otar_name_ok(" Alpha") && !otar_name_ok("Alpha ") &&
+	      !otar_name_ok("Al\tpha") && !otar_name_ok("Caf\xe9") && !otar_name_ok("N0CALL/M") && !otar_name_ok("A-1"));
+
+	// ---- the engine is net control 1, the test's radio a member
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	// By default a member is its DMR ID: no name record, the lists show the digits
+	CHECK(otar_name_get(PEER_ID, nm) == -1);
+	ui_svc_net_name(PEER_ID, nm);
+	CHECK(strcmp(nm, "4678512") == 0);
+	// ... and Send roster sends the 55-octet form, as builds before names did
+	out_n = 0;
+	CHECK(ui_svc_net_roster_send(0) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 1 && outbox[0].len == (int)OTAR_ROSTER_LEN && last_out(&r) && !r.has_name);
+	ack_roster(&r);
+	run(3000);
+
+	// Names that aren't one, a radio not on the roster
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, " Alpha") == UI_NET_BAD_NAME);
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "ABCDEFGHIJK") == UI_NET_BAD_NAME);
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "A.B") == UI_NET_BAD_NAME);
+	CHECK(ui_svc_net_set_name(v_now(), 4600001u, "Alpha") == UI_NET_NO_MEMBER);
+	// The net control names a member: stored here, then sent to it at once in the 67-octet form
+	out_n = 0;
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Alpha") == UI_NET_OK);
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Bravo") == UI_NET_BUSY);	// one change at a time
+	run(1000);
+	CHECK(otar_name_get(PEER_ID, nm) == 5 && strcmp(nm, "Alpha") == 0);
+	ui_svc_net_name(PEER_ID, nm);
+	CHECK(strcmp(nm, "Alpha") == 0);
+	CHECK(otar_roster_find(PEER_ID, &e) && e.rank == 0 && memcmp(e.pub, peer_pub, 32) == 0);	// the entry as it was
+	CHECK(out_n == 1 && outbox[0].len == (int)OTAR_ROSTER_N_LEN && last_out(&r) && r.type == OTAR_ROSTER &&
+	      r.has_name && strcmp(r.name, "Alpha") == 0 && otar_member_unpack(r.rec, OTAR_ROSTER_REC, &e) &&
+	      e.id == PEER_ID && e.rank == 0);
+	ack_roster(&r);
+	// ... and from then on Send roster carries it, to the member itself too (a rename it missed is put right)
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_roster_send(0) == UI_NET_OK);
+	run(1000);
+	bool named = false, own_unnamed = false;
+	while (last_out(&r) && r.type == OTAR_ROSTER && out_n < 8) {
+		CHECK(otar_member_unpack(r.rec, OTAR_ROSTER_REC, &e));
+		if (e.id == PEER_ID)
+			named = r.has_name && strcmp(r.name, "Alpha") == 0;
+		if (e.id == ENGINE_ID)
+			own_unnamed = !r.has_name && outbox[out_n - 1].len == (int)OTAR_ROSTER_LEN;
+		int before = out_n;
+		ack_roster(&r);
+		run(1000);
+		if (out_n == before)
+			break;
+	}
+	CHECK(named && own_unnamed);
+	run(3000);
+	// The net control names itself too; "" names a member back to its DMR ID, said to the net (the record kept, so
+	// members holding a name drop it)
+	CHECK(ui_svc_net_set_name(v_now(), ENGINE_ID, "Net Ctl") == UI_NET_OK);
+	run(1000);
+	ui_svc_net_name(ENGINE_ID, nm);
+	CHECK(strcmp(nm, "Net Ctl") == 0);
+	CHECK(last_out(&r) && r.has_name && strcmp(r.name, "Net Ctl") == 0);	// to the member
+	ack_roster(&r);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "") == UI_NET_OK);
+	run(1000);
+	CHECK(otar_name_get(PEER_ID, nm) == 0);
+	ui_svc_net_name(PEER_ID, nm);
+	CHECK(strcmp(nm, "4678512") == 0);
+	CHECK(last_out(&r) && r.type == OTAR_ROSTER && r.has_name && r.name[0] == 0 &&
+	      outbox[out_n - 1].len == (int)OTAR_ROSTER_N_LEN);
+	ack_roster(&r);
+	// The roster's place of a member, for the lists that open its screen (Rekey status, Roll call)
+	CHECK(ui_svc_net_member_index(ENGINE_ID) == 0 && ui_svc_net_member_index(PEER_ID) == 1 &&
+	      ui_svc_net_member_index(4600001u) == -1);
+	// Leaving the net clears the names with the roster
+	CHECK(otar_name_put(PEER_ID, "Alpha") && otar_roster_clear());
+	CHECK(otar_name_get(PEER_ID, nm) == -1 && otar_name_get(ENGINE_ID, nm) == -1);
+
+	// A rename while a rekey run is open (an hourly net has one open most of the time): taken, the entry sent between
+	// the run's REKEYs
+	uint32_t b;
+	uint8_t b_km[32], kcv[3];
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Echo") == UI_NET_OK);
+	for (int i = 0; i < 4; i++)
+		run(60000);
+	CHECK(otar_name_get(PEER_ID, nm) == 4 && strcmp(nm, "Echo") == 0 && raw_to(PEER_ID, OTAR_ROSTER) >= 1);
+
+	// ---- a net control below the authority, and a member, can't name
+	setup(2);
+	roster_add(OTHER_NC, 1, peer_pub);
+	roster_add(ENGINE_ID, 2, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Alpha") == UI_NET_NOT_FIRST && otar_name_get(PEER_ID, nm) == -1);
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(3000);
+	CHECK(ui_svc_net_set_name(v_now(), ENGINE_ID, "Alpha") == UI_NET_NOT_NC && otar_name_get(ENGINE_ID, nm) == -1);
+
+	// ---- the engine a member, the test's radio its net control 1 (the authority)
+	CHECK(otar_roster_find(ENGINE_ID, &me) && otar_roster_find(PEER_ID, &e));
+	// A name from the authority: stored, ACKed stored; the entry unchanged
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &me, 1, "Bravo"));
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STORED);
+	CHECK(otar_name_get(ENGINE_ID, nm) == 5 && strcmp(nm, "Bravo") == 0);
+	ui_svc_net_name(ENGINE_ID, nm);
+	CHECK(strcmp(nm, "Bravo") == 0);
+	// The same again: held, nothing written
+	uint8_t ser = codeplug_kv_serial();
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &me, 1, "Bravo"));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_HELD && codeplug_kv_serial() == ser);
+	// The old 55-octet form (a build from before names): taken as before, the name this radio holds kept
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &me, 1, NULL));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_HELD && otar_name_get(ENGINE_ID, nm) == 5 && strcmp(nm, "Bravo") == 0);
+	// ... and one that changes the entry (a new member) is stored without a name: the member is its DMR ID
+	otar_member_t x;
+	memset(&x, 0, sizeof x);
+	x.id = 4677001u;
+	memset(x.pub, 0x41, 32);
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &x, 1, NULL));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_roster_find(4677001u, &x) &&
+	      otar_name_get(4677001u, nm) == -1);
+	// A new member with its name; the net control's own entry with its name
+	x.id = 4677002u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &x, 1, "Charlie"));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_name_get(4677002u, nm) == 7 && strcmp(nm, "Charlie") == 0);
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &e, 1, "Net Ctl"));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_name_get(PEER_ID, nm) == 7);
+	// Named back to its DMR ID: the name dropped
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &me, 1, ""));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_name_get(ENGINE_ID, nm) == 0);
+	ui_svc_net_name(ENGINE_ID, nm);
+	CHECK(strcmp(nm, "4675810") == 0);
+	// A name that isn't one (punctuation): the message is malformed, not answered, nothing stored
+	int before = out_n;
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &me, 1, "Bad-1"));
+	run(1000);
+	CHECK(out_n == before && otar_name_get(ENGINE_ID, nm) == 0);
+
+	// ---- a net control below the authority sends a name: not taken (the entry itself as before: held)
+	setup(0);
+	x25519_ws_t ws;
+	uint8_t nc1_pub[32], nc1_priv[32];
+	memset(nc1_priv, 0x21, 32);
+	x25519_public(nc1_pub, nc1_priv, &ws);
+	roster_add(OTHER_NC, 1, nc1_pub);
+	roster_add(PEER_ID, 2, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(3000);
+	CHECK(otar_roster_find(ENGINE_ID, &me));
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &me, 2, "Delta"));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_HELD && otar_name_get(ENGINE_ID, nm) == -1);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -8374,6 +8585,7 @@ int main(void)
 	test_checkin_nc();
 	test_scrub_owed();
 	test_rekey_soak();
+	test_names();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

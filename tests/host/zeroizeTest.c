@@ -14,6 +14,7 @@
 #include "zeroize/zeroize.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "otar/otar_net.h"	// CODEPLUG_KEY_OTAR_NAME
 #include "codeplug/codeplug_records.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
@@ -347,6 +348,9 @@ static void test_wipe_keys_only(void)
 	uint8_t member[37] = { 0x47, 0x52, 0x53, 1, 0 };
 	memset(&member[5], 0x5C, 32);
 	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 2u, member, sizeof(member)));
+	// ... and the name the net gave it (otar.md 45)
+	static const uint8_t named[] = { 0x47, 0x52, 0x53, 'A', 'l', 'p', 'h', 'a' };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_NAME + 5u, named, sizeof(named)));
 	CHECK(settings_flush());
 	memcpy(before, sim_flash_data, FLASH_SIZE);
 	uint8_t f = zeroize_run(true);
@@ -368,6 +372,7 @@ static void test_wipe_keys_only(void)
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, v, sizeof(v)) == -1);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_SYS_KEY, v, sizeof(v)) == -1);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 2u, v, sizeof(v)) == -1);	// the roster gone
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_NAME + 5u, v, sizeof(v)) == -1);	// ... and its names
 	// The settings kept, but the keys; the wipe code and its options too
 	settings_init();
 	settings_t st;
