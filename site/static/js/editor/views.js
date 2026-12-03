@@ -401,7 +401,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		{ group: t("editor.form.basic") },
 		txt("name", "editor.col.name", name(LIMITS.name)(t)),
 		sel("mode", "editor.col.mode", mode.options, { get: mode.get, set: mode.set }),
-		{ ...sel("privacy", "editor.col.privacy", priv.options, { get: priv.get, set: priv.set }), show: (r) => channelMod(r) === "dmr" },
+		{ ...sel("privacy", "editor.col.privacy", priv.options, { get: priv.get, set: priv.set, dynamicOptions: true }), show: (r) => channelMod(r) === "dmr" },
 		{ type: "note", key: "kindNote", text: (value, w) => (w?.kind && !ownFreqs(w) ? t("editor.modes.freqs_system") : "") },
 		{ ...sel("power", "editor.col.power", () => powerOptions(t)), disabled: noTx },
 		// in a receive-only band TX follows RX, locked (rxFreq); RX Only locks TX where it is
