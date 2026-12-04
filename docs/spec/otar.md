@@ -2175,3 +2175,93 @@ first, without the run's key, and the member was a keyset behind again at that c
 catch-up taken, no next key and the changeover still ahead, it now stays up to ACK_WAIT_MS + 6 s for the run's REKEY.
 The catch-up alone, or "up to date", before the changeover: once more 5 minutes later. Tests: `test_checkin` (a member
 an hour behind stays for the run's key and holds both; it fails with the wait taken out).
+
+## 45. Key expiry: a member out of touch loses the net's keys (as built, 2026-12-03)
+
+The user's case: a radio in a riskier place. If it goes off the net, it should not be rekeyed by itself when it comes
+back, and what it holds should go. Professional systems tie a radio's keys to a key management facility that has to
+hear from it; this net has no server, so the member and the net control each keep the rule.
+
+**The limit.** Net control 1 sets it per member: Net > Roster > a member > Key expiry (row 9). Off (the default),
+2 h, 4 h, 6 h, 12 h, 24 h, 2 days, 7 days. The question works as Rank's: OK on the row shows the next value, Up and
+Down step it, OK sends it. Net control 1 only (as ranks: members take entry changes from the authority, 10); never a
+net control's entry. At most 9 members have a limit (`UI_NET_FULL`: "9 members have one already"): the settings stay within 3 pages of 236 bytes, as the older layouts' readers expect (`SETTINGS_PAGES`).
+
+**On the air.** The limit is bits 4-6 of the member's roster entry flags (`OTAR_M_XP_MASK`, `otar_net.h`); a ROSTER
+now carries those bits with `OTAR_M_REVOKED` (`XP_M_SENT`), and a member keeps them. Setting it is a one-entry run
+(as a rank): the entry to every member and to the member itself. A run to every member (Send roster, a join's run)
+sends a member its own entry when that entry has a limit; until now a member was never sent its own entry. An older
+build masks the bits off and answers the entry as held: nothing breaks, but it never learns its limit. Bit 3 is left
+free.
+
+**In touch.** A member is in touch when it takes a net control's message whose MAC checks and whose message number is
+new (`take_msgnum_at`): an answered HELLO, a REKEY, the time, the roster, the net's channel, a CHANGEOVER. A recording
+played back is never new. A net control hears a member when a message from it checks under its entry and its number
+is above the last one heard (`xp_heard`).
+
+**Counting the silence.** Time is counted on the millisecond clock, which never jumps: since the last contact when
+there was one since the start; otherwise since the start, plus the time off before it. That part needs a trusted clock
+now and the minute of the last contact saved by one:
+
+| Clock now | Time off before the start |
+|---|---|
+| GPS, a net control's TIME | counted |
+| The backed clock, seen counting (`radio_aes_otar.c`) | counted up to 31 days; more is taken for a clock gone wrong (found on air 2026-12-01: three years ahead) and left out |
+| Set by hand, or none | not counted: the limit runs from the start |
+
+The minute of a contact is saved (`settings_t.otar_xp_touch`, a net control's `otar_xp_nc`) once it moved 10 minutes,
+forward by any trusted clock and back only by GPS or TIME. So a restart may count up to 10 minutes more than there
+was, never less. A clock behind the saved minute counts no time off.
+
+**The member.** With a limit and half of it silent, on the net's channel, key updates on, no HELLO of its own going and
+no check-in under way, it says HELLO by itself (at most every 5 minutes); the answer is a contact. A net without a
+schedule stays in touch that way. Off the net's channel the key check-in (44) is its contact. Past the limit:
+
+1. The net's keys are erased with `RADIO_OTAR_FORGET`, the erase Leave uses (39): key updates off, the active and next
+   keysets' keys and every key OTAR stored erased. The radio stays in the net: its key pair and roster are kept.
+2. The RAM secrets go (`eng_scrub`).
+3. A banner held until Back: "Net keys expired / Erased after 6 h out of touch. Ask your NC".
+4. `otar_xp_mflags` bit 0 is set: no second erase and no second banner, also after a restart. The next contact clears
+   it.
+
+To get the key back the user asks the net control to approve, then Request rekey on the net's AES channel (39).
+
+**The net control.** It keeps up to 9 members with a limit (`otar_xp_nc`: the DMR ID, the minute last heard, held),
+made from the roster whenever the roster changes: a new limit counts from then, a member without one any more is
+forgotten. A backup net control has the limits in its roster and keeps them too once it answers. A member silent past
+its limit is held:
+
+| What | Held member |
+|---|---|
+| Its HELLO, a check-in's included | not answered at all: no REKEY, no catch-up, no "up to date" (`hello_answer`'s first lines) |
+| The rekey run | not sent the key; Rekey status shows "held: approve" (`UI_RK_HELD`); the run ends without it |
+| A cancel's WITHDRAW | still sent: it takes a key away |
+| Roster, time, net's channel, wipes | as before |
+
+The HELLO that ends a long silence is held first, then heard: the hold doesn't wait for the next tick. Shown on Roster
+(" held"), on the member's screen ("Held: needs approval"), and with no rekey running on Rekey status ("1 held for
+approval"). Net > Roster > the member > Approve keys (row 10), a held OK: it is heard as of now, and its next HELLO,
+check-in or the run's next try gets the key. Revoke stays the other answer. A member joined again in person is
+approved by that. The hold and the minute heard outlast a restart. Approving on one net control approves there only.
+
+**Settings.** `otar_xp_touch`, `otar_xp_mflags` and `otar_xp_nc` ([settings-fork.md](settings-fork.md) 4), cleared
+when the radio joins, starts or leaves a net.
+
+**Switch.** `CONFIG_OTAR_EXPIRY` (`config/fork.mk`), on with `CONFIG_OTAR`. Off: no rows, no hooks, and a ROSTER
+carries `OTAR_M_REVOKED` alone. The code is `core/ui/ui_svc_otar_xp.h`, included by the engine; the engine has one-line
+hooks.
+
+**Not covered.** A held member's HELLO gets no answer, so its screen says it is still asking; it isn't told why. A
+member that missed its own entry learns its limit at the next Send roster; until then only the net control's hold
+applies. A member whose key updates were off before its limit passed still has the erase (FORGET erases marked keys
+either way).
+
+Tests: `otarEngineTest`: `test_xp_member` (the own entry kept with its limit; the HELLO at half the limit, answered,
+nothing erased; unanswered, the erase at 2 h, said once; a contact clears the mark; 3 hours off by GPS, erased at the
+start; a backed clock three years ahead counts no time off, GPS then right; no clock, the 2 h counted from the start;
+Off, nothing) and `test_xp_nc` (refusals; the entry with its limit to the member, and its own entry on a run to every
+member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO unanswered, held in the rekey run and
+sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start; joined again,
+released; Off, never held). Each check fails with its line of the engine taken out or changed (20 changes tried).
+`uiFlowTest`: Key expiry's question, stepping and value, a held member on Roster, its screen and Rekey status, Approve
+held and not held, and the member's banner.
