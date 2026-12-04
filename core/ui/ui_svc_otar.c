@@ -2145,7 +2145,8 @@ static __attribute__((noinline)) void on_inventory(const radio_view_t *v, const 
 }
 
 // TIME (7.4) from a net control to this radio, under the pair's keys: only a net control can make it, not a radio
-// that merely holds the net's traffic key. The radio task keeps it only when this radio has no other clock
+// that merely holds the net's traffic key. Marked from GPS (47), the radio task takes it over any clock but this
+// radio's own GPS; an older net control's, unmarked, only when this radio has no other clock
 static __attribute__((noinline)) void on_time(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 					      const otar_net_t *n, uint32_t now)
 {
@@ -2163,16 +2164,27 @@ static __attribute__((noinline)) void on_time(const radio_view_t *v, const uint8
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (otar_open(msg, len, &a, NULL, eng.kmac, m) && m->net_id == n->net_id && fresh_or_tell(v, n, src, m->msgnum, now))
-		radio_req_otar(RADIO_OTAR_TIME, (uint32_t)(OTAR_EPOCH_UNIX + (int64_t)m->time_s));
+		radio_req_otar((m->flags & OTAR_TIME_GPS) ? RADIO_OTAR_GPS_TIME : RADIO_OTAR_TIME,
+			       (uint32_t)(OTAR_EPOCH_UNIX + (int64_t)m->time_s));
+}
+
+// A net control's clock it may send as the net's time (7.4, 47): GPS only. A time set by hand, the board's clock or
+// a net control's own TIME is never sent: a member takes a GPS-marked TIME over its own clock, however far apart
+static bool gps_clock(const radio_view_t *v)
+{
+	return v->otar.clock_ok && v->otar.clock_src == UTC_SRC_GPS;
 }
 
 // A net control: one TIME copy to the talkgroup, the time taken as it goes
-// TIME (7.4) to member `to`, under the pair's keys: nothing when this radio has no clock
+// TIME (7.4) to member `to`, under the pair's keys, marked from GPS (47): nothing when this radio's clock isn't GPS.
+// The source read with the time, not from the view, which can be a poll behind
 static __attribute__((noinline)) void time_out(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint32_t now)
 {
 	int64_t s;
+	uint8_t src = UTC_SRC_NONE;
 	uint8_t kmac[OTAR_KEY_LEN];
-	if (!utc_clock_now(now, &s, NULL) || s < OTAR_EPOCH_UNIX || !nc_kmac(v->dmr.own_id, to, n->net_id, false, now, kmac))
+	if (!utc_clock_now(now, &s, &src) || src != UTC_SRC_GPS || s < OTAR_EPOCH_UNIX ||
+	    !nc_kmac(v->dmr.own_id, to, n->net_id, false, now, kmac))
 		return;
 	otar_msg_t *m = &eng.ros_m;
 	memset(m, 0, sizeof *m);
@@ -2180,6 +2192,7 @@ static __attribute__((noinline)) void time_out(const radio_view_t *v, const otar
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
 	m->time_s = (uint32_t)(s - OTAR_EPOCH_UNIX);
+	m->flags = OTAR_TIME_GPS;
 	otar_addr_t a = { v->dmr.own_id, to };
 	out_set(to, false, otar_time_build(eng.out, &a, kmac, m));
 	crypto_wipe(kmac, sizeof kmac);
@@ -2689,9 +2702,11 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 		eng.hans[slot].id = src;
 		eng.hans[slot].at = now;
 		eng.hans[slot].num = m->msgnum;
-		// A member without a clock (its HELLO says so) gets the time with the answer (7.4): one that missed the
-		// CHANGEOVER changes over by it. Only with an answer, so within the answers' limit (hello_slot)
-		if ((m->flags & OTAR_HELLO_NO_CLOCK) && v->otar.clock_ok)
+		// A member whose clock isn't GPS or the net's (its HELLO says so: no clock, one set by hand, the board's)
+		// gets the time with the answer when this radio's is GPS (7.4, 47): one that missed the CHANGEOVER changes
+		// over by it, and a clock set wrong is set right. Only with an answer, so within the answers' limit
+		// (hello_slot)
+		if (!(m->flags & OTAR_HELLO_CLOCK) && gps_clock(v))
 			todo |= ANS_TM;
 		// ... then the net's channel (7.8), so a member that was off when it changed learns it at its next start
 		otar_chan_t c;
@@ -5916,8 +5931,8 @@ static uint8_t time_start(const radio_view_t *v)
 {
 	if (own_rank() == 0)
 		return UI_NET_NOT_NC;
-	if (!v->otar.on || !v->otar.clock_ok || v->otar.clock_src == UTC_SRC_NET)
-		return UI_NET_NO_CLOCK;	// a time from the net itself isn't sent on
+	if (!v->otar.on || !gps_clock(v))
+		return UI_NET_NO_CLOCK;	// GPS only (47): never a time set by hand, the board's or the net's own
 	if (eng.tm_left != 0)
 		return UI_NET_BUSY;
 	otar_member_t first;

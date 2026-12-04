@@ -14,8 +14,10 @@ What you need first:
 
 - A DMR **AES channel with its key** on every radio ([DMR](09-dmr.md#privacy)). The net manages that channel's key. Make
   one with the Codeplug Editor, or on the radio with **Tools > Keys > Generate a key** on a DMR channel.
-- A **clock** for changes at a set time: GPS, **Set the clock (UTC)** on the Rekey screen, or the net control's
-  **Send the time**. Without one, changes are made by hand.
+- A **clock** for changes at a set time: GPS, **Set the clock (UTC)** on the Rekey screen, or the net control's time.
+  Without one, changes are made by hand. A net control with GPS sets every member's clock by itself: a member without
+  GPS whose clock is wrong (set by hand to the wrong time, day or year) is set right when it next asks for the key or
+  at the next rekey, and keeps that time through a restart. A net control without GPS sends no time.
 
 Everything is under **Tools > Keys**, the last row of Tools:
 
@@ -118,7 +120,7 @@ On a net control:
 | Roster | The members. Pick one for its actions (below) |
 | Roll call | Asks every member, in turn, which key it holds: OK, behind, other key, no keys, no answer, or must join again |
 | Send roster | Sends the roster to every member |
-| Send the time | Sets every member's clock from this one. The Net screen then says how many radios took it: "Time: 2 delivered" |
+| Send the time | Sets every member's clock from this one's GPS time now. Needs GPS: "No GPS time to send" without it. The Net screen then says how many radios took it: "Time: 2 delivered" |
 | Net channel | Makes the channel this radio is on the net's channel. Members away from it show `OFF NET` on Home |
 | Move net | Moves the whole net to another channel (below) |
 

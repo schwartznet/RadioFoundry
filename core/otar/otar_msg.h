@@ -54,6 +54,8 @@ enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2 };
 // radio from before reads that field only with NEXT set, so the length and the version stay
 #define OTAR_HELLO_KCV		0x04u
 #define OTAR_HELLO_CLOCK	0x08u	// the sender's clock is from GPS or a net control's TIME, not set by hand (38)
+// TIME flags (7.4). An older net control's 22-octet TIME carries none (47)
+#define OTAR_TIME_GPS	0x01u	// the net control's clock is from GPS
 // REKEY flags (7.1)
 #define OTAR_RK_CLOCK	0x01u	// change over at the changeover time by the member's clock
 #define OTAR_RK_NOW	0x02u	// the net's active key: change over to it once stored (a member that missed it, 9)
@@ -85,7 +87,8 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_ROSTER_LEN		(OTAR_HDR + OTAR_ROSTER_REC + OTAR_MAC)			// 55
 #define OTAR_ZEROIZE_LEN	(OTAR_HDR + 3u + OTAR_MAC)				// 21
 #define OTAR_INVENTORY_LEN	(OTAR_HDR + OTAR_MAC)					// 18
-#define OTAR_TIME_LEN		(OTAR_HDR + 4u + OTAR_MAC)				// 22
+#define OTAR_TIME_LEN		(OTAR_HDR + 4u + 1u + OTAR_MAC)				// 23
+#define OTAR_TIME_V1_LEN	(OTAR_TIME_LEN - 1u)	// 22: an older net control's, without the flags (47)
 #define OTAR_LOCATE_LEN		(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_SAYHELLO_LEN	(OTAR_HDR + OTAR_MAC)					// 18
 #define OTAR_LEFT_LEN		(OTAR_HDR + OTAR_MAC)					// 18
@@ -107,7 +110,7 @@ typedef struct {
 	uint8_t ckr;
 	uint8_t kid;		// REKEY, CHANGEOVER, WITHDRAW
 	uint32_t changeover;	// REKEY: UTC minutes since 2026-01-01, 0 by hand
-	uint8_t flags;		// REKEY: OTAR_RK_*; HELLO: OTAR_HELLO_*
+	uint8_t flags;		// REKEY: OTAR_RK_*; HELLO: OTAR_HELLO_*; TIME: OTAR_TIME_*
 	union {
 		uint8_t tek[OTAR_KEY_LEN];	// REKEY: unwrapped (wipe it)
 		uint8_t rec[OTAR_ROSTER_REC];	// ROSTER: the entry, as the roster stores it

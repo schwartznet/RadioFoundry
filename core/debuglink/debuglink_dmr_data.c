@@ -143,6 +143,14 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 		"otar.ack_counted=%u\notar.ack_last_result=%u\n", os.ack[OTAR_AN_IN], os.ack[OTAR_AN_UNWANTED],
 		os.ack[OTAR_AN_NO_PAIR], os.ack[OTAR_AN_BAD_MAC], os.ack[OTAR_AN_NO_MATCH], os.ack[OTAR_AN_COUNTED],
 		os.ack_last_result);
+	// The keysets as the UI shows them (otar.md 8): numbers and key IDs only, never a key
+	const radio_otar_view_t *ov = &hostlink_view.otar;
+	dl_text(t, "otar.on=%u\notar.keyset=%u\notar.kid=%u\notar.has_next=%u\notar.next_keyset=%u\notar.next_kid=%u\n",
+		ov->on, ov->keyset, ov->kid, ov->has_next, ov->next_keyset, ov->next_kid);
+	dl_text(t, "otar.defer_lost=%u\n", ov->defer_lost);
+	// clock_src: UTC_SRC_* (support/utc_clock.h); 4 is a net control's TIME (otar.md 47)
+	dl_text(t, "otar.changeover=%u\notar.now_min=%u\notar.clock_ok=%u\notar.clock_src=%u\n", (unsigned)ov->changeover,
+		(unsigned)ov->now_min, ov->clock_ok, ov->clock_src);
 #endif
 #if CONFIG_KEY_FILL
 	// The receiver's noise for key fill's randomness (key-fill.md 6.1): grabs, passed, failed by reason, stirred in

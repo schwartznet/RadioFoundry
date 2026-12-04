@@ -488,7 +488,9 @@ typedef struct {
 // radio_req_otar's operations
 enum { RADIO_OTAR_START, RADIO_OTAR_STOP, RADIO_OTAR_NEXT, RADIO_OTAR_CLEAR_NEXT, RADIO_OTAR_NOW, RADIO_OTAR_CLOCK,
        RADIO_OTAR_NEXT_AT, RADIO_OTAR_TIME, RADIO_OTAR_NEXT_KS, RADIO_OTAR_DROP_NEXT, RADIO_OTAR_DROP_PREV,
-       RADIO_OTAR_RESET, RADIO_OTAR_FORGET };
+       RADIO_OTAR_RESET, RADIO_OTAR_FORGET, RADIO_OTAR_GPS_TIME };
+// GPS_TIME: a net control's UTC (unix seconds) marked from its GPS (otar.md 47): taken over any clock but this radio's
+// own GPS, with no limit to the move, and kept in the board's clock
 // FORGET: out of the net (Leave, removed; otar.md 39): key updates off, and every key the keysets name and every key
 // OTAR stored in the managed system (CODEPLUG_TRAFFIC_F_OTAR) erased
 // DROP_PREV: the previous keyset's overlap ended now, its keys erased (a REKEY flagged DROP, otar.md 7.12). RESET:

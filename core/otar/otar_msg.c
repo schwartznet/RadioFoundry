@@ -195,6 +195,7 @@ int otar_time_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 {
 	header(out, OTAR_TIME, m);
 	put32(&out[OTAR_HDR], m->time_s);
+	out[OTAR_HDR + 4u] = m->flags;
 	return seal(out, (int)(OTAR_TIME_LEN - OTAR_MAC), a, k_mac);
 }
 
@@ -281,10 +282,12 @@ static int len_of(uint8_t type)
 	}
 }
 
-// NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44)
+// NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44); TIME without its flags
+// (47)
 static bool len_ok(uint8_t type, int len)
 {
-	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN);
+	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN) ||
+	       (type == OTAR_TIME && len == (int)OTAR_TIME_V1_LEN);
 }
 
 bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
@@ -325,6 +328,8 @@ bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t 
 		ok = m->sched == 0 ? m->sched_at == 0 : (m->sched & 0x7Fu) != 0 && m->sched_at != 0;
 		m->has_sched = ok;
 	}
+	if (ok && m->type == OTAR_TIME && len == (int)OTAR_TIME_LEN)
+		m->flags = p[4];	// bits it doesn't know are left for later builds: only OTAR_TIME_GPS is read
 	crypto_wipe(p, sizeof p);
 	if (!ok)
 		crypto_wipe(m->tek, sizeof m->tek);

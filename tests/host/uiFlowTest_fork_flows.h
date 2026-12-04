@@ -402,7 +402,7 @@
 	// A schedule that is due and held back by a next key not changed over (otar.md 32) says so, in place of the date
 	{ "O a due rekey that waits for the change over", "utc:2611231405 " NET_STARTED " 9 ok", "netheld",
 	  "shows=Rekey_due: hides=Next_rekey:", 0, false },
-	{ "O send the time needs a clock", "aeschan " NET_STARTED, "0", "toast=No_clock_of_its_own", 1, false },
+	{ "O send the time needs GPS", "aeschan " NET_STARTED, "0", "toast=No_GPS_time_to_send", 1, false },
 	{ "O send the time", "utc:2611231405 aeschan " NET_STARTED, "0", "toast=Sending_the_time", 1, false },
 	{ "O send the roster", NET_STARTED, "7", "toast=Sending_the_roster shows=Roster:_sending,_0_sent", 1, false },
 	{ "O send the time: how many took it", "utc:2611231405 " NET_STARTED, "0", "toast=Sending_the_time shows=Time:_1_delivered", 1, false },
