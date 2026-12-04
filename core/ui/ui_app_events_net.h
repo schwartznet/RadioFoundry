@@ -125,4 +125,43 @@
 			banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
 		}
 		break;
+#if CONFIG_ZONE_SHARE
+	case UI_EV_NET_ZONE: {
+		// The net control's zone (otar.md 47.5), imported without asking: what it did, as a share's banner does
+		if (ev->ok) {
+			char text[40];
+			sbuf_t tb;
+			sb_init(&tb, text, sizeof text);
+			sb_str(&b, TR(NZ_BANNER_TITLE, "Net zone "));
+			sb_str(&b, ev->name);
+			sb_str(&tb, ev->id ? TR(NZ_BANNER_UPDATED, "Updated, ") : TR(NZ_BANNER_ADDED, "Added, "));
+			sb_u32(&tb, ev->index, 1);
+			sb_str(&tb, ev->index == 1 ? TR(UNIT_CHANNEL, " channel") : TR(UNIT_CHANNELS, " channels"));
+			banner(UI_BANNER_INFO, false, 0, title, text);
+		} else {
+			banner(UI_BANNER_INFO, true, 0, TR(NZ_BANNER_FAILED, "Net zone not saved"),
+			       TR(NZ_BANNER_FAILED_WHY, "No room: the net control sends it again"));
+		}
+		break;
+	}
+	case UI_EV_NET_ZONE_SENT: {
+		// A net control's zone run ended (47.4): who has it, and who is owed it (sent at their next key request)
+		char text[40];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&b, TR(NZ_SENT_TITLE, "Zone "));
+		sb_str(&b, ev->name);
+		sb_u32(&tb, ev->index, 1);
+		sb_str(&tb, TR(NET_REKEY_OF, " of "));
+		sb_u32(&tb, ev->id, 1);
+		sb_str(&tb, TR(NZ_SENT_HAVE, " have it"));
+		if (ev->ms != 0) {
+			sb_str(&tb, ", ");
+			sb_u32(&tb, ev->ms, 1);
+			sb_str(&tb, TR(NZ_SENT_OWED, " owed"));
+		}
+		banner(UI_BANNER_RESULT, !ev->ok, 0, title, text);
+		break;
+	}
+#endif
 #endif

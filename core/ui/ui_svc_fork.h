@@ -114,6 +114,14 @@ enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, 
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
 // Net control: change the net over now: CHANGEOVER to the talkgroup, then this radio. UI_NET_*
 uint8_t ui_svc_net_change_over(const radio_view_t *v);
+// Zones over the air (otar.md 47, with zone sharing): zone `zone` to the net. id 0: every member (a net control: each
+// under its pair's keys, one at a time, the run's end said by UI_EV_NET_ZONE_SENT; a member: the talkgroup the channel
+// calls, under the group key), else that radio. UI_NET_OK, NO_MEMBER (not in a net), NOT_AES (no such zone, or empty),
+// NOT_DMR, BUSY (a run or a send goes on), NO_TG, NOT_MANAGED (a member without the net's key). *total: the channels
+// that go (a member's), or the zone's
+uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, uint8_t *total);
+// A net control's run (ui_svc_net_zone_send) goes on
+bool ui_svc_net_zone_sending(void);
 // Net control: the planned change (otar.md 7.9). Move: the rekey run's changeover set again (mins from now, 0 by hand),
 // every member sent the REKEY again. Cancel: the next keyset withdrawn here and from every member (WITHDRAW). UI_NET_OK,
 // NOT_NC, NO_NEXT (no rekey run with its key made), NO_CLOCK (move by the clocks without one); a cancel also NOT_FIRST
@@ -450,8 +458,12 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_EV_NET_HOP_FAIL: ... the changeover passed without the key: name = the net channel's name
 // UI_EV_NET_EXPIRED: key expiry (otar.md 46): out of touch with the net past its limit (index: hours), the net's keys
 //	erased
+// UI_EV_NET_ZONE: the net control's zone imported (otar.md 47.5): ok with name (the zone here), index (channels), id 1
+//	for an update; else id the import's status (zone_import_status_t)
+// UI_EV_NET_ZONE_SENT: a net control's zone run ended (47.4): name the zone, index the members that have it, id the
+//	members sent to, ms those owed it
 #define UI_EV_FORK \
 	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
-	UI_EV_NET_EXPIRED,
+	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT,
 
 #endif

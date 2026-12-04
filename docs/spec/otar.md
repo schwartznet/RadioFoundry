@@ -172,6 +172,11 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 14 | SILENCE | NC to a member | Individual, confirmed | on (1): 1 radio silence on, 0 off (7.11) | the pair's K_mac |
 | 15 | WIPE | NC to a member | Individual, confirmed | the member's DMR ID (3): wipe the whole radio (7.10) | the pair's K_mac |
 | 16 | MOVE | NC to a member | Individual, confirmed | NETCHAN's body: where the net goes, the member going too (7.13) | the pair's K_mac |
+| 19 | ZSEG | any radio of the net to a radio or the talkgroup | Individual, confirmed; or group | one segment of a sealed zone (47): not authenticated itself, longer than 72 octets | none: the ZONE it carries |
+| 20 | ZONE | NC to a member; any radio of the net to a radio or the talkgroup | carried in ZSEG segments | a zone-share record, sealed (47) | the pair's K_mac (NC to a member), else from the active keyset (7.3, label "zs") |
+
+Types 17 (SAYHELLO) and 18 (LEFT) are in 43.3 and 43.4. ZONE is the one message longer than 72 octets: it never goes
+alone, only reassembled from its ZSEG segments (47.2).
 
 A receiver drops and counts, and doesn't show, a message of another length, version or net, from a sender not on the
 roster or revoked, with a message number not above the last one taken from that sender, or whose MAC doesn't check
@@ -2323,3 +2328,163 @@ Cycles (from the code, not measured): a net control's tick, once a second, steps
 every 10 minutes and on a change it works out the bits (81 comparisons for the ranks, the check) under the settings
 lock; on a codeplug change it walks the roster once. The first build took the settings lock and stepped 9 saved
 entries every second. A member's tick is as before.
+
+## 47. Zones over the air (over-the-air programming, as built)
+
+Commercial nets push channels and zones to their radios over the air (over-the-air programming). Here a net control
+sends one of its zones to one member or to every member, encrypted and authenticated, and the members take it without
+asking: the net decides (40). Any radio of the net may also send a zone to one radio or the whole net, encrypted under
+the net's key; the receiver is then asked, as with a zone share. Nothing new is invented for the zone itself: the
+record is zone sharing's ([zone-share.md](zone-share.md) 4, with its modes part), sealed the OTAR way (7.6) and carried
+in segments, since one zone is up to 1 KB and an OTAR message 72 octets.
+
+### 47.1 Who sends what
+
+| From | To | Sealed under | The receiver |
+|---|---|---|---|
+| The authority (10) | one member, or every member not revoked (one at a time) | the pair's K_mac | imports at once, without asking (47.5), and answers ACK |
+| A backup net control | one member, or every member | the pair's K_mac | is asked (47.6), and answers ACK 7 (asked) |
+| Any radio of the net (a member, or a net control choosing the talkgroup) | one radio of the roster, or the talkgroup | a key from the active TEK, label "zs" (7.3) | is asked (47.6); no answer |
+
+The screens: a zone's **Share zone to...** on a radio in a net (not removed) asks first **Send to the net** (a list:
+1 Every member, 2 One member, 3 A contact or ID): "A contact or ID" goes on to zone sharing's Share To in the clear, as
+before. One member opens the roster (DMR ID and rank). A net control's toast says "Sending to every member" (or "to the
+member"), and the run's end a banner: "Zone OPS" with "2 of 3 have it, 1 owed". A member's toast says "Sent to the
+net, encrypted"; its Every member goes to the talkgroup of the channel it is on, as CHANGEOVER does (7.3). A second
+send while one goes says "Still sending a zone".
+
+### 47.2 The messages
+
+**ZONE** (type 20), at most 1024 octets, the length of zone sharing's reassembly buffer:
+
+| Octets | Field |
+|---|---|
+| 0-9 | the OTAR header (7): 0x4F, version 4, type 20, net ID, message number, the sender's rank |
+| 10 | flags, encrypted: bit 0 sealed under the pair's keys (clear: under the group key); the other bits 0 |
+| 11 | net system, encrypted: the 1-based index of the record's system (zone-share.md 4.2) that is the sender's OTAR system, 0 none |
+| 12 .. n-9 | the zone-share record, encrypted (up to 1004 octets) |
+| n-8 .. n-1 | MAC, as every OTAR message (7): AES-CMAC over the sender's and the receiver's DMR IDs (the talkgroup's for a group send) and octets 0 .. n-9, its first 8 octets |
+
+The body (octets 10 .. n-9) is AES-256-CTR under K_enc from the MAC key (7.6), counter block as 7.6's with type 20. A
+sender's record holds what fits 1004 octets (zone_export_zone's limit), so a large zone may go shorter than in the clear
+by a channel or two; the toast says how many go, as zone sharing's does.
+
+**ZSEG** (type 19): 0x4F, version 4, type 19, then zone sharing's fragment message as it is (zone-share.md 3.1:
+version 1, type 1, transfer number, index and count, offset (2), the chunk), so the fragment rules and the reassembly
+are zone sharing's own code: chunks of 322 octets, at most 4 segments sent and 8 taken, the same reassembly rules
+(3.2), on port 4103 like every OTAR message. A segment is not authenticated: the ZONE it builds is, as a whole,
+before anything is acted on. Segments go confirmed to a radio and unconfirmed to a talkgroup, in the clear at the data
+layer (dmr-data.md 13.5), as every OTAR message: so a member a key behind still takes a zone from its net control.
+
+Why on port 4103 and not zone sharing's 4100: a channel that encrypts data drops clear packets but for key fill's and
+OTAR's ports (13.5). Port 4100 in the clear there would let anyone's zone share through. A radio from before 47 drops a
+segment of more than 72 octets (`dmrDataServiceOtarRx`) and a shorter one as an unknown type (`otar_peek`).
+
+**The answer**: the ACK (type 2) under the pair's keys, CKR 0, echoing the ZONE's number. Results: 0 stored (keyset
+field: the channels written; check value octet 0 the channels not in this radio's bands, octet 1 bit 0 an update), 3
+couldn't store (keyset field: the zone import's status, `zone_import_status_t`), 6 refused (not in a net, the net's
+key not held for a group share), 7 asked (a backup net control's: offered to the user), 10 old message number (7.6).
+
+### 47.3 Checks
+
+A receiver takes a ZONE only:
+
+- in a net, with the net's ID, from a radio on its roster and not revoked, whose MAC checks;
+- under the pair's keys: from a net control, its number fresh (`take_msgnum`, the counter the other individual messages
+  use: a ZONE is one of them);
+- under the group key: from the active, the next or the previous keyset's TEK (tried in turn, as a sender that changed
+  over a little earlier uses another). Group messages never move an individual counter (7.6, design rule). A group
+  ZONE becomes an offer, so its replay is bounded by the offers' rules (one at a time, 6 an hour, zone-share.md 5.2) and
+  imports nothing by itself. The last 4 (sender, number) taken are kept in RAM: the same ZONE again is dropped.
+
+An authority's ZONE that is the same record as the last one this radio imported from it (FNV-1a of the record, kept
+in RAM) is answered 0 again without writing: a retry whose ACK was lost costs no flash.
+
+### 47.4 Delivery from the net control
+
+**Every member** is a run over the roster (not revoked, not this radio), one member at a time, as the roster's: the
+ZONE is exported from the codeplug and sealed per member, its segments put in the air queue at once, and its ACK
+awaited 30 s from the last segment sent (`NZ_ACK_MS`: four confirmed segments take about 6 s on air). Up to 3 tries per
+member (`NZ_TRIES`). A member not answering, or answering 3 (couldn't store), is **owed** the zone. **One member** is
+the same run with one member.
+
+Owed zones are kept over a restart in the codeplug (key 0x7E00, `NZ_KEY`): up to 4 zones by name (the oldest dropped
+first) and, for each member owed one, its DMR ID and a bit per zone. A member owed a zone gets it once its HELLO is
+answered (9), `NZ_CATCH_MS` (15 s) after the answer so the answer's own messages (the key, the time, the net's
+channel) go first, and the next zone it is owed right after it has the first. So a radio that was off or away (and its
+key check-in, 44) catches up by itself. Sending a zone again (the same name) makes it owed to the members the new run
+doesn't reach; reaching one clears its bit. A zone the net control deleted or renamed is no longer owed to anyone.
+A revoked member is never sent one (its HELLO isn't answered, and a run passes it over); Leave and Start clear the
+list. A zone owed while the list is full (64 members) isn't remembered: that member gets it at the next run.
+
+The run waits its turn with the rest (one transmission and one awaited answer at a time, `quiet`): between a rekey
+run's REKEYs, never during a ZEROIZE's or a LOCATE's wait. A run under radio silence sends nothing. One run at a time:
+a second Send says "Still sending a zone".
+
+### 47.5 Import on a member: the net's zone
+
+The authority's ZONE is imported at once, as a storage job, while the user is told nothing but a banner after it:
+"Net zone OPS" with "Updated, 12 channels" or "Added, 12 channels". The rules differ from a zone share's
+(zone-share.md 5.3, 5.4) in four ways, the user's decision (2026-12-04):
+
+| Rule | A share (5.3) | The net's zone |
+|---|---|---|
+| Which zone it updates | the same sender's same zone ID | the zone **of the same name** (whoever made it), else a new zone of that name |
+| What becomes of the zone | the import's own channels replaced, the user's kept after them | **the net's copy wins**: the zone becomes exactly the record's channels. The earlier copy's channels no zone holds any more are deleted (5.4 says which they are: the zone still starting with them unchanged, else those identical to a channel of the new copy). Every other channel that was in it (the user's own, and a channel of the net's the user changed) is taken out of the zone, never deleted |
+| Transmit | every channel receive only | **as sent**: a channel the net control can transmit on can transmit here, unless its transmit frequency is outside this radio's bands (then receive only) |
+| Key PIN locked | channels of a kind left out (5.6) | **imported whole**: the net control is trusted with this radio's keys already, and its message is authenticated |
+
+AES channels: a channel of the record on the sender's OTAR system (the net system octet, 47.2) comes in on this radio's
+own OTAR system, its CKR as sent, so it uses the net's keys here. The sender carries that system as its identity alone
+whatever its sharing level (no key, no secret ever goes: zone-share.md 4.1). A channel on any other system follows 5.5.
+
+Bands, contacts, zones full, the undo on failure: as zone sharing's. The import list (`zs_import`, 5.4) remembers the
+net's zone under a key of its own (`zone_import_key(0xFF000000 | net ID, FNV-1a of the name)`), so the next copy knows
+which channels were its earlier copy's.
+
+### 47.6 A zone the user is asked about
+
+A group ZONE, or a backup net control's, opened and checked, becomes zone sharing's offer: its record is moved to the
+start of the reassembly buffer and offered exactly as a share received in the clear (zone-share.md 5.2-5.6), "Zone from
+<name>". So it imports receive only, as a share, and asks for the key PIN as a share does. With Accept zone shares Off
+it is dropped. Only who could read it changes: a listener without the net's key can't.
+
+### 47.7 Size and buffers
+
+No second 1 KB buffer. Received segments are reassembled into zone sharing's buffer (`zone_share_borrow`), which a
+ZONE holds until the engine has checked it and the import has run (an offer pending, or a plain transfer under way,
+makes segments wait, `zs.rx_busy`). The record the net control sends is made on the RTOS heap for the moment it is
+sealed and queued, as zone sharing's own sends are (zone-share.md 8). The owed list is read from the codeplug when
+a HELLO is answered, never kept in RAM.
+
+### 47.8 Mixed builds
+
+A radio from before 47 drops every segment (47.2): its net control sees "owed" for it. The protocol version stays 4.
+
+### 47.9 Tests and the bench
+
+Host:
+
+- `otarEngineTest` `test_net_zone_msg`: seal and open, another key, receiver or direction refused, a flipped bit
+  anywhere and a length off by one refused with the buffer untouched, a reserved flag, the largest record; the
+  segments reassembled by zone sharing's code in order, out of order, with a duplicate, one lost (never whole, the
+  next transfer taken 30 s later), and what an older build makes of them.
+- `test_net_zone_member`: the authority's zone imported and answered with the channels, the same zone again answered
+  without a write, an import that fails answered "couldn't store", the storage busy; a tampered zone, a replay, a
+  stranger, a member claiming the pair flag under the group key, another net, a removed radio: nothing; a backup net
+  control's offered and answered ASKED; a member's group zone to the talkgroup and to one radio offered, its replay
+  dropped, Accept zone shares Off, a key from outside the net, the next keyset's key.
+- `test_net_zone_nc`: every member one at a time under each pair's keys (the revoked passed over), nothing else sent
+  while an ACK is awaited, no answer tried 3 times then owed, the banner's counts, the owed list over a restart, the
+  catch-up after a HELLO and the second zone owed right after, one member alone, the transport failing, a deleted zone
+  owed no more, a refusal, Leave clearing the list. `test_net_zone_member_send`: the group key to the talkgroup and to
+  one radio, busy, no talkgroup, no key, out of the net.
+- `zoneImportNetTest` and `zoneImportNetModesTest` (zoneImportTest's own checks first): the zone by name, transmit as
+  sent within the bands, the net's copy in place with the user's channel kept out of it, a channel the user changed
+  kept, the earlier copy's deleted, nothing in band refused; the sender's OTAR system carried as its identity alone
+  and put on the receiver's own, transmit kept.
+- `zoneShareSvcNetTest` (zoneShareSvcTest's own first): the buffer held for a ZONE, plain shares and other ZONEs kept
+  out meanwhile and let in after, each kept out by the other's transfer only until it is stale, a ZONE made the offer
+  within the offers' rules.
+
+Each check that guards a rule was tried with that rule's line taken out (mutation check, 47.10). Bench: 47.10.

@@ -38,6 +38,17 @@
 #include "zeroize/zeroize.h"
 #endif
 
+#if CONFIG_ZONE_SHARE
+// Zones over the air (otar.md 47): ui_svc_otar_zone.c, included at the end of this file
+static bool nz_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);
+static bool nz_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
+static void nz_hello(uint32_t id, uint32_t now);
+static bool nz_rx(const radio_view_t *v, const otar_net_t *n, uint32_t now);
+static bool nz_busy(void);
+static void nz_forget(void);
+static void nz_left(void);
+#endif
+
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 {
 	uint8_t k[DMR_AES_KEY_BYTES];
@@ -251,6 +262,9 @@ static void net_job(void *ctx)
 		net.put_done = true;
 	} else if (net.job == 2) {
 		(void)otar_roster_clear();
+#if CONFIG_ZONE_SHARE
+		nz_forget();	// the zones owed go with the net (47.4)
+#endif
 	} else if (net.job == 3) {
 		// The key pair zeroed in the live settings is still in the ring's older records. The ring alone is scrubbed
 		// (settings_scrub_ring): the live settings saved into a freshly erased sector, then every other sector of
@@ -2599,7 +2613,11 @@ static void run_proof(const radio_view_t *v, const otar_msg_t *m)
 static bool quiet(void)
 {
 	return !eng.ros.waiting && (eng.rk == NULL || eng.rk->cur == 0xFF) && !eng.sr.waiting && !eng.zz.waiting &&
-	       !eng.sil.waiting && !eng.loc.waiting && !(eng.inv.state == UI_INV_ASKING && eng.inv_to == 0);
+	       !eng.sil.waiting && !eng.loc.waiting && !(eng.inv.state == UI_INV_ASKING && eng.inv_to == 0)
+#if CONFIG_ZONE_SHARE
+	       && !nz_busy()
+#endif
+	       ;
 }
 
 // The net control: the slot of eng.hans for answering member src's HELLO (message number num, its MAC checked) now, -1
@@ -2632,6 +2650,10 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 	if (slot < 0)
 		return;
 	eng.hello_at = now;	// worked on: the next one HELLO_GAP_MS later (on_member)
+#if CONFIG_ZONE_SHARE
+	if (v->dmr.own_id == authority())
+		nz_hello(src, now);	// a zone it is owed goes after this answer (47.4)
+#endif
 	rekey_t *rk = eng.rk;
 	bool behind = v->otar.on && ks_newer(v->otar.keyset, m->keyset);	// round the ring (36); naming none is behind
 	// Ahead on a keyset this net never had (above the active one, not the next one, not one withdrawn): a silent
@@ -4639,6 +4661,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			}
 			join_state_reset();
 			rk_free();
+#if CONFIG_ZONE_SHARE
+			nz_left();
+#endif
 			if (eng.rc != NULL)
 				vPortFree(eng.rc);	// Check all members' answers go with the net
 			eng.rc = NULL;
@@ -4780,7 +4805,11 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			else if ((h.type == OTAR_ACK || h.type == OTAR_HELLO) && !group && n.rank != 0) {
 				// A backup net control's own HELLO (to the authority) is answered as a member's is
 				if (!(h.type == OTAR_ACK && eng.hello.on && src == eng.hello.to && eng.hello.num != 0 &&
-				      on_hello_ack(v, msg, len, src, &n, now)))
+				      on_hello_ack(v, msg, len, src, &n, now))
+#if CONFIG_ZONE_SHARE
+				    && !(h.type == OTAR_ACK && nz_ack(v, msg, len, src, &n, now))	// a ZONE's (47.2)
+#endif
+				   )
 					on_member(v, msg, len, src, &n, now);
 			} else if (h.type == OTAR_ACK && !group && n.rank == 0)
 				(void)on_hello_ack(v, msg, len, src, &n, now);
@@ -5003,6 +5032,12 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		}
 		changed = true;
 	}
+#if CONFIG_ZONE_SHARE
+	// Zones over the air (47): a ZONE received; the net control's run
+	changed = nz_rx(v, &n, now) || changed;
+	if (n.rank != 0 && mn_ok)
+		changed = nz_step(v, &n, now, air) || changed;
+#endif
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
 		changed = untold_step() || changed;
@@ -6079,4 +6114,7 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 	}
 }
 
+#define UI_SVC_OTAR_PART
+#include "ui_svc_otar_zone.c"	// zones over the air (otar.md 47), the fork's
+#undef UI_SVC_OTAR_PART
 #endif
