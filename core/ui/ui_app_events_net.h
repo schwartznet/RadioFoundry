@@ -94,6 +94,23 @@
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+#if CONFIG_OTAR_EXPIRY
+	case UI_EV_NET_EXPIRED: {
+		// Key expiry (otar.md 45): out of touch with the net past the limit its net control set, so the net's keys
+		// are erased. Held until Back: the user has to know why calls went quiet, and what brings the key back
+		sb_str(&b, TR(NET_XP_BANNER, "Net keys expired"));
+		char text[48];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, TR(NET_XP_TEXT, "Erased after "));
+		sb_u32(&tb, ev->index, 1);
+		sb_str(&tb, TR(NET_XP_TEXT_END, " h out of touch. Ask your NC"));
+		banner(UI_BANNER_INFO, true, 0, title, text);
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+#endif
 	case UI_EV_NET_AWAY:
 		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
 		// the Net screen says where the net is all along

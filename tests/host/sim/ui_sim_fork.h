@@ -161,6 +161,48 @@ static int sim_member(uint32_t id)
 			return i;
 	return -1;
 }
+// Key expiry (otar.md 45): the limit set at once in the member's flags, as the engine's entry carries it; netxpheld
+// holds a member, Approve releases it
+uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code)
+{
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	if (i < 0 || id == v->dmr.own_id || code >= 8u || net_sim.ranks[i] != 0 || (net_sim.flags[i] & UI_NET_M_REVOKED))
+		return UI_NET_NO_MEMBER;
+	net_sim.flags[i] = (uint8_t)((net_sim.flags[i] & ~UI_NET_M_XP_MASK) | (code << UI_NET_M_XP_SHIFT));
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id)
+{
+	(void)v;
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (i < 0 || !(net_sim.flags[i] & UI_NET_M_HELD))
+		return UI_NET_NO_MEMBER;
+	net_sim.flags[i] &= (uint8_t)~UI_NET_M_HELD;
+	return UI_NET_OK;
+}
+bool ui_svc_net_held(uint32_t id)
+{
+	int i = sim_member(id);
+	return i >= 0 && (net_sim.flags[i] & UI_NET_M_HELD);
+}
+uint16_t ui_svc_net_held_count(void)
+{
+	uint16_t k = 0;
+	for (uint8_t i = 0; i < net_sim.n; i++)
+		k = (uint16_t)(k + ((net_sim.flags[i] & UI_NET_M_HELD) != 0));
+	return k;
+}
+uint16_t ui_svc_net_expiry_hours(uint8_t code)
+{
+	static const uint16_t h[8] = { 0u, 2u, 4u, 6u, 12u, 24u, 48u, 168u };
+	return code < 8u ? h[code] : 0u;
+}
 static int sim_take_over_who(void);
 // As the engine: from the authority (no net control above this one that isn't removed), a rank below its own
 uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
@@ -488,8 +530,11 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	rk_sim.on = true;
 	rk_sim.changeover = mins != 0 && v->otar.clock_ok ? v->otar.now_min + mins : 0;
 	for (uint8_t i = 0; i < net_sim.n; i++)
-		if (net_sim.ids[i] != v->dmr.own_id)
+		if (net_sim.ids[i] != v->dmr.own_id) {
+			// A member held for approval (key expiry, otar.md 45) isn't sent the key: shown so
+			rk_sim.state[rk_sim.n] = (net_sim.flags[i] & UI_NET_M_HELD) ? UI_RK_HELD : UI_RK_WAIT;
 			rk_sim.ids[rk_sim.n++] = net_sim.ids[i];
+		}
 	radio_req_otar(RADIO_OTAR_NEXT, 2u | ((uint32_t)(rk_sim.changeover != 0 ? mins : 0u) << 8));
 	return UI_NET_OK;
 }

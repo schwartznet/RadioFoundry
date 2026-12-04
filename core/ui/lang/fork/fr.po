@@ -27,6 +27,11 @@ msgctxt "SHARE_BANNER_SYSTEM_MISSING"
 msgid " trunked: no system"
 msgstr " trunking : sans système"
 
+#: core/ui/ui_app.c
+msgctxt "SET_TOAST_TX_PAST_BANDS"
+msgid "FM, low power. Not rated: check power first"
+msgstr ""
+
 #: core/ui/ui_app_events_net.h
 msgctxt "NET_MOVED_TO"
 msgid "Net moved to "
@@ -76,6 +81,21 @@ msgstr "Échec vérif. clé"
 msgctxt "NET_HOP_FAIL_GO"
 msgid "Go to "
 msgstr "Aller sur "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_XP_BANNER"
+msgid "Net keys expired"
+msgstr "Clés du réseau expirées"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_XP_TEXT"
+msgid "Erased after "
+msgstr "Effacées après "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_XP_TEXT_END"
+msgid " h out of touch. Ask your NC"
+msgstr " h sans contact. Voir le NC"
 
 #: core/ui/ui_app_events_net.h
 msgctxt "NET_AWAY_BANNER"
@@ -161,6 +181,11 @@ msgstr "Silence radio"
 msgctxt "SET_VALUE_KEY_TYPE_KW_SCR"
 msgid "{KW-SCR (1-32767)|KW-SCR}"
 msgstr "{KW-SCR (1-32767)|KW-SCR}"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TX_PAST_BANDS"
+msgid "TX past bands"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_NEEDS_NUMBER_KEYS"
@@ -1628,6 +1653,21 @@ msgid " revoked"
 msgstr " révoquée"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_M_HELD"
+msgid " held"
+msgstr " retenu"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_XP_HOURS"
+msgid " h"
+msgstr " h"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_XP_DAYS"
+msgid " days"
+msgstr " jours"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_RANK"
 msgid "Rank"
 msgstr "Rang"
@@ -1668,6 +1708,16 @@ msgid "Silent revoke"
 msgstr "Révocation silencieuse"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_EXPIRY"
+msgid "Key expiry"
+msgstr "Expiration des clés"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APPROVE"
+msgid "Approve keys"
+msgstr "Approuver les clés"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_MEMBER"
 msgid "member"
 msgstr "membre"
@@ -1686,6 +1736,11 @@ msgstr "révoquée"
 msgctxt "NM_SIL_MAYBE"
 msgid "On?"
 msgstr "Oui ?"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_HELD_SHORT"
+msgid "needed"
+msgstr "requis"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_LOC_IS"
@@ -1723,6 +1778,16 @@ msgid "Rank: "
 msgstr "Rang : "
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_XP"
+msgid "Key expiry: "
+msgstr "Expiration : "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_APPROVE"
+msgid "Approve? It gets the net's key again"
+msgstr "Approuver ? Il reçoit à nouveau la clé"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_REVOKE"
 msgid "Revoke for good? If lost, zeroize first"
 msgstr "Révoquer définitivement ? Perdue : RAZ d'abord"
@@ -1751,6 +1816,11 @@ msgstr "Doit rejoindre à nouveau"
 msgctxt "NM_LEFT"
 msgid "Left the net"
 msgstr "Réseau quitté"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_HELD"
+msgid "Held: needs approval"
+msgstr "Retenu : approbation requise"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_UNTOLD"
@@ -1883,6 +1953,26 @@ msgid "Silence off sent"
 msgstr "Silence désactivé envoyé"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_XP_SENT"
+msgid "Key expiry sent to the net"
+msgstr "Expiration envoyée au réseau"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_XP_FULL"
+msgid "9 members have one already"
+msgstr "9 membres en ont déjà une"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APPROVED"
+msgid "Approved: it gets the key when it asks"
+msgstr "Approuvé : il aura la clé en la demandant"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_NOT_HELD"
+msgid "Not held"
+msgstr "Non retenu"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_SR_SENT"
 msgid "Revoking it silently"
 msgstr "Révocation silencieuse"
@@ -1951,6 +2041,16 @@ msgstr "désynchronisée"
 msgctxt "NET_ST_REFUSED"
 msgid "refused"
 msgstr "refusé"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_HELD"
+msgid "held: approve"
+msgstr "retenu : approuver"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELD_N"
+msgid " held for approval"
+msgstr " retenus à approuver"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_CANCELLED"

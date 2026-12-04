@@ -548,11 +548,11 @@
 	// Get location (otar.md 7.7): asking, then the member's answer below the other lines; the sim's member is 1.2 km
 	// north-east, its fix 40 s old. Share location on a member: On after joining (Remote wipe turned on first, so an
 	// Off on the screen is Share location's), and Off once chosen
-	{ "O get location is a member's row", NET_ADDED " 1 down ok", "up", "screen=net-member shows=Locate", 1,
-	  false },
+	{ "O get location is a member's row", NET_ADDED " 1 down ok", "up up up up up up", "screen=net-member shows=Locate",
+	  6, false },
 	// Everything the net does to one radio (otar.md 7.10-7.12, 29): Wipe the radio, Radio silence, Silent revoke
-	{ "O a member's last row is Silent revoke", NET_ADDED " 1 down ok", "up",
-	  "screen=net-member shows=Sanitize shows=Radio_silence shows=Silent_revoke", 1, false },
+	{ "O a member's rows to Silent revoke", NET_ADDED " 1 down ok", "up up up up up",
+	  "screen=net-member shows=Sanitize shows=Radio_silence shows=Silent_revoke", 5, false },
 	{ "O wipe the radio asks first", NET_ADDED " 1 down ok", "6", "toast=none shows=Sanitize_it? hides=Sanitize:",
 	  1, false },
 	{ "O a press of OK doesn't wipe the radio", NET_ADDED " 1 down ok", "6 ok ok",
@@ -570,6 +570,37 @@
 	  "toast=Revoking_it_silently shows=Revoked_silently", 2, false },
 	{ "O back keeps the member from a silent revoke", NET_ADDED " 1 down ok", "8 back",
 	  "toast=none hides=Silent_revoke_for hides=revoked", 2, false },
+	// Key expiry (otar.md 45): the limit asks first, as Rank, Up and Down step it; a held member says so on the roster,
+	// its screen and Rekey status, and a held OK approves it
+#if CONFIG_OTAR_EXPIRY
+	{ "O key expiry asks first", NET_ADDED " 1 down ok", "9", "toast=none screen=net-member shows=Key_expiry:_2_h?", 1,
+	  false },
+	{ "O key expiry stepped before OK", NET_ADDED " 1 down ok", "9 up up", "toast=none shows=Key_expiry:_6_h?", 3,
+	  false },
+	{ "O key expiry stepped down to off", NET_ADDED " 1 down ok", "9 down", "shows=Key_expiry:_Off?", 2, false },
+	{ "O key expiry set", NET_ADDED " 1 down ok", "9 up up ok", "toast=Key_expiry_sent_to_the_net hides=Key_expiry:_",
+	  4, false },
+	{ "O the limit is the row's value", NET_ADDED " 1 down ok 9 up up ok", "wait:6000",
+	  "toast=none shows=Key_expiry shows=6_h", 0, false },
+	{ "O back keeps the limit", NET_ADDED " 1 down ok", "9 back", "toast=none hides=Key_expiry:_", 2, false },
+	{ "O a held member on the roster", NET_ADDED " netxpheld 1", "", "screen=net-members shows=4675810_held", 0,
+	  false },
+	{ "O a held member's screen", NET_ADDED " netxpheld 1 down ok", "", "screen=net-member shows=Held:_needs_approval", 0,
+	  false },
+	{ "O approve is a held member's last row", NET_ADDED " netxpheld 1 down ok", "up", "shows=Approve_keys shows=needed", 1,
+	  false },
+	{ "O approve asks first", NET_ADDED " netxpheld 1 down ok", "up ok", "toast=none shows=Approve?", 2, false },
+	{ "O a press of OK doesn't approve", NET_ADDED " netxpheld 1 down ok", "up ok ok",
+	  "toast=Hold_OK_yes shows=Approve?", 3, false },
+	{ "O a held member approved", NET_ADDED " netxpheld 1 down ok", "up ok long:ok",
+	  "toast=Approved:_it_gets_the_key hides=Held:", 3, false },
+	{ "O approve on a member not held", NET_ADDED " 1 down ok", "up ok", "toast=Not_held", 2, false },
+	{ "O rekey status shows a held member", NET_ADDED " netxpheld", "3",
+	  "screen=net-status shows=4675810 shows=held:_approve", 1, false },
+	{ "O rekey status counts the held", NET_ADDED " netxpheld", "5",
+	  "screen=net-status shows=No_rekey_in_progress shows=1_held_for_approval", 1, false },
+	{ "O a member's keys expired", NET_JOINED, "netexpired", "shows=Net_keys_expired shows=Ask_your_NC", 0, false },
+#endif
 	// In a net the net decides (otar.md 40): the three rows stay On and say why
 	{ "O remote silence is the net's", NET_JOINED, "5", "screen=net shows=Remote_silence toast=Set_by_the_net", 1,
 	  false },
@@ -653,7 +684,7 @@
 	{ "O label: Wipe its keys", NET_ADDED " 1 down ok down down", "", "shows=Zeroize", 0, false },
 	{ "O label: Check its key", NET_ADDED " 1 down ok down down down", "", "shows=Key_inventory", 0, false },
 	{ "O label: Get location", NET_ADDED " 1 down ok down down down down", "", "shows=Locate", 0, false },
-	{ "O label: Wipe whole radio", NET_ADDED " 1 down ok up up up", "", "shows=Sanitize", 0, false },
+	{ "O label: Wipe whole radio", NET_ADDED " 1 down ok up up up up up", "", "shows=Sanitize", 0, false },
 	{ "O label: Radio silence", NET_ADDED " 1 down ok 7 up up", "", "shows=Radio_silence shows=On", 0, false },
 	// The row's label whole on every display (its value "removed" left "Remove ...lently" on the DM-32UV: the body says it)
 	{ "O label: Remove silently, removed", NET_ADDED " 1 down ok 8 long:ok", "",

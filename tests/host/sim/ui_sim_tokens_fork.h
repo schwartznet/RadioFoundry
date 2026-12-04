@@ -107,6 +107,23 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "netxpheld") == 0) {	// key expiry (otar.md 45): every member but this radio silent past its limit
+		for (uint8_t i = 0; i < net_sim.n; i++)
+			if (net_sim.ranks[i] == 0)
+				net_sim.flags[i] |= (uint8_t)(UI_NET_M_HELD | (3u << UI_NET_M_XP_SHIFT));
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netexpired") == 0) {	// ... a member's own limit passed: the engine erased the keys and says so
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_EXPIRED;
+		ev.index = 6;
+		(void)ui_notify(&ev);
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netnc2") == 0) {		// this radio, a member, made net control 2 (Take over is its row)
 		for (uint8_t i = 0; i < net_sim.n; i++)
 			if (net_sim.ranks[i] == 0)

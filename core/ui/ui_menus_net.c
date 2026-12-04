@@ -1294,8 +1294,11 @@ static void members_item(uint16_t i, ui_item_t *it)
 		sb_str(&b, TR(NET_NC_SHORT, " NC"));
 		sb_u32(&b, rank, 1);
 	}
-	if (ui_svc_net_member_flags(i) & UI_NET_M_REVOKED)
+	uint8_t mf = ui_svc_net_member_flags(i);
+	if (mf & UI_NET_M_REVOKED)
 		sb_str(&b, TR(NET_M_REVOKED, " revoked"));
+	else if (mf & UI_NET_M_HELD)	// key expiry (otar.md 45): its keys wait for this radio's approval
+		sb_str(&b, TR(NET_M_HELD, " held"));
 	kcv_text(fp, it->value);
 }
 
@@ -1311,14 +1314,37 @@ static void members_select(uint16_t i, bool hold)
 // A member's actions (otar.md 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio. Its
 // rank (net control 1 only), revoke it, wipe its keys, ask which keys it holds (INVENTORY) and where it is (LOCATE),
 // wipe the whole radio (WIPE), its radio silence on or off (SILENCE), and a silent revoke: the body shows the answers
-enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_ROWS };
+// Key expiry (45): its limit (net control 1), and Approve for a member held after a silence past it
+enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE,
+#if CONFIG_OTAR_EXPIRY
+       NM_EXPIRY, NM_APPROVE,
+#endif
+       NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
+#define OTAR_XP_CODES_UI	8u	// key expiry limits, off and 7 (otar_net.h OTAR_XP_CODES)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
 // radio leaves the net) and Wipe the radio: a held OK (otar_ask_key). Found on the bench: a single stray press sent a
 // wipe. Rank too, with a press of OK: each press of the row used to send the next rank to the net. NM_ROWS: none
 static uint8_t nm_ask = NM_ROWS;
 static uint32_t nm_ask_id;	// ... the DMR ID of the member the question is about (nm_key)
 static uint8_t nm_rank;		// Rank asked: the rank OK sends (0 member, 2-4 net control); Up and Down step it
+#if CONFIG_OTAR_EXPIRY
+static uint8_t nm_xp;		// Key expiry asked: the limit OK sends (0 off, 1-7); Up and Down step it
+// A limit as the row and the question say it: "off", "6 h", "2 days", "7 days"
+static void nm_xp_text(sbuf_t *b, uint8_t code)
+{
+	uint16_t h = ui_svc_net_expiry_hours(code);
+	if (h == 0) {
+		sb_str(b, TR(NET_OFF, "Off"));
+	} else if (h < 48u) {
+		sb_u32(b, h, 1);
+		sb_str(b, TR(NM_XP_HOURS, " h"));
+	} else {
+		sb_u32(b, h / 24u, 1);
+		sb_str(b, TR(NM_XP_DAYS, " days"));
+	}
+}
+#endif
 // The rank after r among those this radio may give: member, then the net controls ranked below its own (2-4 for net
 // control 1; 3 and 4 for net control 2 after its take over)
 static uint8_t nm_own;		// ... this radio's own rank when Rank was asked (nm_select)
@@ -1349,7 +1375,11 @@ static void nm_item(uint16_t i, ui_item_t *it)
 	static const tr_id_t names[] = { TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
 					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
 					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
-					 TRN(NM_SREVOKE, "Silent revoke") };
+					 TRN(NM_SREVOKE, "Silent revoke"),
+#if CONFIG_OTAR_EXPIRY
+					 TRN(NM_EXPIRY, "Key expiry"), TRN(NM_APPROVE, "Approve keys"),
+#endif
+	};
 	uint32_t id;
 	uint8_t r = 0, f = 0, fp[3];
 	(void)nm_member(&id, &r, &f, fp);
@@ -1374,6 +1404,13 @@ static void nm_item(uint16_t i, ui_item_t *it)
 		sb_str(&b, st == UI_SIL_NO_ANSWER && asked ? TR(NM_SIL_MAYBE, "On?") :
 			   st == UI_SIL_ON || (st == UI_SIL_SENDING && asked) ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 	}
+#if CONFIG_OTAR_EXPIRY
+	else if (i == NM_EXPIRY) {
+		nm_xp_text(&b, (uint8_t)((f & UI_NET_M_XP_MASK) >> UI_NET_M_XP_SHIFT));
+	} else if (i == NM_APPROVE && (f & UI_NET_M_HELD)) {
+		sb_str(&b, TR(NM_HELD_SHORT, "needed"));
+	}
+#endif
 	item_num(it, (uint16_t)(i + 1u));
 }
 
@@ -1450,10 +1487,25 @@ static const char *nm_body(void)
 		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
 		return id_body;
 	}
+#if CONFIG_OTAR_EXPIRY
+	if (nm_ask == NM_EXPIRY) {	// "Key expiry: 6 h? Up/Down changes it"
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_ASK_XP, "Key expiry: "));
+		nm_xp_text(&b, nm_xp);
+		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
+		return id_body;
+	}
+#endif
 	if (nm_ask != NM_ROWS) {
 		sb_chr(&b, '\n');
 		// A radio told it is removed erases its key pair, and no wipe reaches it after that (ui_svc_net_wipe: "no
 		// answer"), so the order is said before the revoke
+#if CONFIG_OTAR_EXPIRY
+		if (nm_ask == NM_APPROVE) {	// a held member (45): approved, it catches up at its next HELLO
+			sb_str(&b, TR(NM_ASK_APPROVE, "Approve? It gets the net's key again"));
+			return id_body;
+		}
+#endif
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize it? Keys, channels, settings") :
@@ -1470,6 +1522,12 @@ static const char *nm_body(void)
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_LEFT, "Left the net"));
 	}
+#if CONFIG_OTAR_EXPIRY
+	if ((f & UI_NET_M_HELD) && !(f & UI_NET_M_REVOKED)) {	// silent past its key expiry (45)
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_HELD, "Held: needs approval"));
+	}
+#endif
 	if (f & UI_NET_M_UNTOLD) {	// its revoke waits for another run, or is going out
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_UNTOLD, "Net not told yet"));
@@ -1597,6 +1655,21 @@ static void nm_do(uint16_t i)
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
+#if CONFIG_OTAR_EXPIRY
+	case NM_EXPIRY:
+		res = ui_svc_net_set_expiry(v, id, nm_xp);
+		ui_toast(res == UI_NET_OK ? TR(NM_XP_SENT, "Key expiry sent to the net") :
+			 res == UI_NET_NOT_FIRST ? TR(NET_WHY_SENIOR, "Only the senior net control") :
+			 res == UI_NET_BUSY ? TR(NET_WHY_ROSTER_BUSY, "Busy: the roster is going out") :
+			 res == UI_NET_FULL ? TR(NM_XP_FULL, "9 members have one already") :
+			 TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
+	case NM_APPROVE:
+		res = ui_svc_net_approve(v, id);
+		ui_toast(res == UI_NET_OK ? TR(NM_APPROVED, "Approved: it gets the key when it asks") :
+			 TR(NM_NOT_HELD, "Not held"));
+		break;
+#endif
 	case NM_SREVOKE:
 		res = ui_svc_net_silent_revoke(v, id);
 		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Revoking it silently") :
@@ -1633,7 +1706,33 @@ static void nm_select(uint16_t i, bool hold)
 			nm_ask_id = id;
 			nm_ask = NM_RANK;
 		}
-	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
+	}
+#if CONFIG_OTAR_EXPIRY
+	else if (i == NM_EXPIRY) {
+		// As Rank: net control 1's alone, the limit after the one it has, Up and Down to change it before OK
+		ui_net_view_t n;
+		ui_svc_net_view(&n);
+		if (n.rank == 0 || ui_svc_net_take_over_who() != 0) {
+			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
+		} else if (nm_member(&id, &r, &f, fp)) {
+			if (r != 0) {
+				ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));	// a net control's keys never expire
+			} else {
+				nm_xp = (uint8_t)((((f & UI_NET_M_XP_MASK) >> UI_NET_M_XP_SHIFT) + 1u) % OTAR_XP_CODES_UI);
+				nm_ask_id = id;
+				nm_ask = NM_EXPIRY;
+			}
+		}
+	} else if (i == NM_APPROVE) {
+		if (nm_member(&id, &r, &f, fp) && (f & UI_NET_M_HELD)) {
+			nm_ask_id = id;
+			nm_ask = NM_APPROVE;
+		} else {
+			ui_toast(TR(NM_NOT_HELD, "Not held"));
+		}
+	}
+#endif
+	else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
 		if (nm_member(&id, &r, &f, fp)) {
 			nm_ask_id = id;
 			nm_ask = (uint8_t)i;
@@ -1649,15 +1748,24 @@ static bool nm_key(const input_event_t *ev)
 	if (nm_ask == NM_ROWS)
 		return false;
 	// Only OK says yes (held, but for a rank): a digit (SF_NUMBERED picks rows) or any other key never does
-	if (nm_ask == NM_RANK &&
-	    (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
+	bool step = nm_ask == NM_RANK;
+#if CONFIG_OTAR_EXPIRY
+	step = step || nm_ask == NM_EXPIRY;
+#endif
+	if (step && (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
 		if (ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP) {
-			nm_rank = nm_rank_next(nm_rank);
+#if CONFIG_OTAR_EXPIRY
+			if (nm_ask == NM_EXPIRY)
+				nm_xp = (uint8_t)((nm_xp + (ev->action == ACT_NAV_DOWN ? OTAR_XP_CODES_UI - 1u : 1u)) %
+						  OTAR_XP_CODES_UI);
+			else
+#endif
+				nm_rank = nm_rank_next(nm_rank);
 			ui_dirty();
 		}
 		return true;
 	}
-	int yes = otar_ask_key(ev, nm_ask != NM_RANK);
+	int yes = otar_ask_key(ev, !step);
 	if (yes >= 0) {
 		uint8_t row = nm_ask;
 		nm_ask = NM_ROWS;
@@ -1676,7 +1784,11 @@ static bool nm_key(const input_event_t *ev)
 
 static const char *nm_hint(void)
 {
-	return nm_ask != NM_ROWS ? otar_ask_hint(nm_ask != NM_RANK) : TR(HINT_OK_PICK_BACK, "OK pick  Back");
+	bool press = nm_ask == NM_RANK;	// a press of OK, not a held one: Rank and Key expiry (a value, nothing lost)
+#if CONFIG_OTAR_EXPIRY
+	press = press || nm_ask == NM_EXPIRY;
+#endif
+	return nm_ask != NM_ROWS ? otar_ask_hint(!press) : TR(HINT_OK_PICK_BACK, "OK pick  Back");
 }
 
 static void nm_enter(void) { nm_ask = NM_ROWS; }
@@ -1736,7 +1848,7 @@ static void status_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t states[] = { TRN(NET_ST_WAIT, "waiting"), TRN(NET_ST_SENT, "sent"), TRN(NET_ST_OK, "OK"),
 					  TRN(NET_ST_FAIL, "no answer"), TRN(NET_ST_SYNC, "out of sync"),
-					  TRN(NET_ST_REFUSED, "refused") };
+					  TRN(NET_ST_REFUSED, "refused"), TRN(NET_ST_HELD, "held: approve") };
 	uint32_t id;
 	uint8_t state, tries;
 	if (!ui_svc_net_rekey_member(i, &id, &state, &tries))
@@ -1744,7 +1856,7 @@ static void status_item(uint16_t i, ui_item_t *it)
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
 	sb_u32(&b, id, 1);
-	str_copy(it->value, sizeof it->value, tr(states[state <= UI_RK_REFUSED ? state : 0]));
+	str_copy(it->value, sizeof it->value, tr(states[state <= UI_RK_HELD ? state : 0]));
 }
 
 static const char *status_body(void)
@@ -1755,6 +1867,14 @@ static const char *status_body(void)
 	sb_init(&b, id_body, sizeof id_body);
 	if (!r.on) {
 		sb_str(&b, TR(NET_NO_REKEY, "No rekey in progress"));
+#if CONFIG_OTAR_EXPIRY
+		uint16_t held = ui_svc_net_held_count();	// key expiry (45): members whose keys wait for approval
+		if (held != 0) {
+			sb_chr(&b, '\n');
+			sb_u32(&b, held, 1);
+			sb_str(&b, TR(NET_HELD_N, " held for approval"));
+		}
+#endif
 		return id_body;
 	}
 	if (r.presses > 0) {

@@ -29,6 +29,11 @@ msgctxt "SHARE_BANNER_SYSTEM_MISSING"
 msgid " trunked: no system"
 msgstr " 个集群信道：系统未设置"
 
+#: core/ui/ui_app.c
+msgctxt "SET_TOAST_TX_PAST_BANDS"
+msgid "FM, low power. Not rated: check power first"
+msgstr ""
+
 #: core/ui/ui_app_events_net.h
 msgctxt "NET_MOVED_TO"
 msgid "Net moved to "
@@ -78,6 +83,21 @@ msgstr "密钥检查失败"
 msgctxt "NET_HOP_FAIL_GO"
 msgid "Go to "
 msgstr "请转到 "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_XP_BANNER"
+msgid "Net keys expired"
+msgstr "网络密钥已过期"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_XP_TEXT"
+msgid "Erased after "
+msgstr "失联 "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_XP_TEXT_END"
+msgid " h out of touch. Ask your NC"
+msgstr " 小时后已擦除。请联系 NC"
 
 #: core/ui/ui_app_events_net.h
 msgctxt "NET_AWAY_BANNER"
@@ -163,6 +183,11 @@ msgstr "无线电静默"
 msgctxt "SET_VALUE_KEY_TYPE_KW_SCR"
 msgid "{KW-SCR (1-32767)|KW-SCR}"
 msgstr "{KW-SCR (1-32767)|KW-SCR}"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TX_PAST_BANDS"
+msgid "TX past bands"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_NEEDS_NUMBER_KEYS"
@@ -1630,6 +1655,21 @@ msgid " revoked"
 msgstr " 已撤销"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_M_HELD"
+msgid " held"
+msgstr " 待确认"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_XP_HOURS"
+msgid " h"
+msgstr " 小时"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_XP_DAYS"
+msgid " days"
+msgstr " 天"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_RANK"
 msgid "Rank"
 msgstr "级别"
@@ -1670,6 +1710,16 @@ msgid "Silent revoke"
 msgstr "静默撤销"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_EXPIRY"
+msgid "Key expiry"
+msgstr "密钥过期"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APPROVE"
+msgid "Approve keys"
+msgstr "允许密钥"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_MEMBER"
 msgid "member"
 msgstr "普通台"
@@ -1688,6 +1738,11 @@ msgstr "已撤销"
 msgctxt "NM_SIL_MAYBE"
 msgid "On?"
 msgstr "开？"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_HELD_SHORT"
+msgid "needed"
+msgstr "需确认"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_LOC_IS"
@@ -1725,6 +1780,16 @@ msgid "Rank: "
 msgstr "级别: "
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_XP"
+msgid "Key expiry: "
+msgstr "密钥过期： "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_APPROVE"
+msgid "Approve? It gets the net's key again"
+msgstr "允许？重新发送网络密钥"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_REVOKE"
 msgid "Revoke for good? If lost, zeroize first"
 msgstr "撤销？无法恢复。失联请先清除密钥"
@@ -1753,6 +1818,11 @@ msgstr "需重新加入"
 msgctxt "NM_LEFT"
 msgid "Left the net"
 msgstr "已退出网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_HELD"
+msgid "Held: needs approval"
+msgstr "已暂停：需确认"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_UNTOLD"
@@ -1885,6 +1955,26 @@ msgid "Silence off sent"
 msgstr "已发送关闭静默"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_XP_SENT"
+msgid "Key expiry sent to the net"
+msgstr "密钥过期已发送到网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_XP_FULL"
+msgid "9 members have one already"
+msgstr "已有 9 个设置"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APPROVED"
+msgid "Approved: it gets the key when it asks"
+msgstr "已允许：请求时发送密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_NOT_HELD"
+msgid "Not held"
+msgstr "未暂停"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_SR_SENT"
 msgid "Revoking it silently"
 msgstr "正在静默撤销"
@@ -1953,6 +2043,16 @@ msgstr "不同步"
 msgctxt "NET_ST_REFUSED"
 msgid "refused"
 msgstr "已拒绝"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ST_HELD"
+msgid "held: approve"
+msgstr "暂停：待确认"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELD_N"
+msgid " held for approval"
+msgstr " 个待确认"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_CANCELLED"
