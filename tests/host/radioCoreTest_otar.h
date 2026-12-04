@@ -783,6 +783,70 @@
 		radio_sm_request(&sm, &o, now);
 		run(50);
 		CHECK(sm.view.otar.clock_src == UTC_SRC_HAND && sm.view.otar.now_min == otar_minutes(1795442700LL));
+		// GPS net time (otar.md 47): a net control's TIME marked from GPS is taken over a time set by hand, an hour
+		// off or a year off (no 48-hour limit), and kept in the board's backed clock, so a restart starts from it
+#if HAL_RTC_HOST
+		{
+			settings_t sr;
+			int64_t s = 0;
+			uint8_t src = UTC_SRC_NONE;
+			rtc_on = true;
+			rtc_sets = 0;
+			o.arg = RADIO_OTAR_CLOCK;
+			o.arg2 = 1795442700u - 3600u;	// set by hand an hour slow (kept in the board's clock too)
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_GPS_TIME;
+			o.arg2 = 1795442700u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.clock_src == UTC_SRC_NET && sm.view.otar.now_min == otar_minutes(1795442700LL));
+			CHECK(rtc_sets == 2 && rtc_s == 1795442700LL);
+			settings_read(&sr);
+			CHECK(sr.otar_rtc == 1u);
+			o.arg = RADIO_OTAR_CLOCK;
+			o.arg2 = 1795442700u + 365u * 86400u;	// a year fast
+			radio_sm_request(&sm, &o, now);
+			o.arg = RADIO_OTAR_GPS_TIME;
+			o.arg2 = 1795442700u + 120u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.clock_src == UTC_SRC_NET && sm.view.otar.now_min == otar_minutes(1795442700LL) + 2u);
+			CHECK(rtc_sets == 4 && rtc_s == 1795442700LL + 120);
+			// ... the board's clock set to the wrong day (a restart): the same
+			utc_clock_set(1795442700LL + 86400 * 3, now, UTC_SRC_RTC);
+			o.arg2 = 1795442700u + 180u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.clock_src == UTC_SRC_NET && sm.view.otar.now_min == otar_minutes(1795442700LL) + 3u);
+			CHECK(rtc_sets == 5);
+			// The same time again from the net (the next HELLO's answer): the board's clock isn't written again
+			CHECK(utc_clock_now(now, &s, &src) && src == UTC_SRC_NET);
+			o.arg2 = (uint32_t)s;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(rtc_sets == 5 && sm.view.otar.clock_src == UTC_SRC_NET);
+			// The older, unmarked TIME still moves a net time at most 48 hours, a time set by hand not at all
+			o.arg = RADIO_OTAR_TIME;
+			o.arg2 = (uint32_t)s + 3u * 86400u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(utc_clock_now(now, &s, NULL) && s < 1795442700LL + 86400);
+			// A radio with its own GPS time keeps it: the net's isn't taken, the board's clock not written
+			utc_clock_set(1795442700LL, now, UTC_SRC_GPS);
+			o.arg = RADIO_OTAR_GPS_TIME;
+			o.arg2 = 1795442700u + 3600u;
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.clock_src == UTC_SRC_GPS && sm.view.otar.now_min == otar_minutes(1795442700LL));
+			CHECK(rtc_sets == 5);
+			// A board without a backed clock: the time is taken all the same
+			rtc_on = false;
+			utc_clock_set(1795442700LL - 7200, now, UTC_SRC_HAND);
+			radio_sm_request(&sm, &o, now);
+			run(50);
+			CHECK(sm.view.otar.clock_src == UTC_SRC_NET && sm.view.otar.now_min == otar_minutes(1795442700LL) + 60u);
+		}
+#endif
 		utc_clock_clear();
 		// A clock set once still counts after the millisecond clock wraps (49.7 days): its base is moved up, here
 		// 25 days on, and the time 50 days on is right (it read 49.7 days back)

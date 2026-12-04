@@ -46,11 +46,13 @@ static int failures, checks;
 static uint32_t now_ms = 1000;
 uint32_t hal_millis(void) { return now_ms; }
 uint32_t hal_micros(void) { return now_ms * 1000u; }
+// The source the radio task's clock gives (a net control sends TIME only from GPS, otar.md 47)
+static uint8_t utc_src = UTC_SRC_GPS;
 bool utc_clock_now(uint32_t ms, int64_t *s, uint8_t *src)
 {
 	*s = OTAR_EPOCH_UNIX + 30LL * 86400 + ms / 1000u;
 	if (src)
-		*src = UTC_SRC_GPS;
+		*src = utc_src;
 	return true;
 }
 void utc_clock_set(int64_t s, uint32_t ms, uint8_t src) { (void)s; (void)ms; (void)src; }
@@ -271,6 +273,8 @@ void entropy_stir(const void *d, size_t n, unsigned bits) { (void)d; (void)n; (v
 // --- the radio core: the engine's requests applied to a keyset state, as radio_aes.c does
 static otar_keys_t keys;
 static int req_time, req_now, req_drop_prev, req_forget;
+static int req_gps_time;		// GPS-marked TIMEs taken (otar.md 47), the last one's time
+static uint32_t req_gps_value;
 static int drop_mode;		// DROP_NEXT: 0 made, 1 the next one lost, 2 held until drop_release, 3 never made
 static int drop_asks;
 static uint32_t drop_held = 0xFFFFu;
@@ -324,7 +328,7 @@ static void sim_poll(void)
 
 void radio_req_otar(uint8_t op, uint32_t value)
 {
-	if (req_hold && op != RADIO_OTAR_TIME) {
+	if (req_hold && op != RADIO_OTAR_TIME && op != RADIO_OTAR_GPS_TIME) {
 		if (req_held_n < 8)
 			req_held[req_held_n++] = (__typeof__(req_held[0])){ op, value };
 		return;
@@ -381,6 +385,10 @@ void radio_req_otar(uint8_t op, uint32_t value)
 		}
 		break;
 	case RADIO_OTAR_TIME: req_time++; break;
+	case RADIO_OTAR_GPS_TIME:
+		req_gps_time++;
+		req_gps_value = value;
+		break;
 	case RADIO_OTAR_RESET: {
 		// As radio_aes.c: the keysets start again on the key ID at the keyset number, every other key erased; with
 		// OTAR_RESET_KEEP_NEXT a next keyset above that number stays, and nothing goes back to a lower number
@@ -515,7 +523,7 @@ static const radio_view_t *v_now(void)
 	view.otar.changeover = keys.changeover;
 	view.otar.clock_ok = !no_clock;
 	view.otar.now_min = no_clock ? 0u : (uint32_t)((int32_t)(30u * 1440u + now_ms / 60000u) + clock_ahead_min);
-	view.otar.clock_src = no_clock ? 0u : clock_rtc ? UTC_SRC_RTC : UTC_SRC_GPS;
+	view.otar.clock_src = no_clock ? 0u : clock_rtc ? UTC_SRC_RTC : utc_src;
 	return &view;
 }
 
@@ -625,6 +633,9 @@ static void run(uint32_t ms)
 static uint8_t peer_priv[32], peer_pub[32], eng_pub[32];
 static uint8_t ukek[32], kmac[32];	// the pair's, worked out by the test
 static uint32_t peer_msgnum = 100;
+// The test's radio's clock, as its HELLO says it: GPS or the net's unless a test sets it by hand (peer_hand_clock) or
+// sets the HELLO's clock flags itself. A HELLO without OTAR_HELLO_CLOCK gets a GPS net control's TIME (otar.md 47)
+static bool peer_hand_clock;
 
 static void roster_add(uint32_t id, uint8_t rank, const uint8_t pub[32])
 {
@@ -667,6 +678,8 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	m->net_id = NET_ID;
 	if (m->msgnum == 0)
 		m->msgnum = ++peer_msgnum;
+	if (type == OTAR_HELLO && !peer_hand_clock && !(m->flags & (OTAR_HELLO_NO_CLOCK | OTAR_HELLO_KCV | OTAR_HELLO_CLOCK)))
+		m->flags |= OTAR_HELLO_CLOCK;
 	switch (type) {
 	case OTAR_REKEY: return otar_rekey_build(out, &a, ukek, kmac, m);
 	case OTAR_ACK: return otar_ack_build(out, &a, kmac, m);
@@ -714,6 +727,90 @@ static void kcv_of(uint8_t fill, uint8_t out[3])
 	uint8_t k[32];
 	memset(k, fill, 32);
 	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, k, 32, out));
+}
+
+// ===================== GPS net time (otar.md 47): the engine a member, the test its net control
+// An older net control's TIME, 22 octets without the flags: made from a new one (its body is CTR, so the time's 4
+// octets are the same), the MAC made again over the shorter message
+static int time_v1(uint8_t *buf, const otar_msg_t *m)
+{
+	otar_msg_t c = *m;
+	c.flags = 0;
+	(void)build(OTAR_TIME, &c, buf);
+	uint8_t mb[6 + OTAR_TIME_V1_LEN], tag[OTAR_CMAC_LEN];
+	const uint32_t ad[2] = { PEER_ID, ENGINE_ID };
+	for (int i = 0; i < 2; i++) {
+		mb[i * 3] = (uint8_t)(ad[i] >> 16);
+		mb[i * 3 + 1] = (uint8_t)(ad[i] >> 8);
+		mb[i * 3 + 2] = (uint8_t)ad[i];
+	}
+	memcpy(&mb[6], buf, OTAR_HDR + 4u);
+	otar_cmac(kmac, mb, 6u + OTAR_HDR + 4u, tag);
+	memcpy(&buf[OTAR_HDR + 4u], tag, OTAR_MAC);
+	return (int)OTAR_TIME_V1_LEN;
+}
+
+static void test_gps_time_member(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_start(&keys, 0, 77);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	run(3000);
+	uint8_t buf[OTAR_MSG_MAX], replay[OTAR_MSG_MAX];
+	otar_msg_t m;
+	int g0 = req_gps_time, t0 = req_time;
+	// Marked from GPS: handed to the radio task as GPS time, which takes it over any clock but its own GPS
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.time_s = 30u * 86400u + 7u;
+	m.flags = OTAR_TIME_GPS;
+	int n = build(OTAR_TIME, &m, buf);
+	CHECK(n == (int)OTAR_TIME_LEN);
+	memcpy(replay, buf, (size_t)n);
+	deliver(PEER_ID, ENGINE_ID, false, buf, n);
+	run(500);
+	CHECK(req_gps_time == g0 + 1 && req_time == t0 && req_gps_value == (uint32_t)(OTAR_EPOCH_UNIX + 30 * 86400 + 7));
+	// ... played back: not taken (its message number isn't fresh)
+	deliver(PEER_ID, ENGINE_ID, false, replay, n);
+	run(500);
+	CHECK(req_gps_time == g0 + 1);
+	// Not marked, in either length: the old TIME, kept only without another clock (7.4)
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.time_s = 30u * 86400u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_TIME, &m, buf));
+	run(500);
+	CHECK(req_gps_time == g0 + 1 && req_time == t0 + 1);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.time_s = 30u * 86400u;
+	m.msgnum = ++peer_msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, time_v1(buf, &m));
+	run(500);
+	CHECK(req_gps_time == g0 + 1 && req_time == t0 + 2);
+	// From a radio the roster has as a member, or a revoked net control: never taken
+	otar_member_t e;
+	CHECK(otar_roster_find(PEER_ID, &e));
+	e.rank = 0;
+	CHECK(otar_roster_put(&e));
+	memset(&m, 0, sizeof m);
+	m.time_s = 30u * 86400u;
+	m.flags = OTAR_TIME_GPS;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_TIME, &m, buf));
+	run(500);
+	e.rank = 1;
+	e.flags = OTAR_M_REVOKED;
+	CHECK(otar_roster_put(&e));
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.time_s = 30u * 86400u;
+	m.flags = OTAR_TIME_GPS;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_TIME, &m, buf));
+	run(500);
+	CHECK(req_gps_time == g0 + 1 && req_time == t0 + 2);
 }
 
 // ===================== the engine as a member, the test as its net control (rank 1)
@@ -1947,6 +2044,7 @@ static int hello_from(uint32_t id, const uint8_t km[32], uint32_t keyset, uint32
 	m.net_id = NET_ID;
 	m.msgnum = msgnum;
 	m.keyset = keyset;
+	m.flags = OTAR_HELLO_CLOCK;	// its clock is GPS's or the net's: no TIME with the answer (otar.md 47)
 	otar_addr_t a = { id, ENGINE_ID };
 	return otar_hello_build(out, &a, km, &m);
 }
@@ -5359,7 +5457,8 @@ static void test_missed_changeover(void)
 	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO && !(r.flags & OTAR_HELLO_NO_CLOCK));
 	otar_clear_next(&keys);
 
-	// A net control: a HELLO that says "no clock" gets the time after its answer; one that doesn't gets none
+	// A net control: a HELLO that says "no clock" gets the time after its answer; one whose clock is GPS or the net's
+	// gets none
 	setup(1);
 	roster_add(ENGINE_ID, 1, eng_pub);
 	roster_add(PEER_ID, 0, peer_pub);
@@ -5382,6 +5481,39 @@ static void test_missed_changeover(void)
 	run(5000);
 	CHECK(count_type(OTAR_ACK) == 1 && count_type(OTAR_TIME) == 1);
 	CHECK(last_out(&r) && r.type == OTAR_TIME);
+	CHECK(out_open(out_n - 1, &r) && r.type == OTAR_TIME && r.flags == OTAR_TIME_GPS &&
+	      r.time_s <= 30u * 86400u + now_ms / 1000u && r.time_s + 10u >= 30u * 86400u + now_ms / 1000u);
+
+	// GPS net time (otar.md 47). A member whose clock was set by hand (or is the board's: its HELLO has no clock flag)
+	// gets the time too, marked from GPS
+	run(130000);
+	out_n = 0;
+	peer_hand_clock = true;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(5000);
+	CHECK(count_type(OTAR_ACK) == 1 && count_type(OTAR_TIME) == 1);
+	CHECK(out_open(out_n - 1, &r) && r.type == OTAR_TIME && (r.flags & OTAR_TIME_GPS));
+	// A net control whose own clock isn't GPS (set by hand, the board's, the net's) sends no TIME: not after a HELLO,
+	// not by Send the time
+	static const uint8_t not_gps[] = { UTC_SRC_HAND, UTC_SRC_RTC, UTC_SRC_NET };
+	for (unsigned i = 0; i < sizeof not_gps; i++) {
+		utc_src = not_gps[i];
+		run(130000);
+		out_n = 0;
+		memset(&m, 0, sizeof m);
+		m.keyset = 4;
+		m.flags = OTAR_HELLO_NO_CLOCK;
+		deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+		run(5000);
+		CHECK(count_type(OTAR_ACK) == 1 && count_type(OTAR_TIME) == 0);
+		CHECK(ui_svc_net_send_time(v_now()) == UI_NET_NO_CLOCK);
+		run(60000);
+		CHECK(count_type(OTAR_TIME) == 0);
+	}
+	utc_src = UTC_SRC_GPS;
+	peer_hand_clock = false;
 }
 
 // ===================== The review's lower-priority findings (otar.md 34)
@@ -6421,6 +6553,7 @@ static void test_hello_keys_kept(void)
 	m.net_id = NET_ID;
 	m.msgnum = ++peer_msgnum;
 	m.keyset = 4;
+	m.flags = OTAR_HELLO_CLOCK;
 	deliver(PEER_ID, ENGINE_ID, false, buf, otar_hello_build(buf, &pa, km2, &m));
 	run(500);
 	CHECK(out_n == 6 && outbox[5].dst == PEER_ID && otar_open(outbox[5].m, outbox[5].len, &pb, NULL, km2, &r) &&
@@ -8719,6 +8852,7 @@ int main(void)
 {
 	test_msgnum();
 	test_member();
+	test_gps_time_member();
 	test_ranks();
 	test_nc();
 	test_join_without_key();

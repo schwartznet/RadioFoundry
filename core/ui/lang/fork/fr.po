@@ -1658,9 +1658,9 @@ msgid "The time is being sent"
 msgstr "L'heure est en cours d'envoi"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WHY_TIME"
-msgid "No clock of its own to send"
-msgstr "Pas d'heure propre à envoyer"
+msgctxt "NET_WHY_TIME_GPS"
+msgid "No GPS time to send"
+msgstr "Pas d'heure GPS à envoyer"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_ROSTER_SENDING"

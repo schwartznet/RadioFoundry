@@ -390,8 +390,8 @@ uint8_t ui_svc_net_send_time(const radio_view_t *v)
 		return UI_NET_NOT_NC;
 	if (v->dmr.target_private || v->dmr.target_id == 0)
 		return UI_NET_NO_TG;
-	if (!v->otar.clock_ok || v->otar.clock_src == UTC_SRC_NET)
-		return UI_NET_NO_CLOCK;
+	if (!v->otar.clock_ok || v->otar.clock_src != UTC_SRC_GPS)
+		return UI_NET_NO_CLOCK;	// GPS only (otar.md 47)
 	time_sim = (ui_time_view_t){ .shown = true, .sent = 1 };
 	return UI_NET_OK;
 }

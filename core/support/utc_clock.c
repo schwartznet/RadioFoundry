@@ -4,7 +4,9 @@
 #include "support/utc_clock.h"
 #include "hal_rtc.h"
 
-// A board without a backed real-time clock (board.toml clock rtc) holds nothing: its own hal_rtc_* replace these
+// A board without a backed real-time clock (board.toml clock rtc) holds nothing: its own hal_rtc_* replace these. A host
+// test that stands in for the board's clock defines HAL_RTC_HOST (the host build drops the weak attribute)
+#ifndef HAL_RTC_HOST
 __attribute__((weak)) bool hal_rtc_get(int64_t *unix_s)
 {
 	(void)unix_s;
@@ -16,6 +18,7 @@ __attribute__((weak)) bool hal_rtc_set(int64_t unix_s)
 	(void)unix_s;
 	return false;
 }
+#endif
 
 // Written by one task. A reader may see a half-written pair across a set; the set moves the time by little (a GPS
 // fix every minute), and the sequence count makes a reader that raced it try once more
