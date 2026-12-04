@@ -2340,3 +2340,26 @@ Host:
   within the offers' rules.
 
 Each check that guards a rule was tried with that rule's line taken out (mutation check, 47.10). Bench: 47.10.
+
+### 47.10 Size and the bench
+
+DM-32, Off Grid image, against feat/otar 73f98fd2c:
+
+| | Before | After | Change |
+|---|---|---|---|
+| Flash | 747,616 | 755,276 | +7,660 |
+| RAM (`.data` + `.bss`) | 173,872 | 174,076 | +204 |
+| UI task stack free | 344 | 328 | -16 |
+| Radio task stack free | 896 | 896 | 0 |
+
+The RAM: the engine's state (`nz`, 132 B), the import's result (28 B), the transport's segment state (17 B), a few
+flags. No buffer: the ZONE uses zone sharing's reassembly buffer, the record sent the RTOS heap (1 KB while sealed and
+queued), the owed list the heap (at most 322 B while a run goes). Cycles: sealing or opening a full ZONE is about 130
+AES-256 blocks (counter mode and the MAC) and two SHA-256 compressions, a few milliseconds on the UI task once per
+member; a member's X25519 is the pair keys' as for any other message. Idle, the engine's two calls a tick are a few
+compares.
+
+Mutation check: 20 rules, each line taken out in turn; every one is caught by a test.
+
+Bench: not run yet (2026-12-04): the four bench radios were reserved by the key expiry test until 4:22 PM CST. The
+image is `rfoundry_dm32_codec_all_netzone_609fc36f5.bin` (key expiry and this, local branch bench/net-zone-xp).
