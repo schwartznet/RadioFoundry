@@ -1303,13 +1303,14 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		// left of the position); otherwise it falls through to the name line, as on boards with no zone line, so a
 		// zone name is never shortened to make room for it (narrow panels keep the name-line badge/padlock)
 		if (badge != NULL && !v->vfo && gfx_text_width(L->small, left) <= name_w - badge_w - L->small->w) {
-			// its block is ascent + 3 tall: bottom 2 below the baseline so its top stays on the zone line,
-			// clear of the status strip above (on the line's last row at most)
-			int zb = L->zone_y + L->small->ascent + 2;
-			if (zb > L->zone_y + L->small->h - 1)
-				zb = L->zone_y + L->small->h - 1;
-			draw_enc_badge(L->small, name_w - badge_w, zb, badge,
-				       no_key ? ui_col.warn : ui_col.priv);
+			// inside the zone line's own rows (the status strip above, the name box below): the block is the
+			// usual ascent + 3 tall where the line has room, else the line's height, and the text sits on the
+			// zone name's baseline
+			int bh = L->small->ascent + 3;
+			if (bh > L->small->h)
+				bh = L->small->h;
+			gfx_round_fill(name_w - badge_w, L->zone_y, badge_w, bh, no_key ? ui_col.warn : ui_col.priv);
+			gfx_text(L->small, name_w - badge_w + 2, L->zone_y, badge, ui_col.bg);
 			badge_on_zone = true;
 			home_badge_drawn = true;
 			name_w -= badge_w + L->small->w;
