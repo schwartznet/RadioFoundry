@@ -568,6 +568,25 @@ uint8_t ui_svc_net_roster_send(uint32_t only)
 }
 void ui_svc_net_roster_view(ui_roster_view_t *r) { *r = ros_sim; }
 // Net channel: net control 1 makes the channel on view the net's, the run on at once (the simulator has no air)
+// Zones over the air (otar.md 47): a net control's run, a member's send; nothing goes on the air here
+static bool net_sim_zone_run;
+uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, uint8_t *total)
+{
+	(void)id;
+	*total = 0;
+	if (!net_sim.in)
+		return UI_NET_NO_MEMBER;
+	if (v->ch.mode != RADIO_MODE_DMR)
+		return UI_NET_NOT_DMR;
+	if (zone >= codeplug_zone_count())
+		return UI_NET_NOT_AES;
+	if (net_sim.rank != 0)
+		net_sim_zone_run = true;
+	*total = 1;
+	return UI_NET_OK;
+}
+bool ui_svc_net_zone_sending(void) { return net_sim_zone_run; }
+
 uint8_t ui_svc_net_set_channel(const radio_view_t *v)
 {
 	if (!net_sim.in || net_sim.rank == 0)
