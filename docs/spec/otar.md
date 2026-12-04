@@ -2267,7 +2267,7 @@ released; Off, never held). Each check fails with its line of the engine taken o
 held and not held, and the member's banner. `settingsTest`: a set from a firmware with a one-page fork record loads,
 the expiry fields at their defaults.
 
-The debug link's DMR data section shows it, since a member's screen doesn't:
+The debug link's `dmr_data_stats` section shows it, since a member's screen doesn't (the `dmr_data` section is full):
 
 | Key | Value |
 | --- | --- |

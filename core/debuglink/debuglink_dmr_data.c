@@ -180,7 +180,6 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 		os.ack[OTAR_AN_NO_PAIR], os.ack[OTAR_AN_BAD_MAC], os.ack[OTAR_AN_NO_MATCH], os.ack[OTAR_AN_COUNTED],
 		os.ack_last_result);
 #endif
-#endif
 #if CONFIG_KEY_FILL
 	// The receiver's noise for key fill's randomness (key-fill.md 6.1): grabs, passed, failed by reason, stirred in
 	noise_stats_t ns;
@@ -193,6 +192,10 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 #endif
 	return;
 counters:
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+	// In the counters' part: the state part fills a reply before them
+	otar_xp_keys(t, hostlink_view.dmr.own_id);
+#endif
 	dl_text(t, "data.rx_bursts=%u\ndata.rx_csbk=%u\ndata.rx_headers=%u\ndata.rx_blocks=%u\n", (unsigned)s.rxBursts,
 		(unsigned)s.rxCsbk, (unsigned)s.rxHeaders, (unsigned)s.rxBlocks);
 	dl_text(t, "data.rx_blocks_stale=%u\ndata.rx_crc_errors=%u\ndata.rx_crc_flag_mismatch=%u\n",

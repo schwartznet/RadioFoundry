@@ -331,7 +331,7 @@ static void test_xp_keys(void)
 	memset(&xp_set, 0, sizeof xp_set);
 	hostlink_view.dmr.own_id = 4675810;
 	dl_text_init(&t, buf, sizeof buf);
-	debuglink_view_dmr_data(0, &t);
+	debuglink_view_dmr_data(1, &t);
 	CHECK(has_line(buf, "otar.xp_code=0") && has_line(buf, "otar.xp_tracked=0") && has_line(buf, "otar.xp_held_id=0"));
 
 	xp_own.id = 4675810;
@@ -344,19 +344,19 @@ static void test_xp_keys(void)
 	memcpy(xp_set.otar_xp_nc[0], a, 7);
 	memcpy(xp_set.otar_xp_nc[3], b, 7);
 	dl_text_init(&t, buf, sizeof buf);
-	debuglink_view_dmr_data(0, &t);
+	debuglink_view_dmr_data(1, &t);
 	CHECK(has_line(buf, "otar.xp_code=1") && has_line(buf, "otar.xp_touch=485498") && has_line(buf, "otar.xp_expired=1"));
 	CHECK(has_line(buf, "otar.xp_tracked=2") && has_line(buf, "otar.xp_held=1") &&
 	      has_line(buf, "otar.xp_held_id=4675810"));
 
 	xp_own.flags |= OTAR_M_REVOKED;
 	dl_text_init(&t, buf, sizeof buf);
-	debuglink_view_dmr_data(0, &t);
+	debuglink_view_dmr_data(1, &t);
 	CHECK(has_line(buf, "otar.xp_code=0"));
 	xp_own.flags &= (uint8_t)~OTAR_M_REVOKED;
 	xp_own.rank = 1;
 	dl_text_init(&t, buf, sizeof buf);
-	debuglink_view_dmr_data(0, &t);
+	debuglink_view_dmr_data(1, &t);
 	CHECK(has_line(buf, "otar.xp_code=0"));
 }
 #endif
