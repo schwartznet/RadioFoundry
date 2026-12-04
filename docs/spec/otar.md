@@ -2264,4 +2264,17 @@ member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO u
 sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start; joined again,
 released; Off, never held). Each check fails with its line of the engine taken out or changed (20 changes tried).
 `uiFlowTest`: Key expiry's question, stepping and value, a held member on Roster, its screen and Rekey status, Approve
-held and not held, and the member's banner.
+held and not held, and the member's banner. `settingsTest`: a set from a firmware with a one-page fork record loads,
+the expiry fields at their defaults.
+
+The debug link's DMR data section shows it, since a member's screen doesn't:
+
+| Key | Value |
+| --- | --- |
+| `otar.xp_code` | this radio's limit code from its own roster entry (0 Off; 1-7 are 2, 4, 6, 12, 24, 48, 168 h). 0 for a net control or a revoked entry |
+| `otar.xp_touch` | a member's last contact with its net by a trusted clock: UTC minutes since 2026-01-01, 0 none |
+| `otar.xp_expired` | 1 once a member's keys were erased for the silence, until its next contact |
+| `otar.xp_tracked` | a net control: members with a limit it tracks |
+| `otar.xp_held` / `otar.xp_held_id` | a net control: members held for approval, and the first one's DMR ID (0 none) |
+
+`debuglinkDmrDataTest` checks each.

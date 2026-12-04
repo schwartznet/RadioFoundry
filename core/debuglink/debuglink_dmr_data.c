@@ -16,6 +16,10 @@
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_api.h"
+#if CONFIG_OTAR_EXPIRY
+#include "otar/otar_net.h"
+#include "settings/settings.h"
+#endif
 #endif
 #endif
 #if CONFIG_DMR_IP_GATEWAY
@@ -23,6 +27,38 @@
 #endif
 
 #if CONFIG_DMR_DATA_CORE
+
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+// Key expiry (otar.md 45): this radio's own limit code from its roster entry, a member's last trusted contact (UTC
+// minute, 0 none) and whether its keys were erased for the silence; a net control's members with a limit it tracks,
+// how many are held and the first held one's ID. Its own frame: a roster entry and the loop stay off the section's
+static void __attribute__((noinline)) otar_xp_keys(dl_text_t *t, uint32_t own)
+{
+	otar_member_t m;
+	unsigned code = otar_roster_find(own, &m) && m.rank == 0 && !(m.flags & OTAR_M_REVOKED) ?
+		(unsigned)((m.flags & OTAR_M_XP_MASK) >> OTAR_M_XP_SHIFT) : 0u;
+	unsigned tracked = 0, held = 0;
+	uint32_t held_id = 0;
+	const settings_t *s = settings_peek();
+	uint32_t touch = ((uint32_t)s->otar_xp_touch[0] << 16) | ((uint32_t)s->otar_xp_touch[1] << 8) | s->otar_xp_touch[2];
+	unsigned expired = (s->otar_xp_mflags & SETTINGS_XP_EXPIRED) != 0;
+	for (unsigned i = 0; i < SETTINGS_XP_N; i++) {
+		const uint8_t *e = s->otar_xp_nc[i];
+		uint32_t id = ((uint32_t)e[0] << 16) | ((uint32_t)e[1] << 8) | e[2];
+		if (id == 0) {
+			continue;
+		}
+		tracked++;
+		if (e[6] & SETTINGS_XP_HELD) {
+			held++;
+			held_id = held_id != 0 ? held_id : id;
+		}
+	}
+	settings_peek_end();
+	dl_text(t, "otar.xp_code=%u\notar.xp_touch=%u\notar.xp_expired=%u\notar.xp_tracked=%u\notar.xp_held=%u\n"
+		"otar.xp_held_id=%u\n", code, (unsigned)touch, expired, tracked, held, (unsigned)held_id);
+}
+#endif
 
 static const char *req_key(uint8_t s)
 {
@@ -143,6 +179,7 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 		"otar.ack_counted=%u\notar.ack_last_result=%u\n", os.ack[OTAR_AN_IN], os.ack[OTAR_AN_UNWANTED],
 		os.ack[OTAR_AN_NO_PAIR], os.ack[OTAR_AN_BAD_MAC], os.ack[OTAR_AN_NO_MATCH], os.ack[OTAR_AN_COUNTED],
 		os.ack_last_result);
+#endif
 #endif
 #if CONFIG_KEY_FILL
 	// The receiver's noise for key fill's randomness (key-fill.md 6.1): grabs, passed, failed by reason, stirred in
