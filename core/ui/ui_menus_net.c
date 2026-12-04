@@ -387,7 +387,7 @@ static void nk_enter(void)
 // The fingerprint is the radio's public key's, which another radio's Members list shows for it
 enum { NET_START, NET_JOIN, NET_MEMBERS, NET_ADD, NET_REKEY, NET_RK_WHEN, NET_STATUS, NET_CHANGE_OVER, NET_ROSTER,
        NET_TAKE_OVER, NET_WIPE_OK, NET_ACCEPT, NET_REFUSE, NET_LEAVE, NET_SCHED, NET_TIME, NET_REQUEST, NET_SHARE_LOC,
-       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ROWS };
+       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ZONE, NET_ROWS };
 static const uint8_t net_sched_days[] = { 0, OTAR_SCHED_HOURS | 1u, OTAR_SCHED_HOURS | 6u, OTAR_SCHED_HOURS | 12u, 1, 7,
 					   30 };	// Rekey every (otar.md 9)
 static uint8_t net_rk_when = 1;	// Key change: index into nk_mins, 5 min each time Net opens
@@ -412,6 +412,10 @@ static bool net_ask_hard(void)
 	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_SCHED &&
 	       net_ask != NET_GO && net_ask != NET_REFUSE;
 }
+
+#if CONFIG_ZONE_SHARE
+static void nz_pick_zone(uint32_t to);	// Send a zone (otar.md 47.1), below
+#endif
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
 
@@ -488,6 +492,11 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 	if (n.rank != 0)
 		out[k++] = NET_GO;	// net control 1 moves the net (otar.md 7.13) ...
 	out[k++] = NET_CHAN;		// ... and sets its channel (7.8)
+#if CONFIG_ZONE_SHARE
+	// A zone to the net or one member, encrypted (otar.md 47.1). Always there in a net: it never moves a row by itself
+	if (!n.removed && (feats() & UI_FEAT_ZONE_SHARE))
+		out[k++] = NET_ZONE;
+#endif
 	out[k++] = NET_LEAVE;
 	if (n.pend) {
 		out[k++] = NET_ACCEPT;
@@ -557,7 +566,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Move changeover"),
 					 TRN(NET_CANCEL, "Cancel rekey"), TRN(NET_CHECK, "Roll call"),
 					 TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_GO, "Move net"),
-					 TRN(NET_WIPE_NET, "Sanitize the net") };
+					 TRN(NET_WIPE_NET, "Sanitize the net"), TRN(NET_ZONE, "Send a zone") };
 	uint8_t row = net_row(i);
 	if (row == NET_MOVE || row == NET_CANCEL) {	// listed while a new key goes out; dimmed in the moment the run ends
 		ui_rekey_view_t rk;
@@ -805,6 +814,20 @@ static const char *net_body(void)
 			sb_u32(&b, w.failed, 1);
 		}
 	}
+#if CONFIG_ZONE_SHARE
+	// A zone going out (otar.md 47.4): "Sending zone OPS: 1 of 3"
+	ui_nz_view_t zv;
+	ui_svc_net_zone_view(&zv);
+	if (n.in_net && zv.on) {
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NZ_SENDING_ZONE, "Sending zone "));
+		sb_str(&b, zv.name);
+		sb_str(&b, ": ");
+		sb_u32(&b, zv.done, 1);
+		sb_str(&b, TR(NET_REKEY_OF, " of "));
+		sb_u32(&b, zv.total, 1);
+	}
+#endif
 	sb_chr(&b, '\n');
 	if (n.has_key) {
 		sb_str(&b, TR(NET_THIS_RADIO, "This radio: "));
@@ -998,6 +1021,9 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_JOIN: ui_kf_open(UI_KF_JOIN, 0); break;
 	case NET_MEMBERS: ui_push(SCR_NET_MEMBERS, 0); break;
+#if CONFIG_ZONE_SHARE
+	case NET_ZONE: nz_pick_zone(0); break;	// the zone, then to whom (otar.md 47.1)
+#endif
 	case NET_WIPE_NET: {
 		ui_wn_view_t w;
 		ui_svc_net_wipe_net_view(&w);
@@ -1311,7 +1337,7 @@ static void members_select(uint16_t i, bool hold)
 // A member's actions (otar.md 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio. Its
 // rank (net control 1 only), revoke it, wipe its keys, ask which keys it holds (INVENTORY) and where it is (LOCATE),
 // wipe the whole radio (WIPE), its radio silence on or off (SILENCE), and a silent revoke: the body shows the answers
-enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_ROWS };
+enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_ZONE, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
 // radio leaves the net) and Wipe the radio: a held OK (otar_ask_key). Found on the bench: a single stray press sent a
@@ -1341,7 +1367,8 @@ static uint16_t nm_count(void)
 {
 	uint32_t id;
 	uint8_t r, f, fp[3];
-	return nm_member(&id, &r, &f, fp) && id != ui_view()->dmr.own_id ? NM_ROWS : 0;
+	// Send a zone, the last row, only where zone sharing is built (otar.md 47.1)
+	return nm_member(&id, &r, &f, fp) && id != ui_view()->dmr.own_id ? (CONFIG_ZONE_SHARE ? NM_ROWS : NM_ZONE) : 0;
 }
 
 static void nm_item(uint16_t i, ui_item_t *it)
@@ -1349,7 +1376,7 @@ static void nm_item(uint16_t i, ui_item_t *it)
 	static const tr_id_t names[] = { TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
 					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
 					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
-					 TRN(NM_SREVOKE, "Silent revoke") };
+					 TRN(NM_SREVOKE, "Silent revoke"), TRN(NM_ZONE, "Send a zone") };
 	uint32_t id;
 	uint8_t r = 0, f = 0, fp[3];
 	(void)nm_member(&id, &r, &f, fp);
@@ -1619,6 +1646,19 @@ static void nm_select(uint16_t i, bool hold)
 	(void)hold;
 	uint32_t id;
 	uint8_t r, f, fp[3];
+#if CONFIG_ZONE_SHARE
+	if (i == NM_ZONE) {
+		// A zone to this member alone (otar.md 47.1): its pair's keys, taken without asking from net control 1
+		if (!nm_member(&id, &r, &f, fp) || (f & UI_NET_M_REVOKED))
+			ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
+		else
+			nz_pick_zone(id);
+		return;
+	}
+#else
+	if (i == NM_ZONE)
+		return;
+#endif
 	if (i == NM_RANK) {
 		// The rank after the one it has, to change before OK. Not the net control that sets ranks (net control 1, or
 		// after a take over the best-ranked one left: no net control above this one that isn't removed): said at once,
@@ -1899,7 +1939,7 @@ static bool net_zone_to(void)
 }
 
 // The send, and what it says: "Sending to 3 members", "Sent to the net", or why not
-static void nz_go(uint32_t id, bool picked)
+static void nz_go(uint32_t id, uint8_t pops)
 {
 	uint8_t total = 0;
 	ui_net_view_t n;
@@ -1915,10 +1955,8 @@ static void nz_go(uint32_t id, bool picked)
 		else
 			sb_str(&b, id == 0 ? TR(NZ_SENT_NET, "Sent to the net, encrypted") :
 			       TR(NZ_SENT_ONE, "Sent, encrypted"));
-		if (picked)
-			ui_pop();	// the roster
-		ui_pop();	// Send to the net
-		ui_pop();	// and the menu it came from, as Share To does
+		while (pops-- > 0)
+			ui_pop();	// the screens it took to get here, and the menu it came from, as Share To leaves it
 		ui_toast(toast_msg);
 		return;
 	}
@@ -1943,7 +1981,7 @@ static void nzt_select(uint16_t i, bool hold)
 {
 	(void)hold;
 	if (i == NZ_ALL) {
-		nz_go(0, false);
+		nz_go(0, 2);	// Send to the net and the menu under it
 	} else if (i == NZ_ONE) {
 		ui_push(SCR_NET_ZONE_PICK, 0);
 	} else {
@@ -1970,8 +2008,52 @@ static void nzp_select(uint16_t i, bool hold)
 		ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
 		return;
 	}
-	nz_go(id, true);
+	nz_go(id, 3);	// the roster, Send to the net, the menu under it
 }
+
+// Send a zone (the Net screen, or a member's actions): which zone. From the Net screen it goes on to Send to the net;
+// from a member it goes to that member at once
+static uint32_t nzz_to;		// 0: the Net screen's; else the member's DMR ID
+
+static void nz_pick_zone(uint32_t to)
+{
+	if (codeplug_zone_count() == 0) {
+		ui_toast(TR(NZ_NO_ZONES, "No zones on this radio"));
+		return;
+	}
+	nzz_to = to;
+	ui_push(SCR_NET_ZONE_ZONES, 0);
+}
+
+static uint16_t nzz_count(void) { return codeplug_zone_count(); }
+
+static void nzz_item(uint16_t i, ui_item_t *it)
+{
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (codeplug_zone_name(i, name))
+		str_copy(it->label, sizeof it->label, name);
+}
+
+static void nzz_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (!codeplug_zone_name(i, name))
+		return;
+	if (nzz_to == 0) {
+		share_send_to(i, 0, false, name);	// in a net: Send to the net
+		return;
+	}
+	share_zone = i;
+	strcpy(share_name, name);
+	nz_go(nzz_to, 1);	// back to the member's actions
+}
+
+static const ui_scr_def_t net_zone_zones_screen = {
+	.name = "net-zone-zones", .flags = SF_LIST, .prefix = TRN(NZ_ZONES_TITLE, "Send a zone"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"), .empty = TRN(NZ_NO_ZONES, "No zones on this radio"),
+	.count = nzz_count, .item = nzz_item, .select = nzz_select,
+};
 
 static const ui_scr_def_t net_zone_pick_screen = {
 	.name = "net-zone-pick", .flags = SF_LIST, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),

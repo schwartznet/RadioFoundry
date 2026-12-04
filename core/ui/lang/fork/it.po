@@ -1183,6 +1183,11 @@ msgid "Sanitize the net"
 msgstr "Bonifica la rete"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_ZONE"
+msgid "Send a zone"
+msgstr "Invia una zona"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_WN_SELF"
 msgid "Sanitize this radio"
 msgstr "Bonifica questa radio"
@@ -1401,6 +1406,11 @@ msgstr " fatte"
 msgctxt "NET_WN_UNCONFIRMED"
 msgid ", unconfirmed "
 msgstr ", non confermati "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ZONE"
+msgid "Sending zone "
+msgstr "Invio zona "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_THIS_RADIO"
@@ -1716,6 +1726,11 @@ msgstr "Silenzio radio"
 msgctxt "NM_SREVOKE"
 msgid "Silent revoke"
 msgstr "Revoca silenziosa"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ZONE"
+msgid "Send a zone"
+msgstr "Invia una zona"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_MEMBER"
@@ -2141,6 +2156,16 @@ msgstr "Contatto o ID (in chiaro)"
 msgctxt "NZ_TITLE"
 msgid "Send to the net"
 msgstr "Invia alla rete"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_NO_ZONES"
+msgid "No zones on this radio"
+msgstr "Nessuna zona su questa radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ZONES_TITLE"
+msgid "Send a zone"
+msgstr "Invia una zona"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NZ_PICK_HINT"

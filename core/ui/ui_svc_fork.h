@@ -122,6 +122,14 @@ uint8_t ui_svc_net_change_over(const radio_view_t *v);
 uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, uint8_t *total);
 // A net control's run (ui_svc_net_zone_send) goes on
 bool ui_svc_net_zone_sending(void);
+// ... what the Net screen shows of it: on (a run goes, a catch-up's isn't shown), the zone's name, the members it goes
+// to, those done with (got: have it; owed: not reached, sent at their next key request)
+typedef struct {
+	bool on;
+	char name[17];
+	uint8_t total, done, got, owed;
+} ui_nz_view_t;
+void ui_svc_net_zone_view(ui_nz_view_t *r);
 // Net control: the planned change (otar.md 7.9). Move: the rekey run's changeover set again (mins from now, 0 by hand),
 // every member sent the REKEY again. Cancel: the next keyset withdrawn here and from every member (WITHDRAW). UI_NET_OK,
 // NOT_NC, NO_NEXT (no rekey run with its key made), NO_CLOCK (move by the clocks without one); a cancel also NOT_FIRST

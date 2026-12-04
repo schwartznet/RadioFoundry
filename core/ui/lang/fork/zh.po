@@ -1185,6 +1185,11 @@ msgid "Sanitize the net"
 msgstr "清除全网"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_ZONE"
+msgid "Send a zone"
+msgstr "发送区域"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_WN_SELF"
 msgid "Sanitize this radio"
 msgstr "本机全机擦除"
@@ -1403,6 +1408,11 @@ msgstr " 台完成"
 msgctxt "NET_WN_UNCONFIRMED"
 msgid ", unconfirmed "
 msgstr "，未确认 "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ZONE"
+msgid "Sending zone "
+msgstr "正在发送区域 "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_THIS_RADIO"
@@ -1718,6 +1728,11 @@ msgstr "无线电静默"
 msgctxt "NM_SREVOKE"
 msgid "Silent revoke"
 msgstr "静默撤销"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ZONE"
+msgid "Send a zone"
+msgstr "发送区域"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_MEMBER"
@@ -2143,6 +2158,16 @@ msgstr "联系人或ID（明文）"
 msgctxt "NZ_TITLE"
 msgid "Send to the net"
 msgstr "发送到网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_NO_ZONES"
+msgid "No zones on this radio"
+msgstr "本机无区域"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ZONES_TITLE"
+msgid "Send a zone"
+msgstr "发送区域"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NZ_PICK_HINT"

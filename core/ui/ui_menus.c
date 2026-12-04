@@ -8492,6 +8492,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
 #if CONFIG_ZONE_SHARE
 	[SCR_NET_ZONE_TO] = &net_zone_to_screen, [SCR_NET_ZONE_PICK] = &net_zone_pick_screen,
+	[SCR_NET_ZONE_ZONES] = &net_zone_zones_screen,
 #endif
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
 	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
