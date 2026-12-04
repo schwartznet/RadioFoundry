@@ -161,7 +161,7 @@ static int sim_member(uint32_t id)
 			return i;
 	return -1;
 }
-// Key expiry (otar.md 45): the limit set at once in the member's flags, as the engine's entry carries it; netxpheld
+// Key expiry (otar.md 46): the limit set at once in the member's flags, as the engine's entry carries it; netxpheld
 // holds a member, Approve releases it
 uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code)
 {
@@ -531,7 +531,7 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	rk_sim.changeover = mins != 0 && v->otar.clock_ok ? v->otar.now_min + mins : 0;
 	for (uint8_t i = 0; i < net_sim.n; i++)
 		if (net_sim.ids[i] != v->dmr.own_id) {
-			// A member held for approval (key expiry, otar.md 45) isn't sent the key: shown so
+			// A member held for approval (key expiry, otar.md 46) isn't sent the key: shown so
 			rk_sim.state[rk_sim.n] = (net_sim.flags[i] & UI_NET_M_HELD) ? UI_RK_HELD : UI_RK_WAIT;
 			rk_sim.ids[rk_sim.n++] = net_sim.ids[i];
 		}

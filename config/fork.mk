@@ -21,7 +21,7 @@ CONFIG_GROUP_KEY_FILL ?= $(if $(and $(filter y,$(CONFIG_KEY_FILL)),$(filter y,$(
 CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_FILL))),y,n)
 # OTAR key expiry: a net control gives a member a limit (Net > Members > a member > Key expiry: off, 2 h to 7 days);
 # a member out of touch with its net longer than that erases the net's keys, and the net control holds it for
-# approval before it sends it a key again (docs/spec/otar.md 45). Needs OTAR
+# approval before it sends it a key again (docs/spec/otar.md 46). Needs OTAR
 CONFIG_OTAR_EXPIRY ?= $(CONFIG_OTAR)
 # Auto DMR ID: Tools > Auto DMR ID sets this radio's DMR ID from its chip unique ID, BASE + a hash of the UID % SPAN
 # (docs/spec/auto-dmr-id.md; tools/dmrid_from_uid.py computes the same). Off by default; needs DMR

@@ -8298,7 +8298,7 @@ static void test_checkin(void)
 	radio_sim = false;
 }
 
-// ===================== key expiry (otar.md 45)
+// ===================== key expiry (otar.md 46)
 // Run for ms in steps of a minute's ticks, the outbox emptied between (a long silence fills it with nothing)
 static void run_long(uint32_t ms)
 {
@@ -8563,17 +8563,32 @@ static void test_xp_nc(void)
 	// Joined again in person: released
 	ui_svc_net_member_added(PEER_ID);
 	CHECK(!ui_svc_net_held(PEER_ID));
-	// Silent 1 h 40 min (three quarters saved, 90 minutes), then this radio off 5 minutes: it starts 95 minutes in.
-	// Not held 20 minutes on (115), held by 26 (121): late by under a quarter, never early
+	// Heard every 20 minutes for 3 hours (its quarters never change), then this radio off 10 minutes: the minute is
+	// saved every 10 minutes all the same, so the time off counts from near the end, not from 3 hours back
+	for (uint32_t k = 0; k < 9u; k++) {
+		run_long(20u * 60000u);
+		xp_hello(5100u + k, buf);
+		run(2500);
+	}
+	restart();
+	now_ms += 10u * 60000u;
+	run(3000);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	run_long(60u * 60000u);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	ui_svc_net_member_added(PEER_ID);
+	// Silent 1 h 40 min (three quarters saved, 90 minutes, with a minute up to 10 older), then this radio off 5
+	// minutes: it starts 95 to 105 minutes in, never more than the 105 there were. Not held 10 minutes on, held by 26:
+	// late by under a quarter, never early
 	run_long(100u * 60000u);
 	CHECK(!ui_svc_net_held(PEER_ID));
 	restart();
 	now_ms += 5u * 60000u;
 	run(3000);
 	CHECK(!ui_svc_net_held(PEER_ID));
-	run_long(20u * 60000u);
+	run_long(10u * 60000u);
 	CHECK(!ui_svc_net_held(PEER_ID));
-	run_long(6u * 60000u);
+	run_long(16u * 60000u);
 	CHECK(ui_svc_net_held(PEER_ID));
 	// A hold saved for a slot it has no member in: nobody held while the slots are in the order saved ...
 	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);

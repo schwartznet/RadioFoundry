@@ -1297,7 +1297,7 @@ static void members_item(uint16_t i, ui_item_t *it)
 	uint8_t mf = ui_svc_net_member_flags(i);
 	if (mf & UI_NET_M_REVOKED)
 		sb_str(&b, TR(NET_M_REVOKED, " revoked"));
-	else if (mf & UI_NET_M_HELD)	// key expiry (otar.md 45): its keys wait for this radio's approval
+	else if (mf & UI_NET_M_HELD)	// key expiry (otar.md 46): its keys wait for this radio's approval
 		sb_str(&b, TR(NET_M_HELD, " held"));
 	kcv_text(fp, it->value);
 }
@@ -1314,7 +1314,7 @@ static void members_select(uint16_t i, bool hold)
 // A member's actions (otar.md 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio. Its
 // rank (net control 1 only), revoke it, wipe its keys, ask which keys it holds (INVENTORY) and where it is (LOCATE),
 // wipe the whole radio (WIPE), its radio silence on or off (SILENCE), and a silent revoke: the body shows the answers
-// Key expiry (45): its limit (net control 1), and Approve for a member held after a silence past it
+// Key expiry (46): its limit (net control 1), and Approve for a member held after a silence past it
 enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE,
 #if CONFIG_OTAR_EXPIRY
        NM_EXPIRY, NM_APPROVE,
@@ -1501,7 +1501,7 @@ static const char *nm_body(void)
 		// A radio told it is removed erases its key pair, and no wipe reaches it after that (ui_svc_net_wipe: "no
 		// answer"), so the order is said before the revoke
 #if CONFIG_OTAR_EXPIRY
-		if (nm_ask == NM_APPROVE) {	// a held member (45): approved, it catches up at its next HELLO
+		if (nm_ask == NM_APPROVE) {	// a held member (46): approved, it catches up at its next HELLO
 			sb_str(&b, TR(NM_ASK_APPROVE, "Approve? It gets the net's key again"));
 			return id_body;
 		}
@@ -1523,7 +1523,7 @@ static const char *nm_body(void)
 		sb_str(&b, TR(NM_LEFT, "Left the net"));
 	}
 #if CONFIG_OTAR_EXPIRY
-	if ((f & UI_NET_M_HELD) && !(f & UI_NET_M_REVOKED)) {	// silent past its key expiry (45)
+	if ((f & UI_NET_M_HELD) && !(f & UI_NET_M_REVOKED)) {	// silent past its key expiry (46)
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_HELD, "Held: needs approval"));
 	}
@@ -1868,7 +1868,7 @@ static const char *status_body(void)
 	if (!r.on) {
 		sb_str(&b, TR(NET_NO_REKEY, "No rekey in progress"));
 #if CONFIG_OTAR_EXPIRY
-		uint16_t held = ui_svc_net_held_count();	// key expiry (45): members whose keys wait for approval
+		uint16_t held = ui_svc_net_held_count();	// key expiry (46): members whose keys wait for approval
 		if (held != 0) {
 			sb_chr(&b, '\n');
 			sb_u32(&b, held, 1);

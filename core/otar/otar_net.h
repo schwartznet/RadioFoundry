@@ -19,7 +19,7 @@
 // doesn't lose it; never sent (a ROSTER carries OTAR_M_REVOKED alone)
 #define OTAR_M_UNTOLD		0x02u
 #define OTAR_M_LEFT		0x04u	// a net control's own too: the revoke was the member's own LEFT (43.4); never sent
-// Bits 4-6: a member's key expiry limit (otar.md 45), sent in its entry with OTAR_M_REVOKED: 0 off, else
+// Bits 4-6: a member's key expiry limit (otar.md 46), sent in its entry with OTAR_M_REVOKED: 0 off, else
 // the hours of otar_xp_hours (ui_svc_otar_xp.h) by index. Bit 3 is left free
 #define OTAR_M_XP_SHIFT		4u
 #define OTAR_M_XP_MASK		0x70u

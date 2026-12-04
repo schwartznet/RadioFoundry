@@ -108,7 +108,7 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL };	// FULL: a 10th member given a key expiry (45)	// REJOIN: Ask for the key without a key pair or a net
+       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL };	// FULL: a 10th member given a key expiry (46)	// REJOIN: Ask for the key without a key pair or a net
 								// control on the roster: only a join helps	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
 					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
@@ -132,7 +132,7 @@ typedef struct {
 // SYNC: it said this radio's message numbers are behind its own, too far to skip (otar.md 7.6): not tried again
 // FAIL: no answer (tried again). REFUSED: it answered without taking the key (refused, an older keyset, keys not
 // managed, another key's check value), tried again as FAIL
-// HELD: held for approval (key expiry, otar.md 45): not sent the key until its net control approves it
+// HELD: held for approval (key expiry, otar.md 46): not sent the key until its net control approves it
 enum { UI_RK_WAIT, UI_RK_SENT, UI_RK_OK, UI_RK_FAIL, UI_RK_SYNC, UI_RK_REFUSED, UI_RK_HELD };
 void ui_svc_net_rekey_view(ui_rekey_view_t *r);
 bool ui_svc_net_rekey_member(uint16_t i, uint32_t *id, uint8_t *state, uint8_t *tries);
@@ -160,11 +160,11 @@ void ui_svc_net_roster_view(ui_roster_view_t *r);
 #define UI_NET_M_REVOKED	0x01u
 #define UI_NET_M_UNTOLD		0x02u	// a net control's revoke not told to the net yet
 #define UI_NET_M_LEFT		0x04u	// ... the radio left by itself (its LEFT)
-#define UI_NET_M_XP_MASK	0x70u	// ... its key expiry (otar.md 45): ui_svc_net_expiry_hours of (flags & mask) >> 4
+#define UI_NET_M_XP_MASK	0x70u	// ... its key expiry (otar.md 46): ui_svc_net_expiry_hours of (flags & mask) >> 4
 #define UI_NET_M_XP_SHIFT	4u
-#define UI_NET_M_HELD		0x80u	// ... a net control's: held for approval here (45)
+#define UI_NET_M_HELD		0x80u	// ... a net control's: held for approval here (46)
 uint8_t ui_svc_net_member_flags(uint16_t i);
-// Key expiry (otar.md 45). Net control 1: member id's limit (0 off, else 1-7: ui_svc_net_expiry_hours), sent to the
+// Key expiry (otar.md 46). Net control 1: member id's limit (0 off, else 1-7: ui_svc_net_expiry_hours), sent to the
 // net in its entry. UI_NET_OK, NOT_NC, NOT_FIRST, NO_MEMBER (this radio, a net control, revoked, not on the roster),
 // BUSY (the roster is being written or sent), FULL (9 members have one already)
 uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code);
@@ -448,7 +448,7 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_EV_NET_HOP_BACK: ... done: back to zone (id bits 0-15), position index, the VFO (id bit 16), the scan (id bits
 //	24-31, scan_kind_t) it was on; ok: the net control answered
 // UI_EV_NET_HOP_FAIL: ... the changeover passed without the key: name = the net channel's name
-// UI_EV_NET_EXPIRED: key expiry (otar.md 45): out of touch with the net past its limit (index: hours), the net's keys
+// UI_EV_NET_EXPIRED: key expiry (otar.md 46): out of touch with the net past its limit (index: hours), the net's keys
 //	erased
 #define UI_EV_FORK \
 	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \

@@ -35,7 +35,7 @@
 #ifndef CONFIG_OTAR
 #define CONFIG_OTAR			(CONFIG_DMR_AES && CONFIG_KEY_FILL)
 #endif
-// OTAR key expiry (docs/spec/otar.md 45): per-member limits on time out of touch with the net
+// OTAR key expiry (docs/spec/otar.md 46): per-member limits on time out of touch with the net
 #ifndef CONFIG_OTAR_EXPIRY
 #define CONFIG_OTAR_EXPIRY		CONFIG_OTAR
 #endif

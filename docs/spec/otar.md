@@ -2176,7 +2176,7 @@ catch-up taken, no next key and the changeover still ahead, it now stays up to A
 The catch-up alone, or "up to date", before the changeover: once more 5 minutes later. Tests: `test_checkin` (a member
 an hour behind stays for the run's key and holds both; it fails with the wait taken out).
 
-## 45. Key expiry: a member out of touch loses the net's keys (as built, 2026-12-03)
+## 46. Key expiry: a member out of touch loses the net's keys (as built, 2026-12-03)
 
 The user's case: a radio in a riskier place. If it goes off the net, it should not be rekeyed by itself when it comes
 back, and what it holds should go. Professional systems tie a radio's keys to a key management facility that has to

@@ -570,7 +570,7 @@
 	  "toast=Revoking_it_silently shows=Revoked_silently", 2, false },
 	{ "O back keeps the member from a silent revoke", NET_ADDED " 1 down ok", "8 back",
 	  "toast=none hides=Silent_revoke_for hides=revoked", 2, false },
-	// Key expiry (otar.md 45): the limit asks first, as Rank, Up and Down step it; a held member says so on the roster,
+	// Key expiry (otar.md 46): the limit asks first, as Rank, Up and Down step it; a held member says so on the roster,
 	// its screen and Rekey status, and a held OK approves it
 #if CONFIG_OTAR_EXPIRY
 	{ "O key expiry asks first", NET_ADDED " 1 down ok", "9", "toast=none screen=net-member shows=Key_expiry:_2_h?", 1,

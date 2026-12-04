@@ -107,7 +107,7 @@
 		advance(200);
 		return true;
 	}
-	if (strcmp(t, "netxpheld") == 0) {	// key expiry (otar.md 45): every member but this radio silent past its limit
+	if (strcmp(t, "netxpheld") == 0) {	// key expiry (otar.md 46): every member but this radio silent past its limit
 		for (uint8_t i = 0; i < net_sim.n; i++)
 			if (net_sim.ranks[i] == 0)
 				net_sim.flags[i] |= (uint8_t)(UI_NET_M_HELD | (3u << UI_NET_M_XP_SHIFT));
