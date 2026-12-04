@@ -2355,8 +2355,8 @@ DM-32, Off Grid image, against feat/otar 73f98fd2c:
 
 | | Before | After | Change |
 |---|---|---|---|
-| Flash | 747,616 | 755,276 | +7,660 |
-| RAM (`.data` + `.bss`) | 173,872 | 174,076 | +204 |
+| Flash | 747,616 | 755,972 | +8,356 |
+| RAM (`.data` + `.bss`) | 173,872 | 174,084 | +212 |
 | UI task stack free | 344 | 328 | -16 |
 | Radio task stack free | 896 | 896 | 0 |
 
@@ -2370,4 +2370,4 @@ compares.
 Mutation check: 20 rules, each line taken out in turn; every one is caught by a test.
 
 Bench: not run yet (2026-12-04): the four bench radios were reserved by the key expiry test until 4:22 PM CST. The
-image is `rfoundry_dm32_codec_all_netzone_609fc36f5.bin` (key expiry and this, local branch bench/net-zone-xp).
+image is `rfoundry_dm32_codec_all_netzone_8b15274d4.bin` (key expiry and this, local branch bench/net-zone-xp).
