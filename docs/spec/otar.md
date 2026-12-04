@@ -727,8 +727,8 @@ the take over still waits.
 
 | Where | Rows |
 |---|---|
-| Net (member) | Roster, Request rekey (HELLO, 9; the status line under it), Remote zeroize, Remote locate (7.7), Remote silence (7.11), Net channel (7.8), Leave the net |
-| Tools > Keys > Net (a net control adds) | Add to roster, Rekey, Changeover, Rekey status, Change over now, Send roster, Roll call, Take over (net control 2-4), Rekey every, Send the time, Sanitize the net (the senior net control), Move net; while a rekey is in progress, last of all, Move changeover and Cancel rekey (35: no other row moves when a run starts or ends). A member's Revoke, Zeroize, Sanitize and the rest are on its own screen (29) |
+| Net (member) | Roster, Request rekey (HELLO, 9; the status line under it), Remote zeroize, Remote locate (7.7), Remote silence (7.11), Net channel (7.8), Send a zone (47.1), Leave the net |
+| Tools > Keys > Net (a net control adds) | Add to roster, Rekey, Changeover, Rekey status, Change over now, Send roster, Roll call, Take over (net control 2-4), Rekey every, Send the time, Sanitize the net (the senior net control), Move net, Send a zone (47.1: before Leave the net, with "Sending zone OPS: 1 of 3" in the body while it goes); while a rekey is in progress, last of all, Move changeover and Cancel rekey (35: no other row moves when a run starts or ends). A member's Revoke, Zeroize, Sanitize and the rest are on its own screen (29), Send a zone its last row (47.1) |
 | Net | Remote zeroize, Remote locate, Remote silence: On, fixed while in a net (40.1) |
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line; `OFF NET` on the status strip while a member is off its net's channel (below) |
@@ -2346,9 +2346,17 @@ in segments, since one zone is up to 1 KB and an OTAR message 72 octets.
 | A backup net control | one member, or every member | the pair's K_mac | is asked (47.6), and answers ACK 7 (asked) |
 | Any radio of the net (a member, or a net control choosing the talkgroup) | one radio of the roster, or the talkgroup | a key from the active TEK, label "zs" (7.3) | is asked (47.6); no answer |
 
-The screens: a zone's **Share zone to...** on a radio in a net (not removed) asks first **Send to the net** (a list:
-1 Every member, 2 One member, 3 A contact or ID): "A contact or ID" goes on to zone sharing's Share To in the clear, as
-before. One member opens the roster (DMR ID and rank). A net control's toast says "Sending to every member" (or "to the
+The screens, every way in (`uiFlowTest` flows `O send a zone ...`):
+
+| Where | What |
+|---|---|
+| A zone's **Share zone to...** (Zone options, or Share), on a radio in a net and not removed | **Send to the net** first: 1 Every member, 2 One member (the roster: DMR ID and rank), 3 A contact or ID (clear), which goes on to zone sharing's Share To as before |
+| Tools > Keys > Net > **Send a zone** (every radio in a net, before Leave the net) | the zones, then Send to the net |
+| Net > Roster > a member > **Send a zone** (a net control; the member's last row, 9) | the zones; OK sends to that member alone |
+| The Net screen's body, while a net control's run goes | "Sending zone OPS: 1 of 3" (members done of those it goes to) |
+
+The row never comes and goes by itself (it is there whenever the radio is in a net), so no row moves under the
+selection (ui.md 2.6); Leave the net is still last of the fixed rows. A net control's toast says "Sending to every member" (or "to the
 member"), and the run's end a banner: "Zone OPS" with "2 of 3 have it, 1 owed". A member's toast says "Sent to the
 net, encrypted"; its Every member goes to the talkgroup of the channel it is on, as CHANGEOVER does (7.3). A second
 send while one goes says "Still sending a zone".
@@ -2488,3 +2496,26 @@ Host:
   within the offers' rules.
 
 Each check that guards a rule was tried with that rule's line taken out (mutation check, 47.10). Bench: 47.10.
+
+### 47.10 Size and the bench
+
+DM-32, Off Grid image, against feat/otar 73f98fd2c:
+
+| | Before | After | Change |
+|---|---|---|---|
+| Flash | 747,616 | 755,276 | +7,660 |
+| RAM (`.data` + `.bss`) | 173,872 | 174,076 | +204 |
+| UI task stack free | 344 | 328 | -16 |
+| Radio task stack free | 896 | 896 | 0 |
+
+The RAM: the engine's state (`nz`, 132 B), the import's result (28 B), the transport's segment state (17 B), a few
+flags. No buffer: the ZONE uses zone sharing's reassembly buffer, the record sent the RTOS heap (1 KB while sealed and
+queued), the owed list the heap (at most 322 B while a run goes). Cycles: sealing or opening a full ZONE is about 130
+AES-256 blocks (counter mode and the MAC) and two SHA-256 compressions, a few milliseconds on the UI task once per
+member; a member's X25519 is the pair keys' as for any other message. Idle, the engine's two calls a tick are a few
+compares.
+
+Mutation check: 20 rules, each line taken out in turn; every one is caught by a test.
+
+Bench: not run yet (2026-12-04): the four bench radios were reserved by the key expiry test until 4:22 PM CST. The
+image is `rfoundry_dm32_codec_all_netzone_609fc36f5.bin` (key expiry and this, local branch bench/net-zone-xp).

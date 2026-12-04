@@ -199,6 +199,22 @@ static bool nz_walk(const otar_member_t *m, void *ctx)
 	return false;
 }
 
+// The members a run to every member goes to: the roster but this radio and the revoked
+static bool nz_counter(const otar_member_t *m, void *ctx)
+{
+	nz_walk_t *w = ctx;
+	if (m->id != w->own && !(m->flags & OTAR_M_REVOKED) && w->i < 255u)
+		w->i++;
+	return true;
+}
+
+static uint8_t nz_count(uint32_t own)
+{
+	nz_walk_t w = { .own = own };
+	(void)otar_roster_each(nz_counter, &w);
+	return (uint8_t)w.i;
+}
+
 static uint32_t nz_next(uint32_t own)
 {
 	if (nz.only != 0) {
@@ -363,8 +379,6 @@ static __attribute__((noinline)) bool nz_step(const radio_view_t *v, const otar_
 			nz_end();
 			return true;
 		}
-		if (!nz.catchup)
-			nz.total++;
 	}
 	nz_send(v, n, now);
 	return true;
@@ -697,6 +711,7 @@ uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, 
 		nz.zone = zone;
 		memcpy(nz.name, zname, CODEPLUG_NAME_LEN);
 		nz.only = id;
+		nz.total = id != 0 ? 1u : nz_count(v->dmr.own_id);
 		return UI_NET_OK;
 	}
 	// A member: under the group key, to one radio or the talkgroup the channel calls (47.1)
@@ -743,6 +758,19 @@ uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, 
 bool ui_svc_net_zone_sending(void)
 {
 	return nz.on && !nz.catchup;
+}
+
+void ui_svc_net_zone_view(ui_nz_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->on = nz.on && !nz.catchup;
+	if (!r->on)
+		return;
+	memcpy(r->name, nz.name, sizeof r->name - 1u);
+	r->total = nz.total;
+	r->got = nz.got;
+	r->owed = nz.owed;
+	r->done = (uint8_t)(nz.got + nz.owed + nz.refused);
 }
 #endif	// CONFIG_ZONE_SHARE
 

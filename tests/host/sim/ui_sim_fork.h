@@ -52,6 +52,7 @@ static struct {
 	bool pend;		// netpend: net control 2 says net control 1 is lost, waiting for this radio's answer
 	bool busy;		// netbusy: a roster write is under way (a take over can't be accepted yet)
 	bool held;		// netheld: the scheduled rekey is due and waits for a change over
+	bool zone_run;		// a net control's zone run (otar.md 47.4): going until the flow ends
 } net_sim;
 
 // The net's channel a start or a join leaves: "NET CH" on 464.5 MHz
@@ -614,7 +615,6 @@ uint8_t ui_svc_net_roster_send(uint32_t only)
 void ui_svc_net_roster_view(ui_roster_view_t *r) { *r = ros_sim; }
 // Net channel: net control 1 makes the channel on view the net's, the run on at once (the simulator has no air)
 // Zones over the air (otar.md 47): a net control's run, a member's send; nothing goes on the air here
-static bool net_sim_zone_run;
 uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, uint8_t *total)
 {
 	(void)id;
@@ -626,11 +626,21 @@ uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, 
 	if (zone >= codeplug_zone_count())
 		return UI_NET_NOT_AES;
 	if (net_sim.rank != 0)
-		net_sim_zone_run = true;
+		net_sim.zone_run = true;
 	*total = 1;
 	return UI_NET_OK;
 }
-bool ui_svc_net_zone_sending(void) { return net_sim_zone_run; }
+bool ui_svc_net_zone_sending(void) { return net_sim.zone_run; }
+void ui_svc_net_zone_view(ui_nz_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->on = net_sim.zone_run;
+	if (r->on) {
+		strcpy(r->name, "OPS");
+		r->total = 3;
+		r->done = r->got = 1;
+	}
+}
 
 uint8_t ui_svc_net_set_channel(const radio_view_t *v)
 {

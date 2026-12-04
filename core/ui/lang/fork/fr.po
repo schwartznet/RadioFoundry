@@ -1198,6 +1198,11 @@ msgid "Sanitize the net"
 msgstr "Assainir le réseau"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_ZONE"
+msgid "Send a zone"
+msgstr "Envoyer une zone"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_WN_SELF"
 msgid "Sanitize this radio"
 msgstr "Effacement total de cette radio"
@@ -1416,6 +1421,11 @@ msgstr " faites"
 msgctxt "NET_WN_UNCONFIRMED"
 msgid ", unconfirmed "
 msgstr ", non confirmé "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ZONE"
+msgid "Sending zone "
+msgstr "Envoi de la zone "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_THIS_RADIO"
@@ -1756,6 +1766,10 @@ msgstr "Expiration des clés"
 msgctxt "NM_APPROVE"
 msgid "Approve keys"
 msgstr "Approuver les clés"
+
+msgctxt "NM_ZONE"
+msgid "Send a zone"
+msgstr "Envoyer une zone"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_MEMBER"
@@ -2231,6 +2245,16 @@ msgstr "Un contact ou ID (en clair)"
 msgctxt "NZ_TITLE"
 msgid "Send to the net"
 msgstr "Envoyer au réseau"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_NO_ZONES"
+msgid "No zones on this radio"
+msgstr "Aucune zone sur cette radio"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ZONES_TITLE"
+msgid "Send a zone"
+msgstr "Envoyer une zone"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NZ_PICK_HINT"

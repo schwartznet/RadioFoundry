@@ -178,6 +178,9 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Talk target picker | `picker` | long CONTEXT on a DMR channel (else "Talk target: DMR channels only"), TALK_TARGET (a side key set to it), Quick 8. Its last rows: "Type a number..." (Find) and "Select contact..." (Contacts, whose keys are the picker's) |
 | Diagnostics | `diag` | Tools 7, Settings > Advanced |
 | Share | `zone_share` | without `CONFIG_ZONE_EDIT`: CONTEXT in a zone's channels (`zone`): Share zone to..., Share channel to... ([zone-share.md](zone-share.md) 7). With the zone editor these are rows of Zone options and Channel actions (2.2) |
+| Send to the net | `net-zone-to` | Share zone to... on a radio in a net (CONFIG_OTAR, [otar.md](otar.md) 47.1), and Net > Send a zone after its zone: 1 Every member, 2 One member, 3 A contact or ID (clear), which goes on to Share To in its place. The title names the zone |
+| Roster (one member) | `net-zone-pick` | One member in Send to the net: the roster; OK sends to that radio (this radio and a revoked one: "Not for this radio") |
+| Send a zone | `net-zone-zones` | Net > Send a zone, and a member's Send a zone (net control): the zones; OK goes on to Send to the net, or from a member sends to it at once |
 | Share To | `zone_share_to` | a pick in Share, Channel actions, Zone options or the channel editor: the contacts, T9 filtered. Digits that make an ID add "Private ID 9991234" and "TG 9991234" after the contacts ("Not saved"), so a station that isn't a contact can be sent to. OK sends and returns to the zone's list (to the channel editor from there) |
 | Zone Share Received | `zone_offer` | CONTEXT on the offer's banner, or Tools > Zones/Chs Received while one waits; titled Channel Share Received (shorter where it doesn't fit) for one channel: the offer's text, then Import, Preview, Reject ([zone-share.md](zone-share.md) 5.2) |
 | Offer preview | `zone_offer_preview` | Preview in Zone Share Received: the offered channels, "Not in band" dimmed |
@@ -316,7 +319,7 @@ they show the change within a fraction of a second.
 | | 6 Remove from zone (5 without zone sharing) | takes it out of this zone at once, "Removed from <zone>". The channel stays in Channels and any other zone |
 | Zone options | 1 Rename | text entry on the zone's name (2.1); OK writes it, an empty name is refused |
 | | 2 Copy as new zone | a new zone with the same channels, named with " 2" appended, then back to Zones |
-| | 3 Share zone to... | with `CONFIG_ZONE_SHARE`: Share To (`zone_share_to`) for the whole zone (zone-share.md 7) |
+| | 3 Share zone to... | with `CONFIG_ZONE_SHARE`: Share To (`zone_share_to`) for the whole zone (zone-share.md 7); on a radio in a net, Send to the net first (`net-zone-to`, [otar.md](otar.md) 47.1) |
 | | 4 Delete zone (3 without zone sharing) | asks first (`zonedel`): "Delete <name>? Channels stay." with "No, keep it" focused (P7). Yes deletes it and returns to Zones |
 
 - Channel actions and Edit channel replace their menu on the stack, so the deepest path (Home, Hub, Zones, the zone,
@@ -469,8 +472,8 @@ the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Move changeover, Cancel rekey, Net channel, Rekey every, Move net, Refuse the take over | Leave the net, Change over now, Take over, Accept the take over | Roster, Add to roster, Rekey, Changeover, Rekey status, Send roster, Roll call, Send the time, Request rekey, and the radio's own switches Remote zeroize, Remote locate, Remote silence |
-| A member | Rank | Revoke, Zeroize, Sanitize, Silent revoke | Key inventory, Locate, Radio silence |
+| Net | Move changeover, Cancel rekey, Net channel, Rekey every, Move net, Refuse the take over | Leave the net, Change over now, Take over, Accept the take over | Roster, Add to roster, Rekey, Changeover, Rekey status, Send roster, Roll call, Send the time, Request rekey, Send a zone, and the radio's own switches Remote zeroize, Remote locate, Remote silence |
+| A member | Rank | Revoke, Zeroize, Sanitize, Silent revoke | Key inventory, Locate, Radio silence, Send a zone |
 | OTAR | Change over now, Drop the next key, Turn off OTAR | | Turn on OTAR, Next key, Changeover, Set the clock |
 
 OTAR > Change over now asks for this radio alone ("Change this radio over to key 77?"); Net > Change over now
