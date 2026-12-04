@@ -8631,6 +8631,72 @@ static void test_xp_nc(void)
 	no_clock = false;
 }
 
+// Key expiry set on a member once the roster run before it is over (members that don't answer keep it open)
+static uint8_t xp_set_wait(uint32_t id, uint8_t code)
+{
+	uint8_t r = UI_NET_BUSY;
+	for (int t = 0; t < 120 && (r = ui_svc_net_set_expiry(v_now(), id, code)) == UI_NET_BUSY; t++)
+		run(10000);
+	return r;
+}
+
+// The net control's slots across a restart with three members with a limit: each hold stays its member's, as the
+// slots go in DMR ID order, and after one member's limit is removed and the others' slots move
+static void test_xp_order(void)
+{
+	uint32_t b, c;
+	uint8_t b_pub[32], b_km[32], c_pub[32], c_km[32];
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	other_member(1, &b, b_pub, b_km);
+	roster_add(b, 0, b_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(2, &c, c_pub, c_km);
+	roster_add(c, 0, c_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+	const uint32_t ids[3] = { c, PEER_ID, b };
+	for (unsigned i = 0; i < 3; i++) {
+		CHECK(xp_set_wait(ids[i], 1) == UI_NET_OK);
+	}
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(b) && ui_svc_net_held(PEER_ID) && ui_svc_net_held(c) && ui_svc_net_held_count() == 3);
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK && ui_svc_net_approve(v_now(), c) == UI_NET_OK);
+	run(3000);
+	restart();
+	run(3000);
+	CHECK(ui_svc_net_held(b) && !ui_svc_net_held(PEER_ID) && !ui_svc_net_held(c) && ui_svc_net_held_count() == 1);
+	// The lowest ID's limit removed: the slots after it move down. The other two held again, the higher approved: the
+	// lower's hold is the one after a restart
+	CHECK(ui_svc_net_approve(v_now(), b) == UI_NET_OK);
+	uint32_t lo = ids[0], x = ids[1], y = ids[2];	// lo the lowest, x < y
+	for (unsigned i = 0; i < 3; i++) {
+		uint32_t t;
+		for (unsigned k = 0; k + 1u < 3u; k++) {
+			uint32_t *a = k == 0 ? &lo : &x, *z = k == 0 ? &x : &y;
+			if (*a > *z) {
+				t = *a;
+				*a = *z;
+				*z = t;
+			}
+		}
+	}
+	run(1000);
+	CHECK(xp_set_wait(lo, 0) == UI_NET_OK);
+	run(1000);
+	CHECK(!ui_svc_net_held(x) && !ui_svc_net_held(y));
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(x) && ui_svc_net_held(y) && !ui_svc_net_held(lo));
+	CHECK(ui_svc_net_approve(v_now(), y) == UI_NET_OK);
+	run(3000);
+	restart();
+	run(3000);
+	CHECK(ui_svc_net_held(x) && !ui_svc_net_held(y) && !ui_svc_net_held(lo) && ui_svc_net_held_count() == 1);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -8723,6 +8789,7 @@ int main(void)
 	test_checkin_nc();
 	test_xp_member();
 	test_xp_nc();
+	test_xp_order();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);

@@ -77,7 +77,7 @@ uint8_t otar_msched_at[3];
 uint8_t tx_ext;
 // Key expiry (otar.md 46). otar_xp_bits (big-endian u32) took tx_ext's three reserved bytes, 0 in every record before,
 // and one appended; otar_xp_touch appended: an older record reads none. Bits as SETTINGS_XP_*: a member's erase mark,
-// a net control's holds and quarters of their limits, by slot (its members with a limit in roster order), and the
+// a net control's holds and quarters of their limits, by slot (its members with a limit in DMR ID order), and the
 // check of that order. otar_xp_touch: the UTC minute (since 2026-01-01, big-endian) of a member's last contact with its
 // net, or the minute a net control saved the bits, by a trusted clock; 0 none
 uint8_t otar_xp_bits[4];

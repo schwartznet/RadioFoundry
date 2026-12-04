@@ -31,7 +31,7 @@
 #if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
 // Key expiry (otar.md 46): this radio's own limit code from its roster entry; from the settings, the minute saved (a
 // member's last contact, a net control's save; 0 none), a member's erase mark, and a net control's holds by slot (its
-// members with a limit in roster order) as a mask and a count. Its own frame: a roster entry stays off the section's
+// members with a limit in DMR ID order) as a mask and a count. Its own frame: a roster entry stays off the section's
 static void __attribute__((noinline)) otar_xp_keys(dl_text_t *t, uint32_t own)
 {
 	otar_member_t m;

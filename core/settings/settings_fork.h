@@ -43,7 +43,7 @@ uint8_t settings_fork_migrated(void);
 #define SETTINGS_OSIL_OFF	0x01u	// settings_t.otar_sil: the user turned Net > Remote silence off (otar.md 7.11)
 #define SETTINGS_OSIL_BY_NC	0x02u	// ... radio silence is on because a net control turned it on: its SILENCE off
 // settings_t.otar_xp_bits (otar.md 46)
-#define SETTINGS_XP_N		9u		// a net control's slots: its members with a limit, in roster order
+#define SETTINGS_XP_N		9u		// a net control's slots: its members with a limit, in DMR ID order
 #define SETTINGS_XP_EXPIRED	0x80000000u	// a member: the net's keys erased for the silence, until the next contact
 #define SETTINGS_XP_HELD(i)	(1u << (i))	// a net control: slot i's member held for approval
 #define SETTINGS_XP_Q_SHIFT	9u		// ... bits 9 + 2i: quarters of slot i's limit gone silent when saved

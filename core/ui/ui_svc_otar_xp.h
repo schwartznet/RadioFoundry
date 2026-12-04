@@ -195,7 +195,7 @@ static bool xp_member_tick(const radio_view_t *v, const otar_net_t *n, uint32_t 
 
 // ---- A net control
 //
-// Its slots are its members with a limit in roster order, rebuilt when the codeplug changes (xp_sync). Saved per slot:
+// Its slots are its members with a limit in DMR ID order, rebuilt when the codeplug changes (xp_sync). Saved per slot:
 // held, and the quarters of its limit it had gone silent (rounded down), with the minute saved and a 4-bit check of the
 // slots' order. After a restart a slot not held starts that many quarters in, plus the time off: late by under a
 // quarter of its limit, never early. Its exact time heard stays in RAM: 7 bytes of settings, not 68
@@ -213,11 +213,13 @@ static bool xp_limited(const otar_member_t *m, uint32_t own)
 	return xp_code(m->flags) != 0 && m->rank == 0 && !(m->flags & OTAR_M_REVOKED) && m->id != own;
 }
 
-// The roster walked twice (no copy of it): first each slot still limited marked (and its code taken), the members with
-// a limit counted; then the slots put in roster order, a new member's slot made in its place
+// One walk of the roster (no copy of it): each slot still limited marked and its code taken, a new member with a
+// limit given a free slot, the members with a limit counted. A new one with no free slot (the slots full of members
+// leaving) is missed: the next tick walks again, those slots freed
 typedef struct {
 	uint32_t own, now;
-	uint8_t p, total;
+	uint8_t total;
+	bool missed;
 } xp_walk_t;
 
 static bool xp_mark(const otar_member_t *m, void *ctx)
@@ -225,43 +227,23 @@ static bool xp_mark(const otar_member_t *m, void *ctx)
 	xp_walk_t *w = ctx;
 	if (!xp_limited(m, w->own))
 		return true;
-	int i = xp_find(m->id);
-	if (i >= 0)
-		xp.nc[i].st = (xp.nc[i].st & ~XS_CODE) | XS_KEEP | xp_code(m->flags);
 	if (w->total < 255u)
 		w->total++;
-	return true;
-}
-
-static bool xp_place(const otar_member_t *m, void *ctx)
-{
-	xp_walk_t *w = ctx;
-	if (!xp_limited(m, w->own) || w->p >= XP_N)
-		return true;
-	unsigned p = w->p++;
 	int i = xp_find(m->id);
-	xp_slot_t t;
-	if (i < 0) {
-		// A new one: what holds its place goes to the first free slot after it (there is one: each kept slot is a
-		// member still to come)
-		for (unsigned k = p + 1u; xp.nc[p].id != 0 && k < XP_N; k++)
-			if (xp.nc[k].id == 0) {
-				xp.nc[k] = xp.nc[p];
-				xp.nc[p].id = 0;
+	for (unsigned k = 0; i < 0 && k < XP_N; k++)
+		if (xp.nc[k].id == 0) {
+			i = (int)k;
+			memset(&xp.nc[k], 0, sizeof xp.nc[k]);
+			xp.nc[k].id = m->id;
+			if (xp.loaded) {	// a limit just set, or a take over: counted from now
+				xp.nc[k].st = XS_HEARD;
+				xp.nc[k].heard_ms = w->now;
 			}
-		memset(&t, 0, sizeof t);
-		t.id = m->id;
-		t.st = XS_KEEP | xp_code(m->flags);
-		if (xp.loaded) {	// a limit just set, or a take over: counted from now
-			t.st |= XS_HEARD;
-			t.heard_ms = w->now;
 		}
-		xp.nc[p] = t;
-	} else if ((unsigned)i != p) {
-		t = xp.nc[p];
-		xp.nc[p] = xp.nc[i];
-		xp.nc[i] = t;
-	}
+	if (i < 0)
+		w->missed = true;
+	else
+		xp.nc[i].st = (uint8_t)((xp.nc[i].st & ~XS_CODE) | XS_KEEP | xp_code(m->flags));
 	return true;
 }
 
@@ -279,16 +261,33 @@ static uint32_t xp_chk(void)
 
 static void xp_sync(uint32_t own, uint32_t now)
 {
-	xp_walk_t w = { own, now, 0, 0 };
+	xp_walk_t w;
 	for (unsigned i = 0; i < XP_N; i++)
 		xp.nc[i].st &= (uint8_t)~XS_KEEP;
+	xp.nc_n = XP_N;		// xp_find looks at every slot while they are made
+	memset(&w, 0, sizeof w);
+	w.own = own;
+	w.now = now;
 	(void)otar_roster_each(xp_mark, &w);
+	bool freed = false;
 	for (unsigned i = 0; i < XP_N; i++)
-		if (!(xp.nc[i].st & XS_KEEP))
+		if (!(xp.nc[i].st & XS_KEEP)) {
+			freed = freed || xp.nc[i].id != 0;
 			memset(&xp.nc[i], 0, sizeof xp.nc[i]);	// not limited any more, revoked or gone
-	xp.nc_n = XP_N;
-	(void)otar_roster_each(xp_place, &w);
-	xp.nc_n = w.p;
+		}
+	// In DMR ID order, the free ones last: the order the bits are saved in
+	xp.nc_n = 0;
+	for (unsigned i = 0; i < XP_N; i++) {
+		if (xp.nc[i].id == 0)
+			continue;
+		xp_slot_t t = xp.nc[i];
+		unsigned k = xp.nc_n++;
+		for (; k > 0 && xp.nc[k - 1u].id > t.id; k--)
+			xp.nc[k] = xp.nc[k - 1u];
+		xp.nc[k] = t;
+	}
+	for (unsigned i = xp.nc_n; i < XP_N; i++)
+		memset(&xp.nc[i], 0, sizeof xp.nc[i]);
 	xp.nc_total = w.total;
 	if (!xp.loaded) {
 		// The first since the start: holds and quarters as saved, when the slots are in the order they were saved in.
@@ -309,7 +308,7 @@ static void xp_sync(uint32_t own, uint32_t now)
 		xp.loaded = true;
 	}
 	xp.nc_ser = codeplug_kv_serial();
-	xp.nc_ok = true;
+	xp.nc_ok = !(w.missed && freed);	// one missed gets a slot freed now at the next tick's walk; past XP_N, none
 	xp.dirty = true;
 }
 
