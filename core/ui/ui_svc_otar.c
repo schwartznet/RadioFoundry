@@ -47,6 +47,8 @@ static bool nz_rx(const radio_view_t *v, const otar_net_t *n, uint32_t now);
 static bool nz_busy(void);
 static void nz_forget(void);
 static void nz_left(void);
+static void nz_stop(void);
+static void nz_reap(void);
 #endif
 
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
@@ -4663,6 +4665,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		crypto_wipe(&n, sizeof n);
 		if (eng.zz_wipe)
 			zz_wipe_start();	// out of the net meanwhile: the wipe all the same
+#if CONFIG_ZONE_SHARE
+		nz_reap();
+#endif
 		return false;
 	}
 	msgnum_tick(now);
@@ -5016,6 +5021,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	changed = nz_rx(v, &n, now) || changed;
 	if (n.rank != 0 && mn_ok)
 		changed = nz_step(v, &n, now, air) || changed;
+	else if (n.rank == 0)
+		nz_stop();	// demoted mid-run: the run ends
 #endif
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;

@@ -8399,6 +8399,8 @@ int main(void)
 	test_net_zone_member();
 	test_net_zone_nc();
 	test_net_zone_member_send();
+	test_net_zone_fuzz();
+	test_net_zone_review();
 #endif
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;

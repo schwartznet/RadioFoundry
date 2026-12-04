@@ -101,7 +101,7 @@ void otar_svc_open(bool open)
 		airqCancel(AIRQ_OWNER_OTAR, 0);
 #if CONFIG_ZONE_SHARE
 		airqCancel(AIRQ_OWNER_OTAR, ZSEG_TAG | zsend_transfer);
-		otar_zone_done(false);
+		// (a ZONE held is the UI task's to let go: its import may be reading it, ui_svc_otar_zone.c nz_left)
 #endif
 	}
 }

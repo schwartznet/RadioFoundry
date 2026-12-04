@@ -46,6 +46,8 @@ static struct {
 	// A member: the authority's ZONE being imported (a storage job), and what it answers
 	volatile bool job, job_done;
 	volatile uint8_t job_st;
+	volatile bool owe_saving;	// the owed list's save posted, not yet written: read again only after it
+	bool job_quiet;		// the import outlived the net: no answer, no banner
 	uint32_t from, num;
 	uint32_t last_from, last_hash;	// the last zone imported: the same again is answered without a write
 	uint8_t rec_sys, own_sys;
@@ -94,6 +96,7 @@ static void owe_job(void *ctx)
 	else
 		(void)codeplug_kv_set(NZ_KEY, b, (uint16_t)(NZ_ENT + 4u * b[0]));
 	vPortFree(b);
+	nz.owe_saving = false;
 }
 
 // Saved and freed when changed; freed otherwise. A storage job busy: kept, saved later (nz_step)
@@ -104,7 +107,12 @@ static void owe_put(void)
 	if (!nz.owe_dirty) {
 		vPortFree(nz.owe);
 		nz.owe = NULL;
-	} else if (!storage_job_busy() && storage_job_post(owe_job, nz.owe)) {
+	} else if (!storage_job_busy()) {
+		nz.owe_saving = true;
+		if (!storage_job_post(owe_job, nz.owe)) {
+			nz.owe_saving = false;
+			return;
+		}
 		nz.owe = NULL;
 		nz.owe_dirty = false;
 	}
@@ -160,12 +168,12 @@ static void owe_set(uint8_t *b, uint32_t id, uint8_t slot, bool on)
 	uint8_t *p = &b[NZ_ENT + 4u * e];
 	uint8_t was = p[3];
 	p[3] = on ? (uint8_t)(was | (1u << slot)) : (uint8_t)(was & ~(1u << slot));
+	nz.owe_dirty = nz.owe_dirty || p[3] != was;	// (before the last entry moves in: its bits may be the same)
 	if (p[3] == 0) {
 		// Its entry goes: the last one takes its place
 		memmove(p, &b[NZ_ENT + 4u * (b[0] - 1u)], 4);
 		b[0]--;
 	}
-	nz.owe_dirty = nz.owe_dirty || p[3] != was || p[3] == 0;
 }
 
 // --- The net control ---
@@ -344,7 +352,7 @@ static __attribute__((noinline)) bool nz_step(const radio_view_t *v, const otar_
 		owe_put();	// a save that found the storage busy
 	if (!nz.on) {
 		// (not while an earlier change to the owed list still waits for the storage: one copy at a time)
-		if (nz.catch_id != 0 && nz.owe == NULL && (int32_t)(now - nz.catch_at) >= 0 && air && eng.out_len == 0 &&
+		if (nz.catch_id != 0 && nz.owe == NULL && !nz.owe_saving && (int32_t)(now - nz.catch_at) >= 0 && air && eng.out_len == 0 &&
 		    !eng.sending) {
 			uint32_t id = nz.catch_id;
 			nz.catch_id = 0;
@@ -379,6 +387,13 @@ static __attribute__((noinline)) bool nz_step(const radio_view_t *v, const otar_
 			nz_end();
 			return true;
 		}
+	}
+	// By its name each try: a zone deleted or moved meanwhile is never sent in its place (members take it unasked)
+	nz.zone = nz_find(nz.name);
+	if (nz.zone == UI_ZONE_NONE) {
+		nz.cur = 0;
+		nz_end();
+		return true;
 	}
 	nz_send(v, n, now);
 	return true;
@@ -540,6 +555,10 @@ static __attribute__((noinline)) bool nz_rx(const radio_view_t *v, const otar_ne
 			nz.last_hash = nz_fnv(&zone_share_sealed_buffer()[OTAR_ZONE_PRE], nz.rec_len);
 		}
 		otar_zone_done(false);
+		if (nz.job_quiet) {
+			nz.job_quiet = false;	// left and back in meanwhile: the old net's answer isn't sent
+			return true;
+		}
 		nz_answer(v, n, now, ok);
 		nz_said(ok, nz.job_st);
 		return true;
@@ -657,9 +676,11 @@ static void nz_forget(void)
 	}
 }
 
-// Out of the net: the run and the catch-up end (an import under way finishes; its answer isn't sent)
-static void nz_left(void)
+// No longer a net control (demoted) or out of the net: the run and the catch-up end
+static void nz_stop(void)
 {
+	if (!nz.on && nz.owe == NULL && nz.catch_id == 0)
+		return;
 	nz.on = false;
 	nz.waiting = false;
 	nz.sending = false;
@@ -668,6 +689,27 @@ static void nz_left(void)
 		vPortFree(nz.owe);
 	nz.owe = NULL;
 	nz.owe_dirty = false;
+}
+
+// Out of the net: the run ends; the ZONE held is let go, or, while its import runs, once that is done (nz_reap: the
+// storage task reads the buffer meanwhile), its answer and banner not given
+static void nz_left(void)
+{
+	nz_stop();
+	if (nz.job)
+		nz.job_quiet = true;
+	else
+		otar_zone_done(false);
+}
+
+// Out of the net, each tick: an import that outlived it done, the buffer free
+static void nz_reap(void)
+{
+	if (nz.job && nz.job_done) {
+		nz.job = false;
+		nz.job_quiet = false;
+		otar_zone_done(false);
+	}
 }
 
 // --- The UI ---
@@ -690,7 +732,7 @@ uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, 
 		return UI_NET_NOT_DMR;
 	if (rank != 0) {
 		// A net control: each member under its pair's keys (47.4)
-		if (nz.on || nz.owe != NULL)
+		if (nz.on || nz.owe != NULL || nz.owe_saving)
 			return UI_NET_BUSY;
 		// A zone with nothing to send (no channel, or none fits) isn't a run
 		uint8_t *r = pvPortMalloc(ZS_RECORD_MAX);
