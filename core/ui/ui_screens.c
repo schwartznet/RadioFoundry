@@ -1304,8 +1304,10 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		if (rw)
 			gfx_text(L->small, w - rw, L->zone_y, right, ui_col.dim);
 		int name_w = w - rw - L->small->w;	// the room left of the position for the zone name
-		if (badge != NULL && !v->vfo && badge_w + L->small->w < name_w) {
-			// right-aligned just left of the position; the zone name shortens to fit the rest
+		// The badge rides the zone line only where the whole zone name still fits beside it (right-aligned, just
+		// left of the position); otherwise it falls through to the name line, as on boards with no zone line, so a
+		// zone name is never shortened to make room for it (narrow panels keep the name-line badge/padlock)
+		if (badge != NULL && !v->vfo && gfx_text_width(L->small, left) <= name_w - badge_w - L->small->w) {
 			draw_enc_badge(L->small, name_w - badge_w, L->zone_y + L->small->ascent, badge,
 				       no_key ? ui_col.warn : ui_col.priv);
 			badge_on_zone = true;
