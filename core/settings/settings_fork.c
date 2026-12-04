@@ -19,7 +19,7 @@ _Static_assert(SETTINGS_UP_PAGES <= SETTINGS_FORK_PAGE0, "upstream's settings re
 _Static_assert(SETTINGS_FORK_PAGE0 + SETTINGS_FORK_PAGES <= SETTINGS_PAGES_MAX, "the fork's fields outgrew their pages");
 _Static_assert(SETTINGS_FORK_BYTES >= SETTINGS_FORK_OLD_BYTES, "the fork's fields are appended only");
 _Static_assert(SETTINGS_UP_BYTES % 4u == 0, "the fork's fields start on a word");
-_Static_assert(SETTINGS_FORK_BYTES == 228, "the fork's fields changed size: update docs/spec/settings-fork.md 4 and this");
+_Static_assert(SETTINGS_FORK_BYTES == 296, "the fork's fields changed size: update docs/spec/settings-fork.md 4 and this");
 
 static bool put_record(uint16_t page, const uint8_t *payload, uint16_t n);
 

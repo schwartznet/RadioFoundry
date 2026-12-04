@@ -23,6 +23,10 @@ static void fork_sample(settings_t *s, uint8_t seed)
 	// Appended after the old layout's 224 bytes: no set of that layout held them (its migration reads them as 0)
 	s->tx_ext = 0;
 	memset(s->tx_ext_reserved, 0, sizeof s->tx_ext_reserved);
+	memset(s->otar_xp_touch, 0, sizeof s->otar_xp_touch);
+	s->otar_xp_mflags = 0;
+	memset(s->otar_xp_nc, 0, sizeof s->otar_xp_nc);
+	s->otar_xp_reserved = 0;
 }
 
 // The newest record of the ring in force: page field and payload length of slot (sector, slot)
@@ -37,22 +41,27 @@ static void test_settings_fork_record(void)
 	settings_t old, s, d;
 	settings_stats_t st;
 
-	CHECK(SETTINGS_UP_BYTES == 412 && SETTINGS_FORK_BYTES == 228);
-	CHECK(SETTINGS_UP_PAGES == 2 && SETTINGS_FORK_PAGES == 1);
+	CHECK(SETTINGS_UP_BYTES == 412 && SETTINGS_FORK_BYTES == 296);
+	CHECK(SETTINGS_UP_PAGES == 2 && SETTINGS_FORK_PAGES == 2);
 
-	// 1. A save: the fork's record first (page 8, its set's page 0 number then the fork's 228 bytes), then upstream's
-	// two pages as upstream writes them (236 and 176 bytes), page 0 last
+	// 1. A save: the fork's record first, its last page first (page 9 with the last 64 bytes, then page 8 with the
+	// first 232, each after its set's page 0 number), then upstream's two pages as upstream writes them (236 and 176
+	// bytes), page 0 last
 	sim_flash_create(FLASH_SIZE, &map);
 	boot();
 	fork_sample(&old, 3);
 	old.tx_ext = 1;
+	old.otar_xp_touch[2] = 0x5C;	// key expiry's fields, in page 9 from the last net control's entry back
+	old.otar_xp_nc[SETTINGS_XP_N - 1u][6] = SETTINGS_XP_HELD;
 	*settings_begin() = old;
 	settings_end(0);
 	CHECK(settings_flush());
 	settings_get_stats(&st);
 	unsigned at = st.slot;	// page 0
+	CHECK((slot_field(st.sector, at - 3u) >> SETTINGS_PAGE_SHIFT) == SETTINGS_FORK_PAGE0 + 1u &&
+	      slot_n(st.sector, at - 3u) == 4u + 64u);
 	CHECK((slot_field(st.sector, at - 2u) >> SETTINGS_PAGE_SHIFT) == SETTINGS_FORK_PAGE0 &&
-	      slot_n(st.sector, at - 2u) == 4u + 228u);
+	      slot_n(st.sector, at - 2u) == 4u + 232u);
 	CHECK((slot_field(st.sector, at - 1u) >> SETTINGS_PAGE_SHIFT) == 1 && slot_n(st.sector, at - 1u) == 176);
 	CHECK((slot_field(st.sector, at) >> SETTINGS_PAGE_SHIFT) == 0 && slot_n(st.sector, at) == 236);
 	const uint8_t *fr = &sim_flash_data[map.settings_addr + st.sector * STORAGE_SECTOR + (at - 2u) * 256u];

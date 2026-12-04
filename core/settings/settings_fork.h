@@ -18,6 +18,8 @@
 #define SETTINGS_FORK_PAGE0	8u
 #define SETTINGS_FORK_CHUNK	(SETTINGS_PAGE_BYTES - 4u)
 #define SETTINGS_FORK_PAGES	((SETTINGS_FORK_BYTES + SETTINGS_FORK_CHUNK - 1u) / SETTINGS_FORK_CHUNK)
+// The records one save writes: the fork's pages, then upstream's (settings_t in one piece took SETTINGS_PAGES)
+#define SETTINGS_SAVE_RECS	(SETTINGS_FORK_PAGES + SETTINGS_UP_PAGES)
 // Where the fork's fields were before their record (settings-fork.md 3): bytes 412..635 of one settings_t stored
 // whole, as pages 0-2 of 236 bytes. Fixed: a set saved by such a firmware is read through them once (the migration)
 #define SETTINGS_FORK_OLD_AT	412u
@@ -40,6 +42,8 @@ uint8_t settings_fork_migrated(void);
 #define SETTINGS_RS_SILENCE		0x40u	// radio silence (docs/spec/radio-silence.md; 0 = off, as before)
 #define SETTINGS_OSIL_OFF	0x01u	// settings_t.otar_sil: the user turned Net > Remote silence off (otar.md 7.11)
 #define SETTINGS_OSIL_BY_NC	0x02u	// ... radio silence is on because a net control turned it on: its SILENCE off
+#define SETTINGS_XP_EXPIRED	0x01u	// settings_t.otar_xp_mflags: the net's keys erased for the silence (otar.md 45)
+#define SETTINGS_XP_HELD	0x01u	// otar_xp_nc[i][6]: the member is held for approval
 #define OTAR_SCHED_HOURS	0x80u	// settings_t.otar_sched: the count is hours, not days
 					// may end it, never a silence the user turned on
 

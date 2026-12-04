@@ -76,3 +76,13 @@ uint8_t otar_msched_at[3];
 // reads off. Cleared by a factory reset
 uint8_t tx_ext;
 uint8_t tx_ext_reserved[3];	// 0
+// Key expiry (otar.md 45), appended: an older record reads none. A member: otar_xp_touch, the UTC minute (since
+// 2026-01-01, big-endian) it was last in touch with its net by a trusted clock, 0 none; otar_xp_mflags bit 0
+// (SETTINGS_XP_EXPIRED): its net's keys were erased for the silence, cleared by the next contact. A net control:
+// otar_xp_nc, the members with a limit it tracks, each its DMR ID (3, big-endian, 0 a free entry), when it last heard
+// it (3, as otar_xp_touch) and flags (bit 0 SETTINGS_XP_HELD: held for approval)
+#define SETTINGS_XP_N	9u	// otar_xp_nc's entries: the members with a limit a net control tracks
+uint8_t otar_xp_touch[3];
+uint8_t otar_xp_mflags;
+uint8_t otar_xp_nc[SETTINGS_XP_N][7];
+uint8_t otar_xp_reserved;	// 0: settings_t ends on a word without padding

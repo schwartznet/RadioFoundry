@@ -19,6 +19,10 @@ CONFIG_GROUP_KEY_FILL ?= $(if $(and $(filter y,$(CONFIG_KEY_FILL)),$(filter y,$(
 # previous key erased after the overlap; phase 2: the radio's X25519 key pair, a net's roster, joining in person by
 # key fill (Tools > Keys > Rekey, Net; docs/spec/otar.md). Needs DMR_AES and KEY_FILL
 CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_FILL))),y,n)
+# OTAR key expiry: a net control gives a member a limit (Net > Members > a member > Key expiry: off, 2 h to 7 days);
+# a member out of touch with its net longer than that erases the net's keys, and the net control holds it for
+# approval before it sends it a key again (docs/spec/otar.md 45). Needs OTAR
+CONFIG_OTAR_EXPIRY ?= $(CONFIG_OTAR)
 # Auto DMR ID: Tools > Auto DMR ID sets this radio's DMR ID from its chip unique ID, BASE + a hash of the UID % SPAN
 # (docs/spec/auto-dmr-id.md; tools/dmrid_from_uid.py computes the same). Off by default; needs DMR
 CONFIG_AUTO_DMR_ID ?= y	# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id)
@@ -45,8 +49,8 @@ CONFIG_DMR_CHAN_PRIVACY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CON
 # 16 MHz and up, hardware-dm32.md 8.3). Needs UI_SETTINGS
 CONFIG_TX_EXT ?= $(if $(filter dm32,$(BOARD)),$(CONFIG_UI_SETTINGS),n)
 
-FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_EXT
-FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_EXT
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_EXT
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_EXT
 
 # Dependencies
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))
@@ -56,6 +60,7 @@ $(if $(and $(call feature_on,AUTO_DMR_ID),$(if $(call feature_on,DMR),,x)),$(err
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_KEY_CHECK=y))
 $(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))
 $(if $(and $(call feature_on,OTAR),$(if $(and $(call feature_on,DMR_AES),$(call feature_on,KEY_FILL)),,x)),$(error CONFIG_OTAR=y needs CONFIG_DMR_AES=y and CONFIG_KEY_FILL=y))
+$(if $(and $(call feature_on,OTAR_EXPIRY),$(if $(call feature_on,OTAR),,x)),$(error CONFIG_OTAR_EXPIRY=y needs CONFIG_OTAR=y))
 $(if $(and $(call feature_on,DMR_CHAN_PRIVACY),$(if $(and $(call feature_on,DMR),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_DMR_CHAN_PRIVACY=y needs CONFIG_DMR=y and CONFIG_DMR_PRIVACY=y))
 $(if $(and $(call feature_on,TX_EXT),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_TX_EXT=y needs CONFIG_UI_SETTINGS=y))
 
