@@ -6,6 +6,7 @@
 #include "otar/otar_zone.h"
 #include "codeplug/zone_import.h"
 #include "dmr/zone_share_api.h"
+#include "fuzz.h"
 
 // The owed list's record as ui_svc_otar_zone.c keeps it (NZ_KEY): entries, the next slot, 4 names, then the entries
 #define NZ_KEY		0x7E00u
@@ -700,4 +701,190 @@ static void test_net_zone_member_send(void)
 	ui_svc_net_leave(v_now());
 	run(500);
 	CHECK(ui_svc_net_zone_send(v_now(), 0, 0, &total) == UI_NET_NO_MEMBER);
+}
+
+// Mutated ZONEs from the air (fuzz.h): whatever arrives, from net control 1 under the pair's keys or from a member
+// under the group key, to this radio or the talkgroup, cut short, grown, bits flipped, nothing is imported or offered
+// unless the message is the one sealed, zone sharing's buffer is always given back, and the engine still takes the
+// real one after. Under make SANITIZE=1 the memory checks run too (RFOUNDRY_FUZZ_ITERS for longer runs)
+static void test_net_zone_fuzz(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	uint32_t m3;
+	uint8_t m3_pub[32], m3_km[32];
+	other_member(1, &m3, m3_pub, m3_km);
+	roster_add(m3, 0, m3_pub);
+	otar_start(&keys, 0, 77);
+	memset(tek[77].k, 0x77, 32);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	zs_reset();
+	run(1000);
+	uint8_t gk[32];
+	otar_group_mac_key(tek[77].k, OTAR_GK_ZS, gk);
+
+	static uint8_t sealed[ZS_RECORD_MAX], z[ZS_RECORD_MAX];
+	fuzz_t f;
+	fuzz_init(&f, 0x2E5EEDu);
+	int took_bad = 0, held = 0, real = 0;
+	long iters = fuzz_iters(600);
+	for (long i = 0; i < iters; i++) {
+		bool from_nc = fuzz_below(&f, 2) == 0;
+		bool group = !from_nc && fuzz_below(&f, 2) == 0;
+		uint32_t src = from_nc ? PEER_ID : m3;
+		uint32_t dst = group ? 9u : ENGINE_ID;
+		uint32_t num = from_nc ? ++peer_msgnum : (uint32_t)(9000 + i);
+		int len = zone_seal_as(src, dst, from_nc ? kmac : gk, (uint16_t)fuzz_below(&f, 2), num, from_nc ? 1 : 0,
+				       from_nc, sealed);
+		memcpy(z, sealed, (size_t)len);
+		int n = fuzz_mutate(&f, z, len, (int)sizeof z);
+		if (fuzz_below(&f, 8) == 0) {	// now and then plain noise behind a ZONE's first octets
+			n = (int)fuzz_below(&f, sizeof z + 1);
+			for (int k = 3; k < n; k++)
+				z[k] = (uint8_t)fuzz_next(&f);
+		}
+		bool same = n == len && memcmp(z, sealed, (size_t)len) == 0;
+		int imports = zi_n, offers = zs_offers;
+		zs_deliver(src, dst, group, z, n);
+		run(300);
+		if (!same && (zi_n != imports || zs_offers != offers))
+			took_bad++;
+		if (zs_in.held)
+			held++;
+		zs_in.held = false;
+	}
+	CHECK(took_bad == 0);
+	CHECK(held == 0);
+
+	// Still working: net control 1's real one imported, a member's real one offered
+	int imports = zi_n, offers = zs_offers;
+	int len = zone_seal_as(PEER_ID, ENGINE_ID, kmac, 0, ++peer_msgnum, 1, true, z);
+	zs_deliver(PEER_ID, ENGINE_ID, false, z, len);
+	run(500);
+	real += zi_n == imports + 1;
+	len = zone_seal_as(m3, 9, gk, 1, 99999, 0, false, z);
+	zs_deliver(m3, 9, true, z, len);
+	run(500);
+	real += zs_offers == offers + 1;
+	CHECK(real == 2 && !zs_in.held);
+}
+
+// What the code review found (otar.md 47.4): a catch-up whose member's entry was replaced by one owed the same zone
+// still saved (and not sent again); a catch-up waits for the owed list's save before reading it again; a net control
+// demoted mid-run ends it; a zone deleted mid-run is never sent in its place; leaving while an import runs keeps
+// zone sharing's buffer until the import is done, then lets it go, the old net's answer not sent
+static uint8_t total_dummy;
+static void test_net_zone_review(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	uint32_t m2;
+	uint8_t m2_pub[32], m2_km[32];
+	other_member(3, &m2, m2_pub, m2_km);
+	roster_add(m2, 0, m2_pub);
+	otar_start(&keys, 0, 77);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	dmr_channel("AES TEST", 464500000u, 1, 1);
+	zs_reset();
+	run(3000);
+
+	// Both owed OPS (slot 0), the HELLO's member first: entries [PEER_ID 1, m2 1]
+	uint8_t ow[NZ_REC_MAX];
+	memset(ow, 0, sizeof ow);
+	ow[0] = 2;
+	ow[1] = 1;
+	memcpy(&ow[NZ_NAMES], "OPS", 3);
+	uint8_t *e = &ow[NZ_ENT];
+	e[0] = (uint8_t)(PEER_ID >> 16); e[1] = (uint8_t)(PEER_ID >> 8); e[2] = (uint8_t)PEER_ID; e[3] = 1;
+	e[4] = (uint8_t)(m2 >> 16); e[5] = (uint8_t)(m2 >> 8); e[6] = (uint8_t)m2; e[7] = 1;
+	CHECK(codeplug_kv_set(NZ_KEY, ow, (uint16_t)(NZ_ENT + 8u)));
+	zout_n = 0;
+	uint8_t hb[OTAR_MSG_MAX], buf[OTAR_MSG_MAX];
+	deliver(PEER_ID, ENGINE_ID, false, hb, hello_from(PEER_ID, kmac, 4, ++peer_msgnum, hb));
+	run(25000);
+	otar_zone_t o;
+	otar_addr_t a = { ENGINE_ID, PEER_ID };
+	CHECK(zout_n == 1 && zout[0].dst == PEER_ID && otar_zone_open(zout[0].z, zout[0].len, &a, kmac, &o));
+	// Its ACK, the owed list's save held by a busy storage: nothing read or sent meanwhile
+	job_hold = true;
+	otar_msg_t m;
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = o.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(20000);
+	CHECK(zout_n == 1 && job_fn != NULL);
+	job_release();
+	run(30000);
+	int ol = codeplug_kv_get(NZ_KEY, ow, sizeof ow);
+	CHECK(ol == (int)NZ_ENT + 4 && ow[0] == 1 && owe_get(ow, PEER_ID) == 0 && owe_get(ow, m2) == 1);
+	CHECK(zout_n == 1);	// OPS isn't sent to it again
+
+	// Every member, OPS moved to the second place after the first's ACK: m2 still gets OPS, not what took its place;
+	// then OPS deleted while m2's answer is awaited: its next try sends nothing and the run ends
+	CHECK(ui_svc_net_zone_send(v_now(), 0, 0, &total_dummy) == UI_NET_OK);
+	zout_n = 0;
+	run(500);
+	CHECK(zout_n == 1 && zout[0].dst == PEER_ID && otar_zone_open(zout[0].z, zout[0].len, &a, kmac, &o));
+	zx_names[0] = "XX";
+	zx_names[1] = "OPS";
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = o.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	for (int i = 0; i < 60 && zout_n < 2; i++)
+		run(1000);
+	otar_addr_t a2 = { ENGINE_ID, m2 };
+	CHECK(zout_n == 2 && zout[1].dst == m2 && otar_zone_open(zout[1].z, zout[1].len, &a2, m2_km, &o) &&
+	      memcmp(&zout[1].z[OTAR_ZONE_PRE + 11], "OPS", 3) == 0);
+	zx_names[1] = "";
+	run(120000);
+	CHECK(zout_n == 2 && !ui_svc_net_zone_sending() && ev_last.kind == UI_EV_NET_ZONE_SENT && ev_last.index == 1);
+	zx_names[0] = "OPS";
+	zx_names[1] = "SAR";
+
+	// Demoted mid-run: it ends, and a new one can start once a net control again
+	CHECK(ui_svc_net_zone_send(v_now(), 1, m2, &total_dummy) == UI_NET_OK);
+	run(500);
+	live.otar_net.rank = 0;
+	run(1000);
+	CHECK(!ui_svc_net_zone_sending());
+	live.otar_net.rank = 1;
+	run(1000);
+	CHECK(ui_svc_net_zone_send(v_now(), 1, m2, &total_dummy) == UI_NET_OK);
+	run(500);
+	live.otar_net.rank = 0;
+	run(1000);
+
+	// A member: net control 1's ZONE being imported (the storage busy) when it leaves
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	otar_start(&keys, 0, 77);
+	memset(tek[77].k, 0x77, 32);
+	tek[77].used = true;
+	keys.ks_active = 4;
+	zs_reset();
+	run(1000);
+	static uint8_t z[ZS_RECORD_MAX];
+	zx_names[1] = "LEAVE";	// not the zone last imported (that one is answered without a write)
+	int len = zone_seal_as(PEER_ID, ENGINE_ID, kmac, 1, ++peer_msgnum, 1, true, z);
+	zx_names[1] = "SAR";
+	job_hold = true;
+	zs_deliver(PEER_ID, ENGINE_ID, false, z, len);
+	run(300);
+	CHECK(job_fn != NULL && zs_in.held && zi_n == 0);
+	live.otar_net.flags = 0;
+	run(1000);
+	CHECK(zs_in.held);	// the import still reads it
+	out_n = 0;
+	job_release();
+	run(1000);
+	CHECK(zi_n == 1 && !zs_in.held && out_n == 0);
+	live.otar_net.flags = OTAR_NET_IN;
+	run(3000);
 }

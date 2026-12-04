@@ -2423,7 +2423,14 @@ channel) go first, and the next zone it is owed right after it has the first. So
 key check-in, 44) catches up by itself. Sending a zone again (the same name) makes it owed to the members the new run
 doesn't reach; reaching one clears its bit. A zone the net control deleted or renamed is no longer owed to anyone.
 A revoked member is never sent one (its HELLO isn't answered, and a run passes it over); Leave and Start clear the
-list. A zone owed while the list is full (64 members) isn't remembered: that member gets it at the next run.
+list. A zone owed while the list is full (64 members) isn't remembered: that member gets it at the next run. The list
+is read again only after its last change is written (`owe_saving`), so a catch-up never works from a stale copy.
+
+The zone is looked for by its name before each try: one the user deletes during a run ends it (the banner counts the
+members reached), and one moved in the list is still the one sent, never what took its place. A net control demoted
+during a run (another took over) ends it. Leaving the net ends it too; a member that leaves while the net control's
+zone is being imported lets zone sharing's buffer go only once the import is done (the storage task reads it
+meanwhile), and sends no answer for it.
 
 The run waits its turn with the rest (one transmission and one awaited answer at a time, `quiet`): between a rekey
 run's REKEYs, never during a ZEROIZE's or a LOCATE's wait. A run under radio silence sends nothing. One run at a time:
@@ -2485,12 +2492,21 @@ Host:
 - `test_net_zone_nc`: every member one at a time under each pair's keys (the revoked passed over), nothing else sent
   while an ACK is awaited, no answer tried 3 times then owed, the banner's counts, the owed list over a restart, the
   catch-up after a HELLO and the second zone owed right after, one member alone, the transport failing, a deleted zone
-  owed no more, a refusal, Leave clearing the list. `test_net_zone_member_send`: the group key to the talkgroup and to
+  owed no more, a refusal, Leave clearing the list. `test_net_zone_review` (what the code review found): two
+  members owed the same zone and the first reached (the list saved, the zone not sent again), the list's save held by
+  a busy storage (nothing read or sent until it is written), a zone moved then deleted during a run, a net control
+  demoted during a run, a member leaving while an import runs. `test_net_zone_member_send`: the group key to the talkgroup and to
   one radio, busy, no talkgroup, no key, out of the net.
 - `zoneImportNetTest` and `zoneImportNetModesTest` (zoneImportTest's own checks first): the zone by name, transmit as
   sent within the bands, the net's copy in place with the user's channel kept out of it, a channel the user changed
   kept, the earlier copy's deleted, nothing in band refused; the sender's OTAR system carried as its identity alone
   and put on the receiver's own, transmit kept.
+- Fuzz (fuzz.h, seeded; `RFOUNDRY_FUZZ_ITERS` for longer runs, `make SANITIZE=1` for the memory checks):
+  `test_net_zone_fuzz` sends the engine 600 mutated ZONEs (cut short, grown, bits flipped, noise), from net control 1
+  under the pair keys and from a member under the group key, to this radio and to the talkgroup: none is imported or
+  offered, zone sharing's buffer always comes back, and the real ones are taken after. `zoneImportNetTest`'s
+  `test_net_fuzz` imports 400 mutated records (a sender holding the net's keys): a refusal writes nothing, a zone taken
+  lists only channels that exist. Run clean under ASan and UBSan with 8,000 and 20,000 iterations.
 - `zoneShareSvcNetTest` (zoneShareSvcTest's own first): the buffer held for a ZONE, plain shares and other ZONEs kept
   out meanwhile and let in after, each kept out by the other's transfer only until it is stale, a ZONE made the offer
   within the offers' rules.
@@ -2503,9 +2519,9 @@ DM-32, Off Grid image, against feat/otar 73f98fd2c:
 
 | | Before | After | Change |
 |---|---|---|---|
-| Flash | 747,616 | 755,276 | +7,660 |
-| RAM (`.data` + `.bss`) | 173,872 | 174,076 | +204 |
-| UI task stack free | 344 | 328 | -16 |
+| Flash | 747,616 | 756,076 | +8,460 |
+| RAM (`.data` + `.bss`) | 173,872 | 174,084 | +212 |
+| UI task stack free | 344 | 344 | 0 |
 | Radio task stack free | 896 | 896 | 0 |
 
 The RAM: the engine's state (`nz`, 132 B), the import's result (28 B), the transport's segment state (17 B), a few
@@ -2515,7 +2531,9 @@ AES-256 blocks (counter mode and the MAC) and two SHA-256 compressions, a few mi
 member; a member's X25519 is the pair keys' as for any other message. Idle, the engine's two calls a tick are a few
 compares.
 
-Mutation check: 20 rules, each line taken out in turn; every one is caught by a test.
+Mutation check: 20 rules, each line taken out in turn; every one is caught by a test. The five review fixes (47.4)
+were each taken out in turn as well, and each is caught by `test_net_zone_review`; a ZONE accepted without its MAC is
+caught by the fuzz test too.
 
 Bench: not run yet (2026-12-04): the four bench radios were reserved by the key expiry test until 4:22 PM CST. The
-image is `rfoundry_dm32_codec_all_netzone_609fc36f5.bin` (key expiry and this, local branch bench/net-zone-xp).
+image is `rfoundry_dm32_codec_all_netzone_8b15274d4.bin` (key expiry and this, local branch bench/net-zone-xp).

@@ -8,6 +8,7 @@
 #define main zone_import_upstream_main
 #include "zoneImportTest.c"
 #undef main
+#include "fuzz.h"
 
 #define NET_KEY	0xFF8B1601u
 
@@ -192,6 +193,49 @@ static void test_net_system(void)
 }
 #endif
 
+// Mutated records (fuzz.h) from a sender holding the net's keys: whatever the record says, the import never crashes,
+// a refusal writes nothing, and a zone taken lists only channels that are there. Under make SANITIZE=1 the memory
+// checks run too (RFOUNDRY_FUZZ_ITERS for longer runs)
+static void test_net_fuzz(void)
+{
+	static uint8_t seed[ZS_RECORD_MAX], buf[ZS_RECORD_MAX];
+	zone_import_result_t res;
+	zone_t z;
+	channel_t ch;
+	fuzz_t f;
+	int bad = 0, ok = 0;
+
+	fuzz_init(&f, 0x2E11u);
+	int seed_len = net_record("OPS", true, seed);
+	long iters = fuzz_iters(400);
+	for (long i = 0; i < iters; i++) {
+		if (i % 20 == 0) {
+			fresh();
+			with_zones();
+		}
+		memcpy(buf, seed, (size_t)seed_len);
+		int n = fuzz_mutate(&f, buf, seed_len, (int)sizeof buf);
+		uint8_t *p = fuzz_exact(buf, n);
+		uint16_t zones = codeplug_zone_count();
+		zone_import_status_t st = zone_import_net(p, n, NET_KEY, (uint8_t)fuzz_below(&f, 4),
+							  (uint8_t)fuzz_below(&f, 8), imports, &res);
+		free(p);
+		if (st != ZI_OK) {
+			bad += codeplug_zone_count() != zones;
+			continue;
+		}
+		ok++;
+		if (!codeplug_zone(res.zone, &z) || z.count > codeplug_zone_capacity()) {
+			bad++;
+			continue;
+		}
+		for (int k = 0; k < z.count; k++)
+			bad += !codeplug_channel(z.channels[k], &ch);
+	}
+	CHECK(bad == 0);
+	CHECK(ok > 0);	// some mutations still a record: the import's own paths reached
+}
+
 int main(void)
 {
 	(void)zone_import_upstream_main();
@@ -199,6 +243,7 @@ int main(void)
 
 	test_net_new_and_update();
 	test_net_takes_named_zone();
+	test_net_fuzz();
 #if CONFIG_ZONE_SHARE_MODES
 	test_net_system();
 #endif
