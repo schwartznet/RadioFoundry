@@ -134,7 +134,7 @@ static void job_release(void)
 
 // --- the codeplug: a key-value area in RAM (the roster lives here, otar_net.c) and the traffic keys
 #define KV_MAX 128
-static struct { uint16_t key; uint16_t len; uint8_t v[64]; } kv[KV_MAX];
+static struct { uint16_t key; uint16_t len; uint8_t v[352]; } kv[KV_MAX];	// 352: the owed list of zones (otar.md 47.4)
 static int kv_n;
 static uint8_t kv_ser;
 uint8_t codeplug_kv_serial(void) { return kv_ser; }
@@ -168,7 +168,7 @@ bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
 			memcpy(kv[i].v, value, len);
 			return true;
 		}
-	if (kv_n >= KV_MAX || len > 64)
+	if (kv_n >= KV_MAX || len > sizeof kv[0].v)
 		return false;
 	kv[kv_n].key = key;
 	kv[kv_n].len = len;
@@ -8298,6 +8298,10 @@ static void test_checkin(void)
 	radio_sim = false;
 }
 
+#if CONFIG_ZONE_SHARE
+#include "otarEngineTest_zone.h"	// zones over the air (otar.md 47)
+#endif
+
 int main(void)
 {
 	test_msgnum();
@@ -8390,6 +8394,12 @@ int main(void)
 	test_checkin_nc();
 	test_scrub_owed();
 	test_rekey_soak();
+#if CONFIG_ZONE_SHARE
+	test_net_zone_msg();
+	test_net_zone_member();
+	test_net_zone_nc();
+	test_net_zone_member_send();
+#endif
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

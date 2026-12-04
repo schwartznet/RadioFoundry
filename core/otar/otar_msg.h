@@ -31,7 +31,7 @@
 enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_INVENTORY = 5, OTAR_ROSTER = 6,
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
-       OTAR_LEFT = 18 };
+       OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20 };
 // LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
 // goes: it left. The net control takes it as a revoke. A build before it drops the type unread
 // SAYHELLO (43.3): a net control to one member, under the pair's MAC key: send your HELLO now. A net control that
@@ -175,6 +175,11 @@ int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 // WITHDRAW (otar.md 7.9): a net control tells one member to drop the next keyset it sent (keyset, kid) before the
 // changeover, under the pair's keys, its body encrypted
 int otar_withdraw_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+
+// AES-256-CTR over n octets of body in place, the counter block from the addresses and the header hdr (7.6): the
+// same either way. For a message longer than OTAR_MSG_MAX (ZONE, otar_zone.h)
+void otar_body_crypt(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *hdr, uint8_t *body,
+		     int n);
 
 // The header of a message (no MAC checked yet): its type, net, message number and rank. False for one that isn't an
 // OTAR message of this version, or has another length for its type

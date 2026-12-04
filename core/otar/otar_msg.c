@@ -81,6 +81,12 @@ static __attribute__((noinline)) void crypt_body(const otar_addr_t *a, const uin
 	crypto_wipe(ks, sizeof ks);
 }
 
+void otar_body_crypt(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *hdr, uint8_t *body,
+		     int n)
+{
+	crypt_body(a, k_mac, hdr, body, n);
+}
+
 // Encrypt then MAC: the body encrypted, then the MAC over the header and the encrypted body
 static int seal(uint8_t *out, int n, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN])
 {

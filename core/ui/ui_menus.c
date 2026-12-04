@@ -1744,6 +1744,10 @@ static uint16_t share_zone, share_pos;	// the zone and the channel position CONT
 static bool share_one;			// send only that channel
 static char share_name[CODEPLUG_NAME_LEN + 1];
 
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE
+static bool net_zone_to(void);	// the fork's: in a net, Send to the net first (ui_menus_net.c, otar.md 47.1)
+#endif
+
 // Share To for the zone, or (one) only its channel at pos; from a menu one level above the zone's list, which
 // share_to_select leaves with it. Zone UI_ZONE_NONE: pos is a channel's number (the channel editor, which stays)
 static void share_send_to(uint16_t zone, uint16_t pos, bool one, const char *name)
@@ -1764,6 +1768,10 @@ static void share_send_to(uint16_t zone, uint16_t pos, bool one, const char *nam
 	share_one = one;
 	if (name != share_name)
 		strcpy(share_name, name);	// the Share menu passes its own
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE
+	if (!one && zone != UI_ZONE_NONE && net_zone_to())
+		return;
+#endif
 	ui_push(SCR_SHARE_TO, 0);
 }
 
@@ -8482,6 +8490,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
+#if CONFIG_ZONE_SHARE
+	[SCR_NET_ZONE_TO] = &net_zone_to_screen, [SCR_NET_ZONE_PICK] = &net_zone_pick_screen,
+#endif
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
 	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
 #endif

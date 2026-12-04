@@ -148,23 +148,31 @@ static void dbl(uint8_t k[16])
 	k[15] = (uint8_t)((k[15] << 1) ^ (carry ? 0x87u : 0u));
 }
 
-void otar_cmac(const uint8_t key[OTAR_KEY_LEN], const uint8_t *msg, size_t n, uint8_t tag[OTAR_CMAC_LEN])
+// Octet i of pre | msg
+static inline uint8_t cat_at(const uint8_t *pre, size_t pn, const uint8_t *msg, size_t i)
+{
+	return i < pn ? pre[i] : msg[i - pn];
+}
+
+void otar_cmac2(const uint8_t key[OTAR_KEY_LEN], const uint8_t *pre, size_t pn, const uint8_t *msg, size_t n,
+		uint8_t tag[OTAR_CMAC_LEN])
 {
 	aes256_ctx_t ctx;
 	uint8_t k1[16] = { 0 }, x[16] = { 0 }, last[16];
 	aes256Init(&ctx, key);
 	aes256Encrypt(&ctx, k1, k1);	// L
 	dbl(k1);			// K1
+	n += pn;
 	size_t full = n == 0 ? 0 : (n - 1u) / 16u;	// blocks before the last
 	for (size_t i = 0; i < full; i++) {
-		for (int k = 0; k < 16; k++)
-			x[k] ^= msg[16 * i + k];
+		for (size_t k = 0; k < 16; k++)
+			x[k] ^= cat_at(pre, pn, msg, 16u * i + k);
 		aes256Encrypt(&ctx, x, x);
 	}
 	size_t rem = n - 16u * full;
 	memset(last, 0, sizeof last);
-	if (rem > 0)
-		memcpy(last, msg + 16 * full, rem);
+	for (size_t k = 0; k < rem; k++)
+		last[k] = cat_at(pre, pn, msg, 16u * full + k);
 	if (rem != 16u) {
 		last[rem] = 0x80;	// padded: K2
 		dbl(k1);
@@ -176,6 +184,11 @@ void otar_cmac(const uint8_t key[OTAR_KEY_LEN], const uint8_t *msg, size_t n, ui
 	crypto_wipe(k1, sizeof k1);
 	crypto_wipe(x, sizeof x);
 	crypto_wipe(last, sizeof last);
+}
+
+void otar_cmac(const uint8_t key[OTAR_KEY_LEN], const uint8_t *msg, size_t n, uint8_t tag[OTAR_CMAC_LEN])
+{
+	otar_cmac2(key, NULL, 0, msg, n, tag);
 }
 
 static void put24(uint8_t *p, uint32_t v)

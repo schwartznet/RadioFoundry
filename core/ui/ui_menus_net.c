@@ -1882,6 +1882,104 @@ static const ui_scr_def_t net_members_screen = {
 	.count = members_count, .item = members_item, .select = members_select,
 };
 
+#if CONFIG_ZONE_SHARE
+// Share zone to... on a radio in a net (otar.md 47.1): Every member, One member (the roster), or A contact or ID, in
+// the clear as before (zone sharing's Share To). A net control's go sealed under each member's pair keys and are taken
+// without asking; a member's under the net's key, offered to whoever gets it
+enum { NZ_ALL, NZ_ONE, NZ_CLEAR, NZ_ROWS };
+
+static bool net_zone_to(void)
+{
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	if (!n.in_net || n.removed)
+		return false;
+	ui_push(SCR_NET_ZONE_TO, 0);
+	return true;
+}
+
+// The send, and what it says: "Sending to 3 members", "Sent to the net", or why not
+static void nz_go(uint32_t id, bool picked)
+{
+	uint8_t total = 0;
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	uint8_t r = ui_svc_net_zone_send(ui_view(), share_zone, id, &total);
+	switch (r) {
+	case UI_NET_OK: {
+		sbuf_t b;
+		sb_init(&b, toast_msg, sizeof toast_msg);
+		if (n.rank != 0)
+			sb_str(&b, id == 0 ? TR(NZ_SENDING_ALL, "Sending to every member") :
+			       TR(NZ_SENDING_ONE, "Sending to the member"));
+		else
+			sb_str(&b, id == 0 ? TR(NZ_SENT_NET, "Sent to the net, encrypted") :
+			       TR(NZ_SENT_ONE, "Sent, encrypted"));
+		if (picked)
+			ui_pop();	// the roster
+		ui_pop();	// Send to the net
+		ui_pop();	// and the menu it came from, as Share To does
+		ui_toast(toast_msg);
+		return;
+	}
+	case UI_NET_BUSY: ui_toast(TR(NZ_BUSY, "Still sending a zone")); break;
+	case UI_NET_NOT_DMR: ui_toast(TR(SHARE_TOAST_GO_TO_DMR_CHANNEL, "Go to a DMR channel to send")); break;
+	case UI_NET_NO_TG: ui_toast(TR(NET_WHY_TG, "Needs a talkgroup as the target")); break;
+	case UI_NET_NOT_MANAGED: ui_toast(TR(NZ_NO_KEY, "No net key on this radio yet")); break;
+	default: ui_toast(TR(TOAST_CANT_SEND_NOW, "Can't send now: try again")); break;
+	}
+}
+
+static uint16_t nzt_count(void) { return NZ_ROWS; }
+
+static void nzt_item(uint16_t i, ui_item_t *it)
+{
+	str_copy(it->label, sizeof it->label, i == NZ_ALL ? TR(NZ_ROW_ALL, "Every member") :
+		 i == NZ_ONE ? TR(NZ_ROW_ONE, "One member") : TR(NZ_ROW_CLEAR, "A contact or ID (clear)"));
+	item_num(it, (uint16_t)(i + 1u));
+}
+
+static void nzt_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == NZ_ALL) {
+		nz_go(0, false);
+	} else if (i == NZ_ONE) {
+		ui_push(SCR_NET_ZONE_PICK, 0);
+	} else {
+		ui_pop();	// Share To in its place, which leaves with the menu under it as before
+		ui_push(SCR_SHARE_TO, 0);
+	}
+}
+
+static const char *nzt_title(void) { return share_name; }
+
+static const ui_scr_def_t net_zone_to_screen = {
+	.name = "net-zone-to", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(NZ_TITLE, "Send to the net"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
+	.count = nzt_count, .item = nzt_item, .select = nzt_select, .title = nzt_title,
+};
+
+static void nzp_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	uint32_t id;
+	uint8_t rank, fp[3];
+	if (!ui_svc_net_member(i, &id, &rank, fp) || id == ui_view()->dmr.own_id ||
+	    (ui_svc_net_member_flags(i) & UI_NET_M_REVOKED)) {
+		ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
+		return;
+	}
+	nz_go(id, true);
+}
+
+static const ui_scr_def_t net_zone_pick_screen = {
+	.name = "net-zone-pick", .flags = SF_LIST, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
+	.hint = TRN(NZ_PICK_HINT, "OK send  Back"), .empty = TRN(NET_NO_MEMBERS, "No members"),
+	.count = members_count, .item = members_item, .select = nzp_select,
+};
+#endif
+
 static const ui_scr_def_t net_keys_screen = {
 	.name = "net-keys", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NK_TITLE, "Rekey"),
 	.hint_fn = nk_hint,
