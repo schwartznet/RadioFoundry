@@ -1585,9 +1585,9 @@ msgid "The time is being sent"
 msgstr "时间正在发送"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WHY_TIME"
-msgid "No clock of its own to send"
-msgstr "无本机时间可发送"
+msgctxt "NET_WHY_TIME_GPS"
+msgid "No GPS time to send"
+msgstr "无GPS时间可发送"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_ROSTER_SENDING"

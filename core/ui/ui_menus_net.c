@@ -1082,7 +1082,7 @@ static void net_select(uint16_t i, bool hold)
 		case UI_NET_OK: ui_toast(TR(NET_TIME_SENT, "Sending the time")); break;
 		case UI_NET_NO_TG: ui_toast(TR(NET_WHY_TG, "Needs a talkgroup as the target")); break;
 		case UI_NET_BUSY: ui_toast(TR(NET_TIME_BUSY, "The time is being sent")); break;
-		default: ui_toast(TR(NET_WHY_TIME, "No clock of its own to send")); break;
+		default: ui_toast(TR(NET_WHY_TIME_GPS, "No GPS time to send")); break;	// GPS only (otar.md 47)
 		}
 		break;
 	case NET_ROSTER:

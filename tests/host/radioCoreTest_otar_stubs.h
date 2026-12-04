@@ -4,6 +4,29 @@
 // not a header of its own
 
 #if CONFIG_OTAR
+#if HAL_RTC_HOST
+// The board's backed clock (hal_rtc.h), in place of utc_clock.c's defaults: none, as on a board without one, until a
+// test turns it on. It holds the time last set; it doesn't run
+static bool rtc_on;
+static int64_t rtc_s;
+static int rtc_sets;
+bool hal_rtc_get(int64_t *unix_s)
+{
+	if (!rtc_on)
+		return false;
+	*unix_s = rtc_s;
+	return true;
+}
+bool hal_rtc_set(int64_t unix_s)
+{
+	if (!rtc_on)
+		return false;
+	rtc_s = unix_s;
+	rtc_sets++;
+	return true;
+}
+#endif
+
 // A storage job that does nothing: the job slot taken by another write
 static void idle_job(void *ctx) { (void)ctx; }
 void radio_aes_test_reset(void);	// radio_aes.c: its RAM as a power cut leaves it

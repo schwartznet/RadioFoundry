@@ -305,6 +305,26 @@ static void test_msgs(void)
 	CHECK(!otar_open(buf, n, &tg, NULL, gk2, &got));
 	buf[11] ^= 1;
 	CHECK(!otar_open(buf, n, &tg, NULL, tk, &got));
+	// ... marked from GPS (otar.md 47): the flags octet after the time. An older net control's 22 octets, without it,
+	// still open, with no flags: the body is CTR, so its first 4 octets are the same, and only the MAC is made again
+	m.flags = OTAR_TIME_GPS;
+	n = otar_time_build(buf, &tg, tk, &m);
+	CHECK(n == 23 && otar_open(buf, n, &tg, NULL, tk, &got) && got.flags == OTAR_TIME_GPS && got.time_s == 28252800u);
+	{
+		uint8_t mb[6 + OTAR_TIME_V1_LEN], tag[OTAR_CMAC_LEN];
+		const uint32_t ad[2] = { tg.src, tg.dst };
+		for (int i = 0; i < 2; i++) {
+			mb[i * 3] = (uint8_t)(ad[i] >> 16);
+			mb[i * 3 + 1] = (uint8_t)(ad[i] >> 8);
+			mb[i * 3 + 2] = (uint8_t)ad[i];
+		}
+		memcpy(&mb[6], buf, OTAR_HDR + 4u);
+		otar_cmac(tk, mb, 6u + OTAR_HDR + 4u, tag);
+		memcpy(&buf[OTAR_HDR + 4u], tag, OTAR_MAC);
+		CHECK(otar_open(buf, (int)OTAR_TIME_V1_LEN, &tg, NULL, tk, &got) && got.type == OTAR_TIME &&
+		      got.time_s == 28252800u && got.flags == 0);
+		CHECK(!otar_open(buf, (int)OTAR_TIME_V1_LEN + 2, &tg, NULL, tk, &got));	// no other length
+	}
 
 	// INVENTORY: no body, under the pair's MAC key
 	memset(&m, 0, sizeof m);
