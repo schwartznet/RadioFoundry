@@ -8314,7 +8314,7 @@ static uint8_t own_entry_flags(uint32_t id)
 }
 static int xp_expired_n(void)
 {
-	return live.otar_xp_mflags & SETTINGS_XP_EXPIRED;
+	return live.otar_xp_bits[0] & (uint8_t)(SETTINGS_XP_EXPIRED >> 24);
 }
 // Net control 1's ROSTER with this radio's own entry and limit code: a contact (taken under its key alone, as with key
 // updates off)
@@ -8556,11 +8556,52 @@ static void test_xp_nc(void)
 	run(15u * 60000u);
 	restart();
 	now_ms += 3u * 3600000u;
+	// Its HELLO in the first tick, before the slots' first look: held first, not taken as a contact
+	xp_hello(5005, buf);
 	run(3000);
 	CHECK(ui_svc_net_held(PEER_ID));
 	// Joined again in person: released
 	ui_svc_net_member_added(PEER_ID);
 	CHECK(!ui_svc_net_held(PEER_ID));
+	// Silent 1 h 40 min (three quarters saved, 90 minutes), then this radio off 5 minutes: it starts 95 minutes in.
+	// Not held 20 minutes on (115), held by 26 (121): late by under a quarter, never early
+	run_long(100u * 60000u);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	restart();
+	now_ms += 5u * 60000u;
+	run(3000);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	run_long(20u * 60000u);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	run_long(6u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+	// A hold saved for a slot it has no member in: nobody held while the slots are in the order saved ...
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);
+	run(3000);
+	CHECK(saved.otar_xp_bits[3] == 0 && (saved.otar_xp_bits[0] & 0x78u) != 0);	// no hold, a check saved
+	saved.otar_xp_bits[2] |= 0x01u;		// slot 8 held
+	restart();
+	run(3000);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	// ... and when they aren't (the order changed by a power cut before it was saved), every member with a limit
+	saved.otar_xp_bits[2] |= 0x01u;
+	saved.otar_xp_bits[0] ^= 0x08u;
+	restart();
+	CHECK(ui_svc_net_held(PEER_ID));	// before the first tick too: a hold saved counts for all
+	run(3000);
+	CHECK(ui_svc_net_held(PEER_ID) && ui_svc_net_held_count() == 1);
+	ui_svc_net_member_added(PEER_ID);
+	run(3000);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	// Heard just after a restart, before the first tick: counted as heard, never held for the time off before it
+	restart();
+	now_ms += 100u * 60000u;
+	xp_hello(5006, buf);
+	run(3000);
+	run_long(30u * 60000u);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	run_long(91u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));	// held 2 h after that HELLO: Off below must free a held slot
 	// Off: forgotten, never held
 	run(ACK_WAIT_TEST_MS);
 	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 0) == UI_NET_OK);
@@ -8568,10 +8609,26 @@ static void test_xp_nc(void)
 	CHECK(own_entry_flags(PEER_ID) == 0);
 	run_long(4u * 3600000u);
 	CHECK(!ui_svc_net_held(PEER_ID) && ui_svc_net_held_count() == 0);
-	bool kept = false;	// its entry freed (12 at most)
-	for (unsigned i = 0; i < SETTINGS_XP_N; i++)
-		kept |= (((uint32_t)live.otar_xp_nc[i][0] << 16) | ((uint32_t)live.otar_xp_nc[i][1] << 8) | live.otar_xp_nc[i][2]) == PEER_ID;
-	CHECK(!kept);
+	// Its slot freed: no hold, quarter or check saved
+	CHECK((live.otar_xp_bits[0] & 0x7Fu) == 0 && live.otar_xp_bits[1] == 0 && live.otar_xp_bits[2] == 0 &&
+	      live.otar_xp_bits[3] == 0);
+	// A limit set again: a new slot, counted from now, nothing of the held one before
+	run(ACK_WAIT_TEST_MS);
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 1) == UI_NET_OK);
+	run(2000);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	// No trusted clock: held on the millisecond clock, the hold saved with no minute (no time off counted from it), and
+	// held after a restart
+	no_clock = true;
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+	run(2000);
+	CHECK((saved.otar_xp_bits[3] & 1u) && saved.otar_xp_touch[0] == 0 && saved.otar_xp_touch[1] == 0 &&
+	      saved.otar_xp_touch[2] == 0);
+	restart();
+	run(3000);
+	CHECK(ui_svc_net_held(PEER_ID));
+	no_clock = false;
 }
 
 int main(void)

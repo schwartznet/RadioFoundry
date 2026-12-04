@@ -332,22 +332,21 @@ static void test_xp_keys(void)
 	hostlink_view.dmr.own_id = 4675810;
 	dl_text_init(&t, buf, sizeof buf);
 	debuglink_view_dmr_data(1, &t);
-	CHECK(has_line(buf, "otar.xp_code=0") && has_line(buf, "otar.xp_tracked=0") && has_line(buf, "otar.xp_held_id=0"));
+	CHECK(has_line(buf, "otar.xp_code=0") && has_line(buf, "otar.xp_expired=0") && has_line(buf, "otar.xp_held=0"));
 
 	xp_own.id = 4675810;
 	xp_own.flags = (uint8_t)(1u << OTAR_M_XP_SHIFT);
 	xp_set.otar_xp_touch[0] = 0x07;
 	xp_set.otar_xp_touch[1] = 0x68;
 	xp_set.otar_xp_touch[2] = 0x7A;
-	xp_set.otar_xp_mflags = SETTINGS_XP_EXPIRED;
-	static const uint8_t a[7] = { 0x47, 0x54, 0xA2, 0, 0, 1, 0 }, b[7] = { 0x47, 0x58, 0xE2, 0, 0, 2, SETTINGS_XP_HELD };
-	memcpy(xp_set.otar_xp_nc[0], a, 7);
-	memcpy(xp_set.otar_xp_nc[3], b, 7);
+	xp_set.otar_xp_bits[0] = 0x80 | 0x28;	// erased; a check
+	xp_set.otar_xp_bits[1] = 0x55;		// quarters
+	xp_set.otar_xp_bits[2] = 0x01;		// slot 8 held ...
+	xp_set.otar_xp_bits[3] = 0x05;		// ... and slots 0 and 2
 	dl_text_init(&t, buf, sizeof buf);
 	debuglink_view_dmr_data(1, &t);
 	CHECK(has_line(buf, "otar.xp_code=1") && has_line(buf, "otar.xp_touch=485498") && has_line(buf, "otar.xp_expired=1"));
-	CHECK(has_line(buf, "otar.xp_tracked=2") && has_line(buf, "otar.xp_held=1") &&
-	      has_line(buf, "otar.xp_held_id=4675810"));
+	CHECK(has_line(buf, "otar.xp_held=3") && has_line(buf, "otar.xp_held_mask=261"));
 
 	xp_own.flags |= OTAR_M_REVOKED;
 	dl_text_init(&t, buf, sizeof buf);

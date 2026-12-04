@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Key expiry (docs/spec/otar.md 45). Included by ui_svc_otar.c in place, after its engine's state; not a header of its
+// Key expiry (docs/spec/otar.md 46). Included by ui_svc_otar.c in place, after its engine's state; not a header of its
 // own. A net control gives a member a limit (its roster entry's OTAR_M_XP_MASK, sent to the net). The member, out of
 // touch with its net longer than that, erases the net's keys (RADIO_OTAR_FORGET, as Leave does) and says so. The net
 // control, not hearing it that long, holds it: no rekey run's key, no catch-up, until its user approves it
@@ -29,32 +29,32 @@ static void put_and_tell(const otar_member_t *m, bool to_it);
 static uint32_t hello_jit(uint32_t own);
 static void eng_scrub(void);
 
+// A net control's slot: a member with a limit (its DMR ID, 24 bits) and its state (XS_*). heard_ms: when heard since
+// the start; until then the minutes of silence it had when the bits were saved before the start (its quarters)
+#define XS_CODE		0x07u	// its limit's code
+#define XS_HEARD	0x08u	// heard since the start (heard_ms, num)
+#define XS_HELD		0x10u	// held for approval
+#define XS_Q_SHIFT	5u	// quarters of its limit gone silent, as saved (2 bits)
+#define XS_Q		0x60u
+#define XS_KEEP		0x80u	// xp_sync: still on the roster with a limit
+typedef struct {
+	uint32_t id : 24, st : 8;
+	uint32_t heard_ms, num;	// num: the number of the message last heard (a recording played back is never newer)
+} xp_slot_t;
+
 static struct {
 	bool booted;
-	uint32_t boot_ms;	// the engine's first tick: the start, for the silence before any contact
-	uint32_t tick_at;
 	// A member: its last contact since the start (heard, heard_ms), one not yet looked at by the tick (fresh), its
 	// own limit as its roster entry says (code, cached by the codeplug's write count), its last HELLO for the limit
 	bool heard, fresh, code_ok, ka;
-	uint8_t code, code_ser;
-	uint32_t heard_ms, ka_at;
-	// A net control: each otar_xp_nc entry's limit (from the roster), and the member last heard since the start: when,
-	// and that message's number (a recording played back is never newer)
-	bool nc_ok;
-	uint8_t nc_ser;
-	struct {
-		uint8_t code;
-		bool heard;
-		uint32_t heard_ms, num;
-	} nc[XP_N];
-	// The roster's members with a limit (xp_scan), off the UI task's stack
-	struct {
-		uint32_t own;
-		uint16_t total;
-		uint8_t n;
-		uint32_t id[XP_N];
-		uint8_t code[XP_N];
-	} sc;
+	// A net control: slots made from the roster (nc_ok, at write count nc_ser), the saved bits taken (loaded), a
+	// change not saved yet (dirty)
+	bool nc_ok, loaded, dirty;
+	uint8_t code, code_ser, nc_ser, nc_n, nc_total;	// slots used; members with a limit (past XP_N counted, not kept)
+	uint32_t boot_ms;	// the engine's first tick: the start, for the silence before any contact
+	uint32_t tick_at, heard_ms, ka_at;
+	uint32_t at0;		// a net control: the minute its bits were saved before the start (otar_xp_touch then)
+	xp_slot_t nc[XP_N];
 } xp;
 
 static uint8_t xp_code(uint8_t flags) { return (uint8_t)((flags & OTAR_M_XP_MASK) >> OTAR_M_XP_SHIFT); }
@@ -65,6 +65,12 @@ static void xp_put24(uint8_t *p, uint32_t v)
 	p[0] = (uint8_t)(v >> 16);
 	p[1] = (uint8_t)(v >> 8);
 	p[2] = (uint8_t)v;
+}
+static uint32_t xp_bits(const settings_t *st) { return (uint32_t)st->otar_xp_bits[0] << 24 | xp_u24(&st->otar_xp_bits[1]); }
+static void xp_put_bits(settings_t *st, uint32_t b)
+{
+	st->otar_xp_bits[0] = (uint8_t)(b >> 24);
+	xp_put24(&st->otar_xp_bits[1], b);
 }
 
 // A clock silence may be counted by across a power-off: GPS, a net control's TIME, the backed clock seen counting
@@ -138,8 +144,9 @@ static bool xp_member_tick(const radio_view_t *v, const otar_net_t *n, uint32_t 
 	if (xp.fresh || (xp.heard && xp_clock(v))) {
 		st = settings_begin();
 		bool ch = false;
-		if (xp.fresh && (st->otar_xp_mflags & SETTINGS_XP_EXPIRED)) {
-			st->otar_xp_mflags &= (uint8_t)~SETTINGS_XP_EXPIRED;	// in touch again: a later silence erases again
+		uint32_t b = xp_bits(st);
+		if (xp.fresh && (b & SETTINGS_XP_EXPIRED)) {
+			xp_put_bits(st, b & ~SETTINGS_XP_EXPIRED);	// in touch again: a later silence erases again
 			ch = true;
 		}
 		xp.fresh = false;
@@ -154,9 +161,9 @@ static bool xp_member_tick(const radio_view_t *v, const otar_net_t *n, uint32_t 
 	if (lim == 0)
 		return false;
 	st = settings_begin();
-	uint32_t at = xp_u24(st->otar_xp_touch);
-	bool expired = (st->otar_xp_mflags & SETTINGS_XP_EXPIRED) != 0;
+	uint32_t at = xp_u24(st->otar_xp_touch), b = xp_bits(st);
 	settings_end(0u);
+	bool expired = (b & SETTINGS_XP_EXPIRED) != 0;
 	uint32_t s = xp_silent_min(v, xp.heard, xp.heard_ms, at, now);
 	// Half its limit gone on the net's channel without a word from the net (a net without a schedule, or between
 	// rekeys): it asks for the key by itself, and the answer is a contact. Off the net's channel the key check-in
@@ -174,7 +181,7 @@ static bool xp_member_tick(const radio_view_t *v, const otar_net_t *n, uint32_t 
 		return false;
 	// Past it: the net's keys erased, as Leave erases them (39), the radio still in the net; said once
 	st = settings_begin();
-	st->otar_xp_mflags |= SETTINGS_XP_EXPIRED;
+	xp_put_bits(st, xp_bits(st) | SETTINGS_XP_EXPIRED);
 	settings_end(now);
 	radio_req_otar(RADIO_OTAR_FORGET, 0);
 	eng_scrub();
@@ -187,162 +194,249 @@ static bool xp_member_tick(const radio_view_t *v, const otar_net_t *n, uint32_t 
 }
 
 // ---- A net control
+//
+// Its slots are its members with a limit in roster order, rebuilt when the codeplug changes (xp_sync). Saved per slot:
+// held, and the quarters of its limit it had gone silent (rounded down), with the minute saved and a 4-bit check of the
+// slots' order. After a restart a slot not held starts that many quarters in, plus the time off: late by under a
+// quarter of its limit, never early. Its exact time heard stays in RAM: 7 bytes of settings, not 68
 
-static bool xp_scan(const otar_member_t *m, void *ctx)
+static int xp_find(uint32_t id)
 {
-	(void)ctx;
-	uint8_t c = xp_code(m->flags);
-	if (c == 0 || m->rank != 0 || (m->flags & OTAR_M_REVOKED) || m->id == xp.sc.own)
-		return true;
-	if (xp.sc.n < XP_N) {
-		xp.sc.id[xp.sc.n] = m->id;
-		xp.sc.code[xp.sc.n++] = c;
-	}
-	xp.sc.total++;
-	return true;
-}
-
-// The roster's members with a limit, into xp.sc; their count (more than XP_N are counted, not kept)
-static uint16_t xp_roster(uint32_t own)
-{
-	memset(&xp.sc, 0, sizeof xp.sc);
-	xp.sc.own = own;
-	(void)otar_roster_each(xp_scan, NULL);
-	return xp.sc.total;
-}
-
-static int xp_slot(const settings_t *st, uint32_t id)
-{
-	for (unsigned i = 0; id != 0 && i < XP_N; i++)
-		if (xp_u24(st->otar_xp_nc[i]) == id)
+	for (unsigned i = 0; id != 0 && i < xp.nc_n; i++)
+		if (xp.nc[i].id == id)
 			return (int)i;
 	return -1;
 }
 
-// otar_xp_nc made the roster's: an entry for each member with a limit, counted from now when it is new (a limit just
-// set, or a backup net control that took over); none for a member without one any more, revoked, or gone
-static void xp_sync(const radio_view_t *v, uint32_t now)
+static bool xp_limited(const otar_member_t *m, uint32_t own)
 {
-	(void)xp_roster(v->dmr.own_id);
-	settings_t *st = settings_begin();
-	bool ch = false;
-	for (unsigned i = 0; i < XP_N; i++) {
-		uint32_t id = xp_u24(st->otar_xp_nc[i]);
-		uint8_t code = 0;
-		for (unsigned k = 0; id != 0 && k < xp.sc.n; k++)
-			if (xp.sc.id[k] == id)
-				code = xp.sc.code[k];
-		if (id != 0 && code == 0) {
-			memset(st->otar_xp_nc[i], 0, sizeof st->otar_xp_nc[i]);
-			ch = true;
+	return xp_code(m->flags) != 0 && m->rank == 0 && !(m->flags & OTAR_M_REVOKED) && m->id != own;
+}
+
+// The roster walked twice (no copy of it): first each slot still limited marked (and its code taken), the members with
+// a limit counted; then the slots put in roster order, a new member's slot made in its place
+typedef struct {
+	uint32_t own, now;
+	uint8_t p, total;
+} xp_walk_t;
+
+static bool xp_mark(const otar_member_t *m, void *ctx)
+{
+	xp_walk_t *w = ctx;
+	if (!xp_limited(m, w->own))
+		return true;
+	int i = xp_find(m->id);
+	if (i >= 0)
+		xp.nc[i].st = (xp.nc[i].st & ~XS_CODE) | XS_KEEP | xp_code(m->flags);
+	if (w->total < 255u)
+		w->total++;
+	return true;
+}
+
+static bool xp_place(const otar_member_t *m, void *ctx)
+{
+	xp_walk_t *w = ctx;
+	if (!xp_limited(m, w->own) || w->p >= XP_N)
+		return true;
+	unsigned p = w->p++;
+	int i = xp_find(m->id);
+	xp_slot_t t;
+	if (i < 0) {
+		// A new one: what holds its place goes to the first free slot after it (there is one: each kept slot is a
+		// member still to come)
+		for (unsigned k = p + 1u; xp.nc[p].id != 0 && k < XP_N; k++)
+			if (xp.nc[k].id == 0) {
+				xp.nc[k] = xp.nc[p];
+				xp.nc[p].id = 0;
+			}
+		memset(&t, 0, sizeof t);
+		t.id = m->id;
+		t.st = XS_KEEP | xp_code(m->flags);
+		if (xp.loaded) {	// a limit just set, or a take over: counted from now
+			t.st |= XS_HEARD;
+			t.heard_ms = w->now;
 		}
-		if (code == 0)
-			memset(&xp.nc[i], 0, sizeof xp.nc[i]);
-		xp.nc[i].code = code;
+		xp.nc[p] = t;
+	} else if ((unsigned)i != p) {
+		t = xp.nc[p];
+		xp.nc[p] = xp.nc[i];
+		xp.nc[i] = t;
 	}
-	for (unsigned k = 0; k < xp.sc.n; k++) {
-		if (xp_slot(st, xp.sc.id[k]) >= 0)
-			continue;
-		int f = -1;
-		for (unsigned i = 0; f < 0 && i < XP_N; i++)
-			if (xp_u24(st->otar_xp_nc[i]) == 0)
-				f = (int)i;
-		if (f < 0)
-			break;
-		uint8_t *e = st->otar_xp_nc[f];
-		xp_put24(e, xp.sc.id[k]);
-		xp_put24(e + 3, xp_clock(v) ? v->otar.now_min : 0u);
-		e[6] = 0;
-		xp.nc[f].code = xp.sc.code[k];
-		xp.nc[f].heard = true;
-		xp.nc[f].heard_ms = now;
-		xp.nc[f].num = 0;
-		ch = true;
+	return true;
+}
+
+// The slots' order check: 4 bits of their IDs in order, 0 for none
+static uint32_t xp_chk(void)
+{
+	uint32_t h = 0;
+	for (unsigned i = 0; i < xp.nc_n; i++)
+		h = (h ^ xp.nc[i].id) * 0x9E3779B1u;
+	h ^= h >> 16;
+	h ^= h >> 8;
+	h ^= h >> 4;
+	return xp.nc_n != 0 ? (h & 0xFu) | (h & 0xFu ? 0u : 1u) : 0u;
+}
+
+static void xp_sync(uint32_t own, uint32_t now)
+{
+	xp_walk_t w = { own, now, 0, 0 };
+	for (unsigned i = 0; i < XP_N; i++)
+		xp.nc[i].st &= (uint8_t)~XS_KEEP;
+	(void)otar_roster_each(xp_mark, &w);
+	for (unsigned i = 0; i < XP_N; i++)
+		if (!(xp.nc[i].st & XS_KEEP))
+			memset(&xp.nc[i], 0, sizeof xp.nc[i]);	// not limited any more, revoked or gone
+	xp.nc_n = XP_N;
+	(void)otar_roster_each(xp_place, &w);
+	xp.nc_n = w.p;
+	xp.nc_total = w.total;
+	if (!xp.loaded) {
+		// The first since the start: holds and quarters as saved, when the slots are in the order they were saved in.
+		// Otherwise a hold can't be told whose: every member with a limit held
+		settings_t *st = settings_begin();
+		uint32_t b = xp_bits(st);
+		xp.at0 = xp_u24(st->otar_xp_touch);
+		settings_end(0u);
+		bool same = ((b & SETTINGS_XP_CHK_MASK) >> SETTINGS_XP_CHK_SHIFT) == xp_chk();
+		for (unsigned i = 0; i < xp.nc_n; i++) {
+			xp_slot_t *e = &xp.nc[i];
+			uint8_t q = same ? (uint8_t)((b >> (SETTINGS_XP_Q_SHIFT + 2u * i)) & 3u) : 0u;
+			if (same ? (b & SETTINGS_XP_HELD(i)) != 0 : (b & (SETTINGS_XP_HELD(XP_N) - 1u)) != 0)
+				e->st |= XS_HELD;
+			e->st = (e->st & ~XS_Q) | (uint8_t)(q << XS_Q_SHIFT);
+			e->heard_ms = q * xp_limit_min(e->st & XS_CODE) / 4u;
+		}
+		xp.loaded = true;
 	}
-	settings_end(ch ? now : 0u);
 	xp.nc_ser = codeplug_kv_serial();
 	xp.nc_ok = true;
+	xp.dirty = true;
+}
+
+static uint32_t xp_slot_silent(const radio_view_t *v, const xp_slot_t *e, uint32_t now)
+{
+	uint32_t s = xp_silent_min(v, (e->st & XS_HEARD) != 0, e->heard_ms, xp.at0, now);
+	return (e->st & XS_HEARD) ? s : s + e->heard_ms;
+}
+
+// The bits from the slots, with the minute by a trusted clock: when they changed, or the minute moved XP_SAVE_MIN
+static void xp_save(const radio_view_t *v, uint32_t now)
+{
+	uint32_t b = xp_chk() << SETTINGS_XP_CHK_SHIFT;
+	for (unsigned i = 0; i < xp.nc_n; i++) {
+		b |= (uint32_t)((xp.nc[i].st & XS_Q) >> XS_Q_SHIFT) << (SETTINGS_XP_Q_SHIFT + 2u * i);
+		if (xp.nc[i].st & XS_HELD)
+			b |= SETTINGS_XP_HELD(i);
+	}
+	settings_t *st = settings_begin();
+	b |= xp_bits(st) & SETTINGS_XP_EXPIRED;
+	bool ch = b != xp_bits(st);
+	uint32_t was = xp_u24(st->otar_xp_touch);
+	if (ch)
+		xp_put_bits(st, b);
+	// The quarters hold at the minute saved with them: without a trusted clock none (no time off counted, late)
+	uint32_t at = xp_clock(v) ? v->otar.now_min : 0u;
+	if (ch || at >= was + XP_SAVE_MIN || at + XP_SAVE_MIN <= was) {
+		xp_put24(st->otar_xp_touch, at);
+		ch = ch || at != was;
+	}
+	settings_end(ch ? now : 0u);
+	xp.dirty = false;
 }
 
 static bool xp_nc_tick(const radio_view_t *v, uint32_t now)
 {
 	if (!xp.nc_ok || xp.nc_ser != codeplug_kv_serial())
-		xp_sync(v, now);
-	bool clk = xp_clock(v), ch = false, held = false;
-	settings_t *st = settings_begin();
-	for (unsigned i = 0; i < XP_N; i++) {
-		uint8_t *e = st->otar_xp_nc[i];
-		uint32_t lim = xp_limit_min(xp.nc[i].code);
-		if (xp_u24(e) == 0 || lim == 0)
+		xp_sync(v->dmr.own_id, now);
+	bool held = false;
+	for (unsigned i = 0; i < xp.nc_n; i++) {
+		xp_slot_t *e = &xp.nc[i];
+		uint32_t lim = xp_limit_min(e->st & XS_CODE);
+		if (lim == 0 || (e->st & XS_HELD))
 			continue;
-		if (xp.nc[i].heard && clk)
-			ch = xp_stamp(v, e + 3, xp.nc[i].heard_ms, now) || ch;
-		if (!(e[6] & SETTINGS_XP_HELD) && xp_silent_min(v, xp.nc[i].heard, xp.nc[i].heard_ms, xp_u24(e + 3), now) >= lim) {
-			e[6] |= SETTINGS_XP_HELD;	// silent past its limit: no key goes to it until approved
-			ch = held = true;
+		uint32_t s = xp_slot_silent(v, e, now);
+		uint8_t q = s >= lim ? 3u : (uint8_t)(s * 4u / lim);
+		if (s >= lim) {
+			e->st |= XS_HELD;	// silent past its limit: no key goes to it until approved
+			held = true;
+		}
+		if (q != ((e->st & XS_Q) >> XS_Q_SHIFT)) {
+			e->st = (e->st & ~XS_Q) | (uint8_t)(q << XS_Q_SHIFT);
+			xp.dirty = true;
 		}
 	}
-	settings_end(ch ? now : 0u);
+	if (held || xp.dirty || xp_clock(v))
+		xp_save(v, now);
 	return held;
 }
 
 // A member's message, its MAC checked under its entry (on_member): heard, when its number is newer than the last.
 // Silent past its limit before it, it is held first: the HELLO that ends a long silence is answered with nothing
+static void xp_start(uint32_t now);
 static void xp_heard(const radio_view_t *v, uint32_t src, uint32_t num, uint32_t now)
 {
-	settings_t *st = settings_begin();
-	int i = xp_slot(st, src);
-	bool ch = false;
-	if (i >= 0 && !(xp.nc[i].heard && num <= xp.nc[i].num)) {
-		uint8_t *e = st->otar_xp_nc[i];
-		uint32_t lim = xp_limit_min(xp.nc[i].code);
-		if (lim != 0 && !(e[6] & SETTINGS_XP_HELD) &&
-		    xp_silent_min(v, xp.nc[i].heard, xp.nc[i].heard_ms, xp_u24(e + 3), now) >= lim) {
-			e[6] |= SETTINGS_XP_HELD;
-			ch = true;
-		}
-		xp.nc[i].heard = true;
-		xp.nc[i].heard_ms = now;
-		xp.nc[i].num = num;
+	// Heard before the first tick since the start (or the codeplug's change): the slots made first, or it is lost
+	xp_start(now);
+	if (!xp.nc_ok || xp.nc_ser != codeplug_kv_serial())
+		xp_sync(v->dmr.own_id, now);
+	int i = xp_find(src);
+	if (i < 0)
+		return;
+	xp_slot_t *e = &xp.nc[i];
+	if ((e->st & XS_HEARD) && num <= e->num)
+		return;
+	uint32_t lim = xp_limit_min(e->st & XS_CODE);
+	if (lim != 0 && !(e->st & XS_HELD) && xp_slot_silent(v, e, now) >= lim) {
+		e->st |= XS_HELD;
+		xp.dirty = true;
 	}
-	settings_end(ch ? now : 0u);
+	e->st |= XS_HEARD;
+	e->heard_ms = now;
+	e->num = num;
 }
 
-// Member id held for approval here
+// Member id held for approval here. Before the saved holds are taken (the first tick), any hold saved counts for all
 static bool xp_held(uint32_t id)
 {
-	settings_t *st = settings_begin();
-	int i = xp_slot(st, id);
-	bool held = i >= 0 && (st->otar_xp_nc[i][6] & SETTINGS_XP_HELD);
-	settings_end(0u);
-	return held;
+	if (!xp.loaded) {
+		if (own_rank() == 0)
+			return false;
+		settings_t *st = settings_begin();
+		bool any = (xp_bits(st) & (SETTINGS_XP_HELD(XP_N) - 1u)) != 0;
+		settings_end(0u);
+		return any;
+	}
+	int i = xp_find(id);
+	return i >= 0 && (xp.nc[i].st & XS_HELD);
 }
 
-// Not held any more, and heard now: approved, or joined again in person (ui_svc_net_member_added)
+// Not held any more, and heard now: approved, or joined again in person (ui_svc_net_member_added). Saved at the tick
 static void xp_release(uint32_t id, uint32_t now)
 {
-	settings_t *st = settings_begin();
-	int i = xp_slot(st, id);
-	bool ch = false;
-	if (i >= 0) {
-		ch = (st->otar_xp_nc[i][6] & SETTINGS_XP_HELD) != 0;
-		st->otar_xp_nc[i][6] &= (uint8_t)~SETTINGS_XP_HELD;
-		xp.nc[i].heard = true;
-		xp.nc[i].heard_ms = now;
-		xp.nc[i].num = 0;
-	}
-	settings_end(ch ? now : 0u);
+	int i = xp_find(id);
+	if (i < 0)
+		return;
+	xp_slot_t *e = &xp.nc[i];
+	e->st = (uint8_t)((e->st & ~(XS_HELD | XS_Q)) | XS_HEARD);
+	e->heard_ms = now;
+	e->num = 0;
+	xp.dirty = true;
 }
 
 // ---- Hooks
 
 // The engine's tick, in a net: a member's silence, a net control's members'
-static bool xp_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+static void xp_start(uint32_t now)
 {
 	if (!xp.booted) {
 		xp.booted = true;
 		xp.boot_ms = now;
 	}
+}
+
+static bool xp_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+{
+	xp_start(now);
 	if ((uint32_t)(now - xp.tick_at) < XP_TICK_MS)
 		return false;
 	xp.tick_at = now;
@@ -352,10 +446,12 @@ static bool xp_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 // Joining, starting or leaving a net (otar_seen_clear): the times and holds were the old net's
 static void xp_clear(settings_t *st)
 {
+	memset(st->otar_xp_bits, 0, sizeof st->otar_xp_bits);
 	memset(st->otar_xp_touch, 0, sizeof st->otar_xp_touch);
-	st->otar_xp_mflags = 0;
-	memset(st->otar_xp_nc, 0, sizeof st->otar_xp_nc);
 	xp.heard = xp.fresh = xp.code_ok = xp.nc_ok = false;
+	xp.loaded = true;	// nothing saved to take: a slot made from here on counts from then
+	xp.nc_n = 0;
+	xp.at0 = 0;
 	memset(xp.nc, 0, sizeof xp.nc);
 }
 
@@ -375,7 +471,7 @@ uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code)
 		return UI_NET_NO_MEMBER;
 	if (xp_code(m.flags) == code)
 		return UI_NET_OK;
-	if (code != 0 && xp_code(m.flags) == 0 && xp_roster(v->dmr.own_id) >= XP_N)
+	if (code != 0 && xp_code(m.flags) == 0 && xp.nc_total >= XP_N)
 		return UI_NET_FULL;
 	m.flags = (uint8_t)((m.flags & ~OTAR_M_XP_MASK) | (code << OTAR_M_XP_SHIFT));
 	put_and_tell(&m, true);	// to every member and to it: its own entry carries its limit
@@ -397,13 +493,9 @@ bool ui_svc_net_held(uint32_t id) { return own_rank() != 0 && xp_held(id); }
 
 uint16_t ui_svc_net_held_count(void)
 {
-	if (own_rank() == 0)
-		return 0;
 	uint16_t k = 0;
-	settings_t *st = settings_begin();
-	for (unsigned i = 0; i < XP_N; i++)
-		k = (uint16_t)(k + (xp_u24(st->otar_xp_nc[i]) != 0 && (st->otar_xp_nc[i][6] & SETTINGS_XP_HELD)));
-	settings_end(0u);
+	for (unsigned i = 0; own_rank() != 0 && xp.loaded && i < xp.nc_n; i++)
+		k = (uint16_t)(k + ((xp.nc[i].st & XS_HELD) != 0));
 	return k;
 }
 

@@ -29,34 +29,24 @@
 #if CONFIG_DMR_DATA_CORE
 
 #if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
-// Key expiry (otar.md 45): this radio's own limit code from its roster entry, a member's last trusted contact (UTC
-// minute, 0 none) and whether its keys were erased for the silence; a net control's members with a limit it tracks,
-// how many are held and the first held one's ID. Its own frame: a roster entry and the loop stay off the section's
+// Key expiry (otar.md 46): this radio's own limit code from its roster entry; from the settings, the minute saved (a
+// member's last contact, a net control's save; 0 none), a member's erase mark, and a net control's holds by slot (its
+// members with a limit in roster order) as a mask and a count. Its own frame: a roster entry stays off the section's
 static void __attribute__((noinline)) otar_xp_keys(dl_text_t *t, uint32_t own)
 {
 	otar_member_t m;
 	unsigned code = otar_roster_find(own, &m) && m.rank == 0 && !(m.flags & OTAR_M_REVOKED) ?
 		(unsigned)((m.flags & OTAR_M_XP_MASK) >> OTAR_M_XP_SHIFT) : 0u;
-	unsigned tracked = 0, held = 0;
-	uint32_t held_id = 0;
 	const settings_t *s = settings_peek();
 	uint32_t touch = ((uint32_t)s->otar_xp_touch[0] << 16) | ((uint32_t)s->otar_xp_touch[1] << 8) | s->otar_xp_touch[2];
-	unsigned expired = (s->otar_xp_mflags & SETTINGS_XP_EXPIRED) != 0;
-	for (unsigned i = 0; i < SETTINGS_XP_N; i++) {
-		const uint8_t *e = s->otar_xp_nc[i];
-		uint32_t id = ((uint32_t)e[0] << 16) | ((uint32_t)e[1] << 8) | e[2];
-		if (id == 0) {
-			continue;
-		}
-		tracked++;
-		if (e[6] & SETTINGS_XP_HELD) {
-			held++;
-			held_id = held_id != 0 ? held_id : id;
-		}
-	}
+	uint32_t b = ((uint32_t)s->otar_xp_bits[0] << 24) | ((uint32_t)s->otar_xp_bits[1] << 16) |
+		((uint32_t)s->otar_xp_bits[2] << 8) | s->otar_xp_bits[3];
 	settings_peek_end();
-	dl_text(t, "otar.xp_code=%u\notar.xp_touch=%u\notar.xp_expired=%u\notar.xp_tracked=%u\notar.xp_held=%u\n"
-		"otar.xp_held_id=%u\n", code, (unsigned)touch, expired, tracked, held, (unsigned)held_id);
+	unsigned mask = (unsigned)(b & (SETTINGS_XP_HELD(SETTINGS_XP_N) - 1u)), held = 0;
+	for (unsigned k = mask; k != 0; k &= k - 1u)
+		held++;
+	dl_text(t, "otar.xp_code=%u\notar.xp_touch=%u\notar.xp_expired=%u\notar.xp_held=%u\notar.xp_held_mask=%u\n", code,
+		(unsigned)touch, (b & SETTINGS_XP_EXPIRED) != 0, held, mask);
 }
 #endif
 

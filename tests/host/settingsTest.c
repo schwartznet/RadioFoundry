@@ -1006,11 +1006,10 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, kp_hash), 616 },
 		{ offsetof(settings_t, otar_msched), 632 },	// a member's copy of the rekey schedule (otar.md 44), appended
 		{ offsetof(settings_t, tx_ext), 636 },	// TX past bands (tx-ext.md), appended
-		{ offsetof(settings_t, otar_xp_touch), 640 },	// key expiry (otar.md 45), appended
-		{ offsetof(settings_t, otar_xp_mflags), 643 },
-		{ offsetof(settings_t, otar_xp_nc), 644 },
+		{ offsetof(settings_t, otar_xp_bits), 637 },	// key expiry (otar.md 46): tx_ext's reserved bytes and one
+		{ offsetof(settings_t, otar_xp_touch), 641 },	// appended
 	};
-	CHECK(sizeof(settings_t) == 708);	// three pages of 236 at most: SETTINGS_PAGES stays 3
+	CHECK(sizeof(settings_t) == 644);	// the fork's record one page (232 bytes)
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);
