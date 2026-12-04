@@ -180,4 +180,26 @@ static void test_settings_fork_record(void)
 	}
 	CHECK(olds > 0 && news > 0);
 	CHECK(sim_flash_violations() == 0);
+
+	// 7. A set saved by a firmware whose fork record was one page (before key expiry's fields): its page 8 is read,
+	// the fields page 9 holds now are the defaults, and the set says it wasn't whole. Page 9's slot erased stands in
+	// for that firmware's save
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	fork_sample(&old, 17);
+	old.otar_xp_touch[0] = 0x31;
+	old.otar_xp_nc[0][0] = 0x42;
+	*settings_begin() = old;
+	settings_end(0);
+	CHECK(settings_flush());
+	settings_get_stats(&st);
+	memset(&sim_flash_data[map.settings_addr + st.sector * STORAGE_SECTOR + (st.slot - 3u) * 256u], 0xFF, 256);
+	boot();
+	settings_read(&s);
+	settings_get_stats(&st);
+	settings_defaults(&d);
+	const size_t p9 = SETTINGS_UP_BYTES + SETTINGS_FORK_CHUNK;
+	CHECK(st.load == SETTINGS_UPGRADED && settings_fork_migrated() == 0);
+	CHECK(memcmp(&s, &old, p9) == 0 && memcmp((uint8_t *)&s + p9, (uint8_t *)&d + p9, sizeof s - p9) == 0);
+	CHECK(s.otar_net.net_id == 0x0E95 && s.otar_xp_mflags == 0 && s.otar_xp_nc[SETTINGS_XP_N - 1u][6] == 0);
 }
