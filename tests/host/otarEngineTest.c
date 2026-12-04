@@ -8298,6 +8298,282 @@ static void test_checkin(void)
 	radio_sim = false;
 }
 
+// ===================== key expiry (otar.md 45)
+// Run for ms in steps of a minute's ticks, the outbox emptied between (a long silence fills it with nothing)
+static void run_long(uint32_t ms)
+{
+	for (uint32_t t = 0; t < ms; t += 60000u) {
+		out_n = 0;
+		run(ms - t < 60000u ? ms - t : 60000u);
+	}
+}
+static uint8_t own_entry_flags(uint32_t id)
+{
+	otar_member_t e;
+	return otar_roster_find(id, &e) ? e.flags : 0xFFu;
+}
+static int xp_expired_n(void)
+{
+	return live.otar_xp_mflags & SETTINGS_XP_EXPIRED;
+}
+// Net control 1's ROSTER with this radio's own entry and limit code: a contact (taken under its key alone, as with key
+// updates off)
+static void xp_contact(uint8_t code)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	otar_member_t e;
+	memset(&e, 0, sizeof e);
+	e.id = ENGINE_ID;
+	e.flags = (uint8_t)(code << OTAR_M_XP_SHIFT);
+	memcpy(e.pub, eng_pub, 32);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	otar_member_pack(&e, m.rec);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ROSTER, &m, buf));
+	run(1000);
+}
+
+// The member: its limit from its own entry; asks for the key by itself at half of it on the net's channel; out of touch
+// past it, the net's keys erased (FORGET) once and said; a contact ends that. Across a power-off the time off counts by
+// a trusted clock, not by a backed clock gone three years ahead; without a clock the time since the start alone
+static void test_xp_member(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	otar_member_t e;
+
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	memset(&live.otar_chan, 0, sizeof live.otar_chan);	// no net channel: on it wherever it is
+	saved = live;
+	out_n = 0;
+	run(25000 + jit(2));
+	hello_up_to_date();
+
+	// Net control 1's ROSTER with this radio's own entry, a 2 h limit: kept with its limit
+	memset(&e, 0, sizeof e);
+	e.id = ENGINE_ID;
+	e.flags = 1u << OTAR_M_XP_SHIFT;
+	memcpy(e.pub, eng_pub, 32);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	otar_member_pack(&e, m.rec);
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ROSTER, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_STORED);
+	CHECK(own_entry_flags(ENGINE_ID) == (1u << OTAR_M_XP_SHIFT));
+
+	// Half the limit without a word from the net: a HELLO of its own, answered: in touch again, nothing erased at 2 h
+	int f0 = req_forget;
+	run_long(59u * 60000u);
+	out_n = 0;
+	run(62000u + jit(2));
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	hello_up_to_date();
+	run_long(65u * 60000u);
+	CHECK(req_forget == f0 && !xp_expired_n());
+
+	// Nothing answered from here (the HELLOs go unheard): 2 h after the last answer, the keys erased and said, once
+	uint32_t ev0 = (uint32_t)ev_n;
+	run_long(56u * 60000u);
+	CHECK(req_forget == f0 + 1 && xp_expired_n());
+	CHECK(ev_n > (int)ev0 && ev_last.kind == UI_EV_NET_EXPIRED && ev_last.index == 2);
+	run_long(60u * 60000u);
+	CHECK(req_forget == f0 + 1);
+
+	// A message from the net control: in touch, the mark cleared, so a later silence erases again
+	xp_contact(1);
+	run(2000);
+	CHECK(!xp_expired_n());
+
+	// Off for 3 hours after that contact, by GPS: erased within seconds of the start
+	run(15u * 60000u);	// the contact's minute saved by the trusted clock
+	restart();
+	now_ms += 3u * 3600000u;
+	run(3000);
+	CHECK(req_forget == f0 + 2 && xp_expired_n());
+
+	// A contact; off 1 hour; the backed clock three years ahead at the start: the jump isn't taken for time off
+	xp_contact(1);
+	run(15u * 60000u);
+	CHECK(!xp_expired_n());
+	restart();
+	now_ms += 3600000u;
+	clock_rtc = true;
+	clock_ahead_min = 3 * 365 * 1440;
+	run(5000);
+	CHECK(req_forget == f0 + 2);
+	// ... and back on GPS the time off is right: an hour plus the minutes since, under the limit
+	clock_rtc = false;
+	clock_ahead_min = 0;
+	run(5000);
+	CHECK(req_forget == f0 + 2);
+
+	// No clock at the start: the time off can't be counted; the limit's 2 h since the start do it
+	xp_contact(1);
+	run(15u * 60000u);
+	restart();
+	now_ms += 5u * 3600000u;
+	no_clock = true;
+	run(5000);
+	CHECK(req_forget == f0 + 2);
+	run_long(121u * 60000u);
+	CHECK(req_forget == f0 + 3);
+	no_clock = false;
+
+	// No limit (Off): no erase however long
+	xp_contact(0);
+	CHECK(own_entry_flags(ENGINE_ID) == 0);
+	run_long(5u * 3600000u);
+	CHECK(req_forget == f0 + 3);
+}
+
+static void xp_hello(uint32_t num, uint8_t *buf)
+{
+	otar_msg_t m;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.msgnum = num;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+}
+
+// The net control: the limit sent to the member in its own entry; silent past it, held: its HELLO unanswered, the rekey
+// run's key not sent, shown held; approved, the key goes. A recorded HELLO doesn't count as heard. The hold and the time
+// heard outlast a restart; joining again in person releases it; Off forgets it
+static void test_xp_nc(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t r;
+	otar_member_t e;
+	uint32_t id;
+	uint8_t state, tries;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+
+	// Refused: this radio, an unknown code, a member not on the roster
+	CHECK(ui_svc_net_set_expiry(v_now(), ENGINE_ID, 1) == UI_NET_NO_MEMBER);
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, OTAR_XP_CODES) == UI_NET_NO_MEMBER);
+	CHECK(ui_svc_net_set_expiry(v_now(), 4699999u, 1) == UI_NET_NO_MEMBER);
+	// 2 h: the entry to the member itself, with its limit; stored here with it
+	out_n = 0;
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 1) == UI_NET_OK);
+	run(2000);
+	CHECK(own_entry_flags(PEER_ID) == (1u << OTAR_M_XP_SHIFT));
+	CHECK(last_out(&r) && r.type == OTAR_ROSTER && otar_member_unpack(r.rec, OTAR_REC_LEN, &e) && e.id == PEER_ID &&
+	      e.flags == (1u << OTAR_M_XP_SHIFT));
+	otar_msg_t m;
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	// ... and on a run to every member, its own entry with the rest
+	out_n = 0;
+	CHECK(ui_svc_net_roster_send(0) == UI_NET_OK);
+	bool own = false;
+	for (int k = 0; k < 4 && !own; k++) {
+		run(1000);
+		if (!last_out(&r) || r.type != OTAR_ROSTER)
+			continue;
+		own = otar_member_unpack(r.rec, OTAR_REC_LEN, &e) && e.id == PEER_ID && e.flags == (1u << OTAR_M_XP_SHIFT);
+		memset(&m, 0, sizeof m);
+		m.result = OTAR_ACK_STORED;
+		m.echo = r.msgnum;
+		deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	}
+	CHECK(own);
+	run(ACK_WAIT_TEST_MS);
+
+	// Heard: answered. 1 h 55 min later, still answered
+	out_n = 0;
+	xp_hello(5000, buf);
+	run(2500);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_CURRENT && !ui_svc_net_held(PEER_ID));
+	run_long(115u * 60000u);
+	out_n = 0;
+	xp_hello(5001, buf);
+	run(2500);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_CURRENT && !ui_svc_net_held(PEER_ID));
+	// Heard then: not held an hour on, past 2 h from the limit's start
+	run_long(60u * 60000u);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	// A recording of that HELLO 1 h 59 min on doesn't count as heard: held 2 h after the real one
+	run_long(59u * 60000u);
+	xp_hello(5001, buf);
+	run(2500);
+	run_long(2u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID) && ui_svc_net_held_count() == 1);
+	CHECK((ui_svc_net_member_flags(1) & UI_NET_M_HELD) || (ui_svc_net_member_flags(0) & UI_NET_M_HELD));
+	// Held: its HELLO gets nothing
+	out_n = 0;
+	xp_hello(5002, buf);
+	run(3000);
+	CHECK(sent_to(PEER_ID) == 0);
+	// A rekey run: shown held, its key not sent
+	CHECK(ui_svc_net_rekey(v_now(), 60) == UI_NET_OK);
+	run(5000);
+	CHECK(ui_svc_net_rekey_member(0, &id, &state, &tries) && id == PEER_ID && state == UI_RK_HELD);
+	CHECK(count_to(PEER_ID, OTAR_REKEY) == 0);
+	// The hold outlasts a restart
+	restart();
+	run(5000);
+	CHECK(ui_svc_net_held(PEER_ID));
+	// Approved: the run's key goes, and a HELLO is answered again
+	CHECK(ui_svc_net_approve(v_now(), 4699999u) == UI_NET_NO_MEMBER);
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK && !ui_svc_net_held(PEER_ID));
+	out_n = 0;
+	run(5000);
+	CHECK(count_to(PEER_ID, OTAR_REKEY) == 1);
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_NO_MEMBER);	// not held any more
+
+	// Heard by GPS 90 minutes on, then this radio off 40 minutes: the minute heard was saved, not held at its start
+	run_long(90u * 60000u);
+	out_n = 0;
+	xp_hello(5003, buf);
+	run(2500);
+	run(15u * 60000u);
+	restart();
+	now_ms += 40u * 60000u;
+	run(3000);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	// Heard again, then off 3 hours: held at its start
+	xp_hello(5004, buf);
+	run(2500);
+	run(15u * 60000u);
+	restart();
+	now_ms += 3u * 3600000u;
+	run(3000);
+	CHECK(ui_svc_net_held(PEER_ID));
+	// Joined again in person: released
+	ui_svc_net_member_added(PEER_ID);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	// Off: forgotten, never held
+	run(ACK_WAIT_TEST_MS);
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 0) == UI_NET_OK);
+	run(2000);
+	CHECK(own_entry_flags(PEER_ID) == 0);
+	run_long(4u * 3600000u);
+	CHECK(!ui_svc_net_held(PEER_ID) && ui_svc_net_held_count() == 0);
+	bool kept = false;	// its entry freed (12 at most)
+	for (unsigned i = 0; i < SETTINGS_XP_N; i++)
+		kept |= (((uint32_t)live.otar_xp_nc[i][0] << 16) | ((uint32_t)live.otar_xp_nc[i][1] << 8) | live.otar_xp_nc[i][2]) == PEER_ID;
+	CHECK(!kept);
+}
+
 int main(void)
 {
 	test_msgnum();
@@ -8388,6 +8664,8 @@ int main(void)
 	test_rejoin_pair_keys();
 	test_checkin();
 	test_checkin_nc();
+	test_xp_member();
+	test_xp_nc();
 	test_scrub_owed();
 	test_rekey_soak();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);

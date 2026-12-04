@@ -164,6 +164,7 @@ static void fingerprint(const otar_net_t *n)
 static void eng_view(ui_net_view_t *v);
 static uint32_t authority(void);
 static uint32_t authority_rank(uint8_t *rank);
+static bool xp_held(uint32_t id);	// key expiry (otar.md 45; ui_svc_otar_xp.h)
 
 void ui_svc_net_view(ui_net_view_t *v)
 {
@@ -427,7 +428,7 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 	uint8_t rank, fp[3];
 	if (!ui_svc_net_member(i, &id, &rank, fp))
 		return 0;
-	return net.page[i - net.page_first].flags;
+	return (uint8_t)(net.page[i - net.page_first].flags | (xp_held(id) ? UI_NET_M_HELD : 0u));
 }
 
 // ======================= Rekeying (otar.md 7, 9; phase 3) =======================
@@ -850,6 +851,8 @@ static struct {
 	} hop;
 } eng;
 
+#include "ui_svc_otar_xp.h"	// key expiry (otar.md 45)
+
 // The secrets this file keeps in RAM between messages, wiped in place: the pair keys with the last radio heard or sent
 // to, a TEK waiting to be stored (not one the housekeeping task is storing right now), and the first octets of the
 // private key the fingerprint is kept by. On Leave, on being removed from the net, when the net is gone (a wipe) and
@@ -1012,6 +1015,7 @@ static void otar_seen_clear(settings_t *st)
 	st->otar_seen = 0;
 	memset(st->otar_seen_nc, 0, sizeof st->otar_seen_nc);
 	memset(st->otar_seen_id, 0, sizeof st->otar_seen_id);
+	xp_clear(st);	// ... and the key expiry's times and holds (45)
 }
 
 void ui_svc_net_seen_clear(uint32_t now)
@@ -1108,7 +1112,9 @@ static bool take_msgnum_at(uint32_t src, uint32_t msgnum, uint32_t now, int *slo
 	*last_out = *seen;
 	if (fresh)
 		*seen = msgnum;
-	settings_end_soon(now);	// saved at the next poll, not after changes rest: a power loss loses at most that much
+	settings_end_soon(now);
+	if (fresh)
+		xp_touch(now);	// in touch with the net (45)	// saved at the next poll, not after changes rest: a power loss loses at most that much
 	return fresh;
 }
 
@@ -1770,7 +1776,7 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	otar_member_t *e = &eng.ros_e, *old = &eng.ros_d;
 	bool ok = otar_member_unpack(m->rec, OTAR_ROSTER_REC, e) && e->id != 0;
 	if (ok) {
-		e->flags &= OTAR_M_REVOKED;	// a net control's own flags are never taken from another
+		e->flags &= XP_M_SENT;	// a net control's own flags are never taken from another
 		otar_fingerprint(e->pub, eng.ack.kcv);
 	}
 	bool found = ok && otar_roster_find(e->id, old);
@@ -2620,6 +2626,8 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 {
 	if (radio_silent())
 		return;		// an answer: not under radio silence (radio-silence.md 3); the member asks again later
+	if (xp_held(src))
+		return;		// held for approval (45): no key, no catch-up, nothing said
 	int slot = hello_slot(src, m->msgnum, now);
 	if (slot < 0)
 		return;
@@ -2716,6 +2724,9 @@ void ui_svc_net_test_reset(void)
 	memset(&eng, 0, sizeof eng);
 	memset(&net, 0, sizeof net);
 	memset(&mn, 0, sizeof mn);
+#if CONFIG_OTAR_EXPIRY
+	memset(&xp, 0, sizeof xp);
+#endif
 }
 
 // A net control's numbers skipped past last, a member's last taken from it (7.6): true when they are past it now. Only
@@ -2920,9 +2931,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	bool ok = otar_open(msg, len, &a, NULL, kmac, &m) && m.net_id == n->net_id;
 	if (ack && !ok)
 		otar_note_ack(OTAR_AN_BAD_MAC, 0);
-	if (ok)
+	if (ok) {
 		kc_checked(src);
-	else if (!ack)
+		xp_heard(v, src, m.msgnum, now);	// key expiry (45): first held if silent past its limit
+	} else if (!ack)
 		kc_failed(src);
 	if (ok && m.type == OTAR_HELLO) {
 		run_proof(v, &m);
@@ -3200,10 +3212,10 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 			return true;
 		}
 	} else if (rk->now) {
-		// The too-late cancel's key, flagged now: ends once every member has it
+		// The too-late cancel's key, flagged now: ends once every member has it (but those held for approval, 45)
 		bool left = false;
 		for (uint8_t i = 0; i < rk->n; i++)
-			left |= rk->m[i].state != UI_RK_OK && rk->m[i].state != UI_RK_SYNC;
+			left |= rk->m[i].state != UI_RK_OK && rk->m[i].state != UI_RK_SYNC && rk->m[i].state != UI_RK_HELD;
 		if (!left && rk->cur == 0xFF) {
 			rk_free();
 			return true;
@@ -3236,6 +3248,15 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 	for (uint8_t i = 0; i < rk->n; i++) {
 		rk_member_t *mm = &rk->m[i];
 		if (mm->state == UI_RK_OK || mm->state == UI_RK_SYNC || (int32_t)(now - mm->due) < 0)
+			continue;
+		// Held for approval (45): not sent the key, shown so; approved, sent it at once. A cancel's WITHDRAW goes
+		bool held = !rk->cancel && xp_held(mm->id);
+		if (held != (mm->state == UI_RK_HELD)) {
+			mm->state = held ? UI_RK_HELD : UI_RK_WAIT;
+			mm->due = now;
+			return true;
+		}
+		if (held)
 			continue;
 		// Revoked since the run started (7.5): never sent the key, nor a WITHDRAW; out of the run
 		if (!member_ok(mm->id)) {
@@ -3317,8 +3338,8 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 		return false;	// a radio just revoked still gets its own entry (Removed from the net)
 	if (eng.ros.one)
 		return e->id == eng.ros.only && (d->id != eng.ros.only || eng.ros.to_it);
-	if (e->id == d->id)
-		return false;
+	if (e->id == d->id)	// ... but its own when it carries a limit (45), on every run to it
+		return (e->flags & OTAR_M_XP_MASK) != 0 && (eng.ros.only == 0 || d->id == eng.ros.only);
 	if (eng.ros.only == 0)
 		return true;
 	// A member just added: every entry but the revoked members'. Each is a message of its own, a minute and more of
@@ -3417,7 +3438,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		m->net_id = n->net_id;
 		m->rank = n->rank;
 		m->msgnum = next_msgnum(now);
-		e->flags &= OTAR_M_REVOKED;	// this radio's own flags stay here
+		e->flags &= XP_M_SENT;	// this radio's own flags stay here
 		otar_member_pack(e, m->rec);
 		otar_addr_t a = { v->dmr.own_id, d->id };
 		out_set(d->id, false, otar_roster_build(eng.out, &a, eng.kmac, m));
@@ -4842,6 +4863,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	// Off the net's channel (away_tick): the HELLO it sends by itself waits until it is back, where its net control
 	// can hear it; the user's Ask for the key goes from where the radio is (its screen says where the net is)
 	changed = hop_tick(v, &n, now) || changed;
+	changed = xp_tick(v, &n, now) || changed;	// key expiry (45)
 	bool off_chan = away_tick(v, &n, now);
 	changed = auto_req(v, &n, now) || changed;
 	// A backup net control asks the authority as a member does: until 2026-11-29 no net control said HELLO, and a
@@ -5327,6 +5349,7 @@ void ui_svc_net_member_added(uint32_t id)
 {
 	eng.fresh_id = id;	// its first HELLOs get the net's active key flagged reset (7.12)
 	eng.fresh_at = hal_millis();
+	xp_release(id, eng.fresh_at);	// joined in person: approved (45)
 	if (id == eng.zz.id && eng.zz.state != UI_ZZ_SENDING)
 		memset(&eng.zz, 0, sizeof eng.zz);
 	if (id == eng.sil.id && eng.sil.state != UI_SIL_SENDING)
