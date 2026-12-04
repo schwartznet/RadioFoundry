@@ -2185,7 +2185,8 @@ hear from it; this net has no server, so the member and the net control each kee
 **The limit.** Net control 1 sets it per member: Net > Roster > a member > Key expiry (row 9). Off (the default),
 2 h, 4 h, 6 h, 12 h, 24 h, 2 days, 7 days. The question works as Rank's: OK on the row shows the next value, Up and
 Down step it, OK sends it. Net control 1 only (as ranks: members take entry changes from the authority, 10); never a
-net control's entry. At most 9 members have a limit (`UI_NET_FULL`: "9 members have one already"): the settings stay within 3 pages of 236 bytes, as the older layouts' readers expect (`SETTINGS_PAGES`).
+net control's entry. At most 9 members have a limit (`UI_NET_FULL`: "9 members have one already"): a net control
+saves 3 bits for each (below).
 
 **On the air.** The limit is bits 4-6 of the member's roster entry flags (`OTAR_M_XP_MASK`, `otar_net.h`); a ROSTER
 now carries those bits with `OTAR_M_REVOKED` (`XP_M_SENT`), and a member keeps them. Setting it is a one-entry run
@@ -2209,9 +2210,9 @@ now and the minute of the last contact saved by one:
 | The backed clock, seen counting (`radio_aes_otar.c`) | counted up to 31 days; more is taken for a clock gone wrong (found on air 2026-12-01: three years ahead) and left out |
 | Set by hand, or none | not counted: the limit runs from the start |
 
-The minute of a contact is saved (`settings_t.otar_xp_touch`, a net control's `otar_xp_nc`) once it moved 10 minutes,
-forward by any trusted clock and back only by GPS or TIME. So a restart may count up to 10 minutes more than there
-was, never less. A clock behind the saved minute counts no time off.
+A member saves the minute of its last contact (`settings_t.otar_xp_touch`) once it moved 10 minutes, forward by any
+trusted clock and back only by GPS or TIME. So a restart may count up to 10 minutes more than there was, never less.
+A clock behind the saved minute counts no time off. A net control saves less (below).
 
 **The member.** With a limit and half of it silent, on the net's channel, key updates on, no HELLO of its own going and
 no check-in under way, it says HELLO by itself (at most every 5 minutes); the answer is a contact. A net without a
@@ -2221,14 +2222,15 @@ schedule stays in touch that way. Off the net's channel the key check-in (44) is
    keysets' keys and every key OTAR stored erased. The radio stays in the net: its key pair and roster are kept.
 2. The RAM secrets go (`eng_scrub`).
 3. A banner held until Back: "Net keys expired / Erased after 6 h out of touch. Ask your NC".
-4. `otar_xp_mflags` bit 0 is set: no second erase and no second banner, also after a restart. The next contact clears
-   it.
+4. `SETTINGS_XP_EXPIRED` is set in `otar_xp_bits`: no second erase and no second banner, also after a restart. The
+   next contact clears it.
 
 To get the key back the user asks the net control to approve, then Request rekey on the net's AES channel (39).
 
-**The net control.** It keeps up to 9 members with a limit (`otar_xp_nc`: the DMR ID, the minute last heard, held),
-made from the roster whenever the roster changes: a new limit counts from then, a member without one any more is
-forgotten. A backup net control has the limits in its roster and keeps them too once it answers. A member silent past
+**The net control.** It keeps up to 9 members with a limit in RAM (slots: the DMR ID, when heard, the last message
+number, held), made from the roster by one walk whenever the codeplug changes: a new limit counts from then, a member
+without one any more is forgotten. A member missed for want of a free slot (the slots full of members leaving) gets
+one at the next tick's walk. A backup net control has the limits in its roster and keeps them too once it answers. A member silent past
 its limit is held:
 
 | What | Held member |
@@ -2242,10 +2244,24 @@ The HELLO that ends a long silence is held first, then heard: the hold doesn't w
 (" held"), on the member's screen ("Held: needs approval"), and with no rekey running on Rekey status ("1 held for
 approval"). Net > Roster > the member > Approve keys (row 10), a held OK: it is heard as of now, and its next HELLO,
 check-in or the run's next try gets the key. Revoke stays the other answer. A member joined again in person is
-approved by that. The hold and the minute heard outlast a restart. Approving on one net control approves there only.
+approved by that. Approving on one net control approves there only.
 
-**Settings.** `otar_xp_touch`, `otar_xp_mflags` and `otar_xp_nc` ([settings-fork.md](settings-fork.md) 4), cleared
-when the radio joins, starts or leaves a net.
+**A net control's restart.** It saves, per member with a limit, at its rank by DMR ID among them: held (1 bit) and
+the quarters of its limit gone silent, rounded down (2 bits); with them a 4-bit check of those members' IDs and the
+minute by a trusted clock. They are saved when a hold or a quarter changes, and the minute every 10 minutes. After a
+restart a member not held starts that many quarters in, plus the time off since the minute saved: late by under a
+quarter of its limit (30 minutes for 2 h), never early. The exact times stay in RAM: 7 bytes of settings, not the 68
+of the first build. A member heard before the first tick builds the slots first, so its message counts.
+
+| After a restart | Holds and quarters |
+|---|---|
+| The members with a limit are those saved (the check matches) | taken: each at its rank |
+| They changed before the bits were saved (a power cut within a second or so of a limit set or removed, or a codeplug written from outside), and a hold was saved | can't be told whose: every member with a limit held |
+| They changed, no hold saved | quarters dropped: each starts at the time off alone |
+
+**Settings.** `otar_xp_bits` and `otar_xp_touch` ([settings-fork.md](settings-fork.md) 4), cleared when the radio
+joins, starts or leaves a net. `otar_xp_bits` took tx_ext's three reserved bytes (0 in every record before) and one
+more, so the fork's record stays one page: a save writes three records.
 
 **Switch.** `CONFIG_OTAR_EXPIRY` (`config/fork.mk`), on with `CONFIG_OTAR`. Off: no rows, no hooks, and a ROSTER
 carries `OTAR_M_REVOKED` alone. The code is `core/ui/ui_svc_otar_xp.h`, included by the engine; the engine has one-line
@@ -2254,27 +2270,56 @@ hooks.
 **Not covered.** A held member's HELLO gets no answer, so its screen says it is still asking; it isn't told why. A
 member that missed its own entry learns its limit at the next Send roster; until then only the net control's hold
 applies. A member whose key updates were off before its limit passed still has the erase (FORGET erases marked keys
-either way).
+either way). A net control's restart rounds a member's silence down to a quarter of its limit (above).
 
 Tests: `otarEngineTest`: `test_xp_member` (the own entry kept with its limit; the HELLO at half the limit, answered,
 nothing erased; unanswered, the erase at 2 h, said once; a contact clears the mark; 3 hours off by GPS, erased at the
 start; a backed clock three years ahead counts no time off, GPS then right; no clock, the 2 h counted from the start;
-Off, nothing) and `test_xp_nc` (refusals; the entry with its limit to the member, and its own entry on a run to every
+Off, nothing), `test_xp_nc` (refusals; the entry with its limit to the member, and its own entry on a run to every
 member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO unanswered, held in the rekey run and
-sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start; joined again,
-released; Off, never held). Each check fails with its line of the engine taken out or changed (20 changes tried).
+sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start, and its HELLO in the
+first tick held first; joined again, released; heard every 20 minutes for 3 hours, then off 10: not held; 1 h 40 min
+silent then off 5 minutes: not held 10 minutes on, held by 26; a hold saved for an empty rank: nobody held; the check
+changed with a hold saved: held, before the first tick too; heard just after a restart: not held for the time off;
+Off: its bits freed; set again: counted from then; no trusted clock: held, saved with no minute, held after a
+restart) and `test_xp_order` (three members with a limit set out of ID order: each hold stays its member's across a
+restart, also after the lowest ID's limit is removed). Of 22 changes to the net control's code, the tests catch 18.
+Not caught: the minute saved without a trusted clock (the simulator has no minute then), slots taken again after
+leaving and starting a net, the check never 0, and the next tick's walk for a member missed with all 9 slots full.
 `uiFlowTest`: Key expiry's question, stepping and value, a held member on Roster, its screen and Rekey status, Approve
-held and not held, and the member's banner. `settingsTest`: a set from a firmware with a one-page fork record loads,
-the expiry fields at their defaults.
+held and not held, and the member's banner. `settingsTest`: the offsets; a fork record from before (228 bytes) reads
+key expiry's bytes as none.
 
 The debug link's `dmr_data_stats` section shows it, since a member's screen doesn't (the `dmr_data` section is full):
 
 | Key | Value |
 | --- | --- |
 | `otar.xp_code` | this radio's limit code from its own roster entry (0 Off; 1-7 are 2, 4, 6, 12, 24, 48, 168 h). 0 for a net control or a revoked entry |
-| `otar.xp_touch` | a member's last contact with its net by a trusted clock: UTC minutes since 2026-01-01, 0 none |
+| `otar.xp_touch` | `otar_xp_touch`: a member's last contact, a net control's last save (UTC minutes since 2026-01-01, 0 none) |
 | `otar.xp_expired` | 1 once a member's keys were erased for the silence, until its next contact |
-| `otar.xp_tracked` | a net control: members with a limit it tracks |
-| `otar.xp_held` / `otar.xp_held_id` | a net control: members held for approval, and the first one's DMR ID (0 none) |
+| `otar.xp_held` / `otar.xp_held_mask` | a net control: members held for approval as saved, and the mask by rank (bit r: the member with the r-th lowest ID among those with a limit) |
 
 `debuglinkDmrDataTest` checks each.
+
+**Cost** (an `hrc7000` board's Off Grid build: `csky-elf-size`, `nm -S`, `make stack-check`):
+
+| | feat/otar 89620362a | First build 9d6f84a68 | Now | Now, switch off |
+|---|---|---|---|---|
+| Flash (FLASH line) | 747,516 B | 751,404 B (+3,888) | 751,560 B (+4,044) | 747,612 B (+96) |
+| Static RAM (RAM line) | 174,552 B | 174,960 B (+408) | 174,728 B (+176) | 174,568 B (+16) |
+| `settings_t` (held 4 times: live, saved, save_copy, st_copy) | 640 B | 708 B | 644 B | 644 B |
+| `xp` | | 196 B | 156 B | |
+| `nm_xp` | | 1 B | 1 B | |
+| ui task stack, deepest / free | 1524 / 344 B | 1592 / 276 B | 1528 / 340 B | 1528 / 340 B |
+| Records a settings save writes | 3 | 4 | 3 | 3 |
+
+The ui task's deepest path copies a whole `settings_t` onto its stack (`ui_svc_satellite_selected` > `settings_read`),
+so each settings byte costs five. Of the flash, about 300 bytes are the debug link keys (9d6f84a68 has them; ab2eaec32
+before them was 751,100 B). Choices: the slots' state bytes sit in their own 9-byte array, not a 24-bit bit field
+(104 bytes of flash for 8 of RAM); 16-byte slots would save 164 bytes of flash more for 24 bytes of RAM. Ordering the
+slots by roster position cost 580 bytes of flash and was dropped for the rank by ID.
+
+Cycles (from the code, not measured): a net control's tick, once a second, steps its 9 slots (two divisions each);
+every 10 minutes and on a change it works out the bits (81 comparisons for the ranks, the check) under the settings
+lock; on a codeplug change it walks the roster once. The first build took the settings lock and stepped 9 saved
+entries every second. A member's tick is as before.
