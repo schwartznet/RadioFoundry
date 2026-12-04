@@ -85,25 +85,4 @@ bool otar_zone_open(uint8_t *buf, int len, const otar_addr_t *a, const uint8_t k
 	return true;
 }
 
-int otar_zseg_count(int len)
-{
-	return zsFragmentCount(len);
-}
-
-int otar_zseg_header(uint8_t transfer, int len, int i, uint8_t out[OTAR_ZSEG_HDR], int *offset)
-{
-	out[0] = 'O';
-	out[1] = OTAR_VERSION;
-	out[2] = OTAR_ZSEG;
-	return zsFragmentHeader(transfer, len, i, &out[OTAR_ZSEG_PRE], offset);
-}
-
-bool otar_zseg_parse(const uint8_t *msg, int len, zsMessage_t *m)
-{
-	memset(m, 0, sizeof *m);
-	if (msg == NULL || len <= (int)OTAR_ZSEG_HDR || msg[0] != 'O' || msg[1] != OTAR_VERSION || msg[2] != OTAR_ZSEG)
-		return false;
-	return zsParseMessage(&msg[OTAR_ZSEG_PRE], len - (int)OTAR_ZSEG_PRE, m) && m->type == ZS_MSG_FRAGMENT;
-}
-
 #endif	// CONFIG_ZONE_SHARE

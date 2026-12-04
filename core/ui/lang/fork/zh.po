@@ -109,6 +109,51 @@ msgctxt "NET_AWAY"
 msgid "The net is on "
 msgstr "网络在 "
 
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_TITLE"
+msgid "Net zone "
+msgstr "网络区域 "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_UPDATED"
+msgid "Updated, "
+msgstr "已更新, "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_ADDED"
+msgid "Added, "
+msgstr "已添加, "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_FAILED"
+msgid "Net zone not saved"
+msgstr "网络区域未保存"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_FAILED_WHY"
+msgid "No room: the net control sends it again"
+msgstr "空间不足：NC 会重发"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_SENT_TITLE"
+msgid "Zone "
+msgstr "区域 "
+
+#: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_OF"
+msgid " of "
+msgstr " / "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_SENT_HAVE"
+msgid " have it"
+msgstr " 已收到"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_SENT_OWED"
+msgid " owed"
+msgstr " 待发"
+
 #: core/ui/ui_app_key_silence.h core/ui/ui_menus_net.c
 msgctxt "NET_SET_BY_NET"
 msgid "Set by the net"
@@ -1185,11 +1230,6 @@ msgid "Change over to key "
 msgstr "切换到密钥 "
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_REKEY_OF"
-msgid " of "
-msgstr " / "
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_REKEY_HAVE_IT"
 msgid " have it"
 msgstr " 已收到"
@@ -2143,6 +2183,61 @@ msgstr "尚未检查"
 msgctxt "NET_MEMBERS_TITLE"
 msgid "Roster"
 msgstr "名单"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ALL"
+msgid "Sending to every member"
+msgstr "正在发送给所有电台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ONE"
+msgid "Sending to the member"
+msgstr "正在发送给该电台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENT_NET"
+msgid "Sent to the net, encrypted"
+msgstr "已加密发送到网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENT_ONE"
+msgid "Sent, encrypted"
+msgstr "已加密发送"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_BUSY"
+msgid "Still sending a zone"
+msgstr "仍在发送区域"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_NO_KEY"
+msgid "No net key on this radio yet"
+msgstr "本机尚无网络密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ROW_ALL"
+msgid "Every member"
+msgstr "所有电台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ROW_ONE"
+msgid "One member"
+msgstr "一个电台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ROW_CLEAR"
+msgid "A contact or ID (clear)"
+msgstr "联系人或ID（明文）"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_TITLE"
+msgid "Send to the net"
+msgstr "发送到网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_PICK_HINT"
+msgid "OK send  Back"
+msgstr "OK 发送  返回"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NK_TITLE"

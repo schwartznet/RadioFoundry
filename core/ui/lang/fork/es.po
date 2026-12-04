@@ -107,6 +107,51 @@ msgctxt "NET_AWAY"
 msgid "The net is on "
 msgstr "La red está en "
 
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_TITLE"
+msgid "Net zone "
+msgstr "Zona de la red "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_UPDATED"
+msgid "Updated, "
+msgstr "Actualizada, "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_ADDED"
+msgid "Added, "
+msgstr "Añadida, "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_FAILED"
+msgid "Net zone not saved"
+msgstr "Zona de la red no guardada"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_BANNER_FAILED_WHY"
+msgid "No room: the net control sends it again"
+msgstr "Sin espacio: el control la reenviará"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_SENT_TITLE"
+msgid "Zone "
+msgstr "Zona "
+
+#: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_OF"
+msgid " of "
+msgstr " de "
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_SENT_HAVE"
+msgid " have it"
+msgstr " la tienen"
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NZ_SENT_OWED"
+msgid " owed"
+msgstr " pendientes"
+
 #: core/ui/ui_app_key_silence.h core/ui/ui_menus_net.c
 msgctxt "NET_SET_BY_NET"
 msgid "Set by the net"
@@ -1183,11 +1228,6 @@ msgid "Change over to key "
 msgstr "¿Conmutar a la clave "
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_REKEY_OF"
-msgid " of "
-msgstr " de "
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_REKEY_HAVE_IT"
 msgid " have it"
 msgstr " la tienen"
@@ -2141,6 +2181,61 @@ msgstr "Nada comprobado aún"
 msgctxt "NET_MEMBERS_TITLE"
 msgid "Roster"
 msgstr "Lista de red"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ALL"
+msgid "Sending to every member"
+msgstr "Enviando a todos los miembros"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENDING_ONE"
+msgid "Sending to the member"
+msgstr "Enviando al miembro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENT_NET"
+msgid "Sent to the net, encrypted"
+msgstr "Enviada a la red, cifrada"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_SENT_ONE"
+msgid "Sent, encrypted"
+msgstr "Enviada, cifrada"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_BUSY"
+msgid "Still sending a zone"
+msgstr "Aún enviando una zona"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_NO_KEY"
+msgid "No net key on this radio yet"
+msgstr "Aún sin clave de la red"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ROW_ALL"
+msgid "Every member"
+msgstr "Todos los miembros"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ROW_ONE"
+msgid "One member"
+msgstr "Un miembro"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_ROW_CLEAR"
+msgid "A contact or ID (clear)"
+msgstr "Contacto o ID (en claro)"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_TITLE"
+msgid "Send to the net"
+msgstr "Enviar a la red"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NZ_PICK_HINT"
+msgid "OK send  Back"
+msgstr "OK enviar  Atrás"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NK_TITLE"

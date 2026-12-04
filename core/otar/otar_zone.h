@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include "otar/otar_msg.h"
 #include "dmr/zoneShare.h"
 
@@ -40,12 +41,29 @@ bool otar_zone_peek(const uint8_t *buf, int len, otar_zone_t *z);
 bool otar_zone_open(uint8_t *buf, int len, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], otar_zone_t *z);
 
 // ZSEG: the headers of segment i of a ZONE of len octets in transfer `transfer` into out (OTAR_ZSEG_HDR octets); its
-// chunk's offset in *offset and length returned (0: no such segment)
-int otar_zseg_header(uint8_t transfer, int len, int i, uint8_t out[OTAR_ZSEG_HDR], int *offset);
+// chunk's offset in *offset and length returned (0: no such segment). Inline: the transport (otar_svc.c) uses them,
+// and builds without OTAR's cryptography link it
+static inline int otar_zseg_header(uint8_t transfer, int len, int i, uint8_t out[OTAR_ZSEG_HDR], int *offset)
+{
+	out[0] = 'O';
+	out[1] = OTAR_VERSION;
+	out[2] = OTAR_ZSEG;
+	return zsFragmentHeader(transfer, len, i, &out[OTAR_ZSEG_PRE], offset);
+}
 // How many segments a ZONE of len octets goes in (0: too long or empty)
-int otar_zseg_count(int len);
+static inline int otar_zseg_count(int len)
+{
+	return zsFragmentCount(len);
+}
 // A ZSEG received, as zone sharing's fragment message for zsAssemble: false when it isn't a ZSEG of this version or
 // its fragment fields are out of range
-bool otar_zseg_parse(const uint8_t *msg, int len, zsMessage_t *m);
+static inline bool otar_zseg_parse(const uint8_t *msg, int len, zsMessage_t *m)
+{
+	if (msg == NULL || len <= (int)OTAR_ZSEG_HDR || msg[0] != 'O' || msg[1] != OTAR_VERSION || msg[2] != OTAR_ZSEG) {
+		m->type = 0;
+		return false;
+	}
+	return zsParseMessage(&msg[OTAR_ZSEG_PRE], len - (int)OTAR_ZSEG_PRE, m) && m->type == ZS_MSG_FRAGMENT;
+}
 
 #endif
