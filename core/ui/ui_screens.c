@@ -1257,6 +1257,16 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 	char buf[40], fit[40];
 	sbuf_t b;
 
+	// The encryption badge (AES256 / BP8 / BP16 / NO KEY) rides the zone line when Home has one, so the channel
+	// name line below keeps its full width (channel-modes.md). Computed once here; drawn on the zone line, or with
+	// no zone line (narrow boards) on the name line as before.
+	const char *badge = enc_badge_text(v);
+	bool no_key = ui_home_no_key(v);
+	int badge_w = badge != NULL ? gfx_text_width(L->small, badge) + 4 : 0;
+	bool badge_on_zone = false;
+	home_badge_drawn = false;
+	home_lock_drawn = false;
+
 	if (L->zone_y >= 0) {
 		// Zone (or VFO and its step) left, position in the zone right
 		char right[16];
@@ -1293,7 +1303,16 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		}
 		if (rw)
 			gfx_text(L->small, w - rw, L->zone_y, right, ui_col.dim);
-		gfx_text_fit(L->small, left, w - rw - L->small->w, fit, sizeof fit);
+		int name_w = w - rw - L->small->w;	// the room left of the position for the zone name
+		if (badge != NULL && !v->vfo && badge_w + L->small->w < name_w) {
+			// right-aligned just left of the position; the zone name shortens to fit the rest
+			draw_enc_badge(L->small, name_w - badge_w, L->zone_y + L->small->ascent, badge,
+				       no_key ? ui_col.warn : ui_col.priv);
+			badge_on_zone = true;
+			home_badge_drawn = true;
+			name_w -= badge_w + L->small->w;
+		}
+		gfx_text_fit(L->small, left, name_w, fit, sizeof fit);
 		gfx_text(L->small, 0, L->zone_y, fit, v->vfo ? ui_col.warn : ui_col.fg);
 	}
 
@@ -1325,19 +1344,18 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 	int avail = w - x;
 	if (v->temporary)
 		avail -= L->medium->w;
-	// An encrypted channel: its type in a reverse badge at the right end (AES256, BP8, BP16), or a padlock where the
-	// badge would squeeze the name below the small font; the medium font's height either way
-	const char *badge = enc_badge_text(v);
-	bool no_key = ui_home_no_key(v);
-	bool lock = badge != NULL && !no_key;	// no padlock without a key: the chips line says "No key" instead
+	// The badge usually rode the zone line above (badge_on_zone), leaving the name its full width. With no zone
+	// line it goes here instead: its type in a reverse badge at the right end (AES256, BP8, BP16), or a padlock
+	// where the badge would squeeze the name below the small font; the medium font's height either way
+	bool lock = badge != NULL && !no_key && !badge_on_zone;	// no padlock without a key: chips line says "No key"
 	int lock_h = L->medium->ascent;
-	int badge_w = badge != NULL ? gfx_text_width(L->small, badge) + 4 : 0;
-	home_badge_drawn = false;
-	if (badge != NULL && gfx_text_width(L->small, v->ch.name) <= avail - badge_w - L->medium->w / 2) {
-		avail -= badge_w + L->medium->w / 2;
-		home_badge_drawn = true;
-	} else if (lock) {
-		avail -= padlock_width(lock_h) + L->medium->w / 2;
+	if (!badge_on_zone) {
+		if (badge != NULL && gfx_text_width(L->small, v->ch.name) <= avail - badge_w - L->medium->w / 2) {
+			avail -= badge_w + L->medium->w / 2;
+			home_badge_drawn = true;
+		} else if (lock) {
+			avail -= padlock_width(lock_h) + L->medium->w / 2;
+		}
 	}
 	const font_t *nf = L->large;
 	if (gfx_text_width(nf, v->ch.name) > avail)
@@ -1346,10 +1364,12 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		nf = L->small;
 	gfx_text_fit(nf, v->ch.name, avail, fit, sizeof fit);
 	x = gfx_text(nf, x, nf == L->large ? y : base - nf->ascent, fit, ui_col.fg);
-	if (home_badge_drawn)
-		draw_enc_badge(L->small, w - badge_w, base, badge, no_key ? ui_col.warn : ui_col.priv);	// right aligned
-	else if (lock)
-		draw_padlock(w - padlock_width(lock_h), base - lock_h, lock_h, ui_col.priv);
+	if (!badge_on_zone) {
+		if (home_badge_drawn)
+			draw_enc_badge(L->small, w - badge_w, base, badge, no_key ? ui_col.warn : ui_col.priv);	// right aligned
+		else if (lock)
+			draw_padlock(w - padlock_width(lock_h), base - lock_h, lock_h, ui_col.priv);
+	}
 	home_lock_drawn = lock && !home_badge_drawn;
 	if (v->temporary)
 		gfx_text(L->medium, x, base - L->medium->ascent, GLYPH_DOT, ui_col.warn);
