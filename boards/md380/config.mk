@@ -5,6 +5,8 @@
 # 160x128 display. The case edge crowds the top row and the two left columns (seen on the radio, 2026-10-16);
 # right and bottom are close but usable (hardware-md380.md 7). The fault trace, the large font and LTO follow the
 # platform (platform/stm32f4/config.mk)
+# Fork: English-only, as the other fork boards (the user's rule for the fork)
+CONFIG_LANG_ES ?= n
 CONFIG_DISPLAY_INSET ?= 0
 CONFIG_DISPLAY_INSET_TOP ?= 1
 CONFIG_DISPLAY_INSET_LEFT ?= 2

@@ -7,6 +7,8 @@
 # The host link runs on the programming cable's UART0; USB, PPP and TCP_CONNS follow the platform
 # (platform/hrc7000/config.mk)
 # The vibration motor on PTB24 (Settings > Sound > Vibrate)
+# Fork: English-only, as the other fork boards (the user's rule for the fork)
+CONFIG_LANG_ES ?= n
 CONFIG_VIBRATE ?= y
 # 128x64 monochrome: no room for the large font, and no colors to set
 CONFIG_FONT_XL ?= n

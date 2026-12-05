@@ -1520,7 +1520,9 @@ static bool bcl_busy(const radio_sm_t *sm)
 	if (sm->view.ch.mode != RADIO_MODE_FM || sm->set.bcl == RADIO_BCL_OFF) {
 		return false;
 	}
-	bool carrier = sm->view.state == RS_RX || carrier_heard(sm, sm->view.noise);
+	// An open squelch is a carrier whatever the last reading (it holds above the line it opens at, and through a
+	// voice peak). Level 0 is always open, so there the reading decides alone
+	bool carrier = (sm->view.state == RS_RX && sm->view.squelch != 0) || carrier_heard(sm, sm->view.noise);
 	if (sm->set.bcl == RADIO_BCL_CARRIER) {
 		return carrier;
 	}
@@ -7108,9 +7110,9 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 	}
 #endif
 	bool was_rx = sm->view.state == RS_RX;
+	uint8_t reason = tx_check(sm);	// before the reception ends: busy channel lockout asks if the squelch is open
 	end_reception(sm, now_ms);
 
-	uint8_t reason = tx_check(sm);
 	if (reason != TXDENY_NONE) {
 		if (reason == TXDENY_INHIBIT && !sm->set.tx_inhibit) {
 			tx_limit_refused(sm->view.ch.tx_hz);	// counted here: tx_check is also a plain test elsewhere
@@ -7847,7 +7849,7 @@ static void apply_prefs(radio_sm_t *sm, const settings_t *st)
 #if CONFIG_DMR_PRIVACY
 	// The privacy key in use, kept in the settings (slot 1 for now; per-channel choice: codeplug-native.md)
 	uint8_t slot = st->privacy_active;
-	if (slot >= 1 && slot <= SETTINGS_PRIVACY_KEYS && st->privacy_type[slot - 1] < DMR_PRIVACY_NUM_TYPES &&
+	if (CONFIG_RADIO_BP && slot >= 1 && slot <= SETTINGS_PRIVACY_KEYS && st->privacy_type[slot - 1] < DMR_PRIVACY_NUM_TYPES &&
 	    st->privacy_type[slot - 1] != DMR_PRIVACY_OFF &&
 	    dmrPrivacyKeyIsValid(st->privacy_type[slot - 1], (uint16_t)st->privacy_key[slot - 1])) {
 		sm->privacy_type = st->privacy_type[slot - 1];
@@ -9417,6 +9419,8 @@ static void dmr_privacy_request(radio_sm_t *sm, const radio_req_t *req)
 	if (type >= DMR_PRIVACY_NUM_TYPES || (type != DMR_PRIVACY_OFF && !dmrPrivacyKeyIsValid(type, key))) {
 		return;
 	}
+	if (!CONFIG_RADIO_BP && type != DMR_PRIVACY_OFF)	// no radio-wide key on this build (fork.mk)
+		return;
 	sm->privacy_type = type;
 	sm->privacy_key = type != DMR_PRIVACY_OFF ? key : 0;
 	if (sm->dmr_running) {
@@ -9634,7 +9638,8 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 	case RREQ_OTAR:
 		// Never in the middle of an over: the keys change between overs (otar.md 8), so a request then is held and made
 		// once the over has ended (radio_aes_poll). The clock may be set any time
-		if ((busy || sm->ptt) && req->arg != RADIO_OTAR_CLOCK && req->arg != RADIO_OTAR_TIME) {
+		if ((busy || sm->ptt) && req->arg != RADIO_OTAR_CLOCK && req->arg != RADIO_OTAR_TIME &&
+		    req->arg != RADIO_OTAR_GPS_TIME) {
 			radio_aes_otar_defer((uint8_t)req->arg, req->arg2);
 			break;
 		}

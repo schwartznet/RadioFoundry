@@ -9,6 +9,10 @@
 CONFIG_DISPLAY_INSET ?= 0
 CONFIG_DISPLAY_INSET_TOP ?= 1
 CONFIG_DISPLAY_INSET_LEFT ?= 2
+# Fork: no Spanish on the MD-UV380 (the user's English-only rule for the fork, as on the DM-32). The board still had it
+# on by oversight; with Spanish the default image overflowed flash by 3,668 B and did not link. Off frees about 34 KB,
+# restoring headroom and making the key features' flash arithmetic above comfortable again (measured 2026-12-03).
+CONFIG_LANG_ES ?= n
 # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
 # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
 CONFIG_APRS_IGATE ?= n

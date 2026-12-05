@@ -6,6 +6,8 @@
 # 160x120 display. The fault trace, the large font and LTO follow the platform (platform/stm32f4/config.mk)
 # Safe area: the lens hides about 5 px left and right (bench, 2026-10-09). Top and bottom are 0: the 5 px there were
 # dead space on the radio (owner, 2026-10-11). Left and right stay 5 until checked on the radio the same way
+# Fork: English-only, as the other fork boards (the user's rule for the fork)
+CONFIG_LANG_ES ?= n
 CONFIG_DISPLAY_INSET ?= 5
 CONFIG_DISPLAY_INSET_TOP ?= 0
 CONFIG_DISPLAY_INSET_BOTTOM ?= 0

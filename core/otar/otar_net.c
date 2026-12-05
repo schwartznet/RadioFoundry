@@ -10,6 +10,8 @@
 
 #define ROSTER_LO	CODEPLUG_KEY_OTAR_ROSTER
 #define ROSTER_HI	((uint16_t)(CODEPLUG_KEY_OTAR_ROSTER + OTAR_ROSTER_MAX - 1u))
+#define NAME_LO		CODEPLUG_KEY_OTAR_NAME
+#define NAME_HI		((uint16_t)(CODEPLUG_KEY_OTAR_NAME + OTAR_ROSTER_MAX - 1u))
 
 void otar_member_pack(const otar_member_t *m, uint8_t rec[OTAR_REC_LEN])
 {
@@ -114,23 +116,98 @@ bool otar_roster_put(const otar_member_t *m)
 	return codeplug_kv_set(k, rec, sizeof rec);
 }
 
-bool otar_roster_clear(void)
+// Every record in lo..hi removed, one at a time: a roster is at most 64 small records
+static bool clear_range(uint16_t lo, uint16_t hi)
 {
-	static const uint16_t range[] = { ROSTER_LO, ROSTER_HI };
 	codeplug_kv_cursor_t c;
 	uint16_t k;
-	bool ok = true;
-	// One record at a time: a roster is at most 64 small records
 	for (;;) {
-		codeplug_kv_begin(&c, range[0], range[1]);
+		codeplug_kv_begin(&c, lo, hi);
 		if (codeplug_kv_next(&c, &k, NULL, 0) < 0)
-			break;
-		if (!codeplug_kv_remove(k)) {
-			ok = false;
-			break;
+			return true;
+		if (!codeplug_kv_remove(k))
+			return false;
+	}
+}
+
+bool otar_roster_clear(void)
+{
+	// The names go with the roster they name (otar.md 45): a next net's member of the same DMR ID starts unnamed
+	return clear_range(ROSTER_LO, ROSTER_HI) && clear_range(NAME_LO, NAME_HI);
+}
+
+bool otar_name_ok(const char *name)
+{
+	size_t n = strlen(name);
+	if (n > OTAR_NAME_LEN || (n != 0 && (name[0] == ' ' || name[n - 1] == ' ')))
+		return false;
+	for (size_t i = 0; i < n; i++)
+		if (!otar_name_char((uint8_t)name[i]))
+			return false;
+	return true;
+}
+
+// The name record of this DMR ID (its key, else 0, and its name into out when out isn't NULL); *free_key the first
+// key without a record (0: none)
+static uint16_t name_key_of(uint32_t id, uint16_t *free_key, char *out, int *len)
+{
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	bool used[OTAR_ROSTER_MAX];
+	codeplug_kv_cursor_t c;
+	uint16_t k, hit = 0;
+	int n;
+	memset(used, 0, sizeof used);
+	codeplug_kv_begin(&c, NAME_LO, NAME_HI);
+	while ((n = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		used[k - NAME_LO] = true;
+		if (hit != 0 || n < 3 || n > (int)OTAR_NAME_REC_MAX)
+			continue;
+		uint32_t rid = ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2];
+		if (rid != id)
+			continue;
+		hit = k;
+		if (out != NULL) {
+			memcpy(out, &rec[3], (size_t)(n - 3));
+			out[n - 3] = 0;
+			if (!otar_name_ok(out))	// a damaged or foreign record: no name, the DMR ID shown
+				out[0] = 0;
+			*len = (int)strlen(out);
 		}
 	}
-	return ok;
+	if (free_key != NULL) {
+		*free_key = 0;
+		for (uint16_t i = 0; i < OTAR_ROSTER_MAX && *free_key == 0; i++)
+			if (!used[i])
+				*free_key = (uint16_t)(NAME_LO + i);
+	}
+	return hit;
+}
+
+int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1])
+{
+	int len = -1;
+	out[0] = 0;
+	if (name_key_of(id, NULL, out, &len) == 0)
+		return -1;
+	return len;
+}
+
+bool otar_name_put(uint32_t id, const char *name)
+{
+	if (id == 0 || id > CODEPLUG_DMR_ID_MAX || !otar_name_ok(name))
+		return false;
+	uint16_t free_key, k = name_key_of(id, &free_key, NULL, NULL);
+	if (k == 0)
+		k = free_key;
+	if (k == 0)
+		return false;
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	size_t n = strlen(name);
+	rec[0] = (uint8_t)(id >> 16);
+	rec[1] = (uint8_t)(id >> 8);
+	rec[2] = (uint8_t)id;
+	memcpy(&rec[3], name, n);
+	return codeplug_kv_set(k, rec, (uint16_t)(3u + n));
 }
 
 bool otar_roster_join(const otar_member_t *nc)

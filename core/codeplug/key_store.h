@@ -67,6 +67,12 @@ int key_store_identity(uint8_t system, uint8_t *out, uint8_t cap);
 // (replacing a record of that system, algorithm and key ID, else the first free one). Writes flash: the housekeeping
 // task's (a storage job). KEY_PUT_*; with KEY_PUT_STORED the stored key's check value in kcv
 uint8_t key_store_put(const key_put_t *p, uint8_t kcv[KCV_LEN]);
+// Store traffic key p into system number `system` (Privacy > Generate a key, group-key-fill.md 8.2), not the system its
+// identity names: a type with several systems of no identity (type 6) has no other way to say which. p's type must be
+// the system's. In a DMR AES system a key of another algorithm under the same key ID is removed once p's is stored.
+// KEY_PUT_*; with KEY_PUT_STORED the check value in kcv and the record's key in *record (when not NULL). Housekeeping
+// task, as key_store_put
+uint8_t key_store_put_to(const key_put_t *p, uint8_t system, uint8_t kcv[KCV_LEN], uint16_t *record);
 #else
 static inline uint16_t key_store_count(void) { return 0; }
 static inline uint16_t key_store_window(uint16_t first, key_entry_t *out, uint16_t max, uint16_t *total)

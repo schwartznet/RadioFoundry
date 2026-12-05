@@ -3,13 +3,20 @@
 // The fork's rows of Settings > Privacy (key check, key fill, OTAR, emergency wipe, key PIN, radio silence),
 // at the end of ui_menus.c's s_privacy[] table, which includes this file inside the table. Not a header of its own
 
-#if CONFIG_KEY_CHECK
-	// the key's check value (key-check.md): compared with another radio's, it says both hold the same key
+#if CONFIG_KEY_CHECK && CONFIG_RADIO_BP
+	// the radio-wide key's check value (key-check.md); every stored key's is in Stored keys, so not without the
+	// radio-wide key (CONFIG_RADIO_BP): compared with another radio's, it says both hold the same key
 	ACTION(TRN(SET_LABEL_PRIVACY_KEY_CHECK, "Key check"), "privacy kcv check value compare", SA_KEY_CHECK),
 #endif
 #if KEY_STORE
 	// every stored key with its check value: the privacy slots and the systems' traffic keys
 	ACTION(TRN(SET_LABEL_PRIVACY_KEYS, "Stored keys"), "privacy encryption traffic keys kcv list", SA_KEYS),
+#endif
+#if CONFIG_GROUP_KEY_FILL
+	// a new key of a type picked, from the randomness pool, not tied to a channel (group-key-fill.md 8.2). Right after
+	// Stored keys, so the rows below keep their order
+	ACTION(TRN(SET_LABEL_PRIVACY_KEY_GEN, "Generate a key"), "privacy new random key aes arc4 basic privacy scrambler",
+	       SA_KEY_GEN),
 #endif
 #if CONFIG_ZEROIZE
 	// The emergency wipe (zeroize.md 3): the code typed on Home or while locked, what it erases, the confirmation

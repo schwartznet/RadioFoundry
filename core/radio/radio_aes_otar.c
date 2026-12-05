@@ -19,13 +19,14 @@ static uint32_t gps_ms;			// when the GPS time was last taken
 static uint8_t rtc_check;		// the board's clock after a start: 0 not read, 1 read once, 2 done
 static int64_t rtc_first_s;		// its first read, and when
 static uint32_t rtc_first_ms;
-static uint32_t rtc_set_ms;		// when this radio last set it from GPS (0: not since the start)
+static uint32_t rtc_set_ms;		// when this radio last set it (0: not since the start)
 
 #define RTC_KEEP_MS	(6u * 3600u * 1000u)	// GPS sets the board's clock again after this
 #define RTC_CHECK_MS	3000u	// the board's clock is read twice this far apart: it must have counted that time
 #define OTAR_TIME_MOVE_S	(48 * 3600)	// a net control's TIME moves a clock it set at most this far (otar.md 7.4)
+#define OTAR_TIME_RTC_S		2	// a GPS TIME this far from the net time held is written to the board's clock (47)
 
-// The board's real-time clock (hal_rtc.h): set from a GPS or hand-set time, and marked as holding UTC
+// The board's real-time clock (hal_rtc.h): set from a GPS, net GPS or hand-set time, and marked as holding UTC
 static void rtc_keep(int64_t unix_s, uint32_t now_ms)
 {
 	if (!hal_rtc_set(unix_s))
@@ -418,7 +419,7 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 // the next keyset after the engine gave it up (otar.md 32)
 bool radio_aes_otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32_t now_ms)
 {
-	if (deferred_n != 0 && op != RADIO_OTAR_CLOCK && op != RADIO_OTAR_TIME) {
+	if (deferred_n != 0 && op != RADIO_OTAR_CLOCK && op != RADIO_OTAR_TIME && op != RADIO_OTAR_GPS_TIME) {
 		radio_aes_otar_defer(op, value);
 		return false;
 	}
@@ -551,14 +552,31 @@ static bool otar_request(uint8_t op, uint32_t value, const channel_t *ch, uint32
 		rtc_keep((int64_t)value, now_ms);
 		return false;
 	case RADIO_OTAR_TIME: {
-		// otar.md 7.4: only a radio with no clock but the net's takes it, and moves that one at most 48 hours. Not
-		// kept in the board's clock: GPS, the board's clock or a time set by hand stays first
+		// An older net control's TIME, without the GPS mark (otar.md 7.4, 47): only a radio with no clock but the
+		// net's takes it, and moves that one at most 48 hours. Not kept in the board's clock: GPS, the board's clock or
+		// a time set by hand stays first
 		int64_t had = 0;
 		uint8_t src = UTC_SRC_NONE;
 		bool clock = utc_clock_now(now_ms, &had, &src);
 		int64_t d = (int64_t)value - had;
 		if (!clock || (src == UTC_SRC_NET && d <= OTAR_TIME_MOVE_S && d >= -OTAR_TIME_MOVE_S))
 			utc_clock_set((int64_t)value, now_ms, UTC_SRC_NET);
+		return false;
+	}
+	case RADIO_OTAR_GPS_TIME: {
+		// otar.md 47: the net control's GPS time, over a time set by hand, the board's clock or an earlier net time,
+		// however far off (a clock set to the wrong day or year too). A radio with its own GPS time keeps that. Kept in
+		// the board's clock when it was corrected, or every RTC_KEEP_MS, so a restart starts from it
+		int64_t had = 0;
+		uint8_t src = UTC_SRC_NONE;
+		bool clock = utc_clock_now(now_ms, &had, &src);
+		if (clock && src == UTC_SRC_GPS)
+			return false;
+		int64_t d = (int64_t)value - had;
+		utc_clock_set((int64_t)value, now_ms, UTC_SRC_NET);
+		if (!clock || src != UTC_SRC_NET || d > OTAR_TIME_RTC_S || d < -OTAR_TIME_RTC_S || rtc_set_ms == 0 ||
+		    (uint32_t)(now_ms - rtc_set_ms) >= RTC_KEEP_MS)
+			rtc_keep((int64_t)value, now_ms);
 		return false;
 	}
 	default:

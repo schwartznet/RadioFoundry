@@ -14,6 +14,8 @@
 #include "zeroize/zeroize.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "otar/otar_net.h"	// CODEPLUG_KEY_OTAR_NAME
+#include "codeplug/key_name.h"	// CODEPLUG_KEY_KEY_NAME
 #include "codeplug/codeplug_records.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
@@ -271,10 +273,15 @@ static void test_wipe_all(void)
 {
 	fresh();
 	populate();
+	// A key's name (key-check.md 6): a sanitize takes everything, the names with the codeplug
+	static const uint8_t kname[] = { 1, 3, 4, 0, 'Z', 'u', 'l', 'u', '9', 'N', 'a', 'm', 'e' };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_KEY_NAME + 2u, kname, sizeof(kname)));
+	CHECK(found(&kname[4], 9));
 	settings_begin()->zz_why = SETTINGS_WHY_NET;
 	settings_end(0);
 	uint8_t f = zeroize_run(false);
 	CHECK(f == 0);
+	CHECK(!found(&kname[4], 9));	// no copy of the name left anywhere
 	// The settings are the defaults but for why the wipe ran, said at the next start (4.7)
 	CHECK(SETTINGS_FIELD(zz_why) == SETTINGS_WHY_NET);
 	// No copy of a key anywhere
@@ -347,6 +354,12 @@ static void test_wipe_keys_only(void)
 	uint8_t member[37] = { 0x47, 0x52, 0x53, 1, 0 };
 	memset(&member[5], 0x5C, 32);
 	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 2u, member, sizeof(member)));
+	// ... and the name the net gave it (otar.md 45)
+	static const uint8_t named[] = { 0x47, 0x52, 0x53, 'A', 'l', 'p', 'h', 'a' };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_NAME + 5u, named, sizeof(named)));
+	// A key's name (key-check.md 6): zeroize = keys, so the name stays for the key slot's next key
+	static const uint8_t kname[] = { 1, 3, 4, 0, 'T', 'a', 'c', ' ', '2' };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_KEY_NAME + 2u, kname, sizeof(kname)));
 	CHECK(settings_flush());
 	memcpy(before, sim_flash_data, FLASH_SIZE);
 	uint8_t f = zeroize_run(true);
@@ -368,6 +381,9 @@ static void test_wipe_keys_only(void)
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_TRAFFIC + 3u, v, sizeof(v)) == -1);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_SYS_KEY, v, sizeof(v)) == -1);
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 2u, v, sizeof(v)) == -1);	// the roster gone
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_NAME + 5u, v, sizeof(v)) == -1);	// ... and its names
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_KEY_NAME + 2u, v, sizeof(v)) == (int)sizeof(kname) &&
+	      memcmp(v, kname, sizeof(kname)) == 0);	// the key's name kept
 	// The settings kept, but the keys; the wipe code and its options too
 	settings_init();
 	settings_t st;

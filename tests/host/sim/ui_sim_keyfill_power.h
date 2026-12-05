@@ -68,6 +68,13 @@ void radio_req_otar(uint8_t op, uint32_t value)
 		o->changeover = 0;
 		o->by_clock = false;
 		break;
+	case RADIO_OTAR_GPS_TIME:	// a net control's GPS time (otar.md 47): over any clock but GPS
+		if (o->clock_ok && o->clock_src == UTC_SRC_GPS)
+			return;
+		o->clock_ok = true;
+		o->clock_src = UTC_SRC_NET;
+		o->now_min = otar_minutes((int64_t)value);
+		break;
 	case RADIO_OTAR_TIME:
 		if (o->clock_ok && o->clock_src != UTC_SRC_NET)
 			return;

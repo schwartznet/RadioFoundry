@@ -51,6 +51,8 @@ typedef enum {
 	SCR_KEY_SEND, SCR_KEY_FILL,	// key fill (CONFIG_KEY_FILL): a stored key's receiver; the session's steps
 	SCR_GROUP_KEY,			// group key fill (CONFIG_GROUP_KEY_FILL): arg 0 receive, 1 + a stored key's index send
 	SCR_KEY_GEN,			// Generate a key (CONFIG_GROUP_KEY_FILL): the group key session's steps, its own title
+	SCR_KEY_DETAIL,			// a stored key's details (KEY_STORE): name, type, system, key ID, check (arg: its index)
+	SCR_KEY_GEN_PICK,		// Privacy > Generate a key (CONFIG_GROUP_KEY_FILL): arg 0 the type, 1 + a type its system
 	SCR_NET_KEYS,			// Net keys (CONFIG_OTAR): the managed system's keysets and changeover
 	SCR_NET, SCR_NET_MEMBERS,	// Net (CONFIG_OTAR): this radio's net, joining, adding; the roster
 	SCR_NET_STATUS,			// Net status (CONFIG_OTAR): the net control's rekey run, member by member
@@ -247,6 +249,10 @@ void ui_menus_save_failed(void);	// a codeplug write failed: what waited for it 
 void ui_kf_open(int32_t key, uint32_t dst);
 // Group key fill (docs/spec/group-key-fill.md 7): receive (key < 0) or send stored key `key` on the channel on view
 void ui_gk_open(int32_t key);
+#endif
+#if CONFIG_GROUP_KEY_FILL
+// Privacy > Generate a key (group-key-fill.md 8.2): a key saved opens its details (app_tick, on the Generate screen)
+void ui_kg_poll(void);
 #endif
 #if CONFIG_CHANNEL_LIST || CONFIG_ZONE_EDIT || CONFIG_OTAR
 // Go to channel num: in the zone in use if it holds it, else the first zone that does; Home then. False, with nothing

@@ -290,14 +290,12 @@ static int put_system(const key_put_t *p, uint8_t *sys_type)
 	return found >= 0 ? found : -1 - KEY_PUT_NO_SYSTEM;
 }
 
-static uint8_t put_traffic(const key_put_t *p, uint8_t kcv[KCV_LEN])
+// Store p's key into system (of type sys_type): its record into *record when not NULL. unique: a key of another
+// algorithm under the same key ID in the system is removed once p's is stored (a DMR AES system's key IDs are unique
+// whatever their algorithm, channel-modes.md 4)
+static uint8_t put_traffic_at(const key_put_t *p, int system, uint8_t sys_type, bool unique, uint8_t kcv[KCV_LEN],
+			      uint16_t *record)
 {
-	if (p->key_len < 1u || p->key_len > KEY_STORE_MAX_LEN || p->id_len > sizeof p->identity || p->key == NULL)
-		return KEY_PUT_BAD;
-	uint8_t sys_type = 0;
-	int system = put_system(p, &sys_type);
-	if (system < 0)
-		return (uint8_t)(-1 - system);
 	// Another firmware's codeplug is left as it is (codeplug-native.md 2)
 	if (codeplug_foreign())
 		return KEY_PUT_WRITE_FAILED;
@@ -342,7 +340,33 @@ static uint8_t put_traffic(const key_put_t *p, uint8_t kcv[KCV_LEN])
 	if (ok && !kcv_traffic(sys_type, p->alg, &v[CODEPLUG_TRAFFIC_HDR], p->key_len, kcv))
 		memset(kcv, 0, KCV_LEN);
 	crypto_wipe(v, sizeof v);
+	if (ok && record != NULL)
+		*record = at;
+	// The key ID's other keys after the new one is stored, never before: a power cut between leaves both, never none.
+	// One at a time, the walk begun again after each removal (a walk ends when the area changes under it)
+	for (bool again = ok && unique; again; ) {
+		again = false;
+		codeplug_kv_begin(&c, CODEPLUG_KEY_TRAFFIC, (uint16_t)(CODEPLUG_KEY_TRAFFIC + TRAFFIC_RECORDS - 1u));
+		while ((len = codeplug_kv_next(&c, &k, h, sizeof h)) >= 0) {
+			if (len >= (int)CODEPLUG_TRAFFIC_HDR && h[0] == (uint8_t)system && h[1] != p->alg &&
+			    (uint16_t)(h[2] | h[3] << 8) == p->key_id) {
+				again = codeplug_kv_remove(k);
+				break;
+			}
+		}
+	}
 	return ok ? KEY_PUT_STORED : KEY_PUT_WRITE_FAILED;
+}
+
+static uint8_t put_traffic(const key_put_t *p, uint8_t kcv[KCV_LEN])
+{
+	if (p->key_len < 1u || p->key_len > KEY_STORE_MAX_LEN || p->id_len > sizeof p->identity || p->key == NULL)
+		return KEY_PUT_BAD;
+	uint8_t sys_type = 0;
+	int system = put_system(p, &sys_type);
+	if (system < 0)
+		return (uint8_t)(-1 - system);
+	return put_traffic_at(p, system, sys_type, false, kcv, NULL);
 }
 #endif
 
@@ -365,6 +389,26 @@ uint8_t key_store_put(const key_put_t *p, uint8_t kcv[KCV_LEN])
 	default:
 		return KEY_PUT_UNSUPPORTED;
 	}
+}
+
+uint8_t key_store_put_to(const key_put_t *p, uint8_t system, uint8_t kcv[KCV_LEN], uint16_t *record)
+{
+	memset(kcv, 0, KCV_LEN);
+#if CODEPLUG_MODE_RECORDS
+	if (p->cls != KCV_CLASS_TRAFFIC)
+		return KEY_PUT_UNSUPPORTED;
+	if (p->key_len < 1u || p->key_len > KEY_STORE_MAX_LEN || p->key == NULL)
+		return KEY_PUT_BAD;
+	codeplug_system_t s;
+	uint8_t block[CODEPLUG_SYS_HDR];
+	// SYSTEMS (0xFF) is CODEPLUG_SYSTEM_NONE: no system
+	if (system == SYSTEMS || codeplug_system(system, &s, block, 0) < 0 || s.type != p->type)
+		return KEY_PUT_NO_SYSTEM;
+	return put_traffic_at(p, system, s.type, s.type == CODEPLUG_SYSTYPE_DMR_AES, kcv, record);
+#else
+	(void)p; (void)system; (void)record;
+	return KEY_PUT_UNSUPPORTED;
+#endif
 }
 
 #endif	// KEY_STORE

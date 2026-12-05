@@ -11,6 +11,9 @@
 #if KEY_STORE
 		case SA_KEYS: ui_push(SCR_KEYS, 0); break;
 #endif
+#if CONFIG_GROUP_KEY_FILL
+		case SA_KEY_GEN: ui_push(SCR_KEY_GEN_PICK, 0); break;
+#endif
 #if CONFIG_ZEROIZE
 		case SA_WIPE_CODE: ui_push(SCR_WIPE_CODE, 0); break;
 		case SA_CLEAR_KEYS: ui_push(SCR_WIPE, WIPE_ASK_KEYS_ONLY); break;

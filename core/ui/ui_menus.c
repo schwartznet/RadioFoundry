@@ -6694,7 +6694,7 @@ typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS,
 	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_KEY_CHECK, SA_KEYS,
 	SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE,	// signaling tone steps, by sig_event_t
-	SA_WIPE_CODE, SA_CLEAR_KEYS, SA_KEY_PIN };
+	SA_WIPE_CODE, SA_CLEAR_KEYS, SA_KEY_PIN, SA_KEY_GEN };
 // The wipe screen's arg: the emergency wipe's confirmation, then it going (ui_wipe_open); Clear all keys' confirmation,
 // then that going (keys only, whatever Wipe what says)
 enum { WIPE_ASK, WIPE_RUN, WIPE_ASK_KEYS_ONLY, WIPE_RUN_KEYS_ONLY };
@@ -6928,7 +6928,7 @@ static const int16_t v_sfrcwid[] = { 0, 1, 2, 3, 4 };	// radio_cwid_interval_ms 
 static const tr_id_t n_sfrcwid[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min"),
 	TRN(VALUE_15_MIN, "15 min"), TRN(VALUE_30_MIN, "30 min") };
 #endif
-#if CONFIG_DMR && CONFIG_DMR_PRIVACY
+#if CONFIG_DMR && CONFIG_DMR_PRIVACY && CONFIG_RADIO_BP
 static const int16_t v_ptype[] = { 0, 1, 2, 3 };	// dmrPrivacyType_t
 // Basic privacy key types, named by key size with the key's range (set_range follows the type)
 // A type's key range drops out where it and the row's label don't both fit: a row keeps its label whole (ui.md)
@@ -7050,9 +7050,11 @@ static const set_item_t s_talk[] = {
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
+#if CONFIG_RADIO_BP	// the radio-wide key; not where channels name their own (fork.mk)
 	LIST(TRN(SET_LABEL_PRIVACY_KEY_TYPE, "Key type"), "privacy encryption", UI_SET_PRIVACY_TYPE, v_ptype, n_ptype),
 	// the range follows the type (set_range)
 	NUMBER(TRN(SET_LABEL_PRIVACY_KEY, "Key"), "privacy BP", UI_SET_PRIVACY_KEY, 1, 255, 1, NULL),
+#endif
 #include "ui_menus_privacy_rows.h"	// the fork's rows
 };
 #endif
@@ -8469,7 +8471,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 	[SCR_VOLUME] = &volume_screen, [SCR_LANGUAGE] = &lang_screen,
 #if KEY_STORE
-	[SCR_KEYS] = &keys_screen,
+	[SCR_KEYS] = &keys_screen, [SCR_KEY_DETAIL] = &key_detail_screen,
 #if CONFIG_KEY_FILL
 	[SCR_KEY_SEND] = &key_send_screen,
 #endif
@@ -8478,7 +8480,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_KEY_FILL] = &key_fill_screen, [SCR_KEY_FILL_MENU] = &key_fill_menu_screen,
 #endif
 #if CONFIG_GROUP_KEY_FILL
-	[SCR_GROUP_KEY] = &group_key_screen, [SCR_KEY_GEN] = &key_gen_screen,
+	[SCR_GROUP_KEY] = &group_key_screen, [SCR_KEY_GEN] = &key_gen_screen, [SCR_KEY_GEN_PICK] = &key_gen_pick_screen,
 #endif
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,

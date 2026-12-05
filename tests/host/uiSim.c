@@ -188,6 +188,20 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "settings_editor", "ok 7 2 ok up" },
 	{ "settings_privacy_check", "ok 7 4 ok down ok 1 ok down" },	// Key check (key-check.md 4)
 	{ "stored_keys", "ok 7 4 ok down ok 1 ok down down ok" },	// Stored keys: a slot and a traffic key
+	// The fork's Privacy (no radio-wide key, CONFIG_RADIO_BP=0): Key check (dimmed: no slot key), then Stored keys,
+	// where it opens, Generate a key, Zeroize code, Zeroize what, Zeroize confirm, Zeroize after, Zeroize all, Key PIN,
+	// PIN zeroize after, Radio silence
+	{ "key_detail", "ok 7 4 ok ok" },		// a stored key's details (key-check.md 6)
+	{ "key_detail_end", "ok 7 4 ok ok up" },	// ... its last rows
+	{ "key_detail_named", "ok 7 4 ok ok ok 2 3 4 ok" },	// ... named
+#if CONFIG_GROUP_KEY_FILL
+	// Privacy > Generate a key (group-key-fill.md 8.2): the types, a privacy scheme's new key, the systems to pick
+	{ "key_gen_types", "ok 7 4 down ok" },
+	{ "key_gen_types_end", "ok 7 4 down ok up" },
+	{ "key_gen_kenwood", "ok 7 4 down ok down down down down down ok" },
+	{ "key_gen_systems", "kg2sys ok 7 4 down ok ok" },
+	{ "key_gen_saved", "ok 7 4 down ok ok ok" },
+#endif
 #if CONFIG_KEY_FILL
 	// Key fill (key-fill.md 9): Tools > Keys, the receiver ready, the codes to compare, the key stored; the sender's
 	// ID entry
@@ -205,11 +219,11 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "net_keys", "utc:2611231405 aeschan ok 6 0 5 ok 1 7 7 ok 2 2" },
 #endif
 #endif
-	{ "settings_privacy_wipe", "wipecode:2468 ok 7 4 down down down down down down down" },	// the wipe rows (zeroize.md 3.1)
-	{ "wipe_code", "ok 7 4 down down down down ok 2 4" },		// the wipe code, two digits typed
+	{ "settings_privacy_wipe", "wipecode:2468 ok 7 4 down down down down down down down down" },	// the wipe rows (zeroize.md 3.1)
+	{ "wipe_code", "ok 7 4 down down ok 2 4" },		// the wipe code, two digits typed
 	{ "wipe_confirm", "wipecode:2468 2 4 6 8 ctx" },			// the code and # on Home: the confirmation
 	{ "wipe_failed", "wipecode:2468 wipefail:6 2 4 6 8 ctx ok" },	// a wipe that didn't finish says what
-	{ "clear_keys_confirm", "ok 7 4 down down down down down down down down ok" },	// Clear all keys asks first
+	{ "clear_keys_confirm", "ok 7 4 down down down down down down ok" },	// Clear all keys asks first
 	{ "settings_freq_trim", "trim ok 7 up ok up" },	// on a radio with a reference trim (radio-features.md 6.1)
 	{ "freq_trim", "trim ok 7 up ok up ok ctx 4 5 ok" },
 	{ "freq_trim_typing", "trim ok 7 up ok up ok 1 2" },
@@ -391,11 +405,11 @@ static const struct { const char *name, *script; } worst_screens[] = {
 #if CONFIG_OTAR
 	// A net control's member screen with every line it can show: a wipe's answer, two keysets, a location (otar.md 7.7)
 	{ "w_net_member_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 3 long:ok 4 5 loc:pos back" },
+		"kf:peer back 1 down ok 4 long:ok 5 6 loc:pos back" },
 	{ "w_net_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 5 loc:pos" },
+		"kf:peer back 1 down ok 6 loc:pos" },
 	{ "w_net_member_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 5" },
+		"kf:peer back 1 down ok 6" },
 	// A member's Net screen: Share location under Remote wipe
 	{ "w_net_member_rows", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back" },
 	// Roll call (otar.md 30.2): asking, then the longest answers (another key, behind, OK with the next keyset)
@@ -440,16 +454,16 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "net_status_none", SIM_NC " 5" },
 	{ "net_members", SIM_NC " 1" },
 	{ "net_member_end", SIM_NC " 1 down ok" DOWN12 },
-	{ "net_member_rank", SIM_NC " 1 down ok 1" },
-	{ "net_member_remove", SIM_NC " 1 down ok 2" },
-	{ "net_member_removed", SIM_NC " 1 down ok 2 long:ok wait:6000" DOWN12 },
-	{ "net_member_wipe", SIM_NC " 1 down ok 3" },
-	{ "net_member_wiped", SIM_NC " 1 down ok 3 long:ok wait:6000" },
-	{ "net_member_check", SIM_NC " 1 down ok 4 wait:6000" },
-	{ "net_member_wipe_all", SIM_NC " 1 down ok 6" },
-	{ "net_member_silence", SIM_NC " 1 down ok 7 wait:6000" },
-	{ "net_member_sremove", SIM_NC " 1 down ok 8" },
-	{ "net_member_sremoved", SIM_NC " 1 down ok 8 long:ok wait:6000" DOWN12 },
+	{ "net_member_rank", SIM_NC " 1 down ok 2" },
+	{ "net_member_remove", SIM_NC " 1 down ok 3" },
+	{ "net_member_removed", SIM_NC " 1 down ok 3 long:ok wait:6000" DOWN12 },
+	{ "net_member_wipe", SIM_NC " 1 down ok 4" },
+	{ "net_member_wiped", SIM_NC " 1 down ok 4 long:ok wait:6000" },
+	{ "net_member_check", SIM_NC " 1 down ok 5 wait:6000" },
+	{ "net_member_wipe_all", SIM_NC " 1 down ok 7" },
+	{ "net_member_silence", SIM_NC " 1 down ok 8 wait:6000" },
+	{ "net_member_sremove", SIM_NC " 1 down ok 9" },
+	{ "net_member_sremoved", SIM_NC " 1 down ok 9 long:ok wait:6000" DOWN12 },
 	{ "net_keys_off", "aeschan ok 6 0 5" },
 	{ "net_keys_on", "aeschan ok 6 0 5 ok" DOWN12 },
 	{ "net_keys_ask_now", "aeschan ok 6 0 5 ok 1 7 7 ok 3" },

@@ -3268,10 +3268,11 @@ static void test_persist(void)
 	req(RREQ_RELOAD, 0);
 	CHECK(sm.view.squelch == 2 && !sm.view.temporary);
 	CHECK(sm.view.dmr.own_id == 9996543);
-	req(RREQ_ZONE_POS, 0);			// "Simplex": default power = the master power now
-	CHECK(sm.view.power == 0);
+	req(RREQ_ZONE_POS, 0);			// "Simplex": default power = the master power now, not a temporary change
+	CHECK(sm.view.power == 0 && board.power_default != 0 && !(sm.view.temp & RADIO_TEMP_POWER));
 	boot();
 	CHECK(sm.view.squelch == 2 && sm.view.power == 0 && sm.view.dmr.own_id == 9996543);
+	CHECK(!(sm.view.temp & RADIO_TEMP_POWER));
 
 	// The codeplug changes underneath: the channel is deleted, the radio moves on to the next one in the zone
 	req(RREQ_ZONE_POS, 3);
@@ -6690,7 +6691,7 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(700);	// the settings records (the fork's: 244 + 4 bytes, page 1: 192 + 4, page 0: 252 + 4) go in, the native erase fails
+	sim_flash_cut_after(704);	// the settings records (the fork's three pages, 704 bytes) go in, the native erase fails at the next unit
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);

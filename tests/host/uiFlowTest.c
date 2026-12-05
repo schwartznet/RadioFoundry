@@ -1444,7 +1444,7 @@ static const flow_t flows_mono[] = {
 	// box, then the next line's first word). A member's question whole in the two lines under its ID
 	{ "O a body cut at a line break ends the line", NET_JOINED " nethello netaway", "",
 	  "screen=net shows=Requesting_rekey hides=This", 0, false },
-	{ "O remove silently asks in two lines", NET_ADDED " 1 down ok", "8", "shows=Silent_revoke_for shows=It_isn't_told",
+	{ "O remove silently asks in two lines", NET_ADDED " 1 down ok", "9", "shows=Silent_revoke_for shows=It_isn't_told",
 	  1, false },
 #endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },
@@ -1529,6 +1529,9 @@ static const flow_t flows_k[] = {
 	  "set47=19 shows=TG_name", 1, false },
 	{ "K a key set to power", "", "powerkey", "power=5", 1, false },
 	{ "K a key set to power, long", "", "long:powerkey", "power=5", 1, false },
+	// The dot marks a temporary power only (RADIO_TEMP_POWER), not a level that is the channel's or the radio's own
+	{ "K a saved power has no dot", "power:3", "", "power=3 hides=\x81", 0, false },
+	{ "K a key set to power: the dot", "", "powerkey", "power=5 shows=\x81", 1, false },
 	{ "K a key set to the next zone", "", "zone+", "zone=1", 1, false },
 	{ "K a key set to the previous zone", "", "zone-", "zone=2", 1, false },
 	{ "K a key set to scan, from a menu", "ok 7", "scankey", "scanning=1", 1, false },

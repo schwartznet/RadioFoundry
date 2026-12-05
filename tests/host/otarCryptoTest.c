@@ -261,6 +261,29 @@ static void test_msgs(void)
 	CHECK(!otar_open(buf, n, &swapped, NULL, kmac, &got));
 	buf[20] ^= 1;
 	CHECK(!otar_open(buf, n, &a, NULL, kmac, &got));
+	// ... the 55-octet form says no name (otar.md 45); with one, 65 octets: the entry, then the name zero-padded
+	CHECK(!got.has_name);
+	m.has_name = true;
+	memcpy(m.name, "Alpha 1", 8);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(n == (int)OTAR_ROSTER_N_LEN && n == 65 && n <= (int)OTAR_MSG_MAX && otar_open(buf, n, &a, NULL, kmac, &got));
+	CHECK(got.has_name && strcmp(got.name, "Alpha 1") == 0 && memcmp(got.rec, m.rec, OTAR_ROSTER_REC) == 0);
+	memset(m.name, 0, sizeof m.name);	// named back to its DMR ID: a name of zeros
+	memcpy(m.name, "ABCDEFGHIJ", 10);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(otar_open(buf, n, &a, NULL, kmac, &got) && got.has_name && strcmp(got.name, "ABCDEFGHIJ") == 0);
+	m.name[0] = 0;
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(n == 65 && otar_open(buf, n, &a, NULL, kmac, &got) && got.has_name && got.name[0] == 0);
+	// A name with a control character or punctuation in it: malformed, not opened
+	memcpy(m.name, "Al\x01pha", 6);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(!otar_open(buf, n, &a, NULL, kmac, &got));
+	memcpy(m.name, "Al.pha", 6);
+	n = otar_roster_build(buf, &a, kmac, &m);
+	CHECK(!otar_open(buf, n, &a, NULL, kmac, &got));
+	// Any other length: not a ROSTER
+	CHECK(!otar_peek(buf, 60, &got) && !otar_peek(buf, 67, &got));
 
 	// ZEROIZE: the target's DMR ID
 	memset(&m, 0, sizeof m);
@@ -305,6 +328,26 @@ static void test_msgs(void)
 	CHECK(!otar_open(buf, n, &tg, NULL, gk2, &got));
 	buf[11] ^= 1;
 	CHECK(!otar_open(buf, n, &tg, NULL, tk, &got));
+	// ... marked from GPS (otar.md 47): the flags octet after the time. An older net control's 22 octets, without it,
+	// still open, with no flags: the body is CTR, so its first 4 octets are the same, and only the MAC is made again
+	m.flags = OTAR_TIME_GPS;
+	n = otar_time_build(buf, &tg, tk, &m);
+	CHECK(n == 23 && otar_open(buf, n, &tg, NULL, tk, &got) && got.flags == OTAR_TIME_GPS && got.time_s == 28252800u);
+	{
+		uint8_t mb[6 + OTAR_TIME_V1_LEN], tag[OTAR_CMAC_LEN];
+		const uint32_t ad[2] = { tg.src, tg.dst };
+		for (int i = 0; i < 2; i++) {
+			mb[i * 3] = (uint8_t)(ad[i] >> 16);
+			mb[i * 3 + 1] = (uint8_t)(ad[i] >> 8);
+			mb[i * 3 + 2] = (uint8_t)ad[i];
+		}
+		memcpy(&mb[6], buf, OTAR_HDR + 4u);
+		otar_cmac(tk, mb, 6u + OTAR_HDR + 4u, tag);
+		memcpy(&buf[OTAR_HDR + 4u], tag, OTAR_MAC);
+		CHECK(otar_open(buf, (int)OTAR_TIME_V1_LEN, &tg, NULL, tk, &got) && got.type == OTAR_TIME &&
+		      got.time_s == 28252800u && got.flags == 0);
+		CHECK(!otar_open(buf, (int)OTAR_TIME_V1_LEN + 2, &tg, NULL, tk, &got));	// no other length
+	}
 
 	// INVENTORY: no body, under the pair's MAC key
 	memset(&m, 0, sizeof m);
