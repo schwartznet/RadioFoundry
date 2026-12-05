@@ -52,6 +52,7 @@ static struct {
 	bool pend;		// netpend: net control 2 says net control 1 is lost, waiting for this radio's answer
 	bool busy;		// netbusy: a roster write is under way (a take over can't be accepted yet)
 	bool held;		// netheld: the scheduled rekey is due and waits for a change over
+	char names[8][UI_NET_NAME_MAX];	// members' names (otar.md 45): "" its DMR ID
 } net_sim;
 
 // The net's channel a start or a join leaves: "NET CH" on 464.5 MHz
@@ -71,6 +72,7 @@ static void net_sim_add(uint32_t id, uint8_t rank)
 		if (net_sim.ids[i] == id)
 			return;
 	if (net_sim.n < 8) {
+		net_sim.names[net_sim.n][0] = 0;
 		net_sim.ids[net_sim.n] = id;
 		net_sim.ranks[net_sim.n++] = rank;
 	}
@@ -175,6 +177,35 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
 	net_sim.ranks[i] = rank;
 	return UI_NET_OK;
 }
+// Names (otar.md 45): as the engine, the senior net control alone names, any member on the roster, itself too
+uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name)
+{
+	(void)v;
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (sim_take_over_who() >= 0)
+		return UI_NET_NOT_FIRST;
+	size_t n = strlen(name);
+	if (n >= UI_NET_NAME_MAX || (n != 0 && (name[0] == ' ' || name[n - 1] == ' ')))
+		return UI_NET_BAD_NAME;
+	for (size_t k = 0; k < n; k++)
+		if (!(name[k] == ' ' || (name[k] >= '0' && name[k] <= '9') || ((name[k] | 0x20) >= 'a' && (name[k] | 0x20) <= 'z')))
+			return UI_NET_BAD_NAME;
+	if (i < 0)
+		return UI_NET_NO_MEMBER;
+	memcpy(net_sim.names[i], name, n + 1);
+	return UI_NET_OK;
+}
+void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX])
+{
+	int i = sim_member(id);
+	if (i >= 0 && net_sim.names[i][0] != 0)
+		memcpy(out, net_sim.names[i], UI_NET_NAME_MAX);
+	else
+		snprintf(out, UI_NET_NAME_MAX, "%lu", (unsigned long)id);
+}
+int ui_svc_net_member_index(uint32_t id) { return sim_member(id); }
 uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 {
 	int i = sim_member(id);

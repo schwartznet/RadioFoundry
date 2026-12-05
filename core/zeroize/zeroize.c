@@ -240,6 +240,8 @@ static uint8_t run(uint8_t want)
 			// An OTAR net's roster (otar.md 13): public keys, no secret, but it names who may command this radio.
 			// Left behind, a net control of the net wiped away would be listed again in the next net joined
 			CODEPLUG_KEY_OTAR_ROSTER, CODEPLUG_KEY_OTAR_ROSTER + OTAR_ROSTER_MAX - 1u,
+			// ... and the names its members were given (otar.md 45), which go with it
+			CODEPLUG_KEY_OTAR_NAME, CODEPLUG_KEY_OTAR_NAME + OTAR_ROSTER_MAX - 1u,
 		};
 		bool ok = keys_only ? codeplug_kv_remove_ranges(secrets, sizeof(secrets) / sizeof(secrets[0]) / 2u) :
 				      codeplug_wipe_keys();

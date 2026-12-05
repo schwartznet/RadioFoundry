@@ -83,6 +83,9 @@ static struct {
 	volatile bool job_running;
 	volatile bool put_done, put_ok;	// the last put: done, and stored
 	otar_member_t member;
+	// ... and with it member's name (otar.md 45): name_put, the name stored too ("" its DMR ID)
+	bool name_put;
+	char name[OTAR_NAME_LEN + 1];
 	// A page of the roster for the Members screen, kept until the codeplug changes or a second passes
 	bool page_ok;
 	uint8_t page_serial;
@@ -246,7 +249,9 @@ static void net_job(void *ctx)
 {
 	(void)ctx;
 	if (net.job == 1) {
-		net.put_ok = otar_roster_put(&net.member);
+		// The entry, then its name: a write that changes nothing writes nothing (a name alone changed)
+		net.put_ok = otar_roster_put(&net.member) && (!net.name_put || otar_name_put(net.member.id, net.name));
+		net.name_put = false;
 		net.put_done = true;
 	} else if (net.job == 2) {
 		(void)otar_roster_clear();
@@ -632,6 +637,9 @@ static struct {
 		uint16_t move_num;	// the channel this radio goes to then
 		uint16_t no_chan;	// members that took the move but have no channel there
 		uint32_t only;		// 0: every entry to every member; else this member's entry to all, and all to it
+		// Else: every named entry to this member alone, after its HELLO (it missed a rename, OTAR_M_OWED; otar.md 45)
+		uint32_t names_to;
+		bool named;		// the ROSTER awaiting its ACK carried a name
 		uint16_t dst_i, ent_i;	// the roster positions of the member sent to, and of the entry sent
 		uint32_t dst;		// the member whose ACK is awaited
 		uint8_t tries;
@@ -645,6 +653,13 @@ static struct {
 	// first's run took, minutes with members out of reach (found on the bench); until 2026-11-30 the waiting ones were
 	// kept in RAM, so a restart left them stored here but never told
 	bool untold_look;	// the roster to be looked at for one
+	// Members whose OTAR_M_OWED is to be set (a named entry not taken) or cleared (its names run went through), stored
+	// between runs and roster writes (owed_step)
+	struct {
+		uint32_t id;
+		bool set;
+	} owed_q[4];
+	uint8_t owed_n;
 	uint32_t untold_done;	// a one-entry run just over: its entry's OTAR_M_UNTOLD to be cleared
 	// A member: a take over to ask the user about (otar.md 10): the lost net control's entry, revoked, and who says so
 	struct {
@@ -987,6 +1002,9 @@ static void sched_next(const radio_view_t *v, uint32_t now);
 static void sr_end(uint8_t state);
 static void put_and_tell(const otar_member_t *m, bool to_it);
 static bool untold_step(void);
+static bool owed_step(void);
+static void owed_note(uint32_t id, bool set);
+static void ros_fail(uint32_t dst);
 static uint8_t time_start(const radio_view_t *v);
 static uint8_t own_rank(void);
 static bool roster_busy(void);
@@ -1795,6 +1813,14 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	bool rank_set = ok && !same && !auth && ((found && old->rank != e->rank) || (!found && e->rank != 0));
 	bool new_or_key = ok && !auth && (!found || memcmp(old->pub, e->pub, X25519_LEN) != 0);
 	bool unrevoke = found && (old->flags & OTAR_M_REVOKED) && !(e->flags & OTAR_M_REVOKED);
+	// The entry's name (otar.md 45): from the authority alone, as ranks, and only a name that changes what this radio
+	// holds (none held and none sent is the same). Another net control's, or the 55-octet form, leaves it as it is
+	bool name_new = false;
+	if (ok && auth && m->has_name) {
+		char held[OTAR_NAME_LEN + 1];
+		int hl = otar_name_get(e->id, held);
+		name_new = hl < 0 ? m->name[0] != 0 : strcmp(held, m->name) != 0;
+	}
 	if (!ok || (higher && !takeover) || above || own || rank_set || new_or_key || unrevoke ||
 	    (self_out && n->rank != 0 && nc.rank >= n->rank)) {
 		eng.ack.result = OTAR_ACK_REFUSED;
@@ -1805,10 +1831,12 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 			eng.pend.e = *e;
 		}
 		eng.ack.result = OTAR_ACK_ASKED;
-	} else if (same) {
+	} else if (same && !name_new) {
 		eng.ack.result = OTAR_ACK_HELD;
 	} else {
 		net.member = *e;	// stored by the housekeeping task, then ACKed (engine_tick)
+		net.name_put = name_new;
+		memcpy(net.name, m->name, sizeof net.name);
 		net.put_done = false;
 		net.want_put = true;
 		eng.ros_due = true;
@@ -2717,6 +2745,14 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 		// 20 s took the first one's time and channel away
 		eng.hans[slot].todo = todo;
 		eng.hans[slot].due = now;
+		// ... and the names it missed (otar.md 45): every named entry, to it alone, once the air is free. Between a
+		// rekey run's REKEYs too (ros_step): its check-in comes while the run is open
+		otar_member_t d;
+		if (!roster_busy() && otar_roster_find(src, &d) && (d.flags & OTAR_M_OWED) &&
+		    !(d.flags & OTAR_M_REVOKED)) {
+			ros_start(0, false, false);
+			eng.ros.names_to = src;
+		}
 	}
 }
 
@@ -3010,7 +3046,7 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 			else if (m.result == OTAR_ACK_ASKED)
 				eng.ros.asked++;
 			else
-				eng.ros.failed++;
+				ros_fail(src);
 			eng.ros.ent_i++;
 			eng.ros.tries = 0;
 		}
@@ -3321,7 +3357,7 @@ static bool ros_chan_wanted(const otar_member_t *d, uint32_t own)
 {
 	otar_chan_t c;
 	chan_get(&c);
-	return c.rx_hz != 0 && d->id != own && !(d->flags & OTAR_M_REVOKED) && !eng.ros.one &&
+	return c.rx_hz != 0 && d->id != own && !(d->flags & OTAR_M_REVOKED) && !eng.ros.one && eng.ros.names_to == 0 &&
 	       (eng.ros.chan_only || eng.ros.only == 0 || d->id == eng.ros.only);
 }
 
@@ -3332,8 +3368,16 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 		return false;	// a radio just revoked still gets its own entry (Removed from the net)
 	if (eng.ros.one)
 		return e->id == eng.ros.only && (d->id != eng.ros.only || eng.ros.to_it);
-	if (e->id == d->id)
-		return false;
+	if (eng.ros.names_to != 0) {
+		char nm[OTAR_NAME_LEN + 1];
+		return d->id == eng.ros.names_to && otar_name_get(e->id, nm) >= 0;
+	}
+	if (e->id == d->id) {
+		// A member's own entry, which it holds already: in a whole roster's run only for its name (otar.md 45), so
+		// Send roster puts right a rename it missed
+		char nm[OTAR_NAME_LEN + 1];
+		return eng.ros.only == 0 && otar_name_get(e->id, nm) >= 0;
+	}
 	if (eng.ros.only == 0)
 		return true;
 	// A member just added: every entry but the revoked members'. Each is a message of its own, a minute and more of
@@ -3344,12 +3388,36 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 	return e->id != own && ((d->id == eng.ros.only) != (e->id == eng.ros.only));
 }
 
+// Member id's OTAR_M_OWED to be set or cleared (owed_step). The last word for a member wins; a full queue drops the
+// note (its next miss notes it again)
+static void owed_note(uint32_t id, bool set)
+{
+	for (uint8_t i = 0; i < eng.owed_n; i++)
+		if (eng.owed_q[i].id == id) {
+			eng.owed_q[i].set = set;
+			return;
+		}
+	if (eng.owed_n < sizeof eng.owed_q / sizeof eng.owed_q[0]) {
+		eng.owed_q[eng.owed_n].id = id;
+		eng.owed_q[eng.owed_n++].set = set;
+	}
+}
+
+// A ROSTER not taken: counted, and a name in it owed to that member (otar.md 45)
+static void ros_fail(uint32_t dst)
+{
+	eng.ros.failed++;
+	if (eng.ros.named)
+		owed_note(dst, true);
+}
+
 // The net control's roster run: the next wanted pair, its ROSTER out, then its ACK (on_member) or a try again
 static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
 	// Not during a rekey run, but for one entry's run (a revoke made during the run, ui_svc_net_revoke: the net is
 	// told now, not at a changeover hours away), between the run's REKEYs
-	if (!eng.ros.on || (eng.rk != NULL && (!eng.ros.one || eng.rk->cur != 0xFF)) || net.want_put || net.job_running)
+	if (!eng.ros.on || (eng.rk != NULL && ((!eng.ros.one && eng.ros.names_to == 0) || eng.rk->cur != 0xFF)) ||
+	    net.want_put || net.job_running)
 		return false;	// this radio's own roster write goes first (a rank or a revoke)
 	if (eng.ros.waiting) {
 		if ((int32_t)(now - eng.ros.ack_by) < 0)
@@ -3360,7 +3428,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		// must learn of the revoke, get all their tries
 		uint8_t tries = eng.ros.one && eng.ros.to_it && eng.ros.dst == eng.ros.only ? 1u : ROS_TRIES;
 		if (++eng.ros.tries >= tries) {
-			eng.ros.failed++;
+			ros_fail(eng.ros.dst);
 			eng.ros.ent_i++;
 			eng.ros.tries = 0;
 		}
@@ -3377,6 +3445,8 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 			eng.ros.done_at = now;
 			if (eng.ros.one)
 				eng.untold_done = eng.ros.only;	// a revoke's run: told (untold_step)
+			if (eng.ros.names_to != 0 && eng.ros.failed == 0)
+				owed_note(eng.ros.names_to, false);	// every named entry taken
 			if (eng.ros.move) {	// 7.13: every member told, this radio follows last
 				otar_chan_t c;
 				chan_get(&c);
@@ -3434,6 +3504,10 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		m->msgnum = next_msgnum(now);
 		e->flags &= OTAR_M_REVOKED;	// this radio's own flags stay here
 		otar_member_pack(e, m->rec);
+		// Its name with it, when it was ever given one (otar.md 45): the 55-octet form for a member never named, so
+		// a net that names nobody works with builds from before
+		m->has_name = otar_name_get(e->id, m->name) >= 0;
+		eng.ros.named = m->has_name;
 		otar_addr_t a = { v->dmr.own_id, d->id };
 		out_set(d->id, false, otar_roster_build(eng.out, &a, eng.kmac, m));
 		eng.ros.dst = d->id;
@@ -4176,6 +4250,7 @@ static uint32_t sched_co(uint32_t every)
 #define HOP_RUN_MS	(ACK_WAIT_MS + 6000u)	// after a catch-up key with a run open: the run's REKEY follows ACK_WAIT_MS later
 #define HOP_RETRY_MS	60000u
 #define HOP_BACK_TRIES	3u	// the way back asked again, HOP_TUNE_MS apart, while the radio is still on the net's channel
+#define HOP_NAMES_MS	60000u	// at most this long there while missed names come in (on_roster)
 #define HOP_EARLY_MS	300000u
 #define HOP_LATE_MS	300000u
 
@@ -4307,8 +4382,15 @@ static bool hop_step(const radio_view_t *v, uint32_t now)
 	bool run_key = eng.hop.answered != 0 && eng.hello.state == UI_HELLO_GOT && !v->otar.has_next && !hop_late(v);
 	uint32_t settle = run_key ? HOP_RUN_MS : HOP_SETTLE_MS;
 	bool idle = eng.out_len == 0 && !eng.sending && v->state != RS_TX;
+	// The settle counts from the end of its own sending: each message the net control sends after the answer (the
+	// net's channel, the time, the names it missed, otar.md 45) is ACKed, so it stays while they come, never past
+	// HOP_NAMES_MS there. Found on air 2026-12-03: counted from the answer alone, it left before the first name came,
+	// behind the net's channel and its ACK at 1.7 s on air each
+	if (!idle && eng.hop.answered != 0)
+		eng.hop.answered = now;
 	if (idle && (eng.hop.user || (eng.hop.answered != 0 && (uint32_t)(now - eng.hop.answered) >= settle) ||
-		     (eng.hop.answered == 0 && (uint32_t)(now - eng.hop.t) >= HOP_MAX_MS))) {
+		     (eng.hop.answered == 0 && (uint32_t)(now - eng.hop.t) >= HOP_MAX_MS) ||
+		     (uint32_t)(now - eng.hop.t) >= HOP_NAMES_MS)) {
 		hop_back(v, now);
 		return true;
 	}
@@ -4999,6 +5081,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
 		changed = untold_step() || changed;
+		changed = owed_step() || changed;
 		changed = ros_step(v, &n, now) || changed;
 		changed = rc_step(v, now) || changed;
 	}
@@ -5491,6 +5574,24 @@ static void ros_start(uint32_t only, bool one, bool to_it)
 	eng.ros.to_it = to_it;
 }
 
+// A member's OTAR_M_OWED stored (owed_note): one roster write, between runs and other roster writes
+static bool owed_step(void)
+{
+	if (eng.owed_n == 0 || eng.ros.on || net.want_put || net.job_running)
+		return false;
+	uint32_t id = eng.owed_q[0].id;
+	bool set = eng.owed_q[0].set;
+	memmove(&eng.owed_q[0], &eng.owed_q[1], sizeof eng.owed_q[0] * (size_t)(--eng.owed_n));
+	otar_member_t m;
+	if (!otar_roster_find(id, &m) || ((m.flags & OTAR_M_OWED) != 0) == set)
+		return false;
+	m.flags = set ? (uint8_t)(m.flags | OTAR_M_OWED) : (uint8_t)(m.flags & ~OTAR_M_OWED);
+	net.member = m;
+	net.put_done = false;
+	net.want_put = true;
+	return true;
+}
+
 static bool untold_scan(const otar_member_t *m, void *ctx)
 {
 	if ((m->flags & (OTAR_M_REVOKED | OTAR_M_UNTOLD)) != (OTAR_M_REVOKED | OTAR_M_UNTOLD))
@@ -5561,6 +5662,97 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
 	m.rank = rank;
 	put_and_tell(&m, true);
 	return UI_NET_OK;
+}
+
+uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name)
+{
+	if (own_rank() == 0)
+		return UI_NET_NOT_NC;
+	// The authority alone names, as it alone ranks (otar.md 10, 45): members take a name from it alone
+	if (authority() != v->dmr.own_id)
+		return UI_NET_NOT_FIRST;
+	if (name == NULL || !otar_name_ok(name))
+		return UI_NET_BAD_NAME;
+	// Not held by a rekey run, as a revoke isn't: on a net that rekeys every hour one is open most of the time. The
+	// entry's one-entry run goes between the run's REKEYs (ros_step)
+	if (roster_busy())
+		return UI_NET_BUSY;
+	otar_member_t m;
+	if (!otar_roster_find(id, &m))
+		return UI_NET_NO_MEMBER;
+	// The entry as it is (its rank, flags and key unchanged), its name with it, then to every member, the member
+	// itself too; a revoked one is sent nothing (ros_wanted)
+	net.name_put = true;
+	memset(net.name, 0, sizeof net.name);
+	memcpy(net.name, name, strlen(name));
+	put_and_tell(&m, true);
+	return UI_NET_OK;
+}
+
+_Static_assert(UI_NET_NAME_MAX == OTAR_NAME_LEN + 1u, "a name and its terminator");
+// Names as the lists show them, a few kept: a list draws its rows each frame, and each look is a walk of the
+// codeplug area (otar_roster_each's note). Kept until the codeplug changes or a second passes
+static struct {
+	bool ok;
+	uint8_t serial, next;
+	uint32_t at;
+	struct {
+		uint32_t id;
+		char name[UI_NET_NAME_MAX];
+	} e[8];
+} names;
+
+void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX])
+{
+	uint32_t now = hal_millis();
+	if (!names.ok || names.serial != codeplug_kv_serial() || now - names.at >= 1000u) {
+		memset(&names, 0, sizeof names);
+		names.ok = true;
+		names.serial = codeplug_kv_serial();
+		names.at = now;
+	}
+	for (unsigned i = 0; i < sizeof names.e / sizeof names.e[0]; i++)
+		if (names.e[i].id == id && id != 0) {
+			memcpy(out, names.e[i].name, UI_NET_NAME_MAX);
+			return;
+		}
+	char nm[OTAR_NAME_LEN + 1];
+	if (otar_name_get(id, nm) > 0) {
+		memcpy(out, nm, sizeof nm);
+	} else {	// its DMR ID in digits
+		char d[10];
+		unsigned n = 0;
+		uint32_t x = id;
+		do {
+			d[n++] = (char)('0' + x % 10u);
+			x /= 10u;
+		} while (x != 0 && n < sizeof d);
+		for (unsigned i = 0; i < n; i++)
+			out[i] = d[n - 1u - i];
+		out[n] = 0;
+	}
+	uint8_t k = names.next;
+	names.next = (uint8_t)((k + 1u) % (sizeof names.e / sizeof names.e[0]));
+	names.e[k].id = id;
+	memcpy(names.e[k].name, out, UI_NET_NAME_MAX);
+}
+
+static bool index_scan(const otar_member_t *m, void *ctx)
+{
+	int32_t *c = ctx;	// the DMR ID looked for, the index found, the count so far
+	if (m->id == (uint32_t)c[0]) {
+		c[1] = c[2];
+		return false;
+	}
+	c[2]++;
+	return true;
+}
+
+int ui_svc_net_member_index(uint32_t id)
+{
+	int32_t c[3] = { (int32_t)id, -1, 0 };
+	(void)otar_roster_each(index_scan, c);
+	return c[1];
 }
 
 uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
