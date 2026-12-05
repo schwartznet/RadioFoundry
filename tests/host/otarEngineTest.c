@@ -9251,7 +9251,7 @@ static void test_names_checkin(void)
 }
 #if CONFIG_ZONE_SHARE
 #include "otarEngineTest_zone.h"	// zones over the air (otar.md 47)
-#include "otarEngineTest_status.h"	// Get status (otar.md 49)
+#include "otarEngineTest_status.h"	// Get status (otar.md 57)
 #endif
 #include "otarEngineTest_watch.h"	// intruder alert (otar.md 49)
 

@@ -416,7 +416,7 @@ static bool sim_loc_token(const char *arg)
 	changed();
 	return true;
 }
-// Get status (otar.md 49): asking, then what the token says (sim_gs_token): a member at 78%, 8.04 V
+// Get status (otar.md 57): asking, then what the token says (sim_gs_token): a member at 78%, 8.04 V
 uint8_t ui_svc_net_status(const radio_view_t *v, uint32_t id)
 {
 	int i = sim_member(id);

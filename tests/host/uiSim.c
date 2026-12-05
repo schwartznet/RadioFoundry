@@ -410,7 +410,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 		"kf:peer back 1 down ok 6 loc:pos" },
 	{ "w_net_member_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 1 down ok 6" },
-	// Get status's answer (otar.md 49): its first rows, its last rows, and asking
+	// Get status's answer (otar.md 57): its first rows, its last rows, and asking
 	{ "w_net_mstat", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 1 down ok up ok gs:charging" },
 	{ "w_net_mstat_end", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "

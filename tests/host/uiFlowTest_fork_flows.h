@@ -656,7 +656,7 @@
 	// Off on the screen is Share location's), and Off once chosen
 	{ "O get location is a member's row", NET_ADDED " 1 down ok", "down down down down down",
 	  "screen=net-member shows=Locate", 5, false },
-	// Send a zone, the member's row before Get status (otar.md 47.1, 49): the zone, then to that member alone
+	// Send a zone, the member's row before Get status (otar.md 47.1, 57): the zone, then to that member alone
 	{ "O a net control sends a zone to one member", NET_ADDED " 1 down ok", "up up ok ok",
 	  "toast=Sending_to_the_member screen=net-member", 4, false },
 	// Everything the net does to one radio (otar.md 7.10-7.12, 29): Wipe the radio, Radio silence, Silent revoke
@@ -728,7 +728,7 @@
 	  "screen=net-location shows=Location:_-33.86885, shows=-151.20930 shows=1.2_km_NE_-_40s_ago hides=asking", 0,
 	  false },
 	{ "O the age goes on", NET_ADDED " 1 down ok 6 loc:pos", "wait:60000", "shows=1.2_km_NE_-_1m_ago", 0, false },
-	// Get status (otar.md 49): the member's last row, one Up from the first; asking, then the answer on its own screen
+	// Get status (otar.md 57): the member's last row, one Up from the first; asking, then the answer on its own screen
 	{ "O get status is a member's last row", NET_ADDED " 1 down ok", "up", "screen=net-member shows=Get_status", 1,
 	  false },
 	{ "O get status asks", NET_ADDED " 1 down ok", "up ok", "screen=net-mstat shows=asking", 2, false },
