@@ -1859,7 +1859,7 @@ static bool key_set(uint8_t id, int32_t value)
 // Stored keys draws a page of rows on every frame: one walk of the codeplug fills a page and the count, kept until the
 // codeplug changes (its serial) or a second goes by (a privacy slot changed in the settings). Each walk checks the whole
 // area, so a row each would be seconds for a page (a watchdog restart, seen on a radio with 34 keys)
-#define KEYS_PAGE	10u
+#define KEYS_PAGE	UI_SVC_KEYS_PAGE
 static struct {
 	bool ok;
 	uint8_t serial;
@@ -1877,6 +1877,7 @@ static void keys_fill(uint16_t first)
 {
 	keys_page.first = first;
 	keys_page.n = key_store_window(first, keys_page.e, KEYS_PAGE, &keys_page.total);
+	ui_svc_keys_page_names(first, keys_page.e, keys_page.n);	// the fork's key names (ui_svc_keys.c)
 	keys_page.serial = codeplug_kv_serial();
 	keys_page.at_ms = hal_millis();
 	keys_page.ok = true;

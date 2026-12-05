@@ -8,6 +8,28 @@
 	{ "S key check needs a type", "ok 7 4 down down", "ok", "toast=Pick_a_key", 1, false },
 	{ "S keys list", "", "ok 7 4 down down down ok", "screen=keys shows=51588D", 7, false },
 	{ "S keys list with a slot", "ok 7 4 ok down ok 1 ok", "down down ok", "screen=keys shows=9507A7 shows=51588D", 3, false },
+	// Key details (key-check.md 6): OK on a stored key opens them: its name (else its label), type, system, key ID and
+	// check value; Name renames a traffic key on the text screen, and Stored keys then lists it by its name
+#define KD_NXDN	"ok 7 4 down down down ok ok"
+	{ "S OK on a stored key opens its details", "ok 7 4 down down down ok", "ok",
+	  "screen=key-detail shows=Key_details shows=NXDN_Ops_#5 shows=Scrambler", 1, false },
+	{ "S key details: its check value", KD_NXDN, "down down down down", "focus=Check shows=51588D", 4, false },
+	{ "S key details: its key ID", KD_NXDN, "down down down", "focus=Key_ID shows=Key_ID", 3, false },
+	{ "S key details: a privacy slot's", "ok 7 4 ok down ok 1 ok down down ok", "ok",
+	  "screen=key-detail shows=Basic_privacy_8-bit hides=Key_ID", 1, false },
+	{ "S key details: a privacy slot isn't named", "ok 7 4 ok down ok 1 ok down down ok ok", "ok",
+	  "screen=key-detail toast=Only_traffic_keys_take_a_name", 1, false },
+	{ "S key details: Name is the text screen", KD_NXDN, "ok", "screen=text", 1, false },
+	{ "S key details: a key named", KD_NXDN, "ok 2 3 4 ok", "screen=key-detail toast=Name_saved shows=ADG", 5, false },
+	{ "S key details: Stored keys lists it by its name", KD_NXDN " ok 2 3 4 ok", "back",
+	  "screen=keys shows=ADG shows=51588D hides=NXDN_Ops_#5", 1, false },
+	{ "S key details: Name starts from its name", KD_NXDN " ok 2 3 4 ok", "ok", "screen=text shows=ADG", 1, false },
+	{ "S key details: an empty name clears it", KD_NXDN " ok 2 3 4 ok", "ok back back back ok",
+	  "screen=key-detail toast=Name_cleared shows=NXDN_Ops_#5 hides=ADG", 5, false },
+	{ "S key details: punctuation isn't a name", KD_NXDN, "ok 2 1 ok",
+	  "screen=key-detail toast=Letters,_digits,_space_only shows=NXDN_Ops_#5", 4, false },
+	{ "S key details: Send key", KD_NXDN, "down down down down down ok", "screen=key-send shows=To_ID", 6, false },
+	{ "S key details: Back is Stored keys", KD_NXDN, "back", "screen=keys", 1, false },
 	// Key fill (docs/spec/key-fill.md 9; the session is the simulator's, kf_sim): Tools > Keys (0 in Tools),
 	// receive, the steps, every way out
 	// gives the power level back. Low power only on a direct mode channel (2.1)
@@ -16,7 +38,7 @@
 	{ "S Keys is 0 in Tools", "", "ok 6 0", "screen=key-fill-menu shows=Keys", 3, false },
 	{ "S key fill menu", "", "ok 6 0", "screen=key-fill-menu shows=Receive_a_key shows=Send_a_key", 4, false },
 	{ "S key fill: Send a key lists the stored keys", "ok 6 0", "2", "screen=keys shows=51588D", 1, false },
-	{ "S key fill left Privacy", "", "ok 7 4 down down down down", "hides=Receive_a_key", 7, false },
+	{ "S key fill left Privacy", "", "ok 7 4 down down down down down", "hides=Receive_a_key", 8, false },
 	{ "S receive a key opens", "", KF_RECEIVE, "screen=key-fill shows=Press_keys_at_random:_12 shows=Low_power txlow=1", 8,
 	  false },
 	{ "S receive a key: random presses fill the pool", KF_RECEIVE, "1 2 3 4 5 6 7 8 9 0 1 2",
@@ -55,30 +77,30 @@
 	// The emergency wipe (docs/spec/zeroize.md): Settings > Privacy rows 5-8 (after Stored keys), the code typed
 	// twice; the code and # on Home or while locked, OK confirms (the default), any other key goes back. wipes = wipes
 	// started
-	{ "Z wipe rows and their defaults", "ok 7 4", "down down down down",
+	{ "Z wipe rows and their defaults", "ok 7 4", "down down down down down",
 	  "focus=Zeroize_code shows=Off", 6, false },
-	{ "Z wipe code opens", "", "ok 7 4 down down down down ok", "screen=wipe-code shows=New_code shows=----", 10, false },
-	{ "Z wipe code typed twice is set", "ok 7 4 down down down down ok", "2 4 6 8 2 4 6 8",
+	{ "Z wipe code opens", "", "ok 7 4 down down down down down ok", "screen=wipe-code shows=New_code shows=----", 10, false },
+	{ "Z wipe code typed twice is set", "ok 7 4 down down down down down ok", "2 4 6 8 2 4 6 8",
 	  "wipecode=1 toast=Zeroize_code_set screen=group focus=Zeroize_code", 8, false },
-	{ "Z wipe code: the digits show as stars", "ok 7 4 down down down down ok", "2 4", "shows=**-- hides=24", 2, false },
-	{ "Z wipe code: then again", "ok 7 4 down down down down ok", "2 4 6 8", "focus=Again shows=---- wipecode=0", 4,
+	{ "Z wipe code: the digits show as stars", "ok 7 4 down down down down down ok", "2 4", "shows=**-- hides=24", 2, false },
+	{ "Z wipe code: then again", "ok 7 4 down down down down down ok", "2 4 6 8", "focus=Again shows=---- wipecode=0", 4,
 	  false },
-	{ "Z wipe codes that differ", "ok 7 4 down down down down ok", "2 4 6 8 1 3 5 7",
+	{ "Z wipe codes that differ", "ok 7 4 down down down down down ok", "2 4 6 8 1 3 5 7",
 	  "wipecode=0 toast=Not_the_same screen=wipe-code focus=New_code", 8, false },
-	{ "Z wipe code: BACK takes a digit back", "ok 7 4 down down down down ok", "2 4 9 back 6 8 2 4 6 8",
+	{ "Z wipe code: BACK takes a digit back", "ok 7 4 down down down down down ok", "2 4 9 back 6 8 2 4 6 8",
 	  "wipecode=1 toast=Zeroize_code_set", 10, false },
-	{ "Z wipe code: BACK with none typed leaves", "ok 7 4 down down down down ok", "back", "screen=group wipecode=0", 1,
+	{ "Z wipe code: BACK with none typed leaves", "ok 7 4 down down down down down ok", "back", "screen=group wipecode=0", 1,
 	  false },
-	{ "Z wipe code cleared", "wipecode:2468 ok 7 4 down down down down ok", "down ok",
+	{ "Z wipe code cleared", "wipecode:2468 ok 7 4 down down down down down ok", "down ok",
 	  "wipecode=0 toast=Zeroize_code_cleared screen=group", 2, false },
-	{ "Z wipe code row says Set", "wipecode:2468 ok 7 4", "down down down down", "focus=Zeroize_code shows=Set", 6, false },
+	{ "Z wipe code row says Set", "wipecode:2468 ok 7 4", "down down down down down", "focus=Zeroize_code shows=Set", 6, false },
 	{ "Z wipe asks first", "wipecode:2468", "2 4 6 8 ctx", "screen=wipe wipes=0 shows=Sanitize_now?",
 	  5, false },
 	{ "Z wipe: OK wipes", "wipecode:2468 2 4 6 8 ctx", "ok", "screen=wipe wipes=1 shows=Sanitized", 1, false },
 	{ "Z wipe: another key goes back", "wipecode:2468 2 4 6 8 ctx", "down", "screen=home wipes=0", 1, false },
-	{ "Z wipe of the keys only asks so", "wipecode:2468 ok 7 4 down down down down down ok long:back", "2 4 6 8 ctx",
+	{ "Z wipe of the keys only asks so", "wipecode:2468 ok 7 4 down down down down down down ok long:back", "2 4 6 8 ctx",
 	  "screen=wipe shows=Zeroize_now", 5, false },
-	{ "Z wipe without the confirmation", "wipecode:2468 ok 7 4 down down down down down down ok long:back",
+	{ "Z wipe without the confirmation", "wipecode:2468 ok 7 4 down down down down down down down ok long:back",
 	  "2 4 6 8 ctx", "screen=wipe wipes=1", 5, false },
 	{ "Z wipe while locked", "wipecode:2468 long:quick", "2 4 6 8 ctx ok", "screen=wipe wipes=1 locked=1", 6, false },
 	{ "Z wipe while locked: going back keeps the lock", "wipecode:2468 long:quick", "2 4 6 8 ctx back",
@@ -97,14 +119,14 @@
 #endif
 	// Settings > Privacy > Clear all keys (zeroize.md 3.2): always asks, no wipe code needed, the keys only whatever
 	// Wipe what says. keyclears = key clears started
-	{ "Z clear all keys asks first", "ok 7 4", "down down down down down down down down ok", "screen=wipe shows=Zeroize_every_key keyclears=0", 11, false },
-	{ "Z clear all keys: OK held clears the keys only", "ok 7 4 down down down down down down down down ok", "long:ok",
+	{ "Z clear all keys asks first", "ok 7 4", "down down down down down down down down down ok", "screen=wipe shows=Zeroize_every_key keyclears=0", 11, false },
+	{ "Z clear all keys: OK held clears the keys only", "ok 7 4 down down down down down down down down down ok", "long:ok",
 	  "screen=wipe keyclears=1 wipes=0 shows=Zeroized", 1, false },
 	// ... and a press of OK after the one that opened it doesn't (ui.md 2.6): "OK, OK" erased every key
-	{ "Z clear all keys: a press of OK doesn't", "ok 7 4 down down down down down down down down ok", "ok ok",
+	{ "Z clear all keys: a press of OK doesn't", "ok 7 4 down down down down down down down down down ok", "ok ok",
 	  "screen=wipe keyclears=0 wipes=0 toast=Hold_OK_zeroizes", 2, false },
-	{ "Z clear all keys: another key goes back", "ok 7 4 down down down down down down down down ok", "down", "screen=group keyclears=0", 1, false },
-	{ "Z clear all keys that fails: OK tries the keys again", "wipefail:6 ok 7 4 down down down down down down down down ok long:ok", "ok",
+	{ "Z clear all keys: another key goes back", "ok 7 4 down down down down down down down down down ok", "down", "screen=group keyclears=0", 1, false },
+	{ "Z clear all keys that fails: OK tries the keys again", "wipefail:6 ok 7 4 down down down down down down down down down ok long:ok", "ok",
 	  "keyclears=2 wipes=0 screen=wipe", 1, false },
 	// Group key fill (docs/spec/group-key-fill.md 7): Tools > Keys > Receive group key (3), Send a key > OK > Send
 	// to group. gk:aes makes the channel an AES one with its key; gksaved = the key ID a save stored under
@@ -148,6 +170,31 @@
 	{ "G Back leaves a generated key unsaved", "gk:aes ok 6 0 4", "back", "screen=key-fill-menu gksaved=0", 1,
 	  false },
 	{ "G Back takes a typed digit back first", "gk:aes ok 6 0 4", "1 2 back ok", "gksaved=1", 4, false },
+	// Settings > Privacy > Generate a key (group-key-fill.md 8.2), after Stored keys: a type picked, not tied to a
+	// channel; its system's (the simulator's: none, so the save makes one; kg2sys: two AES ones to pick from). Saved,
+	// the key's details open to name it
+#define KG_OPEN	"ok 7 4 down down down down ok"
+	{ "G Privacy has Generate a key after Stored keys", "ok 7 4", "down down down down", "focus=Generate_a_key", 4,
+	  false },
+	{ "G Privacy generate lists the types", "", KG_OPEN,
+	  "screen=key-gen-pick shows=DMR_AES-256 shows=DMR_AES-128 shows=DMR_ARC4", 8, false },
+	{ "G Privacy generate: P25 needs a system made in the editor", KG_OPEN, "up ok",
+	  "screen=key-gen-pick toast=Needs_a_P25_system:_make_one_in_the_editor gksaved=0", 2, false },
+	{ "G Privacy generate: a new AES-256 key", KG_OPEN, "ok",
+	  "screen=key-gen shows=New_key:_DMR_AES-256 shows=5D2E91 shows=Save_as_key:_1", 1, false },
+	{ "G Privacy generate: saved, its details open", KG_OPEN " ok", "ok",
+	  "screen=key-detail toast=Key_saved shows=AES_#1 shows=AES-256 gksaved=1", 1, false },
+	{ "G Privacy generate: a Kenwood key", KG_OPEN, "down down down down down ok ok",
+	  "screen=key-detail shows=Privacy_#1 shows=Kenwood_SCR", 7, false },
+	{ "G Privacy generate: under a key ID typed", KG_OPEN " ok", "1 2 ok", "screen=key-detail shows=AES_#12 gksaved=12",
+	  3, false },
+	{ "G Privacy generate: named at once", KG_OPEN " ok ok", "ok 2 3 4 ok",
+	  "screen=key-detail toast=Name_saved shows=ADG", 5, false },
+	{ "G Privacy generate: Back leaves it unsaved", KG_OPEN " ok", "back", "screen=key-gen-pick gksaved=0", 1, false },
+	{ "G Privacy generate: two systems ask which", "kg2sys " KG_OPEN, "ok",
+	  "screen=key-gen-pick shows=Which_system? shows=Sys_3 shows=Sys_4", 1, false },
+	{ "G Privacy generate: the system picked", "kg2sys " KG_OPEN " ok", "down ok ok", "screen=key-detail gksaved=1", 3,
+	  false },
 #if CONFIG_OTAR
 	// Net keys (otar.md 8): Tools > Keys > 5. The simulator's codeplug holds AES keys 1, 7, 77 and 78; aeschan is
 	// a channel with key 1 (aes_ref 2)
@@ -180,6 +227,16 @@
 	  "screen=keys hides=Key_in_use", 1, false },
 	{ "O a stored key not in use asks first", NK_ON " long:back ok 7 4 down down down ok", "long:ok",
 	  "screen=keys shows=Zeroize_NXDN_Ops_#5? toast=none", 1, false },
+	// ... and its details' last row, Zeroize key, the same: OK asks, a held OK says yes and goes back to the list
+#define KD_ZZ	" long:back ok 7 4 down down down ok ok down down down down down down"
+	{ "O key details: Zeroize key asks first", NK_ON KD_ZZ, "ok",
+	  "screen=key-detail shows=Zeroize_NXDN_Ops_#5? toast=none", 1, false },
+	{ "O key details: Zeroize key, a held OK", NK_ON KD_ZZ " ok", "long:ok", "screen=keys toast=Key_zeroized", 1, false },
+	{ "O key details: Back says no", NK_ON KD_ZZ " ok", "back",
+	  "screen=key-detail hides=Zeroize_NXDN_Ops_#5? toast=none", 1, false },
+	{ "O key details: a key in use isn't zeroized", NK_ON " otarkey" KD_ZZ, "ok",
+	  "screen=key-detail toast=Key_in_use shows=Key_in_use", 1, false },
+#undef KD_ZZ
 	{ "O a typed digit taken back, then the entry left", NK_ON " 1 7", "back back",
 	  "screen=net-keys hides=Next_key_ID shows=No_next_key", 2, false },
 	{ "O change over needs a next key", NK_ON, "3", "toast=No_next_key", 1, false },
@@ -766,13 +823,13 @@
 	// PTT held: the digits are the radio's (DTMF on FM), never the UI's, so the code can't be matched from them
 	{ "Z PTT held: no wipe", "wipecode:2468 down", "pttdown 2 4 6 8 ctx pttup", "wipes=0 hides=Emergency", 7, false },
 	// Wipe after 3 wrong codes (row 8), counted only while locked; an unlock starts the count again
-	{ "Z wrong codes while locked wipe", "wipecode:2468 ok 7 4 down down down down down down down ok long:back long:quick",
+	{ "Z wrong codes while locked wipe", "wipecode:2468 ok 7 4 down down down down down down down down ok long:back long:quick",
 	  "1 1 1 1 ctx 1 1 1 1 ctx 1 1 1 1 ctx", "screen=wipe wipes=1 locked=1", 15, false },
-	{ "Z two wrong codes while locked don't", "wipecode:2468 ok 7 4 down down down down down down down ok long:back long:quick",
+	{ "Z two wrong codes while locked don't", "wipecode:2468 ok 7 4 down down down down down down down down ok long:back long:quick",
 	  "1 1 1 1 ctx 1 1 1 1 ctx", "screen=home wipes=0", 10, false },
-	{ "Z wrong codes unlocked aren't counted", "wipecode:2468 ok 7 4 down down down down down down down ok long:back",
+	{ "Z wrong codes unlocked aren't counted", "wipecode:2468 ok 7 4 down down down down down down down down ok long:back",
 	  "1 1 1 1 ctx long:back 1 1 1 1 ctx long:back 1 1 1 1 ctx long:back", "wipes=0", 18, false },
 	{ "Z unlocking starts the count again",
-	  "wipecode:2468 ok 7 4 down down down down down down down ok long:back long:quick",
+	  "wipecode:2468 ok 7 4 down down down down down down down down ok long:back long:quick",
 	  "1 1 1 1 ctx 1 1 1 1 ctx long:quick long:quick 1 1 1 1 ctx", "wipes=0 locked=1", 17, false },
 #endif

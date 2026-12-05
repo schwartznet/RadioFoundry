@@ -212,11 +212,11 @@
 	{ "K the emergency wipe never waits for the PIN", "keypin:1234 wipecode:2468", "2 4 6 8 ctx ok", "screen=wipe wipes=1",
 	  6, false },
 	// Clear all keys left asking when the PIN locked again: OK asks for the PIN and clears nothing, Back still cancels
-	{ "K Clear all keys asks again once locked", KP_IN " down down down down down down down down ok wait:301000", "ok",
+	{ "K Clear all keys asks again once locked", KP_IN " down down down down down down down down down ok wait:301000", "ok",
 	  "screen=key-pin keyclears=0", 1, false },
-	{ "K Clear all keys: Back cancels once locked", KP_IN " down down down down down down down down ok wait:301000",
+	{ "K Clear all keys: Back cancels once locked", KP_IN " down down down down down down down down down ok wait:301000",
 	  "back", "screen=group keyclears=0", 1, false },
-	{ "K Clear all keys after the PIN again", KP_IN " down down down down down down down down ok wait:301000 ok",
+	{ "K Clear all keys after the PIN again", KP_IN " down down down down down down down down down ok wait:301000 ok",
 	  "1 2 3 4 ok long:ok", "screen=wipe keyclears=1", 6, false },
 #endif
 #undef KP_IN

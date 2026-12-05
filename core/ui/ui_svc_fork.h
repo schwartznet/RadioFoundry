@@ -15,6 +15,28 @@ uint16_t ui_svc_keys_count(void);
 bool ui_svc_key(uint16_t i, struct key_entry_s *e);
 // Erase traffic key record (key_entry_t.record) by a storage job (otar.md 39). False: the job slot is taken
 bool ui_svc_key_erase(uint16_t record);
+// Key names (ui_svc_keys.c, docs/spec/key-check.md 6). Stored keys reads a page of UI_SVC_KEYS_PAGE entries at a time;
+// each page's names come with it from one walk of the names' records (ui_svc_keys_page_names, called by the page's fill)
+#define UI_SVC_KEYS_PAGE	10u
+#define UI_KEY_NAME_MAX		11u	// a name's 10 characters and its terminator
+void ui_svc_keys_page_names(uint16_t first, const struct key_entry_s *e, uint16_t n);
+// Stored key i's name (ui_svc_key's index; call it after ui_svc_key(i)) into out, "" when it has none
+void ui_svc_key_name(uint16_t i, char out[UI_KEY_NAME_MAX]);
+// Name traffic key slot (system, alg, key_id) by a storage job; "" removes the name. UI_KN_*
+enum { UI_KN_OK, UI_KN_BAD, UI_KN_FULL, UI_KN_BUSY };
+uint8_t ui_svc_key_name_set(uint8_t system, uint8_t alg, uint16_t key_id, const char *name);
+// The systems of type `type` (codeplug_system), at most UI_SVC_SYSTEMS (CODEPLUG_SYSTEMS_RUN): their numbers into
+// out, how many
+#define UI_SVC_SYSTEMS		8u
+uint8_t ui_svc_systems_of(uint8_t type, uint8_t *out);
+// System n's name into out (CODEPLUG_NAME_LEN + 1), "" when there is no such system
+void ui_svc_system_name(uint8_t n, char *out);
+#if CONFIG_DMR_CHAN_PRIVACY
+// The type 6 system Privacy > Generate a key makes when the radio has none (group-key-fill.md 8.2), on the storage task:
+// no identity, transmit allowed, shared as a whole system, named "Privacy", no keys. A type 6 system already here is
+// used instead. Its number, CODEPLUG_SYSTEM_NONE when every number a radio runs is taken or the write fails
+uint8_t ui_svc_priv_system_make(void);
+#endif
 #if CONFIG_KEY_FILL
 // Key fill between radios (ui_svc_keyfill.c, docs/spec/key-fill.md): one session while the Key fill screen is open.
 // What the screen shows
@@ -423,10 +445,13 @@ typedef struct {
 	uint8_t save_id;	// receiver: the key ID it will be saved as
 	bool kcv_ok;
 	uint8_t kcv[3];
+	uint8_t kind;		// Generate from Privacy: its UI_KG_* type (UI_KG_CHANNEL: not)
+	uint16_t record;	// ... saved: the key's record (key_entry_t.record)
 } ui_gk_view_t;
 enum { UI_GK_RANDOM, UI_GK_SENDING, UI_GK_SENT, UI_GK_LISTEN, UI_GK_GOT, UI_GK_SAVING, UI_GK_SAVED, UI_GK_FAILED };
 enum { UI_GK_WHY_NONE, UI_GK_WHY_CHANNEL, UI_GK_WHY_TARGET, UI_GK_WHY_NO_ID, UI_GK_WHY_KEY, UI_GK_WHY_BUSY,
-       UI_GK_WHY_SEND, UI_GK_WHY_TIMEOUT, UI_GK_WHY_STORE, UI_GK_WHY_GEN_CHANNEL, UI_GK_WHY_NO_ROOM };
+       UI_GK_WHY_SEND, UI_GK_WHY_TIMEOUT, UI_GK_WHY_STORE, UI_GK_WHY_GEN_CHANNEL, UI_GK_WHY_NO_ROOM,
+       UI_GK_WHY_NO_SYSTEM };	// NO_SYSTEM: Generate from Privacy found no system number free for the one it makes
 // Start a session on the channel in v: receive (key -1), generate a new key into the channel's AES system
 // (UI_GK_GENERATE), or send stored key `key` (ui_svc_key's index, an AES-256 traffic key) to the channel's talkgroup.
 // UI_GK_WHY_NONE, or why not
@@ -439,6 +464,18 @@ void ui_svc_gk_drop(void);			// Back on the key shown: dropped, the window liste
 void ui_svc_gk_end(void);			// the screen is left: wiped and freed by the next tick
 bool ui_svc_gk_tick(const radio_view_t *v, uint32_t now);
 void ui_svc_gk_zeroize(void);			// the emergency wipe's RAM step (zeroize_ram_hook)
+// Settings > Privacy > Generate a key (group-key-fill.md 8.2): a key of a type picked, not tied to a channel. The types,
+// UI_KG_CHANNEL being the channel's (Tools > Keys > Generate a key)
+enum { UI_KG_CHANNEL, UI_KG_AES256, UI_KG_AES128, UI_KG_ARC4, UI_KG_MOTO_BP, UI_KG_ANY_BP, UI_KG_KW_SCR, UI_KG_P25_AES,
+       UI_KG_P25_ADP, UI_KG_COUNT };
+// Whether this build stores keys of type kind; the system type its keys go in
+bool ui_svc_kg_built(uint8_t kind);
+uint8_t ui_svc_kg_systype(uint8_t kind);
+// Start one: a key of type kind into system number `system`, or with CODEPLUG_SYSTEM_NONE into a system the save makes
+// (a DMR AES or a type 6 one: ui_svc_aes_system_make, ui_svc_priv_system_make). The key from the pool as Generate's,
+// with the first free key ID of the system offered. UI_GK_WHY_NONE, or why not (UI_GK_WHY_KEY: not in this build, or
+// a system of another type)
+uint8_t ui_svc_gk_gen(uint8_t kind, uint8_t system);
 #endif
 
 // The channel editor's AES key row (channel-modes.md 4): ch steps to the next choice after its own. The choices: the

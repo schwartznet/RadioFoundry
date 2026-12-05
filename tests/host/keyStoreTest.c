@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "codeplug/key_store.h"
+#include "codeplug/key_name.h"
 #include "otar/otar_net.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
@@ -473,6 +474,135 @@ static void test_window(void)
 	}
 }
 
+// Privacy > Generate a key's store (key_store_put_to, group-key-fill.md 8.2): into the system named by its number, not
+// by identity (two type 6 systems of no identity); a type 5 system's key ID stays unique whatever its algorithm
+static void test_put_to(void)
+{
+	fresh();
+	put_system(1, CODEPLUG_SYSTYPE_DMR_KW_SCR, "Priv A", NULL, 0);
+	put_system(2, CODEPLUG_SYSTYPE_DMR_KW_SCR, "Priv B", NULL, 0);
+	static const uint8_t id5[1] = { 7 };
+	put_system(3, CODEPLUG_SYSTYPE_DMR_AES, "AES", id5, 1);
+	static const uint8_t kw[2] = { 0x39, 0x30 };	// 12345
+	key_put_t p = traffic(CODEPLUG_SYSTYPE_DMR_KW_SCR, NULL, 0, 4, kw, sizeof kw);
+	p.alg = 3;
+	uint8_t kcv[KCV_LEN], want[KCV_LEN];
+	uint16_t rec = 0;
+	CHECK(key_store_put(&p, kcv) == KEY_PUT_AMBIGUOUS);	// by identity: which of the two?
+	CHECK(key_store_put_to(&p, 2, kcv, &rec) == KEY_PUT_STORED && rec >= CODEPLUG_KEY_TRAFFIC);
+	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_KW_SCR, 3, kw, sizeof kw, want) && memcmp(kcv, want, KCV_LEN) == 0);
+	uint8_t got[4];
+	CHECK(codeplug_traffic_key(2, 3, 4, got, sizeof got) == 2 && memcmp(got, kw, 2) == 0);
+	CHECK(codeplug_traffic_key(1, 3, 4, got, sizeof got) < 0);
+	key_entry_t e;
+	CHECK(key_store_get_record(rec, &e, NULL) && e.system == 2 && e.alg == 3 && e.key_id == 4);
+	// A system of another type, or none: refused, nothing stored
+	int before = traffic_count();
+	CHECK(key_store_put_to(&p, 3, kcv, &rec) == KEY_PUT_NO_SYSTEM);
+	CHECK(key_store_put_to(&p, 9, kcv, &rec) == KEY_PUT_NO_SYSTEM);
+	CHECK(key_store_put_to(&p, 0xFFu, kcv, &rec) == KEY_PUT_NO_SYSTEM && traffic_count() == before);
+	// Type 5: an AES-128 key at key ID 9 replaces the AES-256 key there; another system's key ID 9 stays
+	static uint8_t k256[32], k128[16];
+	memset(k256, 0x11, sizeof k256);
+	memset(k128, 0x22, sizeof k128);
+	key_put_t a = traffic(CODEPLUG_SYSTYPE_DMR_AES, NULL, 0, 9, k256, sizeof k256);
+	a.alg = 0x25;
+	CHECK(key_store_put_to(&a, 3, kcv, &rec) == KEY_PUT_STORED);
+	p.key_id = 9;
+	CHECK(key_store_put_to(&p, 1, kcv, &rec) == KEY_PUT_STORED);
+	before = traffic_count();
+	key_put_t b = traffic(CODEPLUG_SYSTYPE_DMR_AES, NULL, 0, 9, k128, sizeof k128);
+	b.alg = 0x24;
+	CHECK(key_store_put_to(&b, 3, kcv, &rec) == KEY_PUT_STORED && traffic_count() == before);
+	uint8_t big[32];
+	CHECK(codeplug_traffic_key(3, 0x25, 9, big, sizeof big) < 0);
+	CHECK(codeplug_traffic_key(3, 0x24, 9, big, sizeof big) == 16 && memcmp(big, k128, 16) == 0);
+	CHECK(codeplug_traffic_key(1, 3, 9, got, sizeof got) == 2);
+}
+
+// Key names (key_name.h, key-check.md 6): stored, renamed, removed by an empty name; a name belongs to the key slot
+// (system, algorithm, key ID), so it stays through a rekey or a reload of that ID and goes with no key's octets; a page
+// of entries named from one walk; 32 at most; foreign or damaged records show no name
+static void test_names(void)
+{
+	fresh();
+	put_system(1, CODEPLUG_SYSTYPE_DMR_KW_SCR, "Priv", NULL, 0);
+	static const uint8_t kw[2] = { 0x01, 0x02 };
+	key_put_t p = traffic(CODEPLUG_SYSTYPE_DMR_KW_SCR, NULL, 0, 4, kw, sizeof kw);
+	p.alg = 3;
+	uint8_t kcv[KCV_LEN];
+	uint16_t rec;
+	CHECK(key_store_put_to(&p, 1, kcv, &rec) == KEY_PUT_STORED);
+	char nm[KEY_NAME_LEN + 1];
+
+	// The rules: letters, digits, spaces, 10 at most, no space first or last
+	CHECK(key_name_ok("") && key_name_ok("Ops 1") && key_name_ok("ABCDEFGHIJ"));
+	CHECK(!key_name_ok("ABCDEFGHIJK") && !key_name_ok(" Ops") && !key_name_ok("Ops ") && !key_name_ok("Ops-1"));
+	CHECK(!key_name_put(1, 3, 4, "Ops-1") && !key_name_put(1, 3, 4, "ABCDEFGHIJK"));
+
+	// None, then stored, then renamed over the same record
+	CHECK(key_name_get(1, 3, 4, nm) == 0 && nm[0] == 0);
+	CHECK(key_name_put(1, 3, 4, "Ops"));
+	CHECK(key_name_get(1, 3, 4, nm) == 3 && strcmp(nm, "Ops") == 0);
+	uint8_t raw[KEY_NAME_REC_MAX];
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_KEY_NAME, raw, sizeof raw) == 7 && raw[0] == 1 && raw[1] == 3 && raw[2] == 4 &&
+	      raw[3] == 0 && memcmp(&raw[4], "Ops", 3) == 0);	// system, algorithm, key ID LE, the name
+	CHECK(key_name_put(1, 3, 4, "Tac 2"));
+	CHECK(key_name_get(1, 3, 4, nm) == 5 && strcmp(nm, "Tac 2") == 0);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_KEY_NAME + 1u, raw, sizeof raw) < 0);	// the same record, not a second
+	// Another slot's name is its own: another algorithm or key ID under the same system
+	CHECK(key_name_get(1, 2, 4, nm) == 0 && key_name_get(1, 3, 5, nm) == 0 && key_name_get(2, 3, 4, nm) == 0);
+
+	// A rekey of the same ID (a new key over it), and the key erased then loaded again: the name stays
+	static const uint8_t kw2[2] = { 0x55, 0x66 };
+	p.key = kw2;
+	CHECK(key_store_put_to(&p, 1, kcv, &rec) == KEY_PUT_STORED);
+	CHECK(key_name_get(1, 3, 4, nm) == 5 && strcmp(nm, "Tac 2") == 0);
+	CHECK(codeplug_kv_remove(rec));
+	CHECK(key_name_get(1, 3, 4, nm) == 5);
+	CHECK(key_store_put_to(&p, 1, kcv, &rec) == KEY_PUT_STORED && key_name_get(1, 3, 4, nm) == 5);
+
+	// The page's names from one walk: the traffic entry named, a privacy entry and another key not
+	key_entry_t page[3];
+	memset(page, 0, sizeof page);
+	page[0].cls = KCV_CLASS_PRIVACY;
+	page[1].cls = KCV_CLASS_TRAFFIC;
+	page[1].system = 1;
+	page[1].alg = 3;
+	page[1].key_id = 4;
+	page[2] = page[1];
+	page[2].key_id = 6;
+	char names[3][KEY_NAME_LEN + 1];
+	memset(names, 'x', sizeof names);
+	key_name_window(page, 3, names);
+	CHECK(names[0][0] == 0 && strcmp(names[1], "Tac 2") == 0 && names[2][0] == 0);
+
+	// An empty name removes the record; removing none is fine
+	CHECK(key_name_put(1, 3, 4, ""));
+	CHECK(key_name_get(1, 3, 4, nm) == 0 && codeplug_kv_get(CODEPLUG_KEY_KEY_NAME, raw, sizeof raw) < 0);
+	CHECK(key_name_put(1, 3, 4, ""));
+
+	// 32 names at most; a 33rd is refused (key_name_room says so first), a rename of one there still goes
+	for (uint16_t id = 0; id < KEY_NAME_MAX; id++)
+		CHECK(key_name_put(1, 3, (uint16_t)(100u + id), "N"));
+	CHECK(!key_name_room(1, 3, 99) && !key_name_put(1, 3, 99, "Late"));
+	CHECK(key_name_room(1, 3, 100) && key_name_put(1, 3, 100, "Renamed") && key_name_get(1, 3, 100, nm) == 7);
+	CHECK(key_name_put(1, 3, 101, "") && key_name_room(1, 3, 99) && key_name_put(1, 3, 99, "Late"));
+	// ... and none of them in OTAR's names' keys (0x7E00-0x7E3F)
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	int n = 0;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_OTAR_NAME, (uint16_t)(CODEPLUG_KEY_OTAR_NAME + OTAR_ROSTER_MAX - 1u));
+	while (codeplug_kv_next(&c, &k, NULL, 0) >= 0)
+		n++;
+	CHECK(n == 0);
+
+	// A damaged record (punctuation) shows no name
+	static const uint8_t bad[] = { 1, 3, 7, 0, 'A', '-', 'B' };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_KEY_NAME + 5u, bad, sizeof bad));
+	CHECK(key_name_get(1, 3, 7, nm) == 0);
+}
+
 int main(void)
 {
 	test_privacy();
@@ -482,6 +612,8 @@ int main(void)
 	test_full();
 	test_window();
 	test_roster();
+	test_put_to();
+	test_names();
 	if (failures != 0) {
 		printf("keyStoreTest: %d failure(s)\n", failures);
 		return 1;
