@@ -2529,7 +2529,8 @@ awaited 30 s from the last segment sent (`NZ_ACK_MS`: four confirmed segments ta
 member (`NZ_TRIES`). A member not answering, or answering 3 (couldn't store), is **owed** the zone. **One member** is
 the same run with one member.
 
-Owed zones are kept over a restart in the codeplug (key 0x7E00, `NZ_KEY`): up to 4 zones by name (the oldest dropped
+Owed zones are kept over a restart in the codeplug (key 0x7E65, `NZ_KEY`; it was 0x7E00, member names' slot 0 (45): a
+radio in its net moves a list found there and removes it, `nz_migrate_job`): up to 4 zones by name (the oldest dropped
 first) and, for each member owed one, its DMR ID and a bit per zone. A member owed a zone gets it once its HELLO is
 answered (9), `NZ_CATCH_MS` (15 s) after the answer so the answer's own messages (the key, the time, the net's
 channel) go first, and the next zone it is owed right after it has the first. So a radio that was off or away (and its
