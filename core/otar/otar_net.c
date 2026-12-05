@@ -183,6 +183,32 @@ static uint16_t name_key_of(uint32_t id, uint16_t *free_key, char *out, int *len
 	return hit;
 }
 
+// A record in the names' keys that isn't a name record (otar.md 45, 56.1): removed. Builds of 2026-12-04/05 kept the
+// net zones' owed list, the net log, tracking, the area and the duress PIN at 0x7E00-0x7E04, over names slots 0-4: a
+// name there was overwritten, and the slot stayed taken. How many were removed; housekeeping task
+unsigned otar_names_clean(void)
+{
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	uint16_t bad[8];
+	unsigned nbad = 0, removed = 0;
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	int n;
+	codeplug_kv_begin(&c, NAME_LO, NAME_HI);
+	while ((n = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		bool ok = n >= 3 && n <= (int)OTAR_NAME_REC_MAX;
+		uint32_t rid = ok ? ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2] : 0u;
+		ok = ok && rid != 0 && rid <= CODEPLUG_DMR_ID_MAX;
+		for (int i = 3; ok && i < n; i++)
+			ok = otar_name_char(rec[i]);
+		if (!ok && nbad < sizeof bad / sizeof bad[0])
+			bad[nbad++] = k;
+	}
+	for (unsigned i = 0; i < nbad; i++)
+		removed += codeplug_kv_remove(bad[i]) ? 1u : 0u;
+	return removed;
+}
+
 int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1])
 {
 	int len = -1;

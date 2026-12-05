@@ -72,6 +72,8 @@ bool otar_roster_join(const otar_member_t *nc);
 // Whether name (NUL-terminated) is one a member may have: at most OTAR_NAME_LEN letters (A-Z, a-z), digits and spaces,
 // neither starting nor ending with a space. "" is one (no name)
 bool otar_name_ok(const char *name);
+// Records in the names' keys that aren't name records removed (otar.md 56.1): how many. Housekeeping task
+unsigned otar_names_clean(void);
 // A character a name may have
 static inline bool otar_name_char(uint8_t c)
 {

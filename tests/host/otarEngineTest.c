@@ -9365,6 +9365,7 @@ int main(void)
 	test_emergency();
 	test_listen();
 	test_keypair();
+	test_names_clean();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

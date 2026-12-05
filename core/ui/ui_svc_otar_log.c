@@ -9,7 +9,7 @@
 //   the screen  Net > Net log: ui_svc_net_log_open loads the record (and what waits) into the heap, newest first
 #ifdef UI_SVC_OTAR_PART
 
-#define NL_KEY		0x7E01u		// the fork codeplug record (settings-fork.md: 0x7E00-0x7EFF)
+#define NL_KEY		0x7E41u		// the fork codeplug record, past the names' 0x7E00-0x7E3F (otar.md 45)
 #define NL_MAX		32u		// entries kept: the oldest goes
 #define NL_ENT		10u		// UTC seconds (4, 0: no clock), kind (1), DMR ID (3), argument (2)
 #define NL_HEAD		2u		// [0] entries, [1] the next one written
@@ -100,9 +100,19 @@ static void nl_job(void *ctx)
 	nl.saving = false;
 }
 
+// Once after the start: the names' keys cleaned of other records (otar.md 56.1)
+static void nl_clean_job(void *ctx)
+{
+	(void)ctx;
+	(void)otar_names_clean();
+}
+
 // Once per UI tick: a changeover seen, the waiting entries saved when it is time
 static void nl_tick(const radio_view_t *v, uint32_t now)
 {
+	static bool cleaned;
+	if (!cleaned && !storage_job_busy())
+		cleaned = storage_job_post(nl_clean_job, NULL);
 	uint16_t kid = v->otar.on && v->otar.has_kid ? (uint16_t)(0x8000u | v->otar.kid) : 0u;
 	if (kid != 0 && nl.kid != 0 && kid != nl.kid)
 		nl_add(UI_NL_CHANGEOVER, 0, (uint16_t)(kid & 0x7FFFu));

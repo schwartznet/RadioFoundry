@@ -9,7 +9,7 @@
 #include "fuzz.h"
 
 // The owed list's record as ui_svc_otar_zone.c keeps it (NZ_KEY): entries, the next slot, 4 names, then the entries
-#define NZ_KEY		0x7E00u
+#define NZ_KEY		0x7E40u
 #define NZ_NAMES	2u
 #define NZ_ENT		(NZ_NAMES + 4u * CODEPLUG_NAME_LEN)
 #define NZ_REC_MAX	(NZ_ENT + OTAR_ROSTER_MAX * 4u)
