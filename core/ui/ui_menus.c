@@ -8490,6 +8490,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
+	[SCR_NET_LOG] = &net_log_screen,
 #if CONFIG_ZONE_SHARE
 	[SCR_NET_ZONE_TO] = &net_zone_to_screen, [SCR_NET_ZONE_PICK] = &net_zone_pick_screen,
 	[SCR_NET_ZONE_ZONES] = &net_zone_zones_screen,

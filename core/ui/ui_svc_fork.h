@@ -200,6 +200,22 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank);
 #define UI_NET_NAME_MAX		11u	// a name's 10 characters and its terminator; a DMR ID's 8 digits fit
 uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name);
 void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX]);
+// Net log (otar.md 50): an entry's kind; arg: REKEY the minutes to its changeover (0 by hand), CHANGEOVER the new key
+// ID, WIPE / WIPE_NET 1 the whole radio, WIPED bit 0 whole, bit 8 refused, SILENCE / SILENCED bit 0 on (bit 8 refused),
+// RANK the rank, ALERT UI_NET_IW_*, EXPIRED the hours, STARTED / JOINED / LEFT the net ID
+enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_CHANGEOVER, UI_NL_REVOKE, UI_NL_SREVOKE,
+       UI_NL_WIPE, UI_NL_WIPE_NET, UI_NL_WIPED, UI_NL_SILENCE, UI_NL_SILENCED, UI_NL_RANK, UI_NL_TAKE_OVER,
+       UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_KINDS };
+typedef struct {
+	uint32_t utc;		// UTC seconds, 0: no clock then
+	uint32_t id;		// the other radio, 0 none
+	uint16_t arg;
+	uint8_t kind;		// UI_NL_*
+} ui_nl_entry_t;
+// The Net log screen: the entries loaded (newest first), their count; one by index; freed on leaving the screen
+uint8_t ui_svc_net_log_open(void);
+bool ui_svc_net_log_item(uint8_t i, ui_nl_entry_t *e);
+void ui_svc_net_log_close(void);
 // Intruder alert (otar.md 49): why a call on the net was said
 enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);

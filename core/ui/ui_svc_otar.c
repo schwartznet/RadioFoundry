@@ -51,6 +51,8 @@ static void nz_stop(void);
 static void nz_reap(void);
 #endif
 static void iw_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now);	// intruder alert (otar.md 49)
+static void nl_add(uint8_t kind, uint32_t id, uint16_t arg);	// net log (otar.md 50)
+static void nl_tick(const radio_view_t *v, uint32_t now);
 
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 {
@@ -237,6 +239,7 @@ static bool pair_fresh(uint32_t id);
 
 void ui_svc_net_leave(const radio_view_t *v)
 {
+	nl_add(UI_NL_LEFT, 0, SETTINGS_FIELD(otar_net.net_id));
 	left_notice(v);
 	eng_scrub();	// what the engine and the Net screen keep in RAM of the key pair and the net's keys
 	settings_t *st = settings_begin();
@@ -301,6 +304,7 @@ static void start_now(uint32_t now)
 	memcpy(st->otar_net.priv, rnd, X25519_LEN);	// a new key pair for each net (otar.md 7.6)
 	uint16_t id = (uint16_t)((rnd[X25519_LEN] << 8) | rnd[X25519_LEN + 1]);
 	st->otar_net.net_id = id != 0 ? id : 1u;
+	nl_add(UI_NL_STARTED, 0, st->otar_net.net_id);
 	st->otar_net.rank = 1;
 	st->otar_net.flags = OTAR_NET_IN;
 	st->otar_wipe = 1u;	// Remote wipe on in a net (otar.md 7.5): a backup net control may be wiped by net control 1
@@ -334,6 +338,7 @@ __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t n
 	if (pool_wanted())
 		ui_svc_noise_want(now);
 	bool changed = false;
+	nl_tick(v, now);	// net log (otar.md 50): a changeover seen, entries saved
 	// A scrub owed from before a restart (OTAR_NET_SCRUB, saved with the zeroed key pair): taken up at the start,
 	// whether or not the radio is in a net. Until 2026-11-29 it was owed in RAM alone, and a power cut during Leave
 	// or after "Removed" left the old key pair in the ring's older records for good
@@ -2006,6 +2011,7 @@ static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const ui
 		return;
 	// A net control is wiped only by one above it (7.5)
 	bool wipe = CONFIG_ZEROIZE && SETTINGS_FIELD(otar_wipe) == 1u && !(n->rank != 0 && nc.rank >= n->rank);
+	nl_add(UI_NL_WIPED, src, (uint16_t)((whole ? 1u : 0u) | (wipe ? 0u : 0x100u)));	// 0x100: refused
 	uint32_t echo = m->msgnum;
 	memset(m, 0, sizeof *m);
 	m->net_id = n->net_id;
@@ -2073,6 +2079,7 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 	bool may = CONFIG_RADIO_SILENCE && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_OFF) == 0u &&
 		   !(n->rank != 0 && nc.rank >= n->rank);
 	bool on = m->on != 0;
+	nl_add(UI_NL_SILENCED, src, (uint16_t)((on ? 1u : 0u) | (may ? 0u : 0x100u)));
 	uint8_t result = OTAR_ACK_REFUSED;
 	if (may && on) {
 		result = OTAR_ACK_SILENT;
@@ -3766,6 +3773,7 @@ static void join_state_reset(void)
 
 void ui_svc_net_joined(void)
 {
+	nl_add(UI_NL_JOINED, 0, SETTINGS_FIELD(otar_net.net_id));
 	join_state_reset();
 	eng.manage_due = true;
 	uint32_t now = hal_millis();
@@ -5327,6 +5335,7 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	eng.co_hand = false;
 	if (rk->mins != 0)
 		(void)time_start(v);	// the members without a clock get this one first (7.4)
+	nl_add(UI_NL_REKEY, 0, mins);
 	return UI_NET_OK;
 }
 
@@ -5730,6 +5739,7 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
 		return UI_NET_NO_MEMBER;
 	m.rank = rank;
 	put_and_tell(&m, true);
+	nl_add(UI_NL_RANK, id, rank);
 	return UI_NET_OK;
 }
 
@@ -5850,6 +5860,7 @@ uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id)
 	net.want_put = true;
 	net.page_ok = false;
 	eng.untold_look = true;
+	nl_add(UI_NL_REVOKE, id, 0);
 	return UI_NET_OK;
 }
 
@@ -5900,6 +5911,7 @@ uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost)
 	*lost = best.rank;
 	best.flags |= OTAR_M_REVOKED;
 	put_and_tell(&best, false);
+	nl_add(UI_NL_TAKE_OVER, best.id, 0);
 	return UI_NET_OK;
 }
 
@@ -5921,6 +5933,7 @@ uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
 	eng.zz.state = UI_ZZ_SENDING;
 	eng.zz.whole = whole;
 	eng.zz.send = true;
+	nl_add(UI_NL_WIPE, id, whole);
 	return UI_NET_OK;
 }
 
@@ -5946,6 +5959,7 @@ uint8_t ui_svc_net_wipe_net(const radio_view_t *v, bool whole)
 	eng.wn.total = (uint8_t)(total > 0 ? total - 1u : 0u);
 	eng.wn.whole = whole;
 	eng.wn.on = true;
+	nl_add(UI_NL_WIPE_NET, 0, whole);
 	return UI_NET_OK;
 }
 
@@ -6024,6 +6038,7 @@ uint8_t ui_svc_net_silence(const radio_view_t *v, uint32_t id, bool on)
 	eng.sil.on = on;
 	eng.sil.state = UI_SIL_SENDING;
 	eng.sil.send = true;
+	nl_add(UI_NL_SILENCE, id, on);
 	return UI_NET_OK;
 }
 
@@ -6063,6 +6078,7 @@ uint8_t ui_svc_net_silent_revoke(const radio_view_t *v, uint32_t id)
 	eng.sr.keyset = otar_ks_after((uint16_t)ks);	// round the ring (36)
 	eng.sr.state = UI_SR_SENDING;
 	eng.sr.send = true;
+	nl_add(UI_NL_SREVOKE, id, 0);
 	return UI_NET_OK;
 }
 
@@ -6335,5 +6351,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #define UI_SVC_OTAR_PART
 #include "ui_svc_otar_zone.c"	// zones over the air (otar.md 47), the fork's
 #include "ui_svc_otar_watch.c"	// intruder alert (otar.md 49)
+#include "ui_svc_otar_log.c"	// net log (otar.md 50)
 #undef UI_SVC_OTAR_PART
 #endif

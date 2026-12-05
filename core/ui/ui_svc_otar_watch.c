@@ -56,6 +56,7 @@ static __attribute__((noinline)) void iw_tick(const radio_view_t *v, const otar_
 	iw.src[s] = c->src;
 	iw.why[s] = why;
 	iw.at[s] = now;
+	nl_add(UI_NL_ALERT, c->src, why);
 	ui_event_t ev;
 	memset(&ev, 0, sizeof ev);
 	ev.kind = UI_EV_NET_INTRUDER;

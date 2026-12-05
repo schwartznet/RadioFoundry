@@ -558,6 +558,11 @@ msgid "Net"
 msgstr "Réseau"
 
 #: core/ui/ui_menus_keys.c
+msgctxt "NET_LOG_ROW"
+msgid "Net log"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
 msgctxt "KF_WHY_DMR_ONLY"
 msgid "Key fill: DMR channels only"
 msgstr "Transfert de clé : canaux DMR seulement"
@@ -2306,6 +2311,126 @@ msgstr "Envoyer une zone"
 msgctxt "NZ_PICK_HINT"
 msgid "OK send  Back"
 msgstr "OK envoyer  Retour"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_NONE"
+msgid "?"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STARTED"
+msgid "Net started"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_JOINED"
+msgid "Joined the net"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_LEFT"
+msgid "Left the net"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_REKEY"
+msgid "Rekey sent"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_CHANGEOVER"
+msgid "Key "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_REVOKE"
+msgid "Revoked "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SREVOKE"
+msgid "Silent revoke "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_WIPE"
+msgid "Zeroize sent "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_WIPE_NET"
+msgid "Sanitize the net"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_WIPED"
+msgid "Zeroize from "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SILENCE"
+msgid "Silence sent "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SILENCED"
+msgid "Silence from "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_RANK"
+msgid "Rank set "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_TAKE_OVER"
+msgid "Took over from "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_APPROVE"
+msgid "Approved "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_EXPIRED"
+msgid "Keys expired"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_ALERT"
+msgid "Alert "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_WHOLE"
+msgid " (all)"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_ON"
+msgid " on"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_OFF"
+msgid " off"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_REFUSED"
+msgid " refused"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_LOG_TITLE"
+msgid "Net log"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_EMPTY"
+msgid "Nothing yet"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NK_TITLE"

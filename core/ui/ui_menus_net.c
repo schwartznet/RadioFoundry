@@ -2324,6 +2324,68 @@ static const ui_scr_def_t net_zone_pick_screen = {
 };
 #endif
 
+// Net log (otar.md 50): newest first, what happened and with whom, then the time today ("22:35", UTC) or the date
+static uint16_t netlog_count(void)
+{
+	ui_nl_entry_t e;
+	uint16_t n = 0;
+	while (n < 255u && ui_svc_net_log_item((uint8_t)n, &e))
+		n++;
+	return n;
+}
+
+static void netlog_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t kinds[UI_NL_KINDS] = {
+		[UI_NL_NONE] = TRN(NL_NONE, "?"), [UI_NL_STARTED] = TRN(NL_STARTED, "Net started"),
+		[UI_NL_JOINED] = TRN(NL_JOINED, "Joined the net"), [UI_NL_LEFT] = TRN(NL_LEFT, "Left the net"),
+		[UI_NL_REKEY] = TRN(NL_REKEY, "Rekey sent"), [UI_NL_CHANGEOVER] = TRN(NL_CHANGEOVER, "Key "),
+		[UI_NL_REVOKE] = TRN(NL_REVOKE, "Revoked "), [UI_NL_SREVOKE] = TRN(NL_SREVOKE, "Silent revoke "),
+		[UI_NL_WIPE] = TRN(NL_WIPE, "Zeroize sent "), [UI_NL_WIPE_NET] = TRN(NL_WIPE_NET, "Sanitize the net"),
+		[UI_NL_WIPED] = TRN(NL_WIPED, "Zeroize from "), [UI_NL_SILENCE] = TRN(NL_SILENCE, "Silence sent "),
+		[UI_NL_SILENCED] = TRN(NL_SILENCED, "Silence from "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
+		[UI_NL_TAKE_OVER] = TRN(NL_TAKE_OVER, "Took over from "), [UI_NL_APPROVE] = TRN(NL_APPROVE, "Approved "),
+		[UI_NL_EXPIRED] = TRN(NL_EXPIRED, "Keys expired"), [UI_NL_ALERT] = TRN(NL_ALERT, "Alert "),
+	};
+	ui_nl_entry_t e;
+	if (!ui_svc_net_log_item((uint8_t)i, &e))
+		return;
+	sbuf_t b;
+	sb_init(&b, it->label, sizeof it->label);
+	sb_str(&b, tr(kinds[e.kind < UI_NL_KINDS ? e.kind : 0]));
+	if (e.kind == UI_NL_CHANGEOVER)
+		sb_u32(&b, e.arg, 1);
+	else if (e.id != 0)
+		net_name(&b, e.id);
+	if ((e.kind == UI_NL_WIPE || e.kind == UI_NL_WIPED || e.kind == UI_NL_WIPE_NET) && (e.arg & 1u))
+		sb_str(&b, TR(NL_WHOLE, " (all)"));
+	if ((e.kind == UI_NL_SILENCE || e.kind == UI_NL_SILENCED))
+		sb_str(&b, (e.arg & 1u) ? TR(NL_ON, " on") : TR(NL_OFF, " off"));
+	if ((e.kind == UI_NL_WIPED || e.kind == UI_NL_SILENCED) && (e.arg & 0x100u))
+		sb_str(&b, TR(NL_REFUSED, " refused"));
+	sb_init(&b, it->value, sizeof it->value);
+	if (e.utc == 0 || e.utc < (uint32_t)OTAR_EPOCH_UNIX) {
+		sb_str(&b, "--");
+	} else {
+		// Today (UTC, as the radio's clock screens): the time; before: the date. Both leave the row room for its
+		// name
+		uint16_t y;
+		uint8_t mo, d, h, mi;
+		uint32_t min = (e.utc - (uint32_t)OTAR_EPOCH_UNIX) / 60u, now = ui_view()->otar.now_min;
+		otar_civil(min, &y, &mo, &d, &h, &mi);
+		bool today = now != 0 && now / 1440u == min / 1440u;
+		sb_u32(&b, today ? h : mo, 2);
+		sb_chr(&b, today ? ':' : '-');
+		sb_u32(&b, today ? mi : d, 2);
+	}
+}
+
+static const ui_scr_def_t net_log_screen = {
+	.name = "net-log", .flags = SF_LIST, .prefix = TRN(NET_LOG_TITLE, "Net log"),
+	.hint = TRN(HINT_BACK, "Back"), .empty = TRN(NL_EMPTY, "Nothing yet"),
+	.count = netlog_count, .item = netlog_item,
+};
+
 static const ui_scr_def_t net_keys_screen = {
 	.name = "net-keys", .flags = SF_LIST | SF_NUMBERED | SF_HINT_FN, .prefix = TRN(NK_TITLE, "Rekey"),
 	.hint_fn = nk_hint,

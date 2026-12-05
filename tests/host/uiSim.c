@@ -413,6 +413,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 #define SIM_MB	"ok 6 0 6 2 kf:full kf:peer ok kf:peer back"
 	{ "key_fill_menu_end", "ok 6 0" DOWN12 },
 	{ "net_none", "ok 6 0 6" },
+	{ "net_log", "ok 6 0 7" },	// Net log (otar.md 50): the sim's twelve entries, every kind
 	{ "net_starting", "ok 6 0 6 1" },
 	{ "net_mb_end", SIM_MB DOWN12 },
 	{ "net_mb_away", SIM_MB " nethello netaway" },

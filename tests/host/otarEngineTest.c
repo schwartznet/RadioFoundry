@@ -9333,6 +9333,7 @@ int main(void)
 	test_net_zone_review();
 #endif
 	test_intruder();
+	test_net_log();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

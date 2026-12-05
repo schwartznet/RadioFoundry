@@ -110,3 +110,51 @@ static void test_intruder(void)
 	view.dmr.active = false;
 	view.dmr.target_id = 0;
 }
+
+// The net log (otar.md 50): a revoke logged and saved at once; a silence kept in RAM, shown all the same and saved
+// 10 minutes later; a changeover seen; 40 entries keep the newest 32, newest first
+static void test_net_log(void)
+{
+	ui_nl_entry_t e;
+	static uint8_t b[400];
+	const uint32_t m2 = 4688802u;
+	run(11u * 60000u);	// what other tests left waiting saved first
+	setup(1);
+	roster_add(PEER_ID, 0, peer_pub);
+	roster_add(m2, 0, peer_pub);
+	run(1000);
+	CHECK(ui_svc_net_revoke(v_now(), PEER_ID) == UI_NET_OK);
+	run(300);
+	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 1 && b[2 + 4] == UI_NL_REVOKE);
+	CHECK(ui_svc_net_log_open() == 1 && ui_svc_net_log_item(0, &e) && e.kind == UI_NL_REVOKE && e.id == PEER_ID);
+	// A silence: waits in RAM, on the screen all the same
+	run(30000);
+	CHECK(ui_svc_net_silence(v_now(), m2, true) == UI_NET_OK);
+	run(300);
+	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 1);
+	CHECK(ui_svc_net_log_open() == 2 && ui_svc_net_log_item(0, &e) && e.kind == UI_NL_SILENCE && e.id == m2 &&
+	      e.arg == 1 && ui_svc_net_log_item(1, &e) && e.kind == UI_NL_REVOKE);
+	run(10u * 60000u);
+	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 2);
+	// The screen's copy goes 10 s after its last read, and comes back on the next
+	CHECK(ui_svc_net_log_item(0, &e) && e.kind == UI_NL_SILENCE);
+	// A changeover: the key ID the radio moved to
+	keys_on(50, 0x10, 4);
+	run(1000);
+	keys_on(57, 0x11, 5);
+	run(1000);
+	CHECK(ui_svc_net_log_item(0, &e) && e.kind == UI_NL_CHANGEOVER && e.arg == 57u);
+	// Forty alerts, forty strangers: the newest 32 kept, newest first
+	for (uint32_t i = 0; i < 40u; i++) {
+		iw_call(IW_STRANGER + 100u + i, 9, true, true, 2000);
+		CHECK(iw_run(300, NULL) == 1);
+		iw_quiet();
+	}
+	view.dmr.active = false;
+	view.dmr.target_id = 0;
+	run(1000);
+	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 32);
+	CHECK(ui_svc_net_log_open() == 32 && ui_svc_net_log_item(0, &e) && e.kind == UI_NL_ALERT &&
+	      e.id == IW_STRANGER + 139u && e.arg == UI_NET_IW_UNKNOWN && ui_svc_net_log_item(31, &e) &&
+	      e.kind == UI_NL_ALERT && e.id == IW_STRANGER + 108u);
+}

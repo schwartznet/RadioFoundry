@@ -192,6 +192,7 @@ static bool xp_member_tick(const radio_view_t *v, const otar_net_t *n, uint32_t 
 	memset(&ev, 0, sizeof ev);
 	ev.kind = UI_EV_NET_EXPIRED;
 	ev.index = otar_xp_hours[code];
+	nl_add(UI_NL_EXPIRED, 0, ev.index);
 	(void)ui_notify(&ev);
 	return true;
 }
@@ -497,6 +498,7 @@ uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id)
 	if (!xp_held(id))
 		return UI_NET_NO_MEMBER;
 	xp_release(id, hal_millis());
+	nl_add(UI_NL_APPROVE, id, 0);
 	return UI_NET_OK;
 }
 

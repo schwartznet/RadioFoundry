@@ -521,6 +521,24 @@ bool ui_svc_net_rollcall_member(uint16_t i, ui_rc_member_t *m)
 	*m = rc_sim.m[i];
 	return true;
 }
+// The net log (otar.md 50): one of each kind, the longest names, for the layout check
+static const ui_nl_entry_t nl_sim[] = {
+	{ 1796500000u, 4674719u, 1u, UI_NL_WIPED }, { 1796490000u, 0u, 117u, UI_NL_CHANGEOVER },
+	{ 1796480000u, 1234567u, UI_NET_IW_UNKNOWN, UI_NL_ALERT }, { 1796470000u, 4675810u, 0x101u, UI_NL_SILENCED },
+	{ 1796460000u, 4674131u, 0u, UI_NL_SREVOKE }, { 1796450000u, 4674719u, 2u, UI_NL_RANK },
+	{ 1796440000u, 0u, 60u, UI_NL_REKEY }, { 1796430000u, 4678512u, 0u, UI_NL_TAKE_OVER },
+	{ 1796420000u, 4674131u, 0u, UI_NL_APPROVE }, { 1796410000u, 0u, 1u, UI_NL_WIPE_NET },
+	{ 1796400000u, 0u, 24u, UI_NL_EXPIRED }, { 0u, 0u, 0x0E95u, UI_NL_JOINED },
+};
+uint8_t ui_svc_net_log_open(void) { return (uint8_t)(sizeof nl_sim / sizeof nl_sim[0]); }
+bool ui_svc_net_log_item(uint8_t i, ui_nl_entry_t *e)
+{
+	if (i >= sizeof nl_sim / sizeof nl_sim[0])
+		return false;
+	*e = nl_sim[i];
+	return true;
+}
+void ui_svc_net_log_close(void) {}
 static bool rc_sim_token(const char *arg)
 {
 	for (uint8_t i = 0; i < rc_sim.n; i++) {

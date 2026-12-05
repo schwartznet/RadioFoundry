@@ -58,6 +58,7 @@ typedef enum {
 	SCR_NET_LOCATION,		// ... and where it is: Get location's answer (arg: the member, as SCR_NET_MEMBER's)
 	SCR_NET_ROLLCALL,		// Roll call (CONFIG_OTAR, net control): Check all members, member by member
 	SCR_NET_GO,			// Move the net (CONFIG_OTAR, net control 1): the AES channels on the net's keys
+	SCR_NET_LOG,			// Net log (CONFIG_OTAR, otar.md 50)
 	SCR_NET_ZONE_TO, SCR_NET_ZONE_PICK,	// Share zone to... in a net (CONFIG_OTAR, otar.md 47): to whom; one member
 	SCR_NET_ZONE_ZONES,		// ... Send a zone from the Net screen or a member: which zone
 	SCR_WIPE_CODE, SCR_WIPE,	// the emergency wipe (CONFIG_ZEROIZE): its code; the confirmation and the wipe
