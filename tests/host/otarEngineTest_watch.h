@@ -237,6 +237,29 @@ static void test_two_person(void)
 	// No answer: three tries, then "No answer"
 	run(3u * 31000u);
 	CHECK(ev_last.kind == UI_EV_NET_TP && ev_last.index == UI_TP_NO_ANSWER);
+	// HELD: the other has the question and asks its user: no more tries, and its answer 100 s later is taken
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	run(3000);
+	CHECK(tp_out(&r));
+	tp_answer(r.msgnum, OTAR_ACK_HELD);
+	out_n = 0;
+	ev_n = 0;
+	run(100000);
+	CHECK(out_n == 0 && ev_n == 0);
+	tp_answer(r.msgnum, OTAR_ACK_STORED);
+	CHECK(ev_last.kind == UI_EV_NET_TP && ev_last.index == UI_TP_AGREED);
+	run(121000);
+	// ... and nothing within the 2 minutes after HELD: "No answer"
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	run(3000);
+	CHECK(tp_out(&r));
+	tp_answer(r.msgnum, OTAR_ACK_HELD);
+	run(110000);
+	CHECK(ev_last.kind != UI_EV_NET_TP || ev_last.index != UI_TP_NO_ANSWER);
+	run(15000);
+	CHECK(ev_last.kind == UI_EV_NET_TP && ev_last.index == UI_TP_NO_ANSWER);
 	// A yes not used within 2 minutes goes
 	out_n = 0;
 	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
@@ -248,10 +271,7 @@ static void test_two_person(void)
 	run(3u * 31000u);
 	// Sanitize the net asks too
 	out_n = 0;
-	uint8_t wn_r = ui_svc_net_wipe_net(v_now(), true);
-	if (wn_r != UI_NET_ASKING)
-		printf("wipe_net -> %u\n", wn_r);
-	CHECK(wn_r == UI_NET_ASKING);
+	CHECK(ui_svc_net_wipe_net(v_now(), true) == UI_NET_ASKING);
 	run(3000);
 	CHECK(tp_out(&r) && r.on == OTAR_TP_SANITIZE_NET && r.target == 0);
 	run(3u * 31000u);
@@ -281,6 +301,18 @@ static void test_two_person(void)
 	run(500);
 	uint32_t asked = peer_msgnum;
 	CHECK(ev_last.kind == UI_EV_NET_TP_ASK && ev_last.id == PEER_ID && ev_last.index == OTAR_TP_SANITIZE);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_HELD && r.echo == asked);	// said held at once
+	// ... a second try of the same question (its HELD lost): HELD again, not asked twice; the answer echoes it
+	ev_n = 0;
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_TP_SANITIZE;
+	m.target = mem;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_CONSENT, &m, buf));
+	run(500);
+	asked = peer_msgnum;
+	CHECK(ev_n == 0 && last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_HELD && r.echo == asked);
 	CHECK(ui_svc_net_tp_question(&q) && q.from == PEER_ID && q.target == mem && q.action == OTAR_TP_SANITIZE);
 	out_n = 0;
 	CHECK(ui_svc_net_tp_answer(v_now(), true) == UI_NET_OK);

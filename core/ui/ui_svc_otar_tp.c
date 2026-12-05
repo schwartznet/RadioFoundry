@@ -4,11 +4,14 @@
 // Zeroize the net, need a second net control's yes when the net has one. Part of ui_svc_otar.c, which #includes this
 // file at its end, so it shares the engine's state and helpers; compiled on its own it is empty.
 //   the asker   its action, taken (Hold OK) while another net control is on the roster, asks that one first (CONSENT,
-//               TP_TRIES, TP_ACK_MS each): its ACK STORED is a yes, kept TP_KEEP_MS, in which the same action taken
-//               again goes; REFUSED a no; nothing an end ("No answer")
-//   the other   CONSENT from a net control of a better rank: said (UI_EV_NET_TP_ASK), rows on its Net screen; its
-//               user's Agree (Hold OK) or Refuse is the ACK. Unanswered for TP_KEEP_MS: nothing is sent, the asker
-//               ends with no answer
+//               TP_TRIES, TP_ACK_MS each until it says it has the question: ACK HELD; then TP_KEEP_MS for its user):
+//               its ACK STORED is a yes, kept TP_KEEP_MS, in which the same action taken again goes; REFUSED a no;
+//               nothing an end ("No answer")
+//   the other   CONSENT from a net control of a better rank: ACK HELD at once, said (UI_EV_NET_TP_ASK), rows on its
+//               Net screen; its user's Agree (Hold OK) or Refuse is the second ACK. The same question again (a try
+//               whose HELD was lost): HELD again, not asked twice. Unanswered for TP_KEEP_MS: nothing more is sent
+//   On the bench (2026-12-05) the asker tried three times in 90 s and gave up while the other's user was reading
+//   the third copy of the question: hence HELD
 #ifdef UI_SVC_OTAR_PART
 
 _Static_assert((int)UI_TPA_SANITIZE == (int)OTAR_TP_SANITIZE && (int)UI_TPA_SANITIZE_NET == (int)OTAR_TP_SANITIZE_NET &&
@@ -159,6 +162,12 @@ static __attribute__((noinline)) bool tp_ack(const radio_view_t *v, const uint8_
 		tp.due = now;	// sent again at once
 		return true;
 	}
+	if (m->result == OTAR_ACK_HELD) {
+		// It has the question and asks its user: no more tries, its user's time to answer
+		tp.tries = TP_TRIES;
+		tp.due = now + TP_KEEP_MS;
+		return true;
+	}
 	tp_end(m->result == OTAR_ACK_STORED ? UI_TP_AGREED : UI_TP_REFUSED, now);
 	return true;
 }
@@ -182,11 +191,30 @@ static __attribute__((noinline)) void tp_on_consent(const radio_view_t *v, const
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
 		return;
+	// Said held at once: the asker stops trying and waits for this radio's user
+	bool again = tp.asked && tp.q_from == src && tp.q_action == m->on && tp.q_target == m->target;
+	uint32_t echo = m->msgnum;
+	uint8_t action = m->on;
+	uint32_t target = m->target;
+	if (eng.out_len == 0) {
+		memset(m, 0, sizeof *m);
+		m->net_id = n->net_id;
+		m->rank = n->rank;
+		m->result = OTAR_ACK_HELD;
+		m->echo = echo;
+		m->msgnum = next_msgnum(now);
+		otar_addr_t back = { v->dmr.own_id, src };
+		out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	}
+	tp.q_echo = echo;	// the answer echoes the latest try
+	if (again)
+		return;
+	m->on = action;
+	m->target = target;
 	tp.asked = true;
 	tp.q_from = src;
 	tp.q_action = m->on;
 	tp.q_target = m->target;
-	tp.q_echo = m->msgnum;
 	tp.q_at = now;
 	nl_add(UI_NL_TP_ASKED, src, m->on);
 	ui_event_t ev;

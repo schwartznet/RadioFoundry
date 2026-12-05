@@ -121,6 +121,7 @@
 		banner(UI_BANNER_INFO, ev->index != UI_TP_AGREED, 0, title,
 		       ev->index == UI_TP_AGREED ? TR(NET_TP_AGAIN, "Do it again within 2 min") :
 		       TR(NET_TP_NOT_DONE, "Nothing was sent"));
+		ui_st.banner.hold = true;	// the answer to a question this radio's user waits on: until Back
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
