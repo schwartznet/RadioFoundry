@@ -9,7 +9,8 @@
 #include "fuzz.h"
 
 // The owed list's record as ui_svc_otar_zone.c keeps it (NZ_KEY): entries, the next slot, 4 names, then the entries
-#define NZ_KEY		0x7E60u
+#define NZ_KEY		0x7E65u
+#define NZ_KEY_OLD	0x7E00u	// where builds before 2026-12-05 kept it (moved at the start)
 #define NZ_NAMES	2u
 #define NZ_ENT		(NZ_NAMES + 4u * CODEPLUG_NAME_LEN)
 #define NZ_REC_MAX	(NZ_ENT + OTAR_ROSTER_MAX * 4u)
@@ -887,4 +888,28 @@ static void test_net_zone_review(void)
 	CHECK(zi_n == 1 && !zs_in.held && out_n == 0);
 	live.otar_net.flags = OTAR_NET_IN;
 	run(3000);
+}
+
+// The owed list a build before 2026-12-05 kept at 0x7E00, member name slot 0, moved to NZ_KEY as the radio is in its
+// net (after the start, or a join) and removed there; a name record at 0x7E01 (13 octets at most) left alone
+static void test_nz_migrate(void)
+{
+	setup(0);
+	uint8_t ow[NZ_ENT + 4];
+	memset(ow, 0, sizeof ow);
+	ow[0] = 1;
+	ow[NZ_ENT + 2] = 0x42;	// one entry: a member and its bits
+	ow[NZ_ENT + 3] = 1;
+	CHECK(codeplug_kv_set(NZ_KEY_OLD, ow, sizeof ow));
+	uint8_t name[6] = { 0x47, 0x51, 0x9F, 'A', 'H', 'T' };
+	CHECK(codeplug_kv_set(0x7E01, name, sizeof name));
+	uint8_t ow2[NZ_ENT];
+	memset(ow2, 0, sizeof ow2);
+	CHECK(codeplug_kv_set(0x7E60, ow2, sizeof ow2));	// secure net's builds' place: removed, the first one kept
+	run(1000);
+	uint8_t b[NZ_ENT + 8];
+	CHECK(codeplug_kv_get(NZ_KEY_OLD, b, sizeof b) < 0);
+	CHECK(codeplug_kv_get(NZ_KEY, b, sizeof b) == (int)sizeof ow && memcmp(b, ow, sizeof ow) == 0);
+	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == (int)sizeof name);
+	CHECK(codeplug_kv_get(0x7E60, b, sizeof b) < 0);
 }

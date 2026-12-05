@@ -196,6 +196,8 @@ unsigned otar_names_clean(void)
 	int n;
 	codeplug_kv_begin(&c, NAME_LO, NAME_HI);
 	while ((n = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		if (k == NAME_LO && n > 64)
+			continue;	// the net zones' owed list (otar.md 47.4): nz_migrate_job moves it, not lost here
 		bool ok = n >= 3 && n <= (int)OTAR_NAME_REC_MAX;
 		uint32_t rid = ok ? ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2] : 0u;
 		ok = ok && rid != 0 && rid <= CODEPLUG_DMR_ID_MAX;
