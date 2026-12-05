@@ -208,7 +208,7 @@ enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_C
        UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_TP_ASK, UI_NL_TP_YES, UI_NL_TP_NO, UI_NL_TP_NONE,
        UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_STUN, UI_NL_STUNNED, UI_NL_REVIVED,
        UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_EMERG, UI_NL_LISTEN,
-       UI_NL_KINDS };
+       UI_NL_KEYPAIR, UI_NL_KINDS };
 typedef struct {
 	uint32_t utc;		// UTC seconds, 0: no clock then
 	uint32_t id;		// the other radio, 0 none
@@ -269,6 +269,9 @@ void ui_svc_duress_set_zero(bool zero);
 enum { UI_LS_NONE, UI_LS_ASKING, UI_LS_ON, UI_LS_REFUSED, UI_LS_NO_ANSWER };
 uint8_t ui_svc_net_listen(const radio_view_t *v, uint32_t id, uint8_t secs);
 uint8_t ui_svc_net_listen_state(uint32_t id);
+// Key pair rotation (otar.md 56): a member's new key pair now (it rotates every 24 h by itself); UI_NET_OK started,
+// NOT_MANAGED not a member in a net, BUSY one going, NO_KID the randomness pool not full yet
+uint8_t ui_svc_net_keypair_new(void);
 // Intruder alert (otar.md 49): why a call on the net was said
 enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);
@@ -554,6 +557,7 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 //	(the duress PIN), 2 its cancel; name the member; ok: ms - 1 meters away at bearing text[0..1] (big-endian degrees)
 //	from here. On the member index 3:
 //	its net control has the emergency
+// UI_EV_NET_KEYPAIR: key pair rotation (otar.md 56) the user asked for: index 1 the new key pair in use, 2 no answer
 // UI_EV_NET_FENCE: the area (otar.md 53.1): index 1 outside it, 2 back inside. On a net control name is the member;
 //	on the member name is empty and ok says its net keys were erased
 // UI_EV_NET_INTRUDER: intruder alert (otar.md 49), on a net control: a call to the net's talkgroup on its channel from
@@ -562,6 +566,6 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_EV_NET_TP_ASK: ... a net control (id) asks this one to agree to action index (OTAR_TP_*) on name (or the net)
 #define UI_EV_FORK \
 	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
-	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE, UI_EV_NET_EMERG,
+	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE, UI_EV_NET_EMERG, UI_EV_NET_KEYPAIR,
 
 #endif

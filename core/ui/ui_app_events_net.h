@@ -142,6 +142,10 @@
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+	case UI_EV_NET_KEYPAIR:
+		// Key pair rotation (otar.md 56) the user asked for
+		ui_toast(ev->index == 1u ? TR(KP_NEW_IN_USE, "New key pair in use") : TR(KP_NEW_FAILED, "Net control didn't answer"));
+		break;
 	case UI_EV_NET_EMERG:
 		// Secure emergency (otar.md 54). The member: its net control has it. The net control: the alarm, held until
 		// Back, with where it is from here

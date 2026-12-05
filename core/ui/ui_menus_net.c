@@ -2446,6 +2446,7 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_TRACK] = TRN(NL_TRACK, "Tracking set"), [UI_NL_FENCE] = TRN(NL_FENCE, "Area set"),
 		[UI_NL_OUTSIDE] = TRN(NL_OUTSIDE, "Outside "), [UI_NL_INSIDE] = TRN(NL_INSIDE, "Back in "),
 		[UI_NL_EMERG] = TRN(NL_EMERG, "EMERGENCY "), [UI_NL_LISTEN] = TRN(NL_LISTEN, "Listened to "),
+		[UI_NL_KEYPAIR] = TRN(NL_KEYPAIR, "New key pair "),
 	};
 	ui_nl_entry_t e;
 	if (!ui_svc_net_log_item((uint8_t)i, &e))

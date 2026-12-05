@@ -72,6 +72,11 @@ static bool em_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t 
 static void on_emergency(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 			 uint32_t now);
 static bool ls_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);	// remote listen (otar.md 55)
+static bool kp_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);	// key pair rotation (56)
+static bool kp_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
+static void on_keypair(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+		       uint32_t now);
+static bool net_busy(void);
 static bool ls_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
 static void on_listen(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 		      uint32_t now);
@@ -4949,6 +4954,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_emergency(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_LISTEN && !group && src != v->dmr.own_id)
 				on_listen(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_KEYPAIR && !group && src != v->dmr.own_id && n.rank != 0)
+				on_keypair(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_ROSTER && !group)
 				on_roster(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_INVENTORY && !group && src != v->dmr.own_id)
@@ -4981,7 +4988,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				    && !(h.type == OTAR_ACK && ls_ack(v, msg, len, src, &n, now))	// a LISTEN's (55)
 				   )
 					on_member(v, msg, len, src, &n, now);
-			} else if (h.type == OTAR_ACK && !group && n.rank == 0 && !em_ack(v, msg, len, src, &n, now))
+			} else if (h.type == OTAR_ACK && !group && n.rank == 0 && !em_ack(v, msg, len, src, &n, now) &&
+				   !kp_ack(v, msg, len, src, &n, now))
 				(void)on_hello_ack(v, msg, len, src, &n, now);
 			changed = true;
 		}
@@ -5221,6 +5229,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	if (mn_ok)
 		changed = em_step(v, &n, now) || changed;	// a secure emergency (54)
 	changed = ls_step(v, &n, now, air) || changed;	// remote listen (55)
+	if (mn_ok)
+		changed = kp_step(v, &n, now, air) || changed;	// key pair rotation (56)
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
 		changed = untold_step() || changed;
@@ -6432,5 +6442,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_trk.c"	// position tracking (otar.md 53)
 #include "ui_svc_otar_em.c"	// secure emergency and duress (otar.md 54)
 #include "ui_svc_otar_listen.c"	// remote listen (otar.md 55)
+#include "ui_svc_otar_kp.c"	// key pair rotation (otar.md 56)
 #undef UI_SVC_OTAR_PART
 #endif

@@ -720,6 +720,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_FENCE: return otar_fence_build(out, &a, kmac, m);
 	case OTAR_EMERGENCY: return otar_emergency_build(out, &a, kmac, m);
 	case OTAR_LISTEN: return otar_listen_build(out, &a, kmac, m);
+	case OTAR_KEYPAIR: return otar_keypair_build(out, &a, kmac, m);
 	default: return 0;
 	}
 }
@@ -9363,6 +9364,7 @@ int main(void)
 	test_fence();
 	test_emergency();
 	test_listen();
+	test_keypair();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

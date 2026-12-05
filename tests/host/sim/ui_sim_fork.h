@@ -574,6 +574,7 @@ uint8_t ui_svc_net_stun_state(uint32_t id, bool *on)
 bool ui_svc_net_stunned(void) { return false; }
 // Secure emergency and the duress PIN (otar.md 54)
 bool ui_svc_net_emergency(bool on) { (void)on; return true; }
+uint8_t ui_svc_net_keypair_new(void) { return UI_NET_OK; }
 uint8_t ui_svc_net_listen(const radio_view_t *v, uint32_t id, uint8_t secs) { (void)v; (void)id; (void)secs; return UI_NET_OK; }
 uint8_t ui_svc_net_listen_state(uint32_t id) { (void)id; return UI_LS_NONE; }
 void ui_svc_net_duress(bool zero) { (void)zero; }

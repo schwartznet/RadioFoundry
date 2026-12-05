@@ -263,6 +263,13 @@ int otar_listen_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 	return seal(out, (int)(OTAR_LISTEN_LEN - OTAR_MAC), a, k_mac);
 }
 
+int otar_keypair_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_KEYPAIR, m);
+	memcpy(&out[OTAR_HDR], m->rec, 32);
+	return seal(out, (int)(OTAR_KEYPAIR_LEN - OTAR_MAC), a, k_mac);
+}
+
 int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SAYHELLO, m);
@@ -340,6 +347,7 @@ static int len_of(uint8_t type)
 	case OTAR_FENCE: return (int)OTAR_FENCE_LEN;
 	case OTAR_EMERGENCY: return (int)OTAR_EMERGENCY_LEN;
 	case OTAR_LISTEN: return (int)OTAR_LISTEN_LEN;
+	case OTAR_KEYPAIR: return (int)OTAR_KEYPAIR_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
 	default: return -1;
 	}
@@ -461,6 +469,9 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_TRACK:
 		m->on = p[0];
 		return p[0] <= 60u;
+	case OTAR_KEYPAIR:
+		memcpy(m->rec, p, 32);
+		return true;
 	case OTAR_LISTEN:
 		m->on = p[0];
 		return p[0] >= 1u && p[0] <= 60u;

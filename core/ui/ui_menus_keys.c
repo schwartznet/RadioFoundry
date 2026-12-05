@@ -262,7 +262,7 @@ static const ui_scr_def_t key_send_screen = {
 // keys, where OK on one sends it (to a radio, or with group key fill to the channel's talkgroup); 3 waits for a group
 // key (group-key-fill.md 7); 4 makes a new key from the randomness pool (group-key-fill.md 8); 5 the net's keysets
 // (otar.md 8), Rekey; 6 the net: joining it, its members (otar.md 6)
-enum { KFM_RECEIVE, KFM_SEND, KFM_GROUP, KFM_GENERATE, KFM_NET_KEYS, KFM_NET, KFM_NET_LOG, KFM_NET_POS, KFM_COUNT };	// 7: otar.md 50, 8: 53
+enum { KFM_RECEIVE, KFM_SEND, KFM_GROUP, KFM_GENERATE, KFM_NET_KEYS, KFM_NET, KFM_NET_LOG, KFM_NET_POS, KFM_NEW_PAIR, KFM_COUNT };	// 7: otar.md 50, 8: 53, 9: 56
 
 static uint16_t kfm_count(void) { return CONFIG_GROUP_KEY_FILL ? (CONFIG_OTAR ? KFM_COUNT : KFM_NET_KEYS) : KFM_GROUP; }
 
@@ -273,7 +273,7 @@ static void kfm_item(uint16_t i, ui_item_t *it)
 						  TRN(GK_ROW_GENERATE, "Generate a key"),
 #if CONFIG_OTAR	// (their text stays out of a build without them: tools/i18n.py --used)
 						  TRN(NK_ROW, "Rekey"), TRN(NET_ROW, "Net"), TRN(NET_LOG_ROW, "Net log"),
-						  TRN(TRK_KEYS_ROW, "Positions"),
+						  TRN(TRK_KEYS_ROW, "Positions"), TRN(KP_KEYS_ROW, "New key pair"),
 #endif
 	};
 	if (i >= kfm_count())
@@ -301,6 +301,14 @@ static void kfm_select(uint16_t i, bool hold)
 	case KFM_NET: ui_push(SCR_NET, 0); break;
 	case KFM_NET_LOG: (void)ui_svc_net_log_open(); ui_push(SCR_NET_LOG, 0); break;
 	case KFM_NET_POS: ui_push(SCR_NET_POS, 0); break;
+	case KFM_NEW_PAIR: {
+		uint8_t r = ui_svc_net_keypair_new();
+		ui_toast(r == UI_NET_OK ? TR(KP_NEW_SENDING, "Telling net control") :
+			 r == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") :
+			 r == UI_NET_NO_KID ? TR(KP_NEW_RANDOM, "Randomness pool not full yet") :
+			 TR(KP_NEW_MEMBERS, "For a member in a net"));
+		break;
+	}
 #endif
 	default: break;
 	}

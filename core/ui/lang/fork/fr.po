@@ -148,6 +148,16 @@ msgid ": Net screen"
 msgstr ""
 
 #: core/ui/ui_app_events_net.h
+msgctxt "KP_NEW_IN_USE"
+msgid "New key pair in use"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "KP_NEW_FAILED"
+msgid "Net control didn't answer"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
 msgctxt "EM_NC_HAS_IT"
 msgid "Net control has your emergency"
 msgstr ""
@@ -720,6 +730,31 @@ msgstr ""
 #: core/ui/ui_menus_keys.c
 msgctxt "TRK_KEYS_ROW"
 msgid "Positions"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KP_KEYS_ROW"
+msgid "New key pair"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KP_NEW_SENDING"
+msgid "Telling net control"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "NM_INV_BUSY"
+msgid "Still asking"
+msgstr "Demande toujours en cours"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KP_NEW_RANDOM"
+msgid "Randomness pool not full yet"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KP_NEW_MEMBERS"
+msgid "For a member in a net"
 msgstr ""
 
 #: core/ui/ui_menus_keys.c
@@ -1858,11 +1893,6 @@ msgid "Needs a DMR channel"
 msgstr "Il faut un canal DMR"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_INV_BUSY"
-msgid "Still asking"
-msgstr "Demande toujours en cours"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NM_WHY_MEMBER"
 msgid "Not for this radio"
 msgstr "Pas pour cette radio"
@@ -2725,6 +2755,11 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NL_LISTEN"
 msgid "Listened to "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_KEYPAIR"
+msgid "New key pair "
 msgstr ""
 
 #: core/ui/ui_menus_net.c

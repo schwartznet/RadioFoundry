@@ -782,3 +782,95 @@ static void test_listen(void)
 	CHECK(ui_svc_net_listen_state(PEER_ID) == UI_LS_ON);
 	CHECK(ui_svc_net_listen(v_now(), PEER_ID, 61) == UI_NET_NO_MEMBER);
 }
+
+// Key pair rotation (otar.md 56): a member's new public key to the authority under the old pair keys; on its ACK the
+// new private key is in the settings, the ring's scrub owed, and the next message to the net control is under the
+// new pair keys (the old ones no longer check). Unanswered: the old key pair stays. The authority takes a KEYPAIR,
+// answers under the old keys and stores the new public key; a replay or the same key again: nothing
+static void test_keypair(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	x25519_ws_t ws;
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	pool_bits = 256;
+	run(1000);
+	uint8_t old_priv[32];
+	memcpy(old_priv, live.otar_net.priv, 32);
+	out_n = 0;
+	CHECK(ui_svc_net_keypair_new() == UI_NET_OK);
+	CHECK(ui_svc_net_keypair_new() == UI_NET_BUSY);
+	run(1000);
+	CHECK(find_out(OTAR_KEYPAIR, &r));		// under the old pair keys: the test's kmac checks it
+	uint8_t new_pub[32];
+	memcpy(new_pub, r.rec, 32);
+	CHECK(memcmp(live.otar_net.priv, old_priv, 32) == 0);	// not yet
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	ev_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(memcmp(live.otar_net.priv, old_priv, 32) != 0);	// (the scrub, owed with it, ran at once: storage jobs here do)
+	CHECK(ev_last.kind == UI_EV_NET_KEYPAIR && ev_last.index == 1);
+	uint8_t pub_now[32];
+	x25519_public(pub_now, live.otar_net.priv, &ws);
+	CHECK(memcmp(pub_now, new_pub, 32) == 0);
+	// The net control's view: the new public key on its roster; the next message is under the new pair keys
+	roster_add(ENGINE_ID, 0, new_pub);
+	uint8_t ukek2[32], kmac2[32];
+	CHECK(otar_pair_keys(peer_priv, new_pub, NET_ID, PEER_ID, ENGINE_ID, ukek2, kmac2, &ws));
+	CHECK(ui_svc_net_emergency(true));
+	out_n = 0;
+	run(1000);
+	bool found = false;
+	for (int i = out_n - 1; i >= 0 && !found; i--) {
+		pkt_t *p = &outbox[i];
+		otar_addr_t a = { ENGINE_ID, p->dst };
+		found = p->m[2] == OTAR_EMERGENCY && otar_open(p->m, p->len, &a, ukek2, kmac2, &r);
+	}
+	CHECK(found);
+	CHECK(!em_out(&r));		// the old keys don't check it
+	(void)ui_svc_net_emergency(false);
+	// Unanswered: the old (now current) key pair stays
+	uint8_t cur[32];
+	memcpy(cur, live.otar_net.priv, 32);
+	memcpy(ukek, ukek2, 32);
+	memcpy(kmac, kmac2, 32);
+	run(12u * 60000u);
+	CHECK(ui_svc_net_keypair_new() == UI_NET_OK);
+	run(3u * 31000u);
+	CHECK(memcmp(live.otar_net.priv, cur, 32) == 0 && ev_last.kind == UI_EV_NET_KEYPAIR && ev_last.index == 2);
+
+	// The authority
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	uint8_t peer_new_priv[32], peer_new_pub[32];
+	for (int i = 0; i < 32; i++)
+		peer_new_priv[i] = (uint8_t)(i * 5 + 9);
+	x25519_public(peer_new_pub, peer_new_priv, &ws);
+	memset(&m, 0, sizeof m);
+	memcpy(m.rec, peer_new_pub, 32);
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_KEYPAIR, &m, buf));
+	uint32_t asked = peer_msgnum;
+	run(1000);
+	CHECK(find_out(OTAR_ACK, &r) && r.result == OTAR_ACK_STORED && r.echo == asked);	// under the old keys
+	otar_member_t e;
+	run(3000);
+	CHECK(otar_roster_find(PEER_ID, &e) && memcmp(e.pub, peer_new_pub, 32) == 0);
+	// A replay: nothing
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	memcpy(m.rec, peer_new_pub, 32);
+	m.msgnum = asked;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_KEYPAIR, &m, buf));
+	run(1000);
+	CHECK(!find_out(OTAR_ACK, &r));
+	run(65000);
+}
