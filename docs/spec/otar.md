@@ -161,7 +161,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 3 | CHANGEOVER | NC to the talkgroup | Group, 3 copies 2 s apart | keyset number (4), KID (1) | from the next keyset (7.3) |
 | 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1: bit 0 a next keyset is held, bit 1 the sender has no clock, 32; bit 2 no next keyset is held and the three low octets of the next keyset's field are the check value of the active key, bit 3 the sender's clock is from GPS or a net control's time, 38) | the pair's K_mac |
 | 5 | INVENTORY | NC to a member | Individual, confirmed | none: the member answers an ACK for each TEK it holds | the pair's K_mac |
-| 6 | ROSTER | NC to a member | Individual, confirmed | DMR ID (3), rank (1), flags (1: revoked), public key (32) | the pair's K_mac |
+| 6 | ROSTER | NC to a member | Individual, confirmed | DMR ID (3), rank (1), flags (1: revoked), public key (32); for a member that has a name, then the name (10, zero-padded: 45) | the pair's K_mac |
 | 7 | TIME | NC to each member in turn | Individual, confirmed | UTC seconds (4), flags (1: bit 0 from GPS, 47; an older NC's 22 octets have none) | the pair's K_mac |
 | 8 | ZEROIZE | NC to a member | Individual, confirmed | the member's DMR ID (3) | the pair's K_mac |
 | 9 | TAKEOVER | NC to the talkgroup (reserved, not built: 22) | Group | DMR ID of the NC it replaces (3), the keyset number it will rekey to (4) | from the active keyset; each member then gets a ROSTER (10) |
@@ -804,6 +804,7 @@ revoke, as 零, 彻 and 吊 have no glyph): they need a native speaker's review.
 | Radio private key | Its own flash record, never the codeplug or a file; erased by the emergency wipe | 32 B |
 | Net ID, rank, own public key | Settings record | about 40 B |
 | Roster | Codeplug records (public). Emptied by Leave, Start a net and Join a net, and by every wipe, the keys-only one and a net control's ZEROIZE too ([zeroize.md](zeroize.md) 4.1): it names who may command the radio | 40 B per member, up to 64 |
+| Members' names (45) | Codeplug records 0x7E00-0x7E3F (the fork's keys), one per named member; emptied with the roster | 7-17 B per named member, none for the others |
 | A net control's open rekey run | Settings record (`otar_run`): a flag and the key ID of the next keyset it made | 2 B |
 | A net control's wipe taken and not yet done | Settings record (`otar_wipe_pend`): 1 the keys, 2 the whole radio (7.5, 32). The start runs it, not the engine when the net opens; what the octet says after a run that failed is in [zeroize.md](zeroize.md) 4.6 | 1 B |
 | Keysets | Traffic key records of the OTAR system, plus a record with keyset numbers, changeover time and state | 32 B per TEK + 16 B |
@@ -2189,6 +2190,107 @@ first, without the run's key, and the member was a keyset behind again at that c
 catch-up taken, no next key and the changeover still ahead, it now stays up to ACK_WAIT_MS + 6 s for the run's REKEY.
 The catch-up alone, or "up to date", before the changeover: once more 5 minutes later. Tests: `test_checkin` (a member
 an hour behind stays for the run's key and holds both; it fails with the wait taken out).
+
+## 45. Members' names (as built, 2026-12-03)
+
+The roster showed each member by its DMR ID ("4674719 revoked 2652C1"). A member can now be given a name, shown
+everywhere it is listed: the roster (Net > Roster), its own screen, Rekey status, Roll call and the location screen.
+Until it is named, a member is its DMR ID, so nothing changes for a net that names nobody.
+
+**Who names.** The senior net control (the authority, 10: net control 1, or after a take over the best-ranked net
+control left), as it alone gives ranks. On it, Net > Roster, a member, 1 Edit name; its own row has Edit name alone (a member's own row has nothing else to do). Edit name also opens from Rekey
+status and Roll call: OK on a member there opens the same screen. The radio's text screen (the channel editor's: keys
+cycle letters, # switches ABC/123/abc, Back deletes) starts from the name it has, empty while it has none (a name is
+typed, not 7 digits deleted first). OK sends it ("Name sent to the net"); an empty name names it back to its DMR ID;
+Back on an empty field leaves the name as it was. A space typed first or last isn't kept. A backup net control is told
+"Only the senior net control" before typing. A member has no member screens.
+
+**What a name is.** 1 to 10 letters (A-Z, a-z), digits and spaces, no space first or last (the user's choice,
+2026-12-03). A roster row is about 22 characters on the 240-pixel screens: 10 leaves room for "NC1" or "revoked" and
+the 6-character fingerprint, and covers a callsign, "TRUCK 12", "SGT SMITH" and the 7-digit DMR ID it replaces.
+Punctuation, Latin-1 and Chinese, which the text screen can type for channel names, aren't taken: "Letters, digits,
+space only" (`UI_NET_BAD_NAME`).
+
+**Storage.** A record per named member, apart from the roster record: codeplug key 0x7E00 + n (n < 64, the fork's
+keys 0x7E00-0x7EFF), DMR ID (3) then the name (0 to 10 octets, no terminator). Found by DMR ID, not by the roster
+record's place. Not in the roster record: its 37 octets are what the web editor, the CPS tools (`cps_client`) and every
+earlier build read, and a longer record would be dropped by all of them (an earlier build would lose its whole roster
+after a downgrade). Space: the settings area is one 4 KB sector shared with the traffic keys and channel tags; a full
+roster takes about 2.6 KB (13), and names add at most 64 x 17 = 1.1 KB, only for members named. A name that doesn't fit
+is "couldn't store" as a roster entry that doesn't. A record with no name means "named back to its DMR ID": kept so the
+net control still sends it (below). Emptied with the roster (Leave, Start a net, Join a net: `otar_roster_clear`) and
+by the keys-only wipe and ZEROIZE ([zeroize.md](zeroize.md) 4.1). Not guarded by the key PIN: a name says nothing about
+keys (a locked cable can't change the roster, 13, but can change a name).
+
+**On the air.** ROSTER grows by the name: the entry (37), then the name zero-padded to 10, 65 octets in all
+(`OTAR_ROSTER_N_LEN`; the body encrypted as before). A name is letters, digits and spaces then zeros; anything else and
+the message is malformed (not answered). The net control sends the 65-octet form for a member that has a name record, and the
+55-octet form for one that never had one. The version stays 4: `otar_peek` takes only its own version, so a bump would
+cut every radio of this build off from every earlier one for every message, not just ROSTER; a new length, as
+NETCHAN's (44), cuts off only the named entries. A member takes:
+
+| ROSTER from | 65 octets (a name) | 55 octets (no name said) |
+|---|---|---|
+| The authority | The entry as before, and the name when it changes what this radio holds (none held and none sent is the same): stored, ACK "stored"; the same entry and name: "held", nothing written | The entry as before; the name this radio holds kept |
+| Another net control | The entry as before (10); its name never taken | The same |
+
+So members, the lower net controls among them, show the senior net control's names, and a member can't name anyone.
+
+**Sent when.** Edit name stores the name on the net control, then runs that entry to every member at once, the member
+named included (a revoked one is sent nothing): a one-entry roster run as a revoke's. Like a revoke, and unlike a rank, it
+isn't held by an open rekey run (on a net that rekeys every hour one is open most of the time): the entry goes between
+the run's REKEYs. Only another roster write or roster run makes it "Busy". Send roster carries every
+named entry, and also sends each member its own entry when it is named (a whole roster's run sent no member its own
+entry, which it holds; now a rename it missed is put right). Joining: the new member gets every entry, named ones with
+their names, as before.
+
+**Missed names (2026-12-03, found on air).** A member off the net's channel at a rename (the key check-in keeps
+members on their own channels, 44) answered none of its run's tries and kept the old name until someone ran Send
+roster while it was back. Now a ROSTER carrying a name that a member doesn't take (no answer after its tries, or any
+result but stored or held) marks that member owed on the net control: `OTAR_M_OWED` (0x08) in its roster record, the
+net control's own like `OTAR_M_UNTOLD`, never sent, kept over a restart; stored between runs and other roster writes
+(`owed_step`). At the member's next HELLO the net control first answers it as before (the key, the time, the net's
+channel), then sends it every named entry, its own included, alone (a names run, `eng.ros.names_to`), between an open
+rekey run's REKEYs as a revoke's run goes: at an hourly net's check-in a run is open. When the names run ends with
+nothing missed, the mark is cleared. The member on a check-in stays on the net's channel while they come: its 4 s
+settle counts from the end of its own last sending (each message it is sent, the net's channel, the time, a name, it
+ACKs), and it goes back 60 s after arriving whatever comes (`HOP_NAMES_MS`): about 8 entries at 1.7 s on air each way;
+a net with more names finishes them over the next check-ins or a Send roster. Found on air the first hour (15:17): the
+settle counted from the answer alone, and the member left before the first name came, behind the net's channel and
+its ACK; the names run ended "0 sent, no answer 1". Two members checking in together: the second's HELLO finds the
+first's names run under way and starts none; it gets its names at a later HELLO.
+
+**Mixed builds.** A radio of an earlier build drops the 65-octet ROSTER as a length it doesn't know: the net control
+counts it as no answer for that entry. A net that names nobody works as before. Once any member is named, flash every
+radio of the net with this build.
+
+**Not covered.** Two radios can be given the same name. A name isn't shown on the voice screen for a call (the
+contact list's names are; a net's names are the roster's).
+
+**Edit name is the first row (found on the bench, 2026-12-03).** As first built it was the last, row 9, so no other row
+moved. But the member screen puts the member's answers above its rows (its key, radio silence, its location), and with
+them row 9 was below the bottom of the DM-32's screen: the user saw no Edit name, though 9 still opened it. It is row 1
+now, where no answer pushes it off, and the others moved down one: 2 Rank, 3 Revoke, 4 Zeroize, 5 Key inventory,
+6 Locate, 7 Sanitize, 8 Radio silence, 9 Silent revoke.
+The roster's hint said "Back" alone, so nothing told the user OK opens a member: on a net control it says "OK edit
+Back" now (a member's roster, where OK does nothing, still "Back").
+
+Tests: `otarEngineTest` `test_names` (the names allowed: 10 letters, digits and spaces, no punctuation; a member is its
+DMR ID by default, Send roster in the 55-octet form; names that aren't one, a radio not on the roster; named on the net
+control and sent at once in the 65-octet form, the entry
+unchanged; Send roster carries it, to the member itself too, the net control's unnamed entry still 55 octets; the net
+control names itself; an empty name, the DMR ID again, still sent; the roster place for Rekey status and Roll call;
+Leave clears the names; a rename during an open rekey run, sent between its REKEYs; `test_names_owed_nc` (a missed rename owed, sent at the member's next
+HELLO and the mark cleared, nothing at the HELLO after, a run without names owes nothing, during an open rekey run);
+`test_names_checkin` (a member on a check-in stays while names come and goes back after, never past 60 s); a backup net control and a member can't name; on a member: the authority's name stored, the
+same again held with nothing written, the 55-octet form keeps the name, new members with and without names, named
+back to the DMR ID, punctuation not answered; a backup net control's name not taken), `otarCryptoTest` (the 65-octet
+round trip, 10 characters, an empty name, a control character and punctuation refused, other lengths), `zeroizeTest` (the
+keys-only wipe erases the names), `uiFlowTest` (the text screen, a name sent and shown on the
+member's screen, in the roster and on the location screen, punctuation refused, starting from the name, empty back to the DMR ID, Back keeping it, a trailing space
+dropped, the net control naming itself, a backup told first, edited from Rekey status and from Roll call; Edit name the
+first row and on screen under a member's answers (it fails with Edit name last again); a backup's
+own row still has nothing). Each check fails with its line taken out or changed (36 changes tried).
 
 ## 46. Key expiry: a member out of touch loses the net's keys (as built, 2026-12-03)
 

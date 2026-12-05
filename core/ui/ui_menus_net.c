@@ -1304,7 +1304,25 @@ static const ui_scr_def_t net_screen = {
 	.count = net_count, .item = net_item, .select = net_select, .body = net_body, .key = net_key, .enter = net_enter,
 };
 
-// The roster: each member's DMR ID, net control rank, and fingerprint
+// A member as the lists show it (otar.md 45): the name its net gave it, else its DMR ID
+static void net_name(sbuf_t *b, uint32_t id)
+{
+	char nm[UI_NET_NAME_MAX];
+	ui_svc_net_name(id, nm);
+	sb_str(b, nm);
+}
+
+// Member id's screen, from a list that names it (Rekey status, Roll call): a net control's, as from the roster
+static void net_member_open(uint32_t id)
+{
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	int i = ui_svc_net_member_index(id);
+	if (n.in_net && n.rank != 0 && i >= 0)
+		ui_push(SCR_NET_MEMBER, (uint16_t)i);
+}
+
+// The roster: each member's name (its DMR ID until it is given one), net control rank, and fingerprint
 static uint16_t members_count(void) { return ui_svc_net_members(); }
 
 static void members_item(uint16_t i, ui_item_t *it)
@@ -1315,7 +1333,7 @@ static void members_item(uint16_t i, ui_item_t *it)
 		return;
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
-	sb_u32(&b, id, 1);
+	net_name(&b, id);
 	if (rank != 0) {
 		sb_str(&b, TR(NET_NC_SHORT, " NC"));
 		sb_u32(&b, rank, 1);
@@ -1326,6 +1344,15 @@ static void members_item(uint16_t i, ui_item_t *it)
 	else if (mf & UI_NET_M_HELD)	// key expiry (otar.md 46): its keys wait for this radio's approval
 		sb_str(&b, TR(NET_M_HELD, " held"));
 	kcv_text(fp, it->value);
+}
+
+// OK on a member opens its screen (Edit name and the rest) on a net control, so its hint says so; a member's OK does
+// nothing there (found on the bench, 2026-12-03: "Back" alone, nothing said Edit name was one OK away)
+static const char *members_hint(void)
+{
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	return n.in_net && n.rank != 0 ? TR(HINT_OK_EDIT_BACK, "OK edit  Back") : TR(HINT_BACK, "Back");
 }
 
 static void members_select(uint16_t i, bool hold)
@@ -1340,12 +1367,20 @@ static void members_select(uint16_t i, bool hold)
 // A member's actions (otar.md 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio. Its
 // rank (net control 1 only), revoke it, wipe its keys, ask which keys it holds (INVENTORY) and where it is (LOCATE),
 // wipe the whole radio (WIPE), its radio silence on or off (SILENCE), and a silent revoke: the body shows the answers
-// Key expiry (46): its limit (net control 1), and Approve for a member held after a silence past it
-enum { NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE,
+// Edit name (otar.md 45) first: the senior net control names a member, this radio too (its own row's only one); on
+// the text screen, so only with it. First, not last: the answers above the rows (its key, silence, location) pushed a
+// last row below the screen on the DM-32 (found on the bench, 2026-12-03: no Edit name to see, though 9 opened it).
+// Key expiry (46): its limit (net control 1), and Approve for a member held after a silence past it. Send a zone
+// last (otar.md 47.1)
+enum {
+#if CONFIG_CHANNEL_EDIT
+       NM_NAME,
+#endif
+       NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE,
 #if CONFIG_OTAR_EXPIRY
        NM_EXPIRY, NM_APPROVE,
 #endif
-       NM_ZONE, NM_ROWS };	// Send a zone last (otar.md 47.1)
+       NM_ZONE, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
 #define OTAR_XP_CODES_UI	8u	// key expiry limits, off and 7 (otar_net.h OTAR_XP_CODES)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
@@ -1389,17 +1424,43 @@ static bool nm_member(uint32_t *id, uint8_t *rank, uint8_t *flags, uint8_t fp[3]
 	return true;
 }
 
+// This radio's own row: nothing to do but Edit name, and that on the senior net control alone
+static bool nm_is_self(uint32_t id) { return id == ui_view()->dmr.own_id; }
 static uint16_t nm_count(void)
 {
 	uint32_t id;
 	uint8_t r, f, fp[3];
-	// Send a zone, the last row, only where zone sharing is built (otar.md 47.1)
-	return nm_member(&id, &r, &f, fp) && id != ui_view()->dmr.own_id ? (CONFIG_ZONE_SHARE ? NM_ROWS : NM_ZONE) : 0;
+	if (!nm_member(&id, &r, &f, fp))
+		return 0;
+	if (!nm_is_self(id))
+		return CONFIG_ZONE_SHARE ? NM_ROWS : NM_ZONE;	// Send a zone, the last row, only where zone sharing is built (47.1)
+#if CONFIG_CHANNEL_EDIT
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	return n.senior ? 1u : 0u;
+#else
+	return 0;
+#endif
+}
+// The row shown at i: its own row's one is Edit name
+static uint16_t nm_row(uint16_t i)
+{
+#if CONFIG_CHANNEL_EDIT
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	if (nm_member(&id, &r, &f, fp) && nm_is_self(id))
+		return NM_NAME;
+#endif
+	return i;
 }
 
-static void nm_item(uint16_t i, ui_item_t *it)
+static void nm_item(uint16_t at, ui_item_t *it)
 {
-	static const tr_id_t names[] = { TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
+	static const tr_id_t names[] = {
+#if CONFIG_CHANNEL_EDIT
+					 TRN(NM_NAME, "Edit name"),
+#endif
+					 TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
 					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
 					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
 					 TRN(NM_SREVOKE, "Silent revoke"),
@@ -1408,7 +1469,9 @@ static void nm_item(uint16_t i, ui_item_t *it)
 #endif
 					 TRN(NM_ZONE, "Send a zone"),
 	};
-	uint32_t id;
+	_Static_assert(sizeof names / sizeof names[0] == NM_ROWS, "a label per row");
+	uint16_t i = nm_row(at);
+	uint32_t id = 0;
 	uint8_t r = 0, f = 0, fp[3];
 	(void)nm_member(&id, &r, &f, fp);
 	str_copy(it->label, sizeof it->label, tr(names[i < NM_ROWS ? i : 0]));
@@ -1439,7 +1502,12 @@ static void nm_item(uint16_t i, ui_item_t *it)
 		sb_str(&b, TR(NM_HELD_SHORT, "needed"));
 	}
 #endif
-	item_num(it, (uint16_t)(i + 1u));
+#if CONFIG_CHANNEL_EDIT
+	else if (i == NM_NAME) {
+		net_name(&b, id);	// its name, or its DMR ID while it has none
+	}
+#endif
+	item_num(it, (uint16_t)(at + 1u));
 }
 
 // Degrees with 5 decimals (about 1 m): "-33.86885"
@@ -1715,11 +1783,65 @@ static void nm_do(uint16_t i)
 	}
 }
 
-static void nm_select(uint16_t i, bool hold)
+#if CONFIG_CHANNEL_EDIT
+// Edit name (otar.md 45): the text screen, its name to start from (empty while it has none: a name is typed, not
+// the DMR ID's digits deleted first); OK sends it to the net, an empty one names it back to its DMR ID
+static char nm_name_buf[UI_NET_NAME_MAX];
+static uint32_t nm_name_id;	// the member named: its DMR ID, as the roster may be rewritten while it is typed
+
+static void nm_name_done(void)
+{
+	// A space typed first or last (the 0 key's first character) isn't kept
+	char *p = nm_name_buf;
+	while (*p == ' ')
+		p++;
+	size_t n = strlen(p);
+	while (n > 0 && p[n - 1] == ' ')
+		n--;
+	memmove(nm_name_buf, p, n);
+	nm_name_buf[n] = 0;
+	uint8_t res = ui_svc_net_set_name(ui_view(), nm_name_id, nm_name_buf);
+	ui_toast(res == UI_NET_OK ? TR(NM_NAME_SENT, "Name sent to the net") :
+		 res == UI_NET_NOT_FIRST || res == UI_NET_NOT_NC ? TR(NET_WHY_SENIOR, "Only the senior net control") :
+		 res == UI_NET_BUSY ? TR(NET_WHY_CHAN_BUSY, "Busy: a rekey or the roster is going out") :
+		 res == UI_NET_BAD_NAME ? TR(NM_NAME_BAD, "Letters, digits, space only") :
+		 TR(NM_WHY_CHANGED, "The roster changed: ask again"));
+}
+
+static void nm_name_open(uint32_t id)
+{
+	char digits[UI_NET_NAME_MAX];
+	sbuf_t b;
+	sb_init(&b, digits, sizeof digits);
+	sb_u32(&b, id, 1);
+	ui_svc_net_name(id, nm_name_buf);
+	if (strcmp(nm_name_buf, digits) == 0)
+		nm_name_buf[0] = 0;
+	nm_name_id = id;
+	text_open(nm_name_buf, UI_NET_NAME_MAX - 1u, SCR_TEXT);
+	text_done = nm_name_done;
+}
+#endif
+
+static void nm_select(uint16_t at, bool hold)
 {
 	(void)hold;
 	uint32_t id;
 	uint8_t r, f, fp[3];
+	uint16_t i = nm_row(at);
+#if CONFIG_CHANNEL_EDIT
+	if (i == NM_NAME) {
+		// The senior net control alone names (the authority, as for ranks): said at once, not after typing
+		ui_net_view_t n;
+		ui_svc_net_view(&n);
+		if (!n.senior)
+			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
+		else if (nm_member(&id, &r, &f, fp))
+			nm_name_open(id);
+		ui_dirty();
+		return;
+	}
+#endif
 #if CONFIG_ZONE_SHARE
 	if (i == NM_ZONE) {
 		// A zone to this member alone (otar.md 47.1): its pair's keys, taken without asking from net control 1
@@ -1866,7 +1988,7 @@ static const char *nl_body(void)
 	sbuf_t b;
 	sb_init(&b, id_body, sizeof id_body);
 	if (nm_member(&id, &r, &f, fp)) {
-		sb_u32(&b, id, 1);
+		net_name(&b, id);
 		nm_location(&b, id);
 	}
 	return id_body;
@@ -1896,8 +2018,18 @@ static void status_item(uint16_t i, ui_item_t *it)
 		return;
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
-	sb_u32(&b, id, 1);
+	net_name(&b, id);
 	str_copy(it->value, sizeof it->value, tr(states[state <= UI_RK_HELD ? state : 0]));
+}
+
+// OK on a member: its screen (Edit name and the rest), as from the roster
+static void status_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	uint32_t id;
+	uint8_t state, tries;
+	if (ui_svc_net_rekey_member(i, &id, &state, &tries))
+		net_member_open(id);
 }
 
 static const char *status_body(void)
@@ -1962,7 +2094,7 @@ static bool status_key(const input_event_t *ev)
 static const ui_scr_def_t net_status_screen = {
 	.name = "net-status", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(NET_STATUS_TITLE, "Rekey status"),
 	.hint_fn = net_hint,
-	.count = status_count, .item = status_item, .body = status_body, .key = status_key,
+	.count = status_count, .item = status_item, .select = status_select, .body = status_body, .key = status_key,
 };
 
 // Roll call (otar.md 30): Check all members' answers, a row per member: its DMR ID and what it holds ("key 7 OK", "OK,
@@ -1982,7 +2114,7 @@ static void rc_item(uint16_t i, ui_item_t *it)
 		return;
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
-	sb_u32(&b, m.id, 1);
+	net_name(&b, m.id);
 	sb_init(&b, it->value, sizeof it->value);
 	switch (m.state) {
 	// Short values, so the member's DMR ID beside them is never shortened (found on the bench: "4...  other key
@@ -2006,6 +2138,14 @@ static void rc_item(uint16_t i, ui_item_t *it)
 	case UI_RC_ASKING: sb_str(&b, TR(NET_RC_ASKING, "asking...")); break;
 	default: sb_str(&b, TR(NET_ST_WAIT, "waiting")); break;
 	}
+}
+
+static void rc_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	ui_rc_member_t m;
+	if (ui_svc_net_rollcall_member(i, &m))
+		net_member_open(m.id);
 }
 
 static const char *rc_body(void)
@@ -2033,13 +2173,14 @@ static const char *rc_body(void)
 }
 
 static const ui_scr_def_t net_rollcall_screen = {
-	.name = "net-rollcall", .flags = SF_LIST, .prefix = TRN(NET_RC_TITLE, "Roll call"), .hint = TRN(HINT_BACK, "Back"),
-	.empty = TRN(NET_RC_NONE, "Nothing checked yet"), .count = rc_count, .item = rc_item, .body = rc_body,
+	.name = "net-rollcall", .flags = SF_LIST, .prefix = TRN(NET_RC_TITLE, "Roll call"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"), .empty = TRN(NET_RC_NONE, "Nothing checked yet"),
+	.count = rc_count, .item = rc_item, .select = rc_select, .body = rc_body,
 };
 
 static const ui_scr_def_t net_members_screen = {
-	.name = "net-members", .flags = SF_LIST, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
-	.hint = TRN(HINT_BACK, "Back"), .empty = TRN(NET_NO_MEMBERS, "No members"),
+	.name = "net-members", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
+	.hint_fn = members_hint, .empty = TRN(NET_NO_MEMBERS, "No members"),
 	.count = members_count, .item = members_item, .select = members_select,
 };
 

@@ -108,7 +108,7 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL };	// FULL: a 10th member given a key expiry (46)	// REJOIN: Ask for the key without a key pair or a net
+       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL, UI_NET_BAD_NAME };	// FULL: a 10th member given a key expiry (46)	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
 								// control on the roster: only a join helps	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
 					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
@@ -193,6 +193,14 @@ uint16_t ui_svc_net_expiry_hours(uint8_t code);	// a limit's hours, 0 off
 // Net control 1: member id's rank (0 member, 2-4 net control), sent to the net. UI_NET_OK, NOT_NC, NOT_FIRST,
 // NO_MEMBER (not on the roster, this radio, revoked, or rank 1), BUSY
 uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank);
+// Members' names (otar.md 45). The senior net control (the authority): member id's name (at most 10 letters, digits
+// and spaces, no space first or last; "" back to its DMR ID) stored and sent to every member. UI_NET_OK, NOT_NC,
+// NOT_FIRST, BAD_NAME, NO_MEMBER (not on the roster), BUSY. Any radio: member id as the lists show it, its name or
+// else its DMR ID in digits; and member id's place in the roster (ui_svc_net_member's i), -1 when it isn't on it
+#define UI_NET_NAME_MAX		11u	// a name's 10 characters and its terminator; a DMR ID's 8 digits fit
+uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name);
+void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX]);
+int ui_svc_net_member_index(uint32_t id);
 // A net control: member id revoked on the roster and the net told; the next rekey leaves it out. HIGHER: a net control
 // of this radio's rank or higher (Take over is for that)
 uint8_t ui_svc_net_revoke(const radio_view_t *v, uint32_t id);

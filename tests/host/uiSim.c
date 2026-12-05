@@ -391,11 +391,11 @@ static const struct { const char *name, *script; } worst_screens[] = {
 #if CONFIG_OTAR
 	// A net control's member screen with every line it can show: a wipe's answer, two keysets, a location (otar.md 7.7)
 	{ "w_net_member_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 3 long:ok 4 5 loc:pos back" },
+		"kf:peer back 1 down ok 4 long:ok 5 6 loc:pos back" },
 	{ "w_net_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 5 loc:pos" },
+		"kf:peer back 1 down ok 6 loc:pos" },
 	{ "w_net_member_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 5" },
+		"kf:peer back 1 down ok 6" },
 	// A member's Net screen: Share location under Remote wipe
 	{ "w_net_member_rows", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back" },
 	// Roll call (otar.md 30.2): asking, then the longest answers (another key, behind, OK with the next keyset)
@@ -440,16 +440,16 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "net_status_none", SIM_NC " 5" },
 	{ "net_members", SIM_NC " 1" },
 	{ "net_member_end", SIM_NC " 1 down ok" DOWN12 },
-	{ "net_member_rank", SIM_NC " 1 down ok 1" },
-	{ "net_member_remove", SIM_NC " 1 down ok 2" },
-	{ "net_member_removed", SIM_NC " 1 down ok 2 long:ok wait:6000" DOWN12 },
-	{ "net_member_wipe", SIM_NC " 1 down ok 3" },
-	{ "net_member_wiped", SIM_NC " 1 down ok 3 long:ok wait:6000" },
-	{ "net_member_check", SIM_NC " 1 down ok 4 wait:6000" },
-	{ "net_member_wipe_all", SIM_NC " 1 down ok 6" },
-	{ "net_member_silence", SIM_NC " 1 down ok 7 wait:6000" },
-	{ "net_member_sremove", SIM_NC " 1 down ok 8" },
-	{ "net_member_sremoved", SIM_NC " 1 down ok 8 long:ok wait:6000" DOWN12 },
+	{ "net_member_rank", SIM_NC " 1 down ok 2" },
+	{ "net_member_remove", SIM_NC " 1 down ok 3" },
+	{ "net_member_removed", SIM_NC " 1 down ok 3 long:ok wait:6000" DOWN12 },
+	{ "net_member_wipe", SIM_NC " 1 down ok 4" },
+	{ "net_member_wiped", SIM_NC " 1 down ok 4 long:ok wait:6000" },
+	{ "net_member_check", SIM_NC " 1 down ok 5 wait:6000" },
+	{ "net_member_wipe_all", SIM_NC " 1 down ok 7" },
+	{ "net_member_silence", SIM_NC " 1 down ok 8 wait:6000" },
+	{ "net_member_sremove", SIM_NC " 1 down ok 9" },
+	{ "net_member_sremoved", SIM_NC " 1 down ok 9 long:ok wait:6000" DOWN12 },
 	{ "net_keys_off", "aeschan ok 6 0 5" },
 	{ "net_keys_on", "aeschan ok 6 0 5 ok" DOWN12 },
 	{ "net_keys_ask_now", "aeschan ok 6 0 5 ok 1 7 7 ok 3" },
