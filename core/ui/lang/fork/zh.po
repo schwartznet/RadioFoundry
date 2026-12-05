@@ -2356,7 +2356,7 @@ msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NL_WIPE"
-msgid "Zeroize sent "
+msgid "Zeroize "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
@@ -2366,17 +2366,12 @@ msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NL_WIPED"
-msgid "Zeroize from "
+msgid "Zeroized by "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
-msgctxt "NL_SILENCE"
-msgid "Silence sent "
-msgstr ""
-
-#: core/ui/ui_menus_net.c
-msgctxt "NL_SILENCED"
-msgid "Silence from "
+msgctxt "NL_SILENCE_OFF"
+msgid "Silence off "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
@@ -2405,23 +2400,28 @@ msgid "Alert "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NL_SILENCE_ON"
+msgid "Silence on "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SANITIZE"
+msgid "Sanitize "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SANITIZED"
+msgid "Sanitized by "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NL_WHOLE"
 msgid " (all)"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
-msgctxt "NL_ON"
-msgid " on"
-msgstr ""
-
-#: core/ui/ui_menus_net.c
-msgctxt "NL_OFF"
-msgid " off"
-msgstr ""
-
-#: core/ui/ui_menus_net.c
 msgctxt "NL_REFUSED"
-msgid " refused"
+msgid ": no"
 msgstr ""
 
 #: core/ui/ui_menus_net.c

@@ -2341,9 +2341,9 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_JOINED] = TRN(NL_JOINED, "Joined the net"), [UI_NL_LEFT] = TRN(NL_LEFT, "Left the net"),
 		[UI_NL_REKEY] = TRN(NL_REKEY, "Rekey sent"), [UI_NL_CHANGEOVER] = TRN(NL_CHANGEOVER, "Key "),
 		[UI_NL_REVOKE] = TRN(NL_REVOKE, "Revoked "), [UI_NL_SREVOKE] = TRN(NL_SREVOKE, "Silent revoke "),
-		[UI_NL_WIPE] = TRN(NL_WIPE, "Zeroize sent "), [UI_NL_WIPE_NET] = TRN(NL_WIPE_NET, "Sanitize the net"),
-		[UI_NL_WIPED] = TRN(NL_WIPED, "Zeroize from "), [UI_NL_SILENCE] = TRN(NL_SILENCE, "Silence sent "),
-		[UI_NL_SILENCED] = TRN(NL_SILENCED, "Silence from "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
+		[UI_NL_WIPE] = TRN(NL_WIPE, "Zeroize "), [UI_NL_WIPE_NET] = TRN(NL_WIPE_NET, "Sanitize the net"),
+		[UI_NL_WIPED] = TRN(NL_WIPED, "Zeroized by "), [UI_NL_SILENCE] = TRN(NL_SILENCE_OFF, "Silence off "),
+		[UI_NL_SILENCED] = TRN(NL_SILENCE_OFF, "Silence off "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
 		[UI_NL_TAKE_OVER] = TRN(NL_TAKE_OVER, "Took over from "), [UI_NL_APPROVE] = TRN(NL_APPROVE, "Approved "),
 		[UI_NL_EXPIRED] = TRN(NL_EXPIRED, "Keys expired"), [UI_NL_ALERT] = TRN(NL_ALERT, "Alert "),
 	};
@@ -2352,17 +2352,23 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		return;
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
-	sb_str(&b, tr(kinds[e.kind < UI_NL_KINDS ? e.kind : 0]));
+	bool whole = (e.arg & 1u) != 0;
+	const char *what = tr(kinds[e.kind < UI_NL_KINDS ? e.kind : 0]);
+	if ((e.kind == UI_NL_SILENCE || e.kind == UI_NL_SILENCED) && whole)
+		what = TR(NL_SILENCE_ON, "Silence on ");
+	else if (e.kind == UI_NL_WIPE && whole)
+		what = TR(NL_SANITIZE, "Sanitize ");
+	else if (e.kind == UI_NL_WIPED && whole)
+		what = TR(NL_SANITIZED, "Sanitized by ");
+	sb_str(&b, what);
 	if (e.kind == UI_NL_CHANGEOVER)
 		sb_u32(&b, e.arg, 1);
 	else if (e.id != 0)
 		net_name(&b, e.id);
-	if ((e.kind == UI_NL_WIPE || e.kind == UI_NL_WIPED || e.kind == UI_NL_WIPE_NET) && (e.arg & 1u))
+	if (e.kind == UI_NL_WIPE_NET && whole)
 		sb_str(&b, TR(NL_WHOLE, " (all)"));
-	if ((e.kind == UI_NL_SILENCE || e.kind == UI_NL_SILENCED))
-		sb_str(&b, (e.arg & 1u) ? TR(NL_ON, " on") : TR(NL_OFF, " off"));
 	if ((e.kind == UI_NL_WIPED || e.kind == UI_NL_SILENCED) && (e.arg & 0x100u))
-		sb_str(&b, TR(NL_REFUSED, " refused"));
+		sb_str(&b, TR(NL_REFUSED, ": no"));
 	sb_init(&b, it->value, sizeof it->value);
 	if (e.utc == 0 || e.utc < (uint32_t)OTAR_EPOCH_UNIX) {
 		sb_str(&b, "--");
