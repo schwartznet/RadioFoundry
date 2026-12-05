@@ -11,6 +11,12 @@
 	// every stored key with its check value: the privacy slots and the systems' traffic keys
 	ACTION(TRN(SET_LABEL_PRIVACY_KEYS, "Stored keys"), "privacy encryption traffic keys kcv list", SA_KEYS),
 #endif
+#if CONFIG_GROUP_KEY_FILL
+	// a new key of a type picked, from the randomness pool, not tied to a channel (group-key-fill.md 8.2). Right after
+	// Stored keys, so the rows below keep their order
+	ACTION(TRN(SET_LABEL_PRIVACY_KEY_GEN, "Generate a key"), "privacy new random key aes arc4 basic privacy scrambler",
+	       SA_KEY_GEN),
+#endif
 #if CONFIG_ZEROIZE
 	// The emergency wipe (zeroize.md 3): the code typed on Home or while locked, what it erases, the confirmation
 	// press, wrong codes typed while locked

@@ -6,51 +6,69 @@
 
 #if KEY_STORE
 // ======================= Settings > Privacy > Keys =======================
-// Every stored key (codeplug/key_store.h): a privacy slot by its number and scheme, a traffic key by its system's name
-// and key ID; the value is the key check value (docs/spec/key-check.md), never the key
+// Every stored key (codeplug/key_store.h): a privacy slot by its number and scheme, a traffic key by its name, else its
+// system's name and key ID; the value is the key check value (docs/spec/key-check.md), never the key. OK opens the
+// key's details (key-check.md 6); from Tools > Keys > Send a key (arg KEYS_SEND) it sends the key, as it always did
+#define KEYS_SEND	1u
 
 static uint16_t keys_count(void) { return ui_svc_keys_count(); }
+
+// Entry e's label without a name: "Privacy 1 8-bit", "<system> #<key ID>"
+static void keys_label(const key_entry_t *e, char *out, size_t cap)
+{
+	sbuf_t b;
+	sb_init(&b, out, cap);
+	if (e->cls == KCV_CLASS_PRIVACY) {
+		sb_str(&b, TR(KEYS_LABEL_PRIVACY, "Privacy"));
+		sb_chr(&b, ' ');
+		sb_u32(&b, e->slot, 1);
+#if CONFIG_DMR && CONFIG_DMR_PRIVACY
+		// The type by its short name: the Key type setting's names carry the key range, too wide beside the
+		// check value (index = the privacy type, as n_ptype)
+		static const tr_id_t types[] = { TR_NONE, TRN(KEYS_TYPE_8_BIT, "8-bit"), TRN(KEYS_TYPE_16_BIT, "16-bit") };
+		if (e->type < sizeof types / sizeof types[0] && types[e->type] != TR_NONE) {
+			sb_chr(&b, ' ');
+			sb_str(&b, tr(types[e->type]));
+		}
+#endif
+	} else {
+		sb_str(&b, e->name[0] ? e->name : codeplug_systype_name(e->type));
+		sb_str(&b, " #");
+		sb_u32(&b, e->key_id, 1);
+	}
+}
+
+static void keys_check(const key_entry_t *e, char *out, size_t cap)
+{
+	if (e->kcv_ok)
+		kcv_text(e->kcv, out);
+	else
+		str_copy(out, cap, "-");
+}
 
 static void keys_item(uint16_t i, ui_item_t *it)
 {
 	key_entry_t e;
 	if (!ui_svc_key(i, &e))
 		return;
-	sbuf_t b;
-	sb_init(&b, it->label, sizeof it->label);
-	if (e.cls == KCV_CLASS_PRIVACY) {
-		sb_str(&b, TR(KEYS_LABEL_PRIVACY, "Privacy"));
-		sb_chr(&b, ' ');
-		sb_u32(&b, e.slot, 1);
-#if CONFIG_DMR && CONFIG_DMR_PRIVACY
-		// The type by its short name: the Key type setting's names carry the key range, too wide beside the
-		// check value (index = the privacy type, as n_ptype)
-		static const tr_id_t types[] = { TR_NONE, TRN(KEYS_TYPE_8_BIT, "8-bit"), TRN(KEYS_TYPE_16_BIT, "16-bit") };
-		if (e.type < sizeof types / sizeof types[0] && types[e.type] != TR_NONE) {
-			sb_chr(&b, ' ');
-			sb_str(&b, tr(types[e.type]));
-		}
-#endif
-	} else {
-		sb_str(&b, e.name[0] ? e.name : codeplug_systype_name(e.type));
-		sb_str(&b, " #");
-		sb_u32(&b, e.key_id, 1);
-	}
-	if (e.kcv_ok)
-		kcv_text(e.kcv, it->value);
-	else
-		str_copy(it->value, sizeof it->value, "-");
+	// Its name, read straight into the label (the page's names came with the page: no flash read, no buffer more on
+	// the list's stack), else the label it has without one
+	ui_svc_key_name(i, it->label);
+	if (it->label[0] == 0)
+		keys_label(&e, it->label, sizeof it->label);
+	keys_check(&e, it->value, sizeof it->value);
 }
 
 #if CONFIG_OTAR
 // Erase a traffic key (otar.md 39): a held OK on its row asks, a held OK says yes. For an old net key OTAR stored before
 // its keys were marked as OTAR's, which nothing tells from a key loaded by hand: the user knows which are theirs. Not a
-// key a keyset names
+// key a keyset names. Its details' Zeroize key row asks the same
 static key_entry_t keys_del;	// record 0: no question
 static int otar_ask_key(const input_event_t *ev, bool hard);
 static const char *otar_ask_hint(bool hard);
 
 static bool keys_in_use;	// OK held on a key a keyset names: refused, said on the screen until the next key
+static bool keys_erased;	// the last question's yes was posted (the details screen leaves on it)
 
 static const char *keys_body(void)
 {
@@ -68,20 +86,11 @@ static const char *keys_body(void)
 	return id_body;
 }
 
-static const char *keys_hint(void)
-{
-	return keys_del.record != 0 ? otar_ask_hint(true) :
-#if CONFIG_KEY_FILL
-	       TR(HINT_OK_SEND_BACK, "OK send  Back");
-#else
-	       TR(HINT_BACK, "Back");
-#endif
-}
-
 static void keys_enter(void)
 {
 	keys_del.record = 0;	// no question nor refusal left from an earlier visit
 	keys_in_use = false;
+	keys_erased = false;
 }
 
 static bool keys_key(const input_event_t *ev)
@@ -94,37 +103,51 @@ static bool keys_key(const input_event_t *ev)
 		return false;
 	int yes = otar_ask_key(ev, true);
 	if (yes >= 0) {
-		if (yes)
-			ui_toast(ui_svc_key_erase(keys_del.record) ? TR(KEYS_ERASED, "Key zeroized") :
-				 TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+		if (yes) {
+			keys_erased = ui_svc_key_erase(keys_del.record);
+			ui_toast(keys_erased ? TR(KEYS_ERASED, "Key zeroized") : TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+		}
 		keys_del.record = 0;
 		ui_dirty();
 	}
 	return true;
 }
+
+// Stored key i asked about: a traffic key no keyset names. One a keyset names is refused and said so
+static void keys_ask_erase(uint16_t i)
+{
+	const radio_otar_view_t *o = &ui_view()->otar;
+	keys_in_use = false;
+	if (!ui_svc_key(i, &keys_del) || keys_del.cls != KCV_CLASS_TRAFFIC) {
+		keys_del.record = 0;
+	} else if (o->on && keys_del.system == o->system &&
+		   ((o->has_kid && keys_del.key_id == o->kid) || (o->has_next && keys_del.key_id == o->next_kid) ||
+		    (o->has_prev && keys_del.key_id == o->prev_kid))) {
+		// Refused, and said twice: a toast, and the body until the next key (on the bench nothing was seen)
+		ui_toast(TR(KEYS_WHY_IN_USE, "Key in use"));
+		keys_in_use = true;
+		keys_del.record = 0;
+	}
+	ui_dirty();
+}
 #endif
 
-static void keys_select(uint16_t i, bool hold)
+static const char *keys_hint(void)
 {
-	(void)hold;
 #if CONFIG_OTAR
-	if (hold) {
-		const radio_otar_view_t *o = &ui_view()->otar;
-		keys_in_use = false;
-		if (!ui_svc_key(i, &keys_del) || keys_del.cls != KCV_CLASS_TRAFFIC) {
-			keys_del.record = 0;
-		} else if (o->on && keys_del.system == o->system &&
-			   ((o->has_kid && keys_del.key_id == o->kid) || (o->has_next && keys_del.key_id == o->next_kid) ||
-			    (o->has_prev && keys_del.key_id == o->prev_kid))) {
-			// Refused, and said twice: a toast, and the body until the next key (on the bench nothing was seen)
-			ui_toast(TR(KEYS_WHY_IN_USE, "Key in use"));
-			keys_in_use = true;
-			keys_del.record = 0;
-		}
-		ui_dirty();
-		return;
-	}
+	if (keys_del.record != 0)
+		return otar_ask_hint(true);
 #endif
+#if CONFIG_KEY_FILL
+	if (ui_frame()->arg == KEYS_SEND)
+		return TR(HINT_OK_SEND_BACK, "OK send  Back");
+#endif
+	return TR(HINT_OK_PICK_BACK, "OK pick  Back");
+}
+
+// Send stored key i: Send this key (to which radio), or said why it can't go
+static void keys_send(uint16_t i)
+{
 #if CONFIG_KEY_FILL
 	key_entry_t e;
 	if (!ui_svc_key(i, &e))
@@ -136,25 +159,220 @@ static void keys_select(uint16_t i, bool hold)
 	ui_push(SCR_KEY_SEND, i);	// Send this key: to which radio
 #else
 	(void)i;
-	ui_toast(TR(SET_TOAST_KEY_CHECK_COMPARE, "Radios that show the same check value hold the same key"));
 #endif
+}
+
+static void keys_select(uint16_t i, bool hold)
+{
+#if CONFIG_OTAR
+	if (hold) {
+		keys_ask_erase(i);
+		return;
+	}
+#endif
+	(void)hold;
+#if CONFIG_KEY_FILL
+	if (ui_frame()->arg == KEYS_SEND) {
+		keys_send(i);
+		return;
+	}
+#endif
+	ui_push(SCR_KEY_DETAIL, i);
 }
 
 static const ui_scr_def_t keys_screen = {
 	.name = "keys", .prefix = TRN(SET_LABEL_PRIVACY_KEYS, "Stored keys"),
+	.flags = SF_LIST | SF_HINT_FN, .hint_fn = keys_hint,
 #if CONFIG_OTAR
-	.flags = SF_LIST | SF_HINT_FN, .hint_fn = keys_hint, .body = keys_body, .key = keys_key, .enter = keys_enter,
-#else
-	.flags = SF_LIST,
-#endif
-#if CONFIG_OTAR
-#elif CONFIG_KEY_FILL
-	.hint = TRN(HINT_OK_SEND_BACK, "OK send  Back"),
-#else
-	.hint = TRN(HINT_BACK, "Back"),
+	.body = keys_body, .key = keys_key, .enter = keys_enter,
 #endif
 	.empty = TRN(KEYS_EMPTY, "No keys stored"),
 	.count = keys_count, .item = keys_item, .select = keys_select,
+};
+
+// ======================= Key details (docs/spec/key-check.md 6) =======================
+// One stored key (arg: its index in Stored keys): its name, type, system, key ID and check value, never its octets;
+// Send key and Zeroize key as the list's OK and held OK were. A traffic key's name is the user's (key_name.h)
+enum { KD_NAME, KD_TYPE, KD_SYSTEM, KD_KEY_ID, KD_CHECK, KD_SEND, KD_ZEROIZE, KD_ROWS };
+
+// A key's type in plain words: the scheme, not the system type's short name
+static const char *key_type_name(const key_entry_t *e)
+{
+	tr_id_t t = TR_NONE;
+	if (e->cls == KCV_CLASS_PRIVACY) {
+		// dmrPrivacyType_t: Motorola (8-bit), Anytone (16-bit), Kenwood
+		static const tr_id_t priv[] = { TR_NONE, TRN(KD_TYPE_BP8, "Basic privacy 8-bit"),
+						TRN(KD_TYPE_BP16, "Basic privacy 16-bit"), TRN(KD_TYPE_KW_SCR, "Kenwood SCR") };
+		t = e->type < sizeof priv / sizeof priv[0] ? priv[e->type] : TR_NONE;
+		return t != TR_NONE ? tr(t) : "?";
+	}
+	switch (e->type) {
+	case CODEPLUG_SYSTYPE_DMR_AES:	// the PI header's algorithm IDs (dmr-voice.md 5)
+		t = e->alg == 0x25 ? TRN(KD_TYPE_AES256, "AES-256") : e->alg == 0x24 ? TRN(KD_TYPE_AES128, "AES-128") :
+		    e->alg == 0x21 ? TRN(KD_TYPE_ARC4, "ARC4") : TR_NONE;
+		break;
+	case CODEPLUG_SYSTYPE_DMR_KW_SCR:	// dmrPrivacyType_t (channel-modes.md 4)
+		t = e->alg == 1 ? TRN(KD_TYPE_MOTO_BP, "Motorola BP") : e->alg == 2 ? TRN(KD_TYPE_ANY_BP, "Anytone BP") :
+		    e->alg == 3 ? TRN(KD_TYPE_KW_SCR, "Kenwood SCR") : TR_NONE;
+		break;
+	case CODEPLUG_SYSTYPE_P25:	// p25_codeplug.h's P25_CP_ALG_*
+		t = e->alg == 0x84 ? TRN(KD_TYPE_AES256, "AES-256") : e->alg == 0xAA ? TRN(KD_TYPE_ADP, "ADP") : TR_NONE;
+		break;
+	case CODEPLUG_SYSTYPE_NXDN:	// nxdn-codeplug.md: algorithm 1
+		t = e->alg == 1 ? TRN(KD_TYPE_NXDN_SCR, "Scrambler") : TR_NONE;
+		break;
+	default:
+		break;
+	}
+	return t != TR_NONE ? tr(t) : codeplug_systype_name(e->type);
+}
+
+// Details row at, by the key's class and the build: a privacy slot has no system, key ID or zeroize of its own
+// (Zeroize all erases it); KD_ROWS past the last
+static uint8_t kd_row(const key_entry_t *e, uint16_t at)
+{
+	for (uint8_t r = 0; r < KD_ROWS; r++) {
+		bool shown = !(r == KD_SEND && !CONFIG_KEY_FILL) && !(r == KD_ZEROIZE && !CONFIG_OTAR) &&
+			     !(e->cls != KCV_CLASS_TRAFFIC && (r == KD_SYSTEM || r == KD_KEY_ID || r == KD_ZEROIZE));
+		if (shown && at-- == 0)
+			return r;
+	}
+	return KD_ROWS;
+}
+
+static uint16_t kd_count(void)
+{
+	key_entry_t e;
+	uint16_t n = 0;
+	if (ui_svc_key(ui_frame()->arg, &e))
+		while (kd_row(&e, n) != KD_ROWS)
+			n++;
+	return n;
+}
+
+static void kd_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t labels[KD_ROWS] = {
+		TRN(KD_LABEL_NAME, "Name"), TRN(KD_LABEL_TYPE, "Type"), TRN(KD_LABEL_SYSTEM, "System"),
+		TRN(KD_LABEL_KEY_ID, "Key ID"), TRN(KD_LABEL_CHECK, "Check"), TRN(KD_ROW_SEND, "Send key"),
+		TRN(KD_ROW_ZEROIZE, "Zeroize key"),
+	};
+	key_entry_t e;
+	uint16_t at = ui_frame()->arg;
+	if (!ui_svc_key(at, &e))
+		return;
+	uint8_t r = kd_row(&e, i);
+	if (r == KD_ROWS)
+		return;
+	str_copy(it->label, sizeof it->label, tr(labels[r]));
+	sbuf_t b;
+	switch (r) {
+	case KD_NAME:
+		ui_svc_key_name(at, it->value);
+		if (it->value[0] == 0)
+			keys_label(&e, it->value, sizeof it->value);
+		break;
+	case KD_TYPE: str_copy(it->value, sizeof it->value, key_type_name(&e)); break;
+	case KD_SYSTEM: str_copy(it->value, sizeof it->value, e.name[0] ? e.name : codeplug_systype_name(e.type)); break;
+	case KD_KEY_ID:
+		sb_init(&b, it->value, sizeof it->value);
+		sb_u32(&b, e.key_id, 1);
+		break;
+	case KD_CHECK: keys_check(&e, it->value, sizeof it->value); break;
+	default: break;
+	}
+}
+
+#if CONFIG_CHANNEL_EDIT
+// Name: the text screen, its name to start from (empty while it has none: a name is typed, not the label's characters
+// deleted first); OK stores it, an empty one removes it
+static char kd_name_buf[UI_KEY_NAME_MAX];
+static struct {
+	uint8_t system, alg;
+	uint16_t key_id;
+} kd_slot;	// the key slot named, as the list may change while it is typed
+
+static void kd_name_done(void)
+{
+	// A space typed first or last (the 0 key's first character) isn't kept
+	char *p = kd_name_buf;
+	while (*p == ' ')
+		p++;
+	size_t n = strlen(p);
+	while (n > 0 && p[n - 1] == ' ')
+		n--;
+	memmove(kd_name_buf, p, n);
+	kd_name_buf[n] = 0;
+	uint8_t res = ui_svc_key_name_set(kd_slot.system, kd_slot.alg, kd_slot.key_id, kd_name_buf);
+	ui_toast(res == UI_KN_OK ? (n != 0 ? TR(KD_NAME_SAVED, "Name saved") : TR(KD_NAME_CLEARED, "Name cleared")) :
+		 res == UI_KN_BAD ? TR(NM_NAME_BAD, "Letters, digits, space only") :
+		 res == UI_KN_FULL ? TR(KD_NAME_FULL, "No room for more names") :
+		 TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+}
+#endif
+
+static void kd_select(uint16_t i, bool hold)
+{
+	key_entry_t e;
+	uint16_t at = ui_frame()->arg;
+	if (!ui_svc_key(at, &e))
+		return;
+	switch (kd_row(&e, i)) {
+	case KD_NAME:
+		if (e.cls != KCV_CLASS_TRAFFIC) {
+			ui_toast(TR(KD_WHY_NO_NAME, "Only traffic keys take a name"));
+			break;
+		}
+#if CONFIG_CHANNEL_EDIT
+		kd_slot.system = e.system;
+		kd_slot.alg = e.alg;
+		kd_slot.key_id = e.key_id;
+		ui_svc_key_name(at, kd_name_buf);
+		text_open(kd_name_buf, UI_KEY_NAME_MAX - 1u, SCR_TEXT);
+		text_done = kd_name_done;
+#endif
+		break;
+	case KD_CHECK:
+		ui_toast(TR(SET_TOAST_KEY_CHECK_COMPARE, "Radios that show the same check value hold the same key"));
+		break;
+	case KD_SEND: keys_send(at); break;
+#if CONFIG_OTAR
+	case KD_ZEROIZE: keys_ask_erase(at); break;	// OK or OK held asks; a held OK says yes
+#endif
+	default: break;
+	}
+	(void)hold;
+}
+
+#if CONFIG_OTAR
+static bool kd_key(const input_event_t *ev)
+{
+	bool used = keys_key(ev);
+	if (keys_erased) {
+		keys_erased = false;
+		ui_pop();	// the key is gone: back to where it was picked
+	}
+	return used;
+}
+#endif
+
+static const char *kd_hint(void)
+{
+#if CONFIG_OTAR
+	if (keys_del.record != 0)
+		return otar_ask_hint(true);
+#endif
+	return TR(HINT_OK_PICK_BACK, "OK pick  Back");
+}
+
+static const ui_scr_def_t key_detail_screen = {
+	.name = "key-detail", .prefix = TRN(KD_TITLE, "Key details"),
+	.flags = SF_LIST | SF_HINT_FN, .hint_fn = kd_hint,
+#if CONFIG_OTAR
+	.body = keys_body, .key = kd_key, .enter = keys_enter,
+#endif
+	.empty = TRN(KD_GONE, "Key not found"),
+	.count = kd_count, .item = kd_item, .select = kd_select,
 };
 
 #if CONFIG_KEY_FILL
@@ -288,7 +506,7 @@ static void kfm_select(uint16_t i, bool hold)
 	case KFM_RECEIVE: ui_kf_open(-1, 0); break;
 	case KFM_SEND:
 #if KEY_STORE
-		ui_push(SCR_KEYS, 0);	// OK on a key: Send this key
+		ui_push(SCR_KEYS, KEYS_SEND);	// OK on a key: Send this key
 #endif
 		break;
 #if CONFIG_GROUP_KEY_FILL
@@ -519,11 +737,13 @@ static const char *gk_why_text(uint8_t why)
 	case UI_GK_WHY_STORE: return TR(KF_RES_WRITE_FAILED, "The receiver couldn't save the key");
 	case UI_GK_WHY_GEN_CHANNEL: return TR(GK_WHY_GEN_CHANNEL, "Generate a key on a stored DMR channel");
 	case UI_GK_WHY_NO_ROOM: return TR(GK_WHY_NO_ROOM, "No room for a new AES system");
+	case UI_GK_WHY_NO_SYSTEM: return TR(GK_WHY_NO_SYSTEM, "No room for a new system");
 	default: return TR(KF_WHY_BUSY, "Key fill busy: try again");
 	}
 }
 
 static uint8_t gk_typed;	// digits typed for the key ID to save as (0: the sent ID shown)
+static const char *kg_name(uint8_t kind);
 
 void ui_gk_open(int32_t key)
 {
@@ -589,7 +809,10 @@ static const char *gk_body(void)
 	case UI_GK_GOT:
 		if (gk_typed == 0 && g.save_id != g.key_id)
 			ui_svc_gk_save_id(g.key_id);	// a key shown anew starts from its sent ID
-		if (g.gen && g.new_chan) {
+		if (g.gen && g.kind != UI_KG_CHANNEL) {
+			sb_str(&b, TR(GK_BODY_NEW_OF, "New key: "));
+			sb_str(&b, kg_name(g.kind));
+		} else if (g.gen && g.new_chan) {
 			sb_str(&b, TR(GK_BODY_NEW_CHANNEL, "New key + AES channel"));
 		} else if (g.gen) {
 			sb_str(&b, TR(GK_BODY_NEW_KEY, "New AES-256 key"));
@@ -685,6 +908,131 @@ static const ui_scr_def_t key_gen_screen = {
 	.hint_fn = gk_hint,
 	.count = gk_count, .item = gk_item, .body = gk_body, .key = gk_key,
 };
+
+// ======================= Settings > Privacy > Generate a key (docs/spec/group-key-fill.md 8.2) =======================
+// Not tied to a channel: arg 0 picks the type, of those this build stores; arg 1 + a type its system, when the radio
+// has several. With one the key goes there; with none a DMR AES or privacy key's system is made by the save, while a
+// P25 one is made in the editor (its identity is the user's): its rows are shown dimmed and say so. Then the session's
+// steps on the Generate a key screen; saved, the key's details open, to name it (ui_kg_poll)
+static uint8_t kgp_kinds[UI_KG_COUNT], kgp_nk;
+static bool kgp_p25;	// a P25 system is here
+static uint8_t kgp_sys[UI_SVC_SYSTEMS], kgp_ns;
+static char kgp_names[UI_SVC_SYSTEMS][CODEPLUG_NAME_LEN + 1];	// read on entry: no flash read per row drawn
+
+// A type's name in the type list and on the new key: the mode said where two modes share a cipher's name
+static const char *kg_name(uint8_t kind)
+{
+	static const tr_id_t names[UI_KG_COUNT] = {
+		TR_NONE, TRN(KG_DMR_AES256, "DMR AES-256"), TRN(KG_DMR_AES128, "DMR AES-128"), TRN(KG_DMR_ARC4, "DMR ARC4"),
+		TRN(KD_TYPE_MOTO_BP, "Motorola BP"), TRN(KD_TYPE_ANY_BP, "Anytone BP"), TRN(KD_TYPE_KW_SCR, "Kenwood SCR"),
+		TRN(KG_P25_AES256, "P25 AES-256"), TRN(KG_P25_ADP, "P25 ADP"),
+	};
+	return kind < UI_KG_COUNT && names[kind] != TR_NONE ? tr(names[kind]) : "";
+}
+
+static void kgp_enter(void)
+{
+	uint16_t arg = ui_frame()->arg;
+	if (arg == 0) {
+		kgp_nk = 0;
+		kgp_p25 = ui_svc_systems_of(CODEPLUG_SYSTYPE_P25, kgp_sys) > 0;
+		for (uint8_t k = UI_KG_CHANNEL + 1u; k < UI_KG_COUNT; k++)
+			if (ui_svc_kg_built(k))
+				kgp_kinds[kgp_nk++] = k;
+		return;
+	}
+	kgp_ns = ui_svc_systems_of(ui_svc_kg_systype((uint8_t)(arg - 1u)), kgp_sys);
+	for (uint8_t i = 0; i < kgp_ns; i++)
+		ui_svc_system_name(kgp_sys[i], kgp_names[i]);
+}
+
+static uint16_t kgp_count(void) { return ui_frame()->arg == 0 ? kgp_nk : kgp_ns; }
+
+static void kgp_item(uint16_t i, ui_item_t *it)
+{
+	if (ui_frame()->arg != 0) {
+		if (i >= kgp_ns)
+			return;
+		if (kgp_names[i][0] != 0) {
+			str_copy(it->label, sizeof it->label, kgp_names[i]);
+		} else {	// a system without a name: by its number, as the editor counts them
+			sbuf_t b;
+			sb_init(&b, it->label, sizeof it->label);
+			sb_str(&b, TR(KG_SYSTEM_N, "System "));
+			sb_u32(&b, kgp_sys[i] + 1u, 1);
+		}
+		return;
+	}
+	if (i >= kgp_nk)
+		return;
+	str_copy(it->label, sizeof it->label, kg_name(kgp_kinds[i]));
+	if (ui_svc_kg_systype(kgp_kinds[i]) == CODEPLUG_SYSTYPE_P25 && !kgp_p25)
+		it->flags |= UI_ITEM_DIM;
+}
+
+static void kgp_start(uint8_t kind, uint8_t system)
+{
+	uint8_t why = ui_svc_gk_gen(kind, system);
+	if (why != UI_GK_WHY_NONE) {
+		ui_toast(gk_why_text(why));
+		return;
+	}
+	gk_typed = 0;
+	ui_push(SCR_KEY_GEN, 0);
+}
+
+static void kgp_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	uint16_t arg = ui_frame()->arg;
+	if (arg != 0) {
+		if (i < kgp_ns)
+			kgp_start((uint8_t)(arg - 1u), kgp_sys[i]);
+		return;
+	}
+	if (i >= kgp_nk)
+		return;
+	uint8_t kind = kgp_kinds[i], type = ui_svc_kg_systype(kind);
+	uint8_t n = ui_svc_systems_of(type, kgp_sys);
+	if (n == 0 && type == CODEPLUG_SYSTYPE_P25)
+		ui_toast(TR(KG_WHY_P25, "Needs a P25 system: make one in the editor"));
+	else if (n > 1)
+		ui_push(SCR_KEY_GEN_PICK, (uint16_t)(1u + kind));
+	else
+		kgp_start(kind, n == 1 ? kgp_sys[0] : CODEPLUG_SYSTEM_NONE);
+}
+
+static const char *kgp_body(void)
+{
+	return ui_frame()->arg != 0 ? TR(KG_BODY_SYSTEM, "Which system?") : NULL;
+}
+
+static const ui_scr_def_t key_gen_pick_screen = {
+	.name = "key-gen-pick", .flags = SF_LIST, .prefix = TRN(GK_GEN_TITLE, "Generate a key"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
+	.count = kgp_count, .item = kgp_item, .select = kgp_select, .body = kgp_body, .enter = kgp_enter,
+};
+
+// A key generated from Privacy, saved: its details open in place of the generate's screens, so it can be named at
+// once. Called by app_tick while the Generate a key screen shows. noinline, its entry off the stack: the stored keys'
+// page read below it is the UI task's deepest path already (stack-check.md)
+__attribute__((noinline)) void ui_kg_poll(void)
+{
+	static key_entry_t e;
+	ui_gk_view_t g;
+	if (ui_frame()->scr != SCR_KEY_GEN || !ui_svc_gk_view(&g) || g.kind == UI_KG_CHANNEL || g.state != UI_GK_SAVED)
+		return;
+	while (ui_frame()->scr == SCR_KEY_GEN || ui_frame()->scr == SCR_KEY_GEN_PICK)
+		ui_pop();	// the session ends with its screen
+	uint16_t n = ui_svc_keys_count();
+	for (uint16_t i = 0; i < n; i++) {
+		if (ui_svc_key(i, &e) && e.cls == KCV_CLASS_TRAFFIC && e.record == g.record) {
+			ui_push(SCR_KEY_DETAIL, i);
+			break;
+		}
+	}
+	ui_toast(TR(KG_TOAST_SAVED, "Key saved"));	// after the push, which clears a toast
+}
 #endif
 
 #endif

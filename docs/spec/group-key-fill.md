@@ -163,6 +163,35 @@ comes from the timing of key presses, which is enough for a key but weaker than 
 source for the pool (key-fill.md 6) would serve Generate as well. The web editor's Generate button (the browser's
 `crypto.getRandomValues`) stays the other way to make a key.
 
+### 8.2 From Settings > Privacy
+
+Settings > Privacy > **Generate a key**, right after Stored keys, makes a key of any type this build stores, not tied
+to a channel. The Tools > Keys flow above stays as it is.
+
+1. The type, of those the build stores: DMR AES-256, DMR AES-128, DMR ARC4 (`CONFIG_DMR_AES`); Motorola BP, Anytone
+   BP, Kenwood SCR (`CONFIG_DMR_CHAN_PRIVACY`, a type 6 system's keys, [channel-modes.md](channel-modes.md) 4); P25
+   AES-256 and P25 ADP where the build runs P25 with those ciphers. A type the build lacks isn't listed.
+2. The system: the radio's system of that type. With several, "Which system?" lists them by name. With none, a DMR
+   AES key's save makes the DMR AES system of 8.1, and a privacy key's save makes a type 6 system (no identity,
+   transmit allowed, sharing "whole system", named "Privacy", `ui_svc_priv_system_make`), both on the storage task;
+   with no system number free: "No room for a new system". A P25 system carries its user's identity, so it is made in
+   the Codeplug Editor: without one the P25 rows are dimmed and OK says "Needs a P25 system: make one in the editor".
+3. The randomness pool and its screen as in 8 step 2. Then only the octets the type needs: 32 (AES-256), 16
+   (AES-128), 5 (ARC4, ADP). A privacy scheme's key is a value in its range, two octets little endian: Motorola
+   1-255, Anytone 1-65535 (its 0 is a key too, but the first anyone tries: never drawn), Kenwood 1-32767. Each draw is
+   two octets masked to the range's bit width, taken until one lands in the range, never folded into it by a modulo,
+   which would make some values likelier.
+4. The check value and a key ID: the first free one in that system (1-255, then 0), editable, with "Replace key: N"
+   when that ID holds a key. A DMR AES system's key IDs are unique whatever their algorithm (channel-modes.md 4), so
+   any key there counts; a type 6 system's are per algorithm. Saving over a DMR AES key of another algorithm replaces
+   it: the new key is stored first, then the other removed.
+5. OK stores it into the system picked by its number (`key_store_put_to`; two type 6 systems have no identity to tell
+   them apart) on the storage task. Then the new key's details open ([key-check.md](key-check.md) 6), "Key saved",
+   so it can be named at once.
+
+The key is in RAM only in the session's block, wiped when the screen closes, saved or not, and by the emergency wipe,
+as in 8.
+
 ## 9. Limits
 
 - AES-256 traffic keys only. A privacy slot or another system's key isn't offered for Send to group.
@@ -181,3 +210,12 @@ channel; no key before the pool is full; the ID offered (the channel's own, the 
 replace warning; the key handed to the store, its system, class and ID, its check value the one shown; two keys not the
 same; nothing on air; the session's block wiped when saved, when left and by the emergency wipe. The UI flows: the
 menu row, the refusal, the key shown, saved under its ID and another, the warning, Back.
+
+From Privacy (8.2), in `keyGenTest.c`: a type the build lacks and a system of another type refused; DMR AES-128 into
+a system whose key IDs are taken across algorithms, the replace warning, 16 octets stored by system number with their
+check value; ARC4's 5; Kenwood with no type 6 system, made by the store job; a key left unsaved and the emergency wipe
+leave nothing; 300 draws each of Motorola, Anytone and Kenwood values, every one in range, never 0, the range's top
+and bottom both seen. `keyStoreTest.c`: `key_store_put_to` into one of two type 6 systems, refused for a system of
+another type or none, and a DMR AES key replacing another algorithm's under the same key ID. The UI flows: the row
+after Stored keys, the types, P25 without a system, a key shown, saved and its details open, a Kenwood key, a typed
+key ID, named at once, Back, two systems to pick from.

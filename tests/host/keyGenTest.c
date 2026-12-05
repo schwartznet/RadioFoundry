@@ -3,7 +3,9 @@
 // Generate a key (docs/spec/group-key-fill.md 8) through the group key session (core/ui/ui_svc_groupkey.c), with the
 // randomness pool and the check value real and the transport, store, heap and codeplug faked: no key before the pool is
 // full, the key ID it offers, the "replaces" warning, the key the store is handed and its check value, two keys never
-// the same, and the session's block wiped on every way out (saved, left, the emergency wipe).
+// the same, and the session's block wiped on every way out (saved, left, the emergency wipe). And Privacy > Generate
+// a key (8.2): a type and system picked, the first free key ID of that system, the key's length by type, a privacy
+// scheme's value drawn in its range, the system made when there is none.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,6 +75,28 @@ gk_send_state_t group_key_send_state(void) { return GK_SEND_IDLE; }
 // The codeplug: the channel's system holds AES-256 keys under the IDs in stored[]
 #define SYSTEM	2u
 static bool stored[256];
+// Privacy > Generate (8.2): SYSTEM a DMR AES system when sys_aes (its AES-128 keys in stored128[]); PRIV a type 6 one
+// once made (its Kenwood keys in stored_kw[])
+#define PRIV	6u
+static bool sys_aes, priv_made, stored128[256], stored_kw[256];
+static int priv_makes;
+int codeplug_traffic_keys(uint8_t system, uint8_t alg, codeplug_traffic_fn fn, void *ctx)
+{
+	static const uint8_t k[GK_KEY_LEN];
+	const bool *ids = system == SYSTEM && alg == GK_ALG_AES256 ? stored : system == SYSTEM && alg == 0x24 ? stored128 :
+			  system == PRIV && alg == 3 ? stored_kw : NULL;
+	int n = 0;
+	for (unsigned i = 0; ids != NULL && i < 256; i++)
+		if (ids[i] && (n++, !fn((uint16_t)i, k, GK_KEY_LEN, ctx)))
+			break;
+	return n;
+}
+uint8_t ui_svc_priv_system_make(void)
+{
+	priv_makes++;
+	priv_made = true;
+	return PRIV;
+}
 int codeplug_traffic_key(uint8_t system, uint8_t alg, uint16_t key_id, uint8_t *key, uint16_t cap)
 {
 	if (system != SYSTEM || alg != GK_ALG_AES256 || key_id > 255 || !stored[key_id] || cap < GK_KEY_LEN)
@@ -106,6 +130,19 @@ int key_store_identity(uint8_t system, uint8_t *out, uint8_t cap)
 	out[0] = (uint8_t)system;
 	return 1;
 }
+// Generate from Privacy stores by system number: the system it was given, the record it answers
+static uint8_t put_to_system;
+uint8_t key_store_put_to(const key_put_t *p, uint8_t system, uint8_t kcv[KCV_LEN], uint16_t *record)
+{
+	put = *p;
+	memset(put_key, 0, sizeof put_key);
+	memcpy(put_key, p->key, p->key_len);
+	put.key = put_key;
+	put_to_system = system;
+	stores++;
+	*record = 0x1905u;
+	return kcv_traffic(p->type, p->alg, p->key, p->key_len, kcv) ? KEY_PUT_STORED : KEY_PUT_BAD;
+}
 uint8_t key_store_put(const key_put_t *p, uint8_t kcv[KCV_LEN])
 {
 	put = *p;
@@ -124,6 +161,14 @@ static int makes, chan_writes;
 static channel_t chan_stored;
 int codeplug_system(uint8_t n, codeplug_system_t *s, uint8_t *block, uint16_t cap)
 {
+	if ((sys_aes && n == SYSTEM) || (priv_made && n == PRIV)) {
+		memset(s, 0, sizeof *s);
+		s->type = n == PRIV ? CODEPLUG_SYSTYPE_DMR_KW_SCR : CODEPLUG_SYSTYPE_DMR_AES;
+		s->id_len = n == PRIV ? 0 : 1;
+		if (cap >= 1)
+			block[0] = (uint8_t)n;
+		return n == PRIV ? 0 : 1;
+	}
 	if (!sys_made || n != MADE)
 		return -1;
 	memset(s, 0, sizeof *s);
@@ -205,6 +250,132 @@ static void end_session(const radio_view_t *v)
 {
 	ui_svc_gk_end();
 	tick(v);
+}
+
+// Privacy > Generate: start, fill the pool and tick until the key is shown
+static bool gen_shown(uint8_t kind, uint8_t system, const radio_view_t *v, ui_gk_view_t *g)
+{
+	if (ui_svc_gk_gen(kind, system) != UI_GK_WHY_NONE)
+		return false;
+	fill_pool();
+	tick(v);
+	return ui_svc_gk_view(g) && g->state == UI_GK_GOT && g->kind == kind;
+}
+
+// ... and saved under the ID offered: the store's octets in put_key
+static bool gen_saved(uint8_t kind, uint8_t system, const radio_view_t *v)
+{
+	ui_gk_view_t g;
+	if (!gen_shown(kind, system, v, &g))
+		return false;
+	ui_svc_gk_save();
+	run_job();
+	tick(v);
+	bool ok = ui_svc_gk_view(&g) && g.state == UI_GK_SAVED;
+	end_session(v);
+	return ok;
+}
+
+// A privacy scheme's value, drawn many times: always in lo..hi, never 0, never folded (the top of the range seen too)
+static void range_draws(uint8_t kind, uint8_t alg, uint16_t lo, uint16_t hi, const radio_view_t *v)
+{
+	bool seen_top = false, seen_low = false;
+	int bad = 0, distinct = 0;
+	static bool hit[65536];
+	memset(hit, 0, sizeof hit);
+	for (int i = 0; i < 300; i++) {
+		int before = stores;
+		if (!gen_saved(kind, PRIV, v) || stores != before + 1 || put.alg != alg || put.key_len != 2) {
+			bad++;
+			continue;
+		}
+		uint16_t val = (uint16_t)(put_key[0] | put_key[1] << 8);
+		bad += val < lo || val > hi;
+		seen_top |= val > hi - hi / 4u;
+		seen_low |= val <= lo + hi / 4u;
+		distinct += !hit[val];
+		hit[val] = true;
+	}
+	CHECK(bad == 0 && seen_top && seen_low);
+	CHECK(distinct > (hi < 300 ? 150 : 280));	// two values the same now and then, not a stuck draw
+	CHECK(frees > 0 && freed_leftover == 0);
+}
+
+static void privacy_generate(void)
+{
+	radio_view_t fm = view(false, 0);	// not tied to a channel: any channel will do
+	ui_gk_view_t g;
+	memset(stored, 0, sizeof stored);
+	sys_aes = true;
+
+	// Not in this build, or not a generate type: refused, nothing allocated
+	CHECK(ui_svc_gk_gen(UI_KG_CHANNEL, SYSTEM) == UI_GK_WHY_KEY && heap_block == NULL);
+	CHECK(ui_svc_gk_gen(UI_KG_P25_AES, CODEPLUG_SYSTEM_NONE) == UI_GK_WHY_KEY && heap_block == NULL);
+	CHECK(!ui_svc_kg_built(UI_KG_P25_ADP) && ui_svc_kg_built(UI_KG_ARC4) && ui_svc_kg_built(UI_KG_KW_SCR));
+	// A system of another type than the type's
+	CHECK(ui_svc_gk_gen(UI_KG_KW_SCR, SYSTEM) == UI_GK_WHY_KEY && heap_block == NULL);
+
+	// DMR AES-128 into SYSTEM: its key IDs are unique whatever their algorithm, so with AES-256 at 1 and AES-128 at 2
+	// the first free one is 3; typing 1 or 2 says it replaces
+	stored[1] = stored128[2] = true;
+	CHECK(gen_shown(UI_KG_AES128, SYSTEM, &fm, &g) && g.save_id == 3 && !g.replaces && g.kcv_ok && !g.new_chan);
+	ui_svc_gk_save_id(1);
+	CHECK(ui_svc_gk_view(&g) && g.replaces);
+	ui_svc_gk_save_id(2);
+	CHECK(ui_svc_gk_view(&g) && g.replaces);
+	ui_svc_gk_save_id(9);
+	CHECK(ui_svc_gk_view(&g) && !g.replaces);
+	ui_gk_view_t shown_g = g;
+	ui_svc_gk_save();
+	CHECK(job_fn != NULL);
+	run_job();
+	tick(&fm);
+	CHECK(put_to_system == SYSTEM && put.cls == KCV_CLASS_TRAFFIC && put.type == CODEPLUG_SYSTYPE_DMR_AES &&
+	      put.alg == 0x24 && put.key_len == 16 && put.key_id == 9 && put.id_len == 0);
+	CHECK(nonzero(put_key, 16) > 10 && nonzero(&put_key[16], 16) == 0);
+	uint8_t kcv[KCV_LEN];
+	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, 0x24, put_key, 16, kcv) && memcmp(kcv, shown_g.kcv, KCV_LEN) == 0);
+	CHECK(ui_svc_gk_view(&g) && g.state == UI_GK_SAVED && g.record == 0x1905u && g.kind == UI_KG_AES128);
+	CHECK(transport_calls == 0);
+	int f = frees;
+	end_session(&fm);
+	CHECK(frees == f + 1 && freed_leftover == 0);
+
+	// ARC4: five octets
+	CHECK(gen_saved(UI_KG_ARC4, SYSTEM, &fm) && put.alg == 0x21 && put.key_len == 5 && nonzero(&put_key[5], 27) == 0);
+
+	// Kenwood with no type 6 system: the save makes one, then stores into it; the first free ID of a new system is 1
+	CHECK(gen_shown(UI_KG_KW_SCR, CODEPLUG_SYSTEM_NONE, &fm, &g) && g.save_id == 1 && !g.replaces);
+	CHECK(priv_makes == 0);	// nothing written before the storage job
+	ui_svc_gk_save();
+	run_job();
+	tick(&fm);
+	CHECK(priv_makes == 1 && put_to_system == PRIV && put.type == CODEPLUG_SYSTYPE_DMR_KW_SCR && put.alg == 3 &&
+	      put.key_len == 2 && put.key_id == 1);
+	uint16_t val = (uint16_t)(put_key[0] | put_key[1] << 8);
+	CHECK(val >= 1 && val <= 32767);
+	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_KW_SCR, 3, put_key, 2, kcv) && ui_svc_gk_view(&g) && g.kcv_ok &&
+	      memcmp(kcv, g.kcv, KCV_LEN) == 0);
+	end_session(&fm);
+	// Its key IDs now: 1 taken, so 2 offered
+	stored_kw[1] = true;
+	CHECK(gen_shown(UI_KG_KW_SCR, PRIV, &fm, &g) && g.save_id == 2);
+	// Left without a save: nothing stored, the key wiped with the block
+	int s0 = stores;
+	end_session(&fm);
+	CHECK(stores == s0 && heap_block == NULL && freed_leftover == 0);
+	// The emergency wipe with a privacy key shown: wiped in place, nothing stored after
+	CHECK(gen_shown(UI_KG_MOTO_BP, PRIV, &fm, &g));
+	ui_svc_gk_zeroize();
+	CHECK(heap_block != NULL && nonzero(heap_block, heap_size) <= 1);
+	tick(&fm);
+	CHECK(heap_block == NULL && freed_leftover == 0 && stores == s0);
+
+	// The range draws: Motorola 1-255, Anytone 1-65535 (never 0), Kenwood 1-32767
+	range_draws(UI_KG_MOTO_BP, 1, 1, 255, &fm);
+	range_draws(UI_KG_ANY_BP, 2, 1, 65535, &fm);
+	range_draws(UI_KG_KW_SCR, 3, 1, 32767, &fm);
+	sys_aes = false;
 }
 
 int main(void)
@@ -335,6 +506,8 @@ int main(void)
 	tick(&dmr);
 	CHECK(chan_writes == 1 && ui_svc_gk_view(&g) && g.state == UI_GK_FAILED && g.why == UI_GK_WHY_STORE);
 	end_session(&dmr);
+
+	privacy_generate();
 
 	if (failures == 0)
 		printf("# keyGenTest PASSED\n");

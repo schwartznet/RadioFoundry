@@ -5,7 +5,8 @@
 // transport (keyfill/groupkey_api.h) its copies; a receiver checks each message under its own channel key and, on the
 // user's OK, stores the key by a storage job on the housekeeping task. The emergency wipe clears a running session
 // (ui_svc_gk_zeroize, called by zeroize_ram_hook in ui_svc_keyfill.c). Generate a key (group-key-fill.md 8) is the
-// receiver's save with the key taken from the randomness pool instead of the air.
+// receiver's save with the key taken from the randomness pool instead of the air; from Settings > Privacy (8.2) the
+// same, of a type picked and into a system picked instead of the channel's.
 #include "config.h"
 
 #if CONFIG_GROUP_KEY_FILL
@@ -59,7 +60,58 @@ typedef struct {
 	bool kcv_ok;
 	uint8_t seen_state;		// what the screen showed last
 	uint32_t seen_s;
+	// Generate from Privacy (8.2): the type (UI_KG_*, UI_KG_CHANNEL: not), the key IDs chan_system holds (for a type
+	// 5 system of any algorithm, its IDs being unique), the record the key was saved in
+	uint8_t kind;
+	uint8_t used[32];
+	uint16_t record;
 } gk_ctx_t;
+
+// The types Privacy > Generate a key makes (8.2): the system type, the algorithm id (channel-modes.md 4: type 5 the PI
+// header's, type 6 dmrPrivacyType_t, type 2 P25's), the key's octets, or 0 for a privacy scheme's value in lo..hi
+// (two octets, little endian)
+static const struct {
+	uint8_t sys_type, alg, len;
+	uint16_t lo, hi;
+} KINDS[UI_KG_COUNT] = {
+	[UI_KG_CHANNEL] = { CODEPLUG_SYSTYPE_DMR_AES, GK_ALG_AES256, GK_KEY_LEN, 0, 0 },
+	[UI_KG_AES256] = { CODEPLUG_SYSTYPE_DMR_AES, 0x25, 32, 0, 0 },	// DMR_AES_ALG_AES256
+	[UI_KG_AES128] = { CODEPLUG_SYSTYPE_DMR_AES, 0x24, 16, 0, 0 },	// DMR_AES_ALG_AES128
+	[UI_KG_ARC4] = { CODEPLUG_SYSTYPE_DMR_AES, 0x21, 5, 0, 0 },	// DMR_ARC4_ALG
+	[UI_KG_MOTO_BP] = { CODEPLUG_SYSTYPE_DMR_KW_SCR, 1, 0, 1, 255 },	// DMR_PRIVACY_MOTOROLA_BP
+	// Anytone takes 0 as a key too, but it is the first value anyone tries: never drawn
+	[UI_KG_ANY_BP] = { CODEPLUG_SYSTYPE_DMR_KW_SCR, 2, 0, 1, 65535 },	// DMR_PRIVACY_ANYTONE_BP
+	[UI_KG_KW_SCR] = { CODEPLUG_SYSTYPE_DMR_KW_SCR, 3, 0, 1, 32767 },	// DMR_PRIVACY_KENWOOD_SCR
+	[UI_KG_P25_AES] = { CODEPLUG_SYSTYPE_P25, 0x84, 32, 0, 0 },	// P25_CP_ALG_AES256
+	[UI_KG_P25_ADP] = { CODEPLUG_SYSTYPE_P25, 0xAA, 5, 0, 0 },	// P25_CP_ALG_ADP
+};
+_Static_assert(GK_ALG_AES256 == 0x25 && GK_KEY_LEN == 32u, "Generate's AES-256");
+
+bool ui_svc_kg_built(uint8_t kind)
+{
+	switch (kind) {
+	case UI_KG_AES256: case UI_KG_AES128: case UI_KG_ARC4: return CONFIG_DMR_AES;
+	case UI_KG_MOTO_BP: case UI_KG_ANY_BP: case UI_KG_KW_SCR: return CONFIG_DMR_CHAN_PRIVACY;
+#if CONFIG_P25_AES256
+	case UI_KG_P25_AES: return codeplug_systype_built(CODEPLUG_SYSTYPE_P25);
+#endif
+#if CONFIG_P25_ADP
+	case UI_KG_P25_ADP: return codeplug_systype_built(CODEPLUG_SYSTYPE_P25);
+#endif
+	default: return false;
+	}
+}
+
+uint8_t ui_svc_kg_systype(uint8_t kind)
+{
+	return kind < UI_KG_COUNT ? KINDS[kind].sys_type : CODEPLUG_SYSTYPE_NONE;
+}
+
+// The key's octets as stored: a privacy scheme's value is two
+static uint8_t kind_len(uint8_t kind)
+{
+	return KINDS[kind].len != 0 ? KINDS[kind].len : 2u;
+}
 
 static gk_ctx_t *gk;	// the UI task's; cleared before the block is freed
 static volatile bool gk_wiped;	// an emergency wipe ran: a store job still to run stores nothing
@@ -133,6 +185,23 @@ static void store_job(void *ctx)
 	uint8_t system = c->new_chan != 0 ? ui_svc_aes_system_make() : CODEPLUG_SYSTEM_NONE;
 	if (c->new_chan != 0 && system == CODEPLUG_SYSTEM_NONE) {
 		c->job_result = KEY_PUT_NO_SYSTEM;
+		c->job = JOB_DONE;
+		return;
+	}
+	if (c->kind != UI_KG_CHANNEL) {
+		// Generate from Privacy (8.2): into the system picked, or one made now on a radio without one of the type
+		system = c->chan_system;
+		if (system == CODEPLUG_SYSTEM_NONE) {
+#if CONFIG_DMR_CHAN_PRIVACY
+			if (KINDS[c->kind].sys_type == CODEPLUG_SYSTYPE_DMR_KW_SCR)
+				system = ui_svc_priv_system_make();
+			else
+#endif
+			if (KINDS[c->kind].sys_type == CODEPLUG_SYSTYPE_DMR_AES)
+				system = ui_svc_aes_system_make();
+		}
+		c->job_result = system == CODEPLUG_SYSTEM_NONE ? KEY_PUT_NO_SYSTEM :
+				key_store_put_to(&c->put, system, c->kcv, &c->record);
 		c->job = JOB_DONE;
 		return;
 	}
@@ -238,6 +307,69 @@ uint8_t ui_svc_gk_start(int32_t key, const radio_view_t *v)
 	return UI_GK_WHY_NONE;
 }
 
+// The key IDs system holds of algorithm alg: their bits set in used
+static bool mark_used(uint16_t key_id, const uint8_t *key, int len, void *ctx)
+{
+	(void)key;
+	(void)len;
+	if (key_id <= 255u)
+		((uint8_t *)ctx)[key_id / 8u] |= (uint8_t)(1u << (key_id % 8u));
+	return true;
+}
+
+static bool id_used(const gk_ctx_t *c, uint8_t id)
+{
+	return (c->used[id / 8u] & (1u << (id % 8u))) != 0;
+}
+
+uint8_t ui_svc_gk_gen(uint8_t kind, uint8_t system)
+{
+	if (gk != NULL)
+		return UI_GK_WHY_BUSY;
+	if (kind == UI_KG_CHANNEL || kind >= UI_KG_COUNT || !ui_svc_kg_built(kind))
+		return UI_GK_WHY_KEY;
+	uint8_t type = KINDS[kind].sys_type;
+	if (system == CODEPLUG_SYSTEM_NONE) {
+		if (type == CODEPLUG_SYSTYPE_P25)
+			return UI_GK_WHY_KEY;	// a P25 system is made in the editor, never here (its identity is the user's)
+	} else {
+		codeplug_system_t s;
+		uint8_t block[CODEPLUG_SYS_HDR];
+		if (codeplug_system(system, &s, block, 0) < 0 || s.type != type)
+			return UI_GK_WHY_KEY;
+	}
+	gk_ctx_t *c = pvPortMalloc(sizeof *c);
+	if (c == NULL)
+		return UI_GK_WHY_BUSY;
+	memset(c, 0, sizeof *c);
+	gk_wiped = false;
+	c->gen = true;
+	c->kind = kind;
+	c->state = UI_GK_RANDOM;
+	c->chan_system = system;
+	// The IDs taken, from one walk per algorithm: a type 5 system's key IDs are unique whatever their algorithm
+	// (channel-modes.md 4), a type 6 system's per algorithm
+	if (system != CODEPLUG_SYSTEM_NONE) {
+		if (type == CODEPLUG_SYSTYPE_DMR_AES) {
+			static const uint8_t algs[] = { 0x25, 0x24, 0x21 };
+			for (unsigned i = 0; i < sizeof algs; i++)
+				(void)codeplug_traffic_keys(system, algs[i], mark_used, c->used);
+		} else {
+			(void)codeplug_traffic_keys(system, KINDS[kind].alg, mark_used, c->used);
+		}
+	}
+	// The first free key ID, 1..255 then 0; none free: 1, shown as replacing
+	uint8_t id = 1;
+	for (uint16_t i = 1; id_used(c, id) && i <= 256u; i++)
+		id = (uint8_t)i;
+	if (id_used(c, id))
+		id = 1;
+	c->got.key_id = id;
+	c->save_id = id;
+	gk = c;
+	return UI_GK_WHY_NONE;
+}
+
 bool ui_svc_gk_view(ui_gk_view_t *out)
 {
 	memset(out, 0, sizeof *out);
@@ -258,6 +390,8 @@ bool ui_svc_gk_view(ui_gk_view_t *out)
 	out->kcv_ok = gk->kcv_ok;
 	memcpy(out->kcv, gk->kcv, sizeof out->kcv);
 	out->tg = gk->tg;
+	out->kind = gk->kind;
+	out->record = gk->record;
 	out->presses = gk->state == UI_GK_RANDOM && entropy_bits() < ENTROPY_FULL ?
 		(uint8_t)((ENTROPY_FULL - entropy_bits() + ENTROPY_KEY_BITS - 1u) / ENTROPY_KEY_BITS) : 0;
 	return true;
@@ -267,7 +401,7 @@ void ui_svc_gk_save_id(uint8_t id)
 {
 	if (gk != NULL && gk->state == UI_GK_GOT && gk->save_id != id) {
 		gk->save_id = id;
-		gk->replaces = key_there(gk->chan_system, id);
+		gk->replaces = gk->kind != UI_KG_CHANNEL ? id_used(gk, id) : key_there(gk->chan_system, id);
 	}
 }
 
@@ -278,11 +412,13 @@ void ui_svc_gk_save(void)
 	key_put_t *k = &gk->put;
 	memset(k, 0, sizeof *k);
 	k->cls = KCV_CLASS_TRAFFIC;
-	k->type = CODEPLUG_SYSTYPE_DMR_AES;
-	k->alg = GK_ALG_AES256;
+	k->type = KINDS[gk->kind].sys_type;
+	k->alg = KINDS[gk->kind].alg;
 	k->key_id = gk->save_id;
 	int n;
-	if (gk->new_chan != 0) {
+	if (gk->kind != UI_KG_CHANNEL) {
+		n = 0;	// stored by system number (key_store_put_to), not by identity
+	} else if (gk->new_chan != 0) {
 		k->identity[0] = UI_AES_NEW_NETWORK;	// the system the save makes (store_job)
 		n = 1;
 	} else {
@@ -295,7 +431,7 @@ void ui_svc_gk_save(void)
 		return;
 	}
 	k->id_len = (uint8_t)n;
-	k->key_len = GK_KEY_LEN;
+	k->key_len = kind_len(gk->kind);
 	k->key = gk->got.key;
 	gk->state = UI_GK_SAVING;
 	gk->job = JOB_RUNNING;
@@ -333,13 +469,42 @@ static void remember(const uint8_t session[GK_SESSION_LEN])
 }
 
 // Generate: once the pool is full, the key from it, shown with its check value for the user's OK (as a received one)
+// A privacy scheme's value in lo..hi into key (two octets, little endian): drawn until one lands in the range, never
+// folded into it (a modulo would make some values likelier). Each draw is masked to hi's bit width first, so most land:
+// all but 0 for the three schemes
+static void draw_value(uint8_t key[2], uint16_t lo, uint16_t hi)
+{
+	uint16_t mask = hi;
+	for (unsigned b = 1; b < 16u; b <<= 1)
+		mask |= (uint16_t)(mask >> b);
+	uint8_t r[32];
+	bool found = false;
+	while (!found) {
+		entropy_take(r, sizeof r);
+		for (unsigned i = 0; i + 1u < sizeof r && !found; i += 2u) {
+			uint16_t v = (uint16_t)((r[i] | r[i + 1u] << 8) & mask);
+			if (v >= lo && v <= hi) {
+				key[0] = (uint8_t)v;
+				key[1] = (uint8_t)(v >> 8);
+				found = true;
+			}
+			crypto_wipe(&v, sizeof v);
+		}
+	}
+	crypto_wipe(r, sizeof r);
+}
+
 static void gen_tick(void)
 {
 	if (gk->state != UI_GK_RANDOM || entropy_bits() < ENTROPY_FULL)
 		return;
-	entropy_take(gk->got.key, GK_KEY_LEN);
-	gk->kcv_ok = kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, GK_ALG_AES256, gk->got.key, GK_KEY_LEN, gk->kcv);
-	gk->replaces = key_there(gk->chan_system, gk->save_id);
+	uint8_t kind = gk->kind;
+	if (KINDS[kind].len != 0)
+		entropy_take(gk->got.key, KINDS[kind].len);
+	else
+		draw_value(gk->got.key, KINDS[kind].lo, KINDS[kind].hi);
+	gk->kcv_ok = kcv_traffic(KINDS[kind].sys_type, KINDS[kind].alg, gk->got.key, kind_len(kind), gk->kcv);
+	gk->replaces = kind != UI_KG_CHANNEL ? id_used(gk, gk->save_id) : key_there(gk->chan_system, gk->save_id);
 	gk->state = UI_GK_GOT;
 }
 
@@ -358,8 +523,9 @@ static void listen_tick(uint32_t now)
 				gk->kcv_ok = true;
 			} else {
 				gk->state = UI_GK_FAILED;
-				gk->why = gk->new_chan != 0 && gk->job_result == KEY_PUT_NO_SYSTEM ? UI_GK_WHY_NO_ROOM :
-					  UI_GK_WHY_STORE;
+				gk->why = gk->job_result != KEY_PUT_NO_SYSTEM ? UI_GK_WHY_STORE :
+					  gk->new_chan != 0 ? UI_GK_WHY_NO_ROOM :
+					  gk->kind != UI_KG_CHANNEL ? UI_GK_WHY_NO_SYSTEM : UI_GK_WHY_STORE;
 			}
 			group_key_open(false);
 			crypto_wipe(gk->chan_key, sizeof gk->chan_key);

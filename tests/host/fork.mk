@@ -101,7 +101,7 @@ run-otar-keys: otarKeysTest
 TESTS   += keyGenTest
 KEYGEN := $(CORE)/ui/ui_svc_groupkey.c $(CORE)/keyfill/groupkey.c $(CORE)/support/entropy.c $(KEYCRYPTO) $(KCV_AES)
 keyGenTest: keyGenTest.c $(KEYGEN) $(wildcard $(CORE)/keyfill/*.h $(CORE)/support/*.h stubs/keyfill_rtos/*.h)             $(CORE)/ui/ui_svc.h
-	$(CC) $(CFLAGS) -Istubs/keyfill_rtos -I$(ROOT)/hal -Wshadow -DCONFIG_KEY_FILL=1 -DCONFIG_GROUP_KEY_FILL=1 -DCONFIG_OTAR=0 -DCONFIG_DMR_AES=1 -o $@ keyGenTest.c $(KEYGEN)
+	$(CC) $(CFLAGS) -Istubs/keyfill_rtos -I$(ROOT)/hal -Wshadow -DCONFIG_KEY_FILL=1 -DCONFIG_GROUP_KEY_FILL=1 -DCONFIG_OTAR=0 -DCONFIG_DMR_AES=1 -DCONFIG_DMR_CHAN_PRIVACY=1 -o $@ keyGenTest.c $(KEYGEN)
 run: run-key-gen
 run-key-gen: keyGenTest
 	./keyGenTest
@@ -112,7 +112,8 @@ TESTS   += keyStoreTest
 KEYSTORE := $(CORE)/codeplug/key_store.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/keypin/keypin_state.c \
             $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c $(CORE)/storage/storage.c sim/sim_flash.c \
             $(CORE)/dmr/dmrPrivacy.c $(CORE)/dmr/ambe/ambeFec.c $(CORE)/support/sha256.c $(CORE)/support/hkdf.c \
-            $(CORE)/support/kcv.c $(CORE)/dmr/dmrAes.c $(CORE)/dmr/dmrArc4.c $(CORE)/otar/otar_net.c
+            $(CORE)/support/kcv.c $(CORE)/dmr/dmrAes.c $(CORE)/dmr/dmrArc4.c $(CORE)/otar/otar_net.c \
+            $(CORE)/codeplug/key_name.c
 keyStoreTest: keyStoreTest.c $(KEYSTORE) $(wildcard $(CORE)/codeplug/*.h $(CORE)/support/*.h $(CORE)/storage/*.h sim/sim_flash.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_KEY_CHECK=1 -DCONFIG_DMR_PRIVACY=1 -DCODEPLUG_MODE_RECORDS=1 -DCONFIG_OTAR=1 \
 		-o $@ keyStoreTest.c $(KEYSTORE)

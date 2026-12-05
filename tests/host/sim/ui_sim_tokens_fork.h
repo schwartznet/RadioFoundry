@@ -3,6 +3,10 @@
 // The fork's script tokens (key fill, group key, OTAR, wipe, key PIN). Included by ui_sim.c in place, inside the script token parser;
 // not a header of its own
 
+	if (strcmp(t, "kg2sys") == 0) {	// two DMR AES systems for Privacy > Generate a key to pick from (kg_sim)
+		kg_sim.two_aes = true;
+		return true;
+	}
 #if CONFIG_KEY_FILL
 	if (strcmp(t, "kf") == 0 && arg != NULL) {	// kf:full, kf:peer, kf:abort, kf:fail, kf:rpt (kf_sim)
 		if (!kf_sim_token(arg)) {

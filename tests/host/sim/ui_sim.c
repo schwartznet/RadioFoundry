@@ -65,6 +65,7 @@
 //   zonekept:<n>        the next zone import says n channels were left out or kept for the key PIN (zone-share.md 5.6)
 //   zonekeypin          the next zone import is refused for the key PIN (nothing else in it to import)
 //   aeskeys             system 3 is a DMR AES one holding traffic keys 0 and 7 (the channel editor's AES key row)
+//   kg2sys              Privacy > Generate a key finds two DMR AES systems, 3 and 4, and asks which
 //   datadeny:<d>[,<p>]  why the channel can't send data now: view.data_deny d, packet_deny p (default d), each none,
 //                       aes_key, not_dmr or data_encrypted
 //   nobattery           the board has no battery (CAP_NO_BATTERY), until the next reset
@@ -2737,6 +2738,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	sim_key_clears = 0;
 #if CONFIG_GROUP_KEY_FILL
 	memset(&gk_sim, 0, sizeof gk_sim);
+#endif
+#if KEY_STORE
+	memset(&kg_sim, 0, sizeof kg_sim);
 #endif
 	sim_wipe_state = UI_WIPE_IDLE;
 	sim_wipe_fail = 0;

@@ -844,6 +844,18 @@ static struct {
 	uint32_t saved;		// the key ID saved + 1
 } gk_sim;
 
+// Privacy > Generate a key (group-key-fill.md 8.2): its key shown at once, check 5D2E91, to be saved as key 1 (5 is
+// taken, as on the channel's); saved, it is the third stored key (kg_sim, ui_sim_keys.h) in system 4 when none was
+// picked (the one the save makes)
+static const struct { uint8_t type, alg; } kg_kinds[UI_KG_COUNT] = {
+	[UI_KG_CHANNEL] = { CODEPLUG_SYSTYPE_DMR_AES, 0x25 }, [UI_KG_AES256] = { CODEPLUG_SYSTYPE_DMR_AES, 0x25 },
+	[UI_KG_AES128] = { CODEPLUG_SYSTYPE_DMR_AES, 0x24 }, [UI_KG_ARC4] = { CODEPLUG_SYSTYPE_DMR_AES, 0x21 },
+	[UI_KG_MOTO_BP] = { CODEPLUG_SYSTYPE_DMR_KW_SCR, 1 }, [UI_KG_ANY_BP] = { CODEPLUG_SYSTYPE_DMR_KW_SCR, 2 },
+	[UI_KG_KW_SCR] = { CODEPLUG_SYSTYPE_DMR_KW_SCR, 3 }, [UI_KG_P25_AES] = { CODEPLUG_SYSTYPE_P25, 0x84 },
+	[UI_KG_P25_ADP] = { CODEPLUG_SYSTYPE_P25, 0xAA },
+};
+static uint8_t kg_sim_system;
+
 uint8_t ui_svc_gk_start(int32_t key, const radio_view_t *v)
 {
 	// Generate on a stored plain DMR channel: the save makes it an AES channel on a new system (group-key-fill.md 8.1)
@@ -907,6 +919,14 @@ void ui_svc_gk_save(void)
 		return;
 	gk_sim.v.state = UI_GK_SAVED;
 	gk_sim.saved = gk_sim.v.save_id + 1u;
+	if (gk_sim.v.kind != UI_KG_CHANNEL) {
+		kg_sim.saved = true;
+		kg_sim.type = kg_kinds[gk_sim.v.kind].type;
+		kg_sim.alg = kg_kinds[gk_sim.v.kind].alg;
+		kg_sim.system = kg_sim_system;
+		kg_sim.key_id = gk_sim.v.save_id;
+		gk_sim.v.record = 2;
+	}
 }
 
 void ui_svc_gk_drop(void)
@@ -931,6 +951,35 @@ bool ui_svc_gk_tick(const radio_view_t *v, uint32_t now)
 }
 
 void ui_svc_gk_zeroize(void) {}
+
+
+bool ui_svc_kg_built(uint8_t kind)
+{
+	return kind != UI_KG_CHANNEL && kind < UI_KG_COUNT &&
+	       (kg_kinds[kind].type != CODEPLUG_SYSTYPE_DMR_KW_SCR || CONFIG_DMR_CHAN_PRIVACY) &&
+	       (kg_kinds[kind].type != CODEPLUG_SYSTYPE_P25 || CONFIG_P25);
+}
+
+uint8_t ui_svc_kg_systype(uint8_t kind) { return kind < UI_KG_COUNT ? kg_kinds[kind].type : 0; }
+
+uint8_t ui_svc_gk_gen(uint8_t kind, uint8_t system)
+{
+	static const uint8_t kcv[3] = { 0x5D, 0x2E, 0x91 };
+	if (gk_sim.on)
+		return UI_GK_WHY_BUSY;
+	if (!ui_svc_kg_built(kind) || (system == CODEPLUG_SYSTEM_NONE && kg_kinds[kind].type == CODEPLUG_SYSTYPE_P25))
+		return UI_GK_WHY_KEY;
+	memset(&gk_sim.v, 0, sizeof gk_sim.v);
+	gk_sim.on = true;
+	gk_sim.v.gen = true;
+	gk_sim.v.kind = kind;
+	gk_sim.v.state = UI_GK_GOT;
+	gk_sim.v.key_id = gk_sim.v.save_id = 1;
+	gk_sim.v.kcv_ok = true;
+	memcpy(gk_sim.v.kcv, kcv, sizeof kcv);
+	kg_sim_system = system == CODEPLUG_SYSTEM_NONE ? 4 : system;
+	return UI_GK_WHY_NONE;
+}
 
 static bool gk_sim_token(const char *arg)
 {

@@ -350,6 +350,7 @@ RCORE   := radioCoreTest.c $(CORE)/radio/radio_sm.c $(CORE)/radio/radio_priv.c $
            $(CORE)/radio/pa_sweep.c $(CORE)/radio/pa_keyrun.c \
            $(POSLIB) $(CORE)/ui/ui_svc_position.c $(CORE)/ui/i18n.c \
            $(CORE)/support/sha256.c $(CORE)/support/hkdf.c $(CORE)/support/kcv.c $(CORE)/codeplug/key_store.c \
+           $(CORE)/codeplug/key_name.c $(CORE)/ui/ui_svc_keys.c \
            $(CORE)/keyfill/keyfill_svc.c $(CORE)/keyfill/groupkey_svc.c $(CORE)/otar/otar_svc.c \
            $(CORE)/ui/ui_svc_zeroize.c $(CORE)/zeroize/zeroize.c
 

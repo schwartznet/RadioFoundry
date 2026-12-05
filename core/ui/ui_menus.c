@@ -6694,7 +6694,7 @@ typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS,
 	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_KEY_CHECK, SA_KEYS,
 	SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE,	// signaling tone steps, by sig_event_t
-	SA_WIPE_CODE, SA_CLEAR_KEYS, SA_KEY_PIN };
+	SA_WIPE_CODE, SA_CLEAR_KEYS, SA_KEY_PIN, SA_KEY_GEN };
 // The wipe screen's arg: the emergency wipe's confirmation, then it going (ui_wipe_open); Clear all keys' confirmation,
 // then that going (keys only, whatever Wipe what says)
 enum { WIPE_ASK, WIPE_RUN, WIPE_ASK_KEYS_ONLY, WIPE_RUN_KEYS_ONLY };
@@ -8471,7 +8471,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 	[SCR_VOLUME] = &volume_screen, [SCR_LANGUAGE] = &lang_screen,
 #if KEY_STORE
-	[SCR_KEYS] = &keys_screen,
+	[SCR_KEYS] = &keys_screen, [SCR_KEY_DETAIL] = &key_detail_screen,
 #if CONFIG_KEY_FILL
 	[SCR_KEY_SEND] = &key_send_screen,
 #endif
@@ -8480,7 +8480,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_KEY_FILL] = &key_fill_screen, [SCR_KEY_FILL_MENU] = &key_fill_menu_screen,
 #endif
 #if CONFIG_GROUP_KEY_FILL
-	[SCR_GROUP_KEY] = &group_key_screen, [SCR_KEY_GEN] = &key_gen_screen,
+	[SCR_GROUP_KEY] = &group_key_screen, [SCR_KEY_GEN] = &key_gen_screen, [SCR_KEY_GEN_PICK] = &key_gen_pick_screen,
 #endif
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,

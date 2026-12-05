@@ -36,6 +36,8 @@ bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 	case SCR_CONFIRM:	// Factory reset: it turns the PIN off and the keys stay (key-pin.md 5)
 	case SCR_WIPE_CODE:
 	case SCR_KEYS:
+	case SCR_KEY_DETAIL:
+	case SCR_KEY_GEN_PICK:
 	case SCR_KEY_SEND:
 	case SCR_KEY_FILL:
 	case SCR_GROUP_KEY:

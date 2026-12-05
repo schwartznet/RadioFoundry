@@ -33,4 +33,7 @@
 	// So does the group key session's (group-key-fill.md 7)
 	if (stack[sp].scr == SCR_GROUP_KEY || stack[sp].scr == SCR_KEY_GEN)
 		wake_req = true;
+	// Privacy > Generate a key: a key saved opens its details (group-key-fill.md 8.2)
+	if (stack[sp].scr == SCR_KEY_GEN)
+		ui_kg_poll();
 #endif
