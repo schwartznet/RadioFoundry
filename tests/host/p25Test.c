@@ -724,7 +724,9 @@ static void testAdpCall(void)
 	air_n = 0;
 	air_noise(100);
 	p25_call_tx_begin(&t, 0x293, &lc, P25_SS_UNKNOWN);
-	p25_call_tx_encrypt(&t, P25_ALGID_ADP, ADP_KID, ADP_KEY, ADP_MI0);
+	uint8_t key_max[P25_KEY_BYTES_MAX] = { 0 };	// the call reads a whole key buffer, as the engine passes it
+	memcpy(key_max, ADP_KEY, P25_ADP_KEY_BYTES);
+	p25_call_tx_encrypt(&t, P25_ALGID_ADP, ADP_KID, key_max, ADP_MI0);
 	{
 		// (transmit() begins its own call: run it encrypted by hand, the same way)
 		uint8_t given = 0;
