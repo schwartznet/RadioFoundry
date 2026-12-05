@@ -795,8 +795,17 @@ static void test_keypair(void)
 	setup(0);
 	roster_add(PEER_ID, 1, peer_pub);
 	roster_add(ENGINE_ID, 0, eng_pub);
-	pool_bits = 256;
+	pool_bits = 0;			// the pool empty: it waits, then starts by itself
 	run(1000);
+	CHECK(ui_svc_net_keypair_new() == UI_NET_NO_KID);
+	run(2000);
+	CHECK(!find_out(OTAR_KEYPAIR, &r));
+	CHECK(ui_svc_net_keypair_new() == UI_NET_BUSY);
+	pool_bits = ENTROPY_FULL;
+	run(3000);
+	CHECK(find_out(OTAR_KEYPAIR, &r));
+	run(65000);			// that one unanswered: given up
+	pool_bits = ENTROPY_FULL;
 	uint8_t old_priv[32];
 	memcpy(old_priv, live.otar_net.priv, 32);
 	out_n = 0;

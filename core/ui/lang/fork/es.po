@@ -749,7 +749,7 @@ msgstr "Aún preguntando"
 
 #: core/ui/ui_menus_keys.c
 msgctxt "KP_NEW_RANDOM"
-msgid "Randomness pool not full yet"
+msgid "Gathering randomness first"
 msgstr ""
 
 #: core/ui/ui_menus_keys.c

@@ -77,6 +77,7 @@ static bool kp_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t 
 static void on_keypair(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 		       uint32_t now);
 static bool net_busy(void);
+static bool kp_wants(void);
 static bool ls_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
 static void on_listen(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 		      uint32_t now);
@@ -983,7 +984,8 @@ bool ui_svc_net_ram_clean(void)
 // A rekey's key or a new net's key pair still waits for randomness
 static bool pool_wanted(void)
 {
-	return (eng.rk != NULL && !eng.rk->keyed) || net.starting || (eng.sr.state == UI_SR_SENDING && eng.sr.send);
+	return (eng.rk != NULL && !eng.rk->keyed) || net.starting || (eng.sr.state == UI_SR_SENDING && eng.sr.send) ||
+	       kp_wants();	// a new key pair (56)
 }
 
 // Whether radio id may be sent anything of a run: on the roster and not revoked. Read from the roster each time: a

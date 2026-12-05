@@ -18,6 +18,7 @@
 
 static struct {
 	bool on, waiting, asked;	// asked: by the user (Keys > New key pair), said when done
+	bool want;			// waiting for the randomness pool (the receiver's noise wanted, pool_wanted)
 	uint8_t tries;
 	uint32_t to, num, due;
 	uint32_t next;			// the next rotation by itself (hal_millis); 0: not set yet
@@ -52,10 +53,13 @@ static uint8_t kp_start(bool asked)
 	crypto_wipe(&n, sizeof n);
 	if (!member)
 		return UI_NET_NOT_MANAGED;
-	if (kp.on)
+	if (kp.on || kp.want)
 		return UI_NET_BUSY;
-	if (entropy_bits() < 256u)
-		return UI_NET_NO_KID;	// the randomness pool isn't full yet
+	if (entropy_bits() < ENTROPY_FULL) {
+		kp.want = true;		// the receiver's noise gathered first (pool_wanted), then it starts by itself
+		kp.asked = asked;
+		return UI_NET_NO_KID;
+	}
 	entropy_take(kp.priv, sizeof kp.priv);
 	x25519_public(kp.pub, kp.priv, &x_ws);
 	kp.on = true;
@@ -68,6 +72,8 @@ static uint8_t kp_start(bool asked)
 
 uint8_t ui_svc_net_keypair_new(void) { return kp_start(true); }
 
+static bool kp_wants(void) { return kp.want; }
+
 // Once per tick: the schedule, and the member's KEYPAIR tries
 static __attribute__((noinline)) bool kp_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air)
 {
@@ -75,6 +81,10 @@ static __attribute__((noinline)) bool kp_step(const radio_view_t *v, const otar_
 		return false;
 	if (kp.next == 0)
 		kp.next = now + KP_ROTATE_MS;
+	if (kp.want && entropy_bits() >= ENTROPY_FULL) {
+		kp.want = false;
+		(void)kp_start(kp.asked);
+	}
 	if (!kp.on && (int32_t)(now - kp.next) >= 0) {
 		kp.next = now + (kp_start(false) == UI_NET_OK ? KP_ROTATE_MS : KP_RETRY_MS);
 	}

@@ -305,7 +305,7 @@ static void kfm_select(uint16_t i, bool hold)
 		uint8_t r = ui_svc_net_keypair_new();
 		ui_toast(r == UI_NET_OK ? TR(KP_NEW_SENDING, "Telling net control") :
 			 r == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") :
-			 r == UI_NET_NO_KID ? TR(KP_NEW_RANDOM, "Randomness pool not full yet") :
+			 r == UI_NET_NO_KID ? TR(KP_NEW_RANDOM, "Gathering randomness first") :
 			 TR(KP_NEW_MEMBERS, "For a member in a net"));
 		break;
 	}
