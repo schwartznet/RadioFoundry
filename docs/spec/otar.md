@@ -2880,3 +2880,31 @@ position set to fixed 5.6 km north from the debug link (`aprs set pos_src fixed`
 Your net control is told" on it, "4674131 left the area" on the net control, Positions "OUT 5.6 km N". Its own GPS
 again (Auto, no fixed position, as before): Positions "2 m N" and the logs' "Back in 4674131". Area set Off after.
 Zeroize outside is host-tested only.
+
+## 54. Secure emergency and the duress PIN (as built, 2026-12-05)
+
+The DMR emergency alarm is a CSBK in the clear: anyone hears who is in trouble, and anyone can send one. In a net
+the emergency key now also tells the net control under the pair's keys, with where the radio is, and keeps telling
+it until it answers; and a duress PIN raises a silent alarm, as commercial radios' covert emergency does.
+
+| What | As built |
+|---|---|
+| Sent | The emergency key held (on, or its cancel) in a net, beside the clear alarm (which still goes): EMERGENCY (type 24: flags silent 1, cancel 2, fix 4; lat, lon) to the authority, every 10 s until its ACK, at most 30 tries (5 minutes); under radio silence too (its user started it) |
+| Answered | The member: "Net control has your emergency" (not for a silent alarm or a cancel) |
+| The net control | EMERGENCY from a member on the roster, not revoked, with a fresh number: ACK STORED; "EMERGENCY NAME" with where it is from here ("2 m W"), held, beep and vibrate; "SILENT ALARM NAME" for the duress PIN's; "Emergency over: NAME" for the cancel. The same member's same alarm within 2 minutes (its next tries, an ACK lost) is answered, not said again; a replay neither |
+| Duress PIN | Settings > Privacy > Key PIN (once one is set): **Duress PIN** (Off; OK sets one, typed twice, never the key PIN itself; held OK removes it) and **On duress** Alert or Zeroize. Typed at the key PIN's prompt it opens as the PIN does, counts no wrong try, and sends the silent alarm; Zeroize also erases the net's keys quietly (as key expiry, 46), not a wipe that would restart the radio. Nothing on that radio shows it, and its net log gets nothing. Kept in fork codeplug record 0x7E04 (salt, its hash as the key PIN's, flags) |
+| Logged | The net control: "EMERGENCY NAME", "Silent alarm NAME", "Emerg. over NAME" |
+| Cost | Flash +2,632 B, RAM +56 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_em.c`, EMERGENCY in `otar_msg.c`, the key's hook in `ui_app.c`, the duress PIN in `ui_svc_keypin.c` and `ui_menus_keypin.c` |
+
+Tests: `test_emergency` (`otarEngineTest_watch.h`): the member sends with its fix, again 10 s later, stops at the
+ACK and says so; its cancel; the duress PIN's silent one erases the keys and says nothing; the net control answers,
+says it once with the distance, answers a next try without saying it, ignores a replay, says the cancel and the silent
+alarm. uiSim's gallery `key_pin_duress`, `key_pin_duress_new`: no layout problem.
+
+Bench, 2026-12-05 23:00-23:10 UTC, all four DM-32s: 4674719's emergency key held (debug link `key emergency --long`):
+net control 4678512 showed the radio's own red EMERGENCY screen (the clear alarm, which covers a banner) and its net log
+"EMERGENCY 4674719" (the encrypted one taken); held again: "Emerg. over 4674719". On 4674131, key PIN 1234 and duress
+PIN 5678 set; Tools > Keys asked the PIN, 5678 opened the Keys menu with nothing shown, and the net control said
+"SILENT ALARM 4674131 / 2 m W". The duress PIN and the key PIN were removed afterwards. Zeroize on duress is
+host-tested only.

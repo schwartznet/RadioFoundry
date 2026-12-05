@@ -210,7 +210,7 @@ static const char *kp_body(void)
 			TR(KP_BODY_AGAIN, "Type the PIN again, then OK"));
 		break;
 	case KP_DURESS:
-		sb_str(&b, kp_len1 == 0 ? TR(KP_BODY_DURESS, "Opens as the PIN does, and alarms your net control. 4 to 8 digits") :
+		sb_str(&b, kp_len1 == 0 ? TR(KP_BODY_DURESS, "Opens as the PIN does and alarms your NC. 4-8 digits") :
 			TR(KP_BODY_AGAIN, "Type the PIN again, then OK"));
 		break;
 	default:
