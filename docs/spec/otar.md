@@ -2699,3 +2699,34 @@ the net's; a net control whose clock is set by hand, its board's or the net's se
 time). `radioCoreTest`: a hand-set clock an hour slow and a year fast, and a board's clock three days off, set right
 and written to the board's clock; the same time again not written; the older TIME still held to 48 hours; a radio
 with GPS time keeps it; a board without a backed clock takes the time all the same.
+
+## 49. Intruder alert (as built, 2026-12-04)
+
+Commercial systems tell a dispatcher when a radio that has no business on a secure talkgroup is heard there. A net
+control now does the same on its own radio: a call to the net's talkgroup, on the net's channel, is looked at once it
+is 1.5 s in (a late entry's privacy option and PI come in later), and the net control is told when it is
+
+| Why | Banner (amber, held until Back) |
+|---|---|
+| From a DMR ID not on the roster | "Unknown radio on net", its contact or DMR ID database name and its DMR ID: "... not on roster" |
+| From a member the roster marks revoked | "Revoked radio on net", its name: "... revoked" |
+| From a member, in the clear (no privacy option, no PI) | "Clear call on net", its name: "... not encrypted" |
+
+| What | As built |
+|---|---|
+| Who | A net control (rank 1-4) in the net and not removed. A member isn't told |
+| Where | The net's talkgroup is the channel's group contact (`target_id`) while the radio is on the net's channel (`ui_svc_net_on_chan`; a net with no channel set: anywhere). Another talkgroup, a private call, this radio's own: nothing |
+| How often | Once per call; the same radio for the same reason not again for 10 minutes (4 radios remembered) |
+| Cost | `iw_tick` once per UI tick: a few compares; a roster walk (flash reads) once per call heard. RAM 40 B. Flash +632 B. UI stack: none on the deepest path (`iw_tick` and `iw_judge` not inlined) |
+| Code | `core/ui/ui_svc_otar_watch.c` (part of `ui_svc_otar.c`), `UI_EV_NET_INTRUDER`, the banner in `ui_app_events_net.h` |
+
+Tests: `test_intruder` in `otarEngineTest` (`otarEngineTest_watch.h`): a stranger said once it is 1.5 s in, once per
+call, not again within 10 minutes and again after; a member's encrypted call not said, its clear call said; a revoked
+member said; another talkgroup, a private call, this radio's own call, a private channel contact and a member radio:
+nothing.
+
+Bench, 2026-12-04, image `rfoundry_dm32_codec_all_secnet_iw1.bin` on all four DM-32s: member 4674719 (named AHT) on
+the net's channel encrypted: net control 4678512 heard it, nothing said. The same member from its VFO on 464.500 CC1
+TS1 TG 42001 with no key: "Clear call on net / AHT: not encrypted" in about 2 s; again a minute later: nothing (10
+minutes). A stranger and a revoked radio take the same path to the roster's answer; not tried on air (no radio off the
+roster on the bench).
