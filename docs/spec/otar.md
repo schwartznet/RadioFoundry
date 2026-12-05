@@ -2765,3 +2765,38 @@ shown, saved 10 minutes later; a changeover; 40 alerts keep the newest 32, newes
 Bench, 2026-12-04, all four DM-32s: net control 4678512's alert for a clear call from 4674719 (49) still there after a
 restart; net control silenced 4674131 and lifted it: both on net control ("Silenced 4674131", "Unsilenced") and on
 4674131 ("... 4678512"), both still there after restarting the two radios at once.
+
+## 51. Two-person rule (as built, 2026-12-05)
+
+The actions that can't be undone need a second net control's yes, as commercial key management asks two people for
+its most destructive operations: **Sanitize** of one radio (its keys, channels and settings), **Sanitize the net** and
+**Zeroize the net**. Zeroize of one radio (its keys) stays one person's: a lost radio is zeroized at once, and a key
+fill brings it back.
+
+| Step | As built |
+|---|---|
+| Asked | The action taken (its Hold OK) while the roster lists another net control, not revoked: nothing is sent to the radio(s); CONSENT (type 21: the action, the radio's DMR ID or 0 for the net) goes to the best-ranked other net control under the pair's keys. "Asking the other NC to agree" |
+| Held | The other net control answers ACK HELD at once (it has the question); the asker stops trying (3 tries, 30 s each, until then) and waits 2 minutes for its user. The same question again (a try whose HELD was lost) is HELD again, not asked twice |
+| Asked there | Banner "NC asks to agree / Sanitize NAME: Net screen" (held); the Net screen's last rows Agree and Refuse (after a take over's, before a rekey run's). Agree: "NC N asks: Sanitize NAME. Can't be undone. Agree?" and Hold OK; Refuse: OK |
+| Answer | ACK STORED (yes) or REFUSED, echoing the question's number. "Agreed by N / Do it again within 2 min", "Refused by N / Nothing was sent", or after the 2 minutes "No answer from N / Nothing was sent", each held until Back |
+| Yes | Kept 2 minutes, for that action on that radio, used once: the same action taken again goes as before this rule (its own Hold OK) |
+| One net control | A net with no other net control: the rule can't apply, the action goes as before |
+| Who may ask | A net control of a better rank than the one asked (a backup asks nobody: it can't sanitize the net, and only a better rank wipes a net control) |
+| Logged | Net log (50): Asked, Agreed by, Refused by, No answer; on the other: Asked by, I agreed, I refused |
+| Cost | Flash +2,608 B, RAM +48 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_tp.c` (`tp_gate` in `ui_svc_net_wipe` and `ui_svc_net_wipe_net`, `tp_step`, `tp_ack`, `tp_on_consent`), CONSENT in `otar_msg.c`, the rows in `ui_menus_net.c`, the banners in `ui_app_events_net.h` |
+
+Tests: `test_two_person` (`otarEngineTest_watch.h`): keys-only Zeroize at once; Sanitize asks (action, member), one
+question at a time; a yes lets the same Sanitize go once, not another member's; a no; an answer to an older question
+not taken; three tries then no answer; HELD stops the tries and an answer 100 s later is taken, none within 2 minutes
+is no answer; a yes unused for 2 minutes goes; Sanitize the net asks; one net control goes at once; the other: asked,
+HELD at once, a second try HELD again and not asked twice, Agree and Refuse echo the latest try, a replay isn't asked,
+a question unanswered for 2 minutes goes, a worse-ranked net control's question isn't taken. uiSim's gallery
+`net_tp_ask`, `net_tp_yes`: no layout problem.
+
+Bench, 2026-12-05, all four DM-32s, member 4674719 made net control 2 for the test: net control 4678512 Sanitize of
+4675810: "NC asks to agree" on 4674719 within seconds, nothing sent to 4675810. The first build tried three times in
+90 s and gave up while the question was being read (its net log: Asked, No answer; the other's: Asked by three times,
+I refused after): HELD added. On the next build: Refuse gave "Refused by 4674719 / Nothing was sent"; asked again,
+Agree (Hold OK) gave "Agreed by 4674719 / Do it again within 2 min", left unused; 4675810 kept its keys and channel.
+4674719 was made a member again.
