@@ -3,8 +3,9 @@
 // The fork's rows of Settings > Privacy (key check, key fill, OTAR, emergency wipe, key PIN, radio silence),
 // at the end of ui_menus.c's s_privacy[] table, which includes this file inside the table. Not a header of its own
 
-#if CONFIG_KEY_CHECK
-	// the key's check value (key-check.md): compared with another radio's, it says both hold the same key
+#if CONFIG_KEY_CHECK && CONFIG_RADIO_BP
+	// the radio-wide key's check value (key-check.md); every stored key's is in Stored keys, so not without the
+	// radio-wide key (CONFIG_RADIO_BP): compared with another radio's, it says both hold the same key
 	ACTION(TRN(SET_LABEL_PRIVACY_KEY_CHECK, "Key check"), "privacy kcv check value compare", SA_KEY_CHECK),
 #endif
 #if KEY_STORE

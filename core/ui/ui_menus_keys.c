@@ -64,6 +64,7 @@ static void keys_item(uint16_t i, ui_item_t *it)
 // its keys were marked as OTAR's, which nothing tells from a key loaded by hand: the user knows which are theirs. Not a
 // key a keyset names. Its details' Zeroize key row asks the same
 static key_entry_t keys_del;	// record 0: no question
+static bool keys_del_named;	// keys_del.name is the key's own name (key_name.h), not its system's
 static int otar_ask_key(const input_event_t *ev, bool hard);
 static const char *otar_ask_hint(bool hard);
 
@@ -80,8 +81,10 @@ static const char *keys_body(void)
 	sb_init(&b, id_body, sizeof id_body);
 	sb_str(&b, TR(KEYS_ASK_ERASE, "Zeroize "));
 	sb_str(&b, keys_del.name);
-	sb_str(&b, " #");
-	sb_u32(&b, keys_del.key_id, 1);
+	if (!keys_del_named) {
+		sb_str(&b, " #");
+		sb_u32(&b, keys_del.key_id, 1);
+	}
 	sb_str(&b, TR(NET_ASK_CO_END, "?"));
 	return id_body;
 }
@@ -118,6 +121,7 @@ static void keys_ask_erase(uint16_t i)
 {
 	const radio_otar_view_t *o = &ui_view()->otar;
 	keys_in_use = false;
+	keys_del_named = false;
 	if (!ui_svc_key(i, &keys_del) || keys_del.cls != KCV_CLASS_TRAFFIC) {
 		keys_del.record = 0;
 	} else if (o->on && keys_del.system == o->system &&
@@ -127,6 +131,14 @@ static void keys_ask_erase(uint16_t i)
 		ui_toast(TR(KEYS_WHY_IN_USE, "Key in use"));
 		keys_in_use = true;
 		keys_del.record = 0;
+	} else {
+		// asked by the key's own name when it has one ("Zeroize TEST?"): the list's name, copied once
+		char nm[UI_KEY_NAME_MAX];
+		ui_svc_key_name(i, nm);
+		if (nm[0] != 0) {
+			str_copy(keys_del.name, sizeof keys_del.name, nm);
+			keys_del_named = true;
+		}
 	}
 	ui_dirty();
 }
