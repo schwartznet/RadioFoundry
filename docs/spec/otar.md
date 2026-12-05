@@ -2908,3 +2908,27 @@ net control 4678512 showed the radio's own red EMERGENCY screen (the clear alarm
 PIN 5678 set; Tools > Keys asked the PIN, 5678 opened the Keys menu with nothing shown, and the net control said
 "SILENT ALARM 4674131 / 2 m W". The duress PIN and the key PIN were removed afterwards. Zeroize on duress is
 host-tested only.
+
+## 55. Remote listen (as built, 2026-12-05)
+
+A net control hears what is around a member for a few seconds, as commercial radios' remote monitor (ambience
+listening) does, for an operator who can't talk: hurt, held, or hiding. As locating and remote zeroize, it is the
+net's to decide (40): a member doesn't turn it off.
+
+| What | As built |
+|---|---|
+| Asked | Member screen row 11 **Listen** (after Stun; the rows counted from the end stay where they were): "Listen 30 s? It transmits to you. Up/Down" (10, 30, 60 s), Hold OK. LISTEN (type 25: the seconds) under the pair's keys, 2 tries, its ACK awaited; the row says asking, on air, refused, no answer |
+| A member | LISTEN from a net control on the roster (a net control: one ranked above it), fresh: ACK STORED, then a private call to that net control on the net's channel, encrypted as the channel is, for those seconds: the talk target set to the net control and PTT through the input task as the debug link keys it (radio_req_ptt alone never keyed the radio on the bench), in overs of at most 10 s, 0.3 s apart; then the talk target cleared. Refused under radio silence (no answer goes) and while stunned |
+| Seen | The transmission shows on the member's radio as any other: the DM-32's TX light and the strip's TX can't be hidden, so this is not covert |
+| Logged | The net control: "Listened to NAME" |
+| Cost | Flash +1,704 B, RAM +40 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_listen.c`, LISTEN in `otar_msg.c`, the row in `ui_menus_net.c` |
+
+Tests: `test_listen` (`otarEngineTest_watch.h`): a member answers, keys a private call to its net control and lets it
+go after the time; under radio silence nothing; from a member nothing; the net control sends LISTEN, takes the ACK as
+on air, refuses a second while asking and 61 s. uiFlowTest: the question (30 s), Up to 60 s, sent.
+
+Bench, 2026-12-05 23:28 UTC: the first build keyed with radio_req_ptt and 4674719 never transmitted (its talk target
+was set); keyed through the input task: net control 4678512 asked 30 s, received from 23:28:50 to 23:29:15 a private
+call 4674719 to 4678512, encrypted (`call.encrypted=1`, `last.to_us=1`); the row "on air"; 4674719's talk target back
+to TG 42001 after.
