@@ -1416,7 +1416,7 @@ static bool ced_is_nxdn(const channel_t *ch)
 
 #if CONFIG_DMR_CHAN_PRIVACY
 // A per-channel privacy channel (channel-modes.md 4): kind 6 Kenwood scrambler or kind 7 Basic Privacy
-static bool ced_is_priv(const channel_t *ch)
+static inline bool ced_is_priv(const channel_t *ch)	// inline: unused where the channel editor is off
 {
 	return ch->kind == CODEPLUG_KIND_DMR_KW_SCR || ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY;
 }
@@ -2689,7 +2689,9 @@ static void ced_air_default(uint8_t mode)
 }
 #endif
 static bool ced_keys_available;
+#if CONFIG_DMR_CHAN_PRIVACY
 static bool ced_priv_keys_available;	// a type 6 system holds a privacy key the channel editor can offer (kinds 6/7)
+#endif
 static uint8_t ced_rows[CE_COUNT];
 static uint8_t ced_n;
 
