@@ -41,7 +41,8 @@ static struct {
 // Every engine tick, in a net or not: a transmission the user keyed (not the radio's own data, an ACK or a beacon),
 // a reception, a battery sample a minute after the last, never within GS_MV_QUIET_MS of the end of a transmission.
 // From its end, not its start (radio_view_t.last_tx_ms): a long one would otherwise be sampled as it ends
-static void gs_track(const radio_view_t *v, uint32_t now)
+// Its own frame, not engine_tick's: engine_tick is on the UI task's deepest path (on_member > pair_keys)
+static __attribute__((noinline)) void gs_track(const radio_view_t *v, uint32_t now)
 {
 	uint32_t t = now != 0 ? now : 1u;
 	if (v->state == RS_TX) {
@@ -227,7 +228,7 @@ static __attribute__((noinline)) void gs_on_status(const radio_view_t *v, const 
 }
 
 // A net control's question in the engine tick: a try timed out, the next try once the air is free
-static bool gs_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool go)
+static __attribute__((noinline)) bool gs_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool go)
 {
 	bool changed = false;
 	if (gs.waiting && (int32_t)(now - gs.ans_by) >= 0) {
