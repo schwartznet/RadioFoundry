@@ -48,6 +48,7 @@ bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 	case SCR_NET_STATUS:
 	case SCR_NET_MEMBER:
 	case SCR_NET_LOCATION:
+	case SCR_NET_MSTAT:
 	case SCR_NET_ROLLCALL:
 	case SCR_NET_GO:
 	case SCR_KEY_FILL_MENU:

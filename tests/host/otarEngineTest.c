@@ -721,6 +721,8 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_EMERGENCY: return otar_emergency_build(out, &a, kmac, m);
 	case OTAR_LISTEN: return otar_listen_build(out, &a, kmac, m);
 	case OTAR_KEYPAIR: return otar_keypair_build(out, &a, kmac, m);
+	case OTAR_STATUS_Q: return otar_status_q_build(out, &a, kmac, m);
+	case OTAR_STATUS: return otar_status_build(out, &a, kmac, m);
 	default: return 0;
 	}
 }
@@ -9249,6 +9251,7 @@ static void test_names_checkin(void)
 }
 #if CONFIG_ZONE_SHARE
 #include "otarEngineTest_zone.h"	// zones over the air (otar.md 47)
+#include "otarEngineTest_status.h"	// Get status (otar.md 49)
 #endif
 #include "otarEngineTest_watch.h"	// intruder alert (otar.md 49)
 
@@ -9369,6 +9372,10 @@ int main(void)
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();
+	test_status_msg();
+	test_status_member();
+	test_status_trend();
+	test_status_nc();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

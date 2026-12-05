@@ -297,6 +297,70 @@ int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 	return seal(out, (int)(OTAR_POSITION_LEN - OTAR_MAC), a, k_mac);
 }
 
+int otar_status_q_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_STATUS_Q, m);
+	return seal(out, (int)OTAR_HDR, a, k_mac);
+}
+
+int otar_status_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_STATUS, m);
+	put32(&out[OTAR_HDR], m->echo);
+	memcpy(&out[OTAR_HDR + 4u], m->stat, OTAR_STAT_BODY);
+	return seal(out, (int)(OTAR_STATUS_LEN - OTAR_MAC), a, k_mac);
+}
+
+// STATUS's body after the echo (otar.md 49.1)
+void otar_status_pack(const otar_status_t *s, uint8_t out[OTAR_STAT_BODY])
+{
+	out[0] = s->flags;
+	out[1] = (uint8_t)(s->bat_mv >> 8);
+	out[2] = (uint8_t)s->bat_mv;
+	out[3] = s->bat_pct;
+	out[4] = (uint8_t)s->trend_10mv;
+	put32(&out[5], s->ptt_s);
+	put32(&out[9], s->rx_s);
+	out[13] = (uint8_t)s->rssi_dbm;
+	put32(&out[14], s->up_s);
+	put32(&out[18], s->build);
+	put32(&out[22], s->keyset);
+	out[26] = s->kid;
+	out[27] = (uint8_t)((s->clock_src & 0x0Fu) | (s->pos_src << 4));
+	out[28] = (uint8_t)(s->fix_age_s >> 8);
+	out[29] = (uint8_t)s->fix_age_s;
+}
+
+bool otar_status_unpack(const uint8_t in[OTAR_STAT_BODY], otar_status_t *s)
+{
+	s->flags = in[0];
+	s->bat_mv = (uint16_t)((in[1] << 8) | in[2]);
+	s->bat_pct = in[3];
+	s->trend_10mv = (int8_t)in[4];
+	s->ptt_s = get32(&in[5]);
+	s->rx_s = get32(&in[9]);
+	s->rssi_dbm = (int8_t)in[13];
+	s->up_s = get32(&in[14]);
+	s->build = get32(&in[18]);
+	s->keyset = get32(&in[22]);
+	s->kid = in[26];
+	s->clock_src = in[27] & 0x0Fu;
+	s->pos_src = in[27] >> 4;
+	s->fix_age_s = (uint16_t)((in[28] << 8) | in[29]);
+	return s->bat_pct <= 100u || s->bat_pct == OTAR_STS_PCT_NONE;
+}
+
+uint32_t otar_build_id(bool *dirty)
+{
+#ifdef RFOUNDRY_GIT_ID
+	*dirty = RFOUNDRY_GIT_DIRTY;
+	return RFOUNDRY_GIT_ID;
+#else
+	*dirty = false;
+	return 0;
+#endif
+}
+
 static int chan_build(uint8_t type, uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN],
 		      const otar_msg_t *m)
 {
@@ -349,6 +413,8 @@ static int len_of(uint8_t type)
 	case OTAR_LISTEN: return (int)OTAR_LISTEN_LEN;
 	case OTAR_KEYPAIR: return (int)OTAR_KEYPAIR_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
+	case OTAR_STATUS_Q: return (int)OTAR_STATUS_Q_LEN;
+	case OTAR_STATUS: return (int)OTAR_STATUS_LEN;
 	default: return -1;
 	}
 }
@@ -498,7 +564,14 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_LOCATE:
 	case OTAR_SAYHELLO:
 	case OTAR_LEFT:
+	case OTAR_STATUS_Q:
 		return true;
+	case OTAR_STATUS: {
+		m->echo = get32(p);
+		memcpy(m->stat, &p[4], OTAR_STAT_BODY);
+		otar_status_t s;
+		return otar_status_unpack(m->stat, &s);
+	}
 	case OTAR_POSITION:
 		m->echo = get32(p);
 		m->result = p[4];

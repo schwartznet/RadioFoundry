@@ -47,6 +47,10 @@ static struct {
 	uint32_t loc_id;	// the member asked where it is: asking until loc:pos, loc:nofix, loc:refused or loc:none
 	uint8_t loc_state;
 	uint32_t loc_at;	// when it answered
+	uint32_t gs_id;		// the member asked its status: asking until gs:got, gs:charging or gs:none
+	uint8_t gs_state;
+	bool gs_chg;		// gs:charging: its battery rising
+	uint32_t gs_at;
 	otar_chan_t chan;	// the net's channel (otar.md 7.8): "NET CH" from a start or a join, until Net channel
 	bool away;		// netaway: the radio is tuned away from it
 	bool pend;		// netpend: net control 2 says net control 1 is lost, waiting for this radio's answer
@@ -409,6 +413,56 @@ static bool sim_loc_token(const char *arg)
 	net_sim.loc_state = strcmp(arg, "pos") == 0 ? UI_LOC_GOT : strcmp(arg, "nofix") == 0 ? UI_LOC_NO_FIX :
 			    strcmp(arg, "refused") == 0 ? UI_LOC_REFUSED : UI_LOC_NO_ANSWER;
 	net_sim.loc_at = hal_millis();
+	changed();
+	return true;
+}
+// Get status (otar.md 49): asking, then what the token says (sim_gs_token): a member at 78%, 8.04 V
+uint8_t ui_svc_net_status(const radio_view_t *v, uint32_t id)
+{
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (i < 0 || id == v->dmr.own_id || net_sim.flags[i])
+		return UI_NET_NO_MEMBER;
+	if (net_sim.gs_state == UI_GS_ASKING)
+		return UI_NET_BUSY;
+	net_sim.gs_id = id;
+	net_sim.gs_state = UI_GS_ASKING;
+	return UI_NET_OK;
+}
+void ui_svc_net_status_view(uint32_t id, ui_gs_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	if (id == 0 || id != net_sim.gs_id)
+		return;
+	r->state = net_sim.gs_state;
+	if (r->state != UI_GS_ASKING)
+		r->age_s = (hal_millis() - net_sim.gs_at) / 1000u;
+	if (r->state != UI_GS_GOT)
+		return;
+	otar_status_t *s = &r->s;
+	s->flags = OTAR_STS_LOC | OTAR_STS_WIPE | OTAR_STS_FIX | OTAR_STS_CLOCK | OTAR_STS_TREND | OTAR_STS_NEXT;
+	s->bat_mv = 8040;
+	s->bat_pct = 78;
+	s->trend_10mv = net_sim.gs_chg ? 6 : -2;
+	s->ptt_s = 340;
+	s->rx_s = 42;
+	s->rssi_dbm = -87;
+	s->up_s = 8040;
+	s->build = 0x2eb59142u;
+	s->keyset = 41;
+	s->kid = 117;
+	s->clock_src = UTC_SRC_GPS;
+	s->pos_src = POSITION_SRC_GPS;
+	s->fix_age_s = 12;
+}
+static bool sim_gs_token(const char *arg)
+{
+	if (net_sim.gs_state != UI_GS_ASKING)
+		return false;
+	net_sim.gs_state = strcmp(arg, "none") == 0 ? UI_GS_NO_ANSWER : UI_GS_GOT;
+	net_sim.gs_chg = strcmp(arg, "charging") == 0;
+	net_sim.gs_at = hal_millis();
 	changed();
 	return true;
 }

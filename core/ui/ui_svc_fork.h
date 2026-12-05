@@ -71,6 +71,7 @@ void ui_svc_noise_want(uint32_t now);
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_keys.h"
+#include "otar/otar_msg.h"	// otar_status_t (Get status)
 // Whether AES system `system` holds an AES-256 traffic key under key ID kid (Net keys, docs/spec/otar.md 8)
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid);
 // The Net screen (otar.md 5, 6): this radio's net, rank and key pair's fingerprint
@@ -375,6 +376,18 @@ typedef struct {
 	uint16_t bearing;	// degrees from north
 } ui_loc_view_t;
 void ui_svc_net_locate_view(uint32_t id, ui_loc_view_t *r);
+// A net control: STATUS_Q to member id (otar.md 49), tried up to 3 times 20 s apart until its STATUS comes. One at a
+// time. UI_NET_OK, NOT_NC, NO_MEMBER (this radio, not on the roster, or revoked), BUSY (one is still asking)
+uint8_t ui_svc_net_status(const radio_view_t *v, uint32_t id);
+// ... and what member id answered: its status, or no answer after the tries (off, out of range, under radio silence,
+// or a radio from before STATUS_Q). age_s: how long ago the answer (or the giving up) was
+enum { UI_GS_NONE, UI_GS_ASKING, UI_GS_GOT, UI_GS_NO_ANSWER };
+typedef struct {
+	uint8_t state;		// UI_GS_*
+	uint32_t age_s;
+	otar_status_t s;	// GOT
+} ui_gs_view_t;
+void ui_svc_net_status_view(uint32_t id, ui_gs_view_t *r);
 // A net control: TIME to the talkgroup (otar.md 7.4), from a clock that isn't the net's. UI_NET_OK, NOT_NC, NO_TG,
 // NO_CLOCK, BUSY
 uint8_t ui_svc_net_send_time(const radio_view_t *v);

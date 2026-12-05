@@ -5,6 +5,8 @@
 #ifdef UI_MENUS_PART
 
 #if CONFIG_OTAR
+#include "support/utc_clock.h"	// UTC_SRC_*: Get status's clock row (otar.md 49)
+#include "position/position.h"	// POSITION_SRC_*: ... and its GPS row
 // ======================= Tools > Keys > Rekey, was Key updates and OTAR (docs/spec/otar.md 8, phase 1) =======================
 // The managed system's keysets: the key in use, the next one and when it takes over (at a UTC time by the radio's
 // clock, or by hand), the radio's clock. Off: one row, which manages the channel on view's system with its key. On:
@@ -1408,7 +1410,7 @@ static void members_select(uint16_t i, bool hold)
 // the text screen, so only with it. First, not last: the answers above the rows (its key, silence, location) pushed a
 // last row below the screen on the DM-32 (found on the bench, 2026-12-03: no Edit name to see, though 9 opened it).
 // Key expiry (46): its limit (net control 1), and Approve for a member held after a silence past it. Send a zone
-// last (otar.md 47.1)
+// last (otar.md 47.1); Get status after it (49), one Up from the first row, so the digits above keep their rows
 enum {
 #if CONFIG_CHANNEL_EDIT
        NM_NAME,
@@ -1418,7 +1420,7 @@ enum {
 #if CONFIG_OTAR_EXPIRY
        NM_EXPIRY, NM_APPROVE,
 #endif
-       NM_ZONE, NM_ROWS };
+       NM_ZONE, NM_STATUS, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
 #define OTAR_XP_CODES_UI	8u	// key expiry limits, off and 7 (otar_net.h OTAR_XP_CODES)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
@@ -1473,7 +1475,7 @@ static uint16_t nm_count(void)
 	if (!nm_member(&id, &r, &f, fp))
 		return 0;
 	if (!nm_is_self(id))
-		return CONFIG_ZONE_SHARE ? NM_ROWS : NM_ZONE;	// Send a zone, the last row, only where zone sharing is built (47.1)
+		return CONFIG_ZONE_SHARE ? NM_ROWS : NM_ROWS - 1u;	// Send a zone only where zone sharing is built (47.1)
 #if CONFIG_CHANNEL_EDIT
 	ui_net_view_t n;
 	ui_svc_net_view(&n);
@@ -1491,7 +1493,38 @@ static uint16_t nm_row(uint16_t i)
 	if (nm_member(&id, &r, &f, fp) && nm_is_self(id))
 		return NM_NAME;
 #endif
-	return i;
+	return !CONFIG_ZONE_SHARE && i >= NM_ZONE ? (uint16_t)(i + 1u) : i;	// no Send a zone: Get status in its place
+}
+// ... and the place of row `row` (nm_row's inverse), for the focus coming back to it
+static uint16_t nm_at(uint16_t row) { return !CONFIG_ZONE_SHARE && row > NM_ZONE ? (uint16_t)(row - 1u) : row; }
+
+// Get status's answer (otar.md 49): "78% 8.04 V"
+static void mst_pct(sbuf_t *b, const otar_status_t *s)
+{
+	sb_u32(b, s->bat_pct, 1);
+	sb_chr(b, '%');
+}
+
+// A time span, short: "45s", "12m", "3h 05m", "2d 4h"
+static void mst_span(sbuf_t *b, uint32_t s)
+{
+	if (s < 120u) {
+		sb_u32(b, s, 1);
+		sb_chr(b, 's');
+	} else if (s < 3600u) {
+		sb_u32(b, s / 60u, 1);
+		sb_chr(b, 'm');
+	} else if (s < 172800u) {
+		sb_u32(b, s / 3600u, 1);
+		sb_str(b, "h ");
+		sb_u32(b, s / 60u % 60u, 2);
+		sb_chr(b, 'm');
+	} else {
+		sb_u32(b, s / 86400u, 1);
+		sb_str(b, "d ");
+		sb_u32(b, s / 3600u % 24u, 1);
+		sb_chr(b, 'h');
+	}
 }
 
 static void nm_item(uint16_t at, ui_item_t *it)
@@ -1508,7 +1541,7 @@ static void nm_item(uint16_t at, ui_item_t *it)
 #if CONFIG_OTAR_EXPIRY
 					 TRN(NM_EXPIRY, "Key expiry"), TRN(NM_APPROVE, "Approve keys"),
 #endif
-					 TRN(NM_ZONE, "Send a zone"),
+					 TRN(NM_ZONE, "Send a zone"), TRN(NM_STATUS, "Get status"),
 	};
 	_Static_assert(sizeof names / sizeof names[0] == NM_ROWS, "a label per row");
 	uint16_t i = nm_row(at);
@@ -1558,6 +1591,16 @@ static void nm_item(uint16_t at, ui_item_t *it)
 		net_name(&b, id);	// its name, or its DMR ID while it has none
 	}
 #endif
+	else if (i == NM_STATUS) {
+		ui_gs_view_t g;
+		ui_svc_net_status_view(id, &g);
+		if (g.state == UI_GS_ASKING)
+			sb_str(&b, TR(NM_KEYS_ASKING, "asking"));
+		else if (g.state == UI_GS_NO_ANSWER)
+			sb_str(&b, TR(NM_KEYS_NO_ANSWER, "no answer"));
+		else if (g.state == UI_GS_GOT && g.s.bat_pct <= 100u)
+			mst_pct(&b, &g.s);
+	}
 	item_num(it, (uint16_t)(at + 1u));
 }
 
@@ -1785,6 +1828,16 @@ static void nm_do(uint16_t i)
 		res = ui_svc_net_inventory(v, id);
 		if (res != UI_NET_OK)
 			ui_toast(res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
+	case NM_STATUS:
+		// The answer on a screen of its own (net_mstat_screen), as Get location's
+		res = ui_svc_net_status(v, id);
+		if (res == UI_NET_OK || res == UI_NET_BUSY)
+			ui_push(SCR_NET_MSTAT, ui_frame()->arg);
+		if (res == UI_NET_BUSY)
+			ui_toast(TR(NM_INV_BUSY, "Still asking"));
+		else if (res != UI_NET_OK)
+			ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	case NM_LOC:
 		// The answer on a screen of its own (net_location_screen), and below the other lines here once back
@@ -2089,6 +2142,221 @@ static const char *nl_body(void)
 static const ui_scr_def_t net_location_screen = {
 	.name = "net-location", .flags = SF_LIST, .prefix = TRN(NET_LOC_TITLE, "Location"), .hint = TRN(HINT_BACK, "Back"),
 	.count = nl_count, .item = nl_item, .body = nl_body, .key = nl_key,
+};
+
+// Get status's answer (otar.md 49) on a screen of its own, as Get location's: the member and how old the answer is
+// above, a row per fact below. OK asks again. The charging row is a guess from the battery's trend (49.2): the
+// DM-32's charger is in its battery pack, and the radio sees only the voltage
+enum { MST_BATT, MST_CHG, MST_TREND, MST_PTT, MST_RX, MST_RSSI, MST_UP, MST_KEY, MST_NEXT, MST_CLOCK, MST_GPS,
+       MST_LOC, MST_WIPE, MST_BUILD, MST_ROWS };
+#define MST_RISE_10MV	3	// a rise of 30 mV or more in 5 minutes: a charger, likely
+#define MST_FULL_PCT	95u	// ... about full: a charger may hold it there, so no sign either way
+
+static bool mst_view(ui_gs_view_t *g)
+{
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	if (!nm_member(&id, &r, &f, fp))
+		return false;
+	ui_svc_net_status_view(id, g);
+	return true;
+}
+static uint16_t mst_count(void)
+{
+	ui_gs_view_t g;
+	return mst_view(&g) && g.state == UI_GS_GOT ? MST_ROWS : 0u;
+}
+static void mst_since(sbuf_t *b, uint32_t s)
+{
+	if (s == OTAR_STS_NONE) {
+		sb_str(b, TR(MST_NOT_SINCE_ON, "not since on"));
+	} else {
+		mst_span(b, s);
+		sb_str(b, TR(PART_AGO, " ago"));
+	}
+}
+static void mst_on(sbuf_t *b, bool on) { sb_str(b, on ? TR(NET_ON, "On") : TR(NET_OFF, "Off")); }
+static void mst_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t names[] = {
+		TRN(MST_BATT, "Battery"), TRN(MST_CHG, "Charging?"), TRN(MST_TREND, "Last 5 min"),
+		TRN(MST_PTT, "Last PTT"), TRN(MST_RX, "Last heard"), TRN(MST_RSSI, "Signal"), TRN(MST_UP, "On for"),
+		TRN(MST_KEY, "Keyset/key"), TRN(MST_NEXT, "Next key"), TRN(MST_CLOCK, "Clock"), TRN(MST_GPS, "GPS"),
+		TRN(MST_LOC, "Allow locating"), TRN(MST_WIPE, "Allow wiping"), TRN(MST_BUILD, "Build"),
+	};
+	_Static_assert(sizeof names / sizeof names[0] == MST_ROWS, "a label per row");
+	ui_gs_view_t g;
+	if (i >= MST_ROWS || !mst_view(&g) || g.state != UI_GS_GOT)
+		return;
+	const otar_status_t *s = &g.s;
+	str_copy(it->label, sizeof it->label, tr(names[i]));
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	bool trend = (s->flags & OTAR_STS_TREND) != 0;
+	switch (i) {
+	case MST_BATT:
+		if (s->bat_pct <= 100u) {
+			mst_pct(&b, s);
+			sb_chr(&b, ' ');
+		}
+		if (s->bat_mv != 0) {
+			sb_u32(&b, s->bat_mv / 1000u, 1);
+			sb_chr(&b, '.');
+			sb_u32(&b, (s->bat_mv % 1000u + 5u) / 10u > 99u ? 99u : (s->bat_mv % 1000u + 5u) / 10u, 2);
+			sb_str(&b, " V");
+		} else if (s->bat_pct > 100u) {
+			sb_str(&b, TR(MST_UNKNOWN, "unknown"));
+		}
+		break;
+	case MST_CHG:
+		// A guess, said as one: "likely" on a rise, "no" on a fall, "can't tell" when about full, else "no sign".
+		// Short: beside its label on a 128x64 display (Last 5 min, the next row, says by how much)
+		sb_str(&b, !trend ? TR(MST_CHG_WAIT, "not yet") :
+			   s->trend_10mv >= MST_RISE_10MV ? TR(MST_CHG_LIKELY, "likely") :
+			   s->trend_10mv <= -MST_RISE_10MV ? TR(MST_CHG_NO, "no") :
+			   s->bat_pct <= 100u && s->bat_pct >= MST_FULL_PCT ? TR(MST_CHG_FULL, "can't tell") :
+			   TR(MST_CHG_NONE, "no sign"));
+		break;
+	case MST_TREND:
+		if (!trend) {
+			sb_chr(&b, '-');
+		} else {
+			if (s->trend_10mv > 0)
+				sb_chr(&b, '+');
+			sb_i32(&b, (int32_t)s->trend_10mv * 10);
+			sb_str(&b, " mV");
+		}
+		break;
+	case MST_PTT:
+		mst_since(&b, s->ptt_s);
+		break;
+	case MST_RX:
+		mst_since(&b, s->rx_s);
+		break;
+	case MST_RSSI:
+		if (s->rssi_dbm == 0) {
+			sb_str(&b, TR(MST_UNKNOWN, "unknown"));
+		} else {
+			sb_i32(&b, s->rssi_dbm);
+			sb_str(&b, " dBm");
+		}
+		break;
+	case MST_UP:
+		mst_span(&b, s->up_s);
+		break;
+	case MST_KEY:
+		if (s->keyset == 0) {
+			sb_str(&b, TR(NM_KEYS_NONE, "none"));
+		} else {
+			sb_u32(&b, s->keyset, 1);
+			sb_str(&b, " / ");
+			sb_u32(&b, s->kid, 1);
+		}
+		break;
+	case MST_NEXT:
+		sb_str(&b, (s->flags & OTAR_STS_NEXT) ? TR(MST_HELD, "held") : TR(NM_KEYS_NONE, "none"));
+		break;
+	case MST_CLOCK:
+		sb_str(&b, !(s->flags & OTAR_STS_CLOCK) ? TR(MST_CLOCK_NONE, "not set") :
+			   s->clock_src == UTC_SRC_GPS ? TR(MST_SRC_GPS, "GPS") :
+			   s->clock_src == UTC_SRC_NET ? TR(MST_CLOCK_NET, "net control") :
+			   s->clock_src == UTC_SRC_RTC ? TR(MST_CLOCK_RTC, "its own (RTC)") :
+			   s->clock_src == UTC_SRC_HAND ? TR(MST_CLOCK_HAND, "set by hand") : TR(MST_UNKNOWN, "unknown"));
+		break;
+	case MST_GPS:
+		// Whether it knows where it is, and how old that is: never where (Get location's)
+		if (!(s->flags & OTAR_STS_FIX)) {
+			sb_str(&b, TR(MST_NO_FIX, "no fix"));
+		} else if (s->pos_src == POSITION_SRC_FIXED) {
+			sb_str(&b, TR(MST_FIXED, "fixed position"));
+		} else {
+			sb_str(&b, s->pos_src == POSITION_SRC_HOST ? TR(MST_HOST_FIX, "host fix ") : TR(MST_FIX, "fix "));
+			if (s->fix_age_s == 0) {
+				sb_str(&b, TR(NM_LOC_NOW, "now"));
+			} else {
+				mst_span(&b, s->fix_age_s);
+				sb_str(&b, TR(PART_AGO, " ago"));
+			}
+		}
+		break;
+	case MST_LOC:
+		mst_on(&b, (s->flags & OTAR_STS_LOC) != 0);
+		break;
+	case MST_WIPE:
+		mst_on(&b, (s->flags & OTAR_STS_WIPE) != 0);
+		break;
+	default:	// MST_BUILD: the commit, "+" when built with local changes
+		if (s->build == 0) {
+			sb_str(&b, TR(MST_UNKNOWN, "unknown"));
+		} else {
+			for (int d = 28; d >= 0; d -= 4)
+				sb_chr(&b, "0123456789abcdef"[(s->build >> d) & 0xFu]);
+			if (s->flags & OTAR_STS_DIRTY)
+				sb_chr(&b, '+');
+		}
+		break;
+	}
+}
+static void mst_select(uint16_t i, bool hold)
+{
+	(void)i;
+	(void)hold;
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	if (!nm_member(&id, &r, &f, fp))
+		return;
+	uint8_t res = ui_svc_net_status(ui_view(), id);	// OK asks again
+	if (res != UI_NET_OK)
+		ui_toast(res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+	ui_dirty();
+}
+static bool mst_key(const input_event_t *ev)
+{
+	// OK with no rows yet (asking, no answer): the list has nothing to open, so it is taken here
+	if (ev->gesture == GESTURE_PRESS && ev->action == ACT_SELECT && mst_count() == 0) {
+		mst_select(0, false);
+		return true;
+	}
+	if (ev->gesture != GESTURE_PRESS || ev->action != ACT_BACK)
+		return false;
+	uint16_t arg = ui_frame()->arg;
+	ui_pop();
+	if (ui_frame()->scr != SCR_NET_MEMBER) {
+		ui_push(SCR_NET_MEMBER, arg);
+		ui_frame()->focus = nm_at(NM_STATUS);
+	}
+	ui_dirty();
+	return true;
+}
+// "Alex  answered 40s ago", "... asking", "... no answer - 1m ago"
+static const char *mst_body(void)
+{
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	sbuf_t b;
+	sb_init(&b, id_body, sizeof id_body);
+	if (!nm_member(&id, &r, &f, fp))
+		return id_body;
+	net_name(&b, id);
+	ui_gs_view_t g;
+	ui_svc_net_status_view(id, &g);
+	sb_chr(&b, '\n');
+	if (g.state == UI_GS_ASKING) {
+		sb_str(&b, TR(NM_KEYS_ASKING, "asking"));
+	} else if (g.state == UI_GS_NO_ANSWER || g.state == UI_GS_GOT) {
+		sb_str(&b, g.state == UI_GS_GOT ? TR(MST_ANSWERED, "answered ") : TR(MST_NO_ANSWER, "no answer - "));
+		if (g.age_s == 0)
+			sb_str(&b, TR(NM_LOC_NOW, "now"));
+		else
+			sb_age_long(&b, (g.age_s < 4000000u ? g.age_s : 4000000u) * 1000u);
+	}
+	return id_body;
+}
+
+static const ui_scr_def_t net_mstat_screen = {
+	.name = "net-mstat", .flags = SF_LIST, .prefix = TRN(NET_MSTAT_TITLE, "Status"),
+	.hint = TRN(HINT_OK_ASK_BACK, "OK ask again  Back"),
+	.count = mst_count, .item = mst_item, .select = mst_select, .body = mst_body, .key = mst_key,
 };
 
 // Net status (otar.md 9): the rekey run's key and progress, each member: OK, waiting, sent, or failed (tried again)

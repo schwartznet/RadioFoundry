@@ -26,6 +26,14 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "gs") == 0 && arg != NULL) {	// gs:got, gs:charging, gs:none: Get status's answer
+		if (!sim_gs_token(arg)) {
+			snprintf(err, len, "gs:%s: not now", arg);
+			return false;
+		}
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "wn") == 0 && arg != NULL && wn_sim.on) {	// wn:all, wn:done: Sanitize the net asked everyone
 		wn_sim.on = false;
 		wn_sim.tried = true;

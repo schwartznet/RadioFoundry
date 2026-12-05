@@ -89,6 +89,20 @@ static bool tp_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bo
 static bool tp_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
 static void tp_on_consent(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 			  uint32_t now);
+// Get status (otar.md 49): ui_svc_otar_status.c, included at the end of this file
+static void gs_track(const radio_view_t *v, uint32_t now);
+static void gs_on_query(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+			uint32_t now);
+static void gs_on_status(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+			 uint32_t now);
+static bool gs_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool go);
+static bool gs_busy(void);
+static bool gs_waits(uint32_t src);
+static bool gs_waits_num(uint32_t src, uint32_t echo);
+static void gs_oos(bool skipped, uint32_t now);
+static void gs_send_failed(uint32_t now);
+static void gs_reset(void);
+static void gs_forget(uint32_t id);
 
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 {
@@ -1367,7 +1381,7 @@ static bool silenced(const otar_net_t *n)
 	uint8_t type = eng.out[2];
 	if (n->rank == 0)
 		return !(type == OTAR_HELLO && eng.hello.asked);
-	return type == OTAR_ACK || type == OTAR_POSITION;
+	return type == OTAR_ACK || type == OTAR_POSITION || type == OTAR_STATUS;
 }
 
 // A message built straight into eng.out (only while it is free)
@@ -2711,7 +2725,7 @@ static void run_proof(const radio_view_t *v, const otar_msg_t *m)
 static bool quiet(void)
 {
 	return !eng.ros.waiting && (eng.rk == NULL || eng.rk->cur == 0xFF) && !eng.sr.waiting && !eng.zz.waiting &&
-	       !eng.sil.waiting && !eng.loc.waiting && !(eng.inv.state == UI_INV_ASKING && eng.inv_to == 0)
+	       !eng.sil.waiting && !eng.loc.waiting && !(eng.inv.state == UI_INV_ASKING && eng.inv_to == 0) && !gs_busy()
 #if CONFIG_ZONE_SHARE
 	       && !nz_busy()
 #endif
@@ -2885,11 +2899,14 @@ static __attribute__((noinline)) void oos_got(const otar_msg_t *m, uint32_t src,
 	bool inv = eng.inv.state == UI_INV_ASKING && eng.inv.id == src && eng.inv.sent_num == echo;
 	bool zz = eng.zz.waiting && eng.zz.id == src && eng.zz.sent_num == echo;
 	bool loc = eng.loc.waiting && eng.loc.id == src && eng.loc.sent_num == echo;
-	if (last < echo || (mm == NULL && !ros && !inv && !zz && !loc))
+	bool gsq = gs_waits_num(src, echo);
+	if (last < echo || (mm == NULL && !ros && !inv && !zz && !loc && !gsq))
 		return;		// not about a message this radio waits on
 	bool skipped = msgnum_skip(last);
 	if (!skipped)
 		eng.oos_id = src;
+	if (gsq)
+		gs_oos(skipped, now);
 	if (mm != NULL) {
 		mm->state = skipped ? UI_RK_WAIT : UI_RK_SYNC;
 		mm->due = now;
@@ -3026,7 +3043,7 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		    ((rk != NULL && rk->cur != 0xFF && rk->m[rk->cur].id == src) || (eng.ros.waiting && eng.ros.dst == src) ||
 		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || ((eng.zz.waiting || zz_late(now)) && eng.zz.id == src) || wn_late(src, now) >= 0 ||
 		     ((eng.sil.waiting || sil_late(now)) && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
-	     (eng.loc.waiting && eng.loc.id == src));	// a LOCATE's "old message number"
+	     (eng.loc.waiting && eng.loc.id == src) || gs_waits(src));	// a LOCATE's or STATUS_Q's "old message number"
 	// (A wipe shown unconfirmed still takes its member's ACK: the WIPED may come late. One ID only, and each forged one
 	// needs a transmission of its own)
 	bool ack = msg[2] == OTAR_ACK;
@@ -4750,6 +4767,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 {
 	bool changed = false;
 	otar_net_t n;
+	gs_track(v, now);
 #if CONFIG_ZEROIZE
 	if (!eng.zz_boot || eng.zz_run)
 		zz_follow();
@@ -4799,6 +4817,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		memset(&eng.wn, 0, sizeof eng.wn);
 		memset(&eng.loc, 0, sizeof eng.loc);
 		memset(eng.lans, 0, sizeof eng.lans);
+		gs_reset();
 		eng.inv_to = 0;
 		eng.cu_to = 0;
 		eng.wd_to = 0;
@@ -4869,6 +4888,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				eng.zz.ack_by = now;
 			if (st == OTAR_SEND_FAILED && ty == OTAR_LOCATE && eng.loc.waiting)
 				eng.loc.ans_by = now;
+			if (st == OTAR_SEND_FAILED && ty == OTAR_STATUS_Q)
+				gs_send_failed(now);
 			if (ty == OTAR_TIME && eng.tm_inflight) {	// a TIME isn't answered: delivered is its link ACK
 				eng.tm_inflight = false;
 				if (st == OTAR_SEND_FAILED)
@@ -4974,6 +4995,10 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_position(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_POSITION && !group && n.rank != 0)
 				trk_position(v, msg, len, src, &n, now);	// tracking's (53): from here, not on_position's frame
+			else if (h.type == OTAR_STATUS_Q && !group && src != v->dmr.own_id)
+				gs_on_query(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_STATUS && !group && n.rank != 0)
+				gs_on_status(v, msg, len, src, &n, now);
 			else if ((h.type == OTAR_NETCHAN || h.type == OTAR_MOVE) && !group && src != v->dmr.own_id)
 				on_netchan(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_WITHDRAW && !group && src != v->dmr.own_id && eng.rk == NULL)
@@ -5205,6 +5230,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		loc_send(v, &n, now);
 		changed = true;
 	}
+	changed = gs_step(v, &n, now, mn_ok && eng.out_len == 0 && !eng.sending && air) || changed;	// Get status (49)
 	// CHANGEOVER copies, then this radio
 	if (eng.co_left > 0 && eng.out_len == 0 && !eng.sending && (int32_t)(now - eng.co_next) >= 0) {
 		queue_out(eng.co_tg, true, eng.co_msg, eng.co_len);
@@ -5592,6 +5618,7 @@ void ui_svc_net_member_added(uint32_t id)
 		memset(&eng.inv, 0, sizeof eng.inv);
 	if (id == eng.loc.id && eng.loc.state != UI_LOC_ASKING)
 		memset(&eng.loc, 0, sizeof eng.loc);
+	gs_forget(id);
 }
 
 uint8_t ui_svc_net_roster_send(uint32_t only)
@@ -6445,5 +6472,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_em.c"	// secure emergency and duress (otar.md 54)
 #include "ui_svc_otar_listen.c"	// remote listen (otar.md 55)
 #include "ui_svc_otar_kp.c"	// key pair rotation (otar.md 56)
+#include "ui_svc_otar_status.c"	// Get status (otar.md 49), the fork's
 #undef UI_SVC_OTAR_PART
 #endif

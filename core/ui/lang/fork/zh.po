@@ -2225,6 +2225,11 @@ msgid "Send a zone"
 msgstr "发送区域"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_STATUS"
+msgid "Get status"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_MEMBER"
 msgid "member"
 msgstr "普通台"
@@ -2568,6 +2573,181 @@ msgstr "本机无可用操作"
 msgctxt "NET_LOC_TITLE"
 msgid "Location"
 msgstr "位置"
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_NOT_SINCE_ON"
+msgid "not since on"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_BATT"
+msgid "Battery"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CHG"
+msgid "Charging?"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_TREND"
+msgid "Last 5 min"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_PTT"
+msgid "Last PTT"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_RX"
+msgid "Last heard"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_RSSI"
+msgid "Signal"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_UP"
+msgid "On for"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_KEY"
+msgid "Keyset/key"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_NEXT"
+msgid "Next key"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CLOCK"
+msgid "Clock"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_GPS"
+msgid "GPS"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_LOC"
+msgid "Allow locating"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_WIPE"
+msgid "Allow wiping"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_BUILD"
+msgid "Build"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_UNKNOWN"
+msgid "unknown"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CHG_WAIT"
+msgid "not yet"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CHG_LIKELY"
+msgid "likely"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CHG_NO"
+msgid "no"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CHG_FULL"
+msgid "can't tell"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CHG_NONE"
+msgid "no sign"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_HELD"
+msgid "held"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CLOCK_NONE"
+msgid "not set"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_SRC_GPS"
+msgid "GPS"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CLOCK_NET"
+msgid "net control"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CLOCK_RTC"
+msgid "its own (RTC)"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_CLOCK_HAND"
+msgid "set by hand"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_NO_FIX"
+msgid "no fix"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_FIXED"
+msgid "fixed position"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_HOST_FIX"
+msgid "host fix "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_FIX"
+msgid "fix "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_ANSWERED"
+msgid "answered "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "MST_NO_ANSWER"
+msgid "no answer - "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MSTAT_TITLE"
+msgid "Status"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "HINT_OK_ASK_BACK"
+msgid "OK ask again  Back"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_ST_WAIT"

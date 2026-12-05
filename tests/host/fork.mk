@@ -73,6 +73,7 @@ run-noise: noiseTest
 TESTS   += otarEngineTest
 OTARZONE := $(CORE)/otar/otar_zone.c $(CORE)/dmr/zoneShare.c
 otarEngineTest: otarEngineTest.c otarEngineTest_zone.h otarEngineTest_watch.h $(CORE)/ui/ui_svc_otar.c $(CORE)/ui/ui_svc_otar_zone.c $(wildcard $(CORE)/ui/ui_svc_otar_*.c) $(OTARCRYPTO) $(OTARZONE) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
+otarEngineTest: otarEngineTest.c otarEngineTest_zone.h otarEngineTest_status.h $(CORE)/ui/ui_svc_otar.c $(CORE)/ui/ui_svc_otar_zone.c $(CORE)/ui/ui_svc_otar_status.c $(OTARCRYPTO) $(OTARZONE) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
 	$(CC) $(CFLAGS) -Istubs/keyfill_rtos -I$(ROOT)/hal -I$(CORE)/ui -DCONFIG_OTAR=1 -DCONFIG_KEY_FILL=1 -DCONFIG_DMR_ROAMING=1 -o $@ 		otarEngineTest.c $(CORE)/ui/ui_svc_otar.c $(OTARCRYPTO) $(OTARZONE) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
 run: run-otar-engine
 run-otar-engine: otarEngineTest
