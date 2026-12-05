@@ -864,16 +864,6 @@ static void test_foreign(void)
 	free(before);
 }
 
-#if CONFIG_ZEROIZE && CONFIG_DMR
-static bool first_free(uint16_t index, const contact_t *c, void *ctx)
-{
-	if (c != NULL)
-		return true;
-	*(uint16_t *)ctx = index;
-	return false;
-}
-#endif
-
 #if CONFIG_ZEROIZE
 // A radio sanitized (codeplug_wipe, then a reboot) is programmed again from its keypad: the first channel and contact
 // it saves make a stored codeplug, as on a new radio
