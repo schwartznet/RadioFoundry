@@ -32,6 +32,10 @@
 #ifndef CONFIG_DMR_CHAN_PRIVACY
 #define CONFIG_DMR_CHAN_PRIVACY		(CONFIG_DMR && CONFIG_DMR_PRIVACY)
 #endif
+// The radio-wide basic privacy key (Settings > Privacy > Key type, Key): only where channels can't name their own
+#ifndef CONFIG_RADIO_BP
+#define CONFIG_RADIO_BP			(CONFIG_DMR_PRIVACY && !CONFIG_DMR_CHAN_PRIVACY)
+#endif
 #ifndef CONFIG_OTAR
 #define CONFIG_OTAR			(CONFIG_DMR_AES && CONFIG_KEY_FILL)
 #endif
