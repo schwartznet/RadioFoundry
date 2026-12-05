@@ -5,12 +5,14 @@
 // shares the engine's state and helpers; compiled on its own it is empty.
 //   the net control  LISTEN (the seconds) to one member under the pair's keys, LS_TRIES, its ACK awaited
 //   a member         LISTEN from a net control on the roster, fresh: ACK, then once it has gone a private call to
-//                    that net control for those seconds, its microphone open (radio_req_dmr_target, radio_req_ptt),
-//                    encrypted as the channel is; refused under radio silence and while stunned. The radio shows its
-//                    transmission as any other (the DM-32's TX light can't be hidden)
+//                    that net control for those seconds, its microphone open (radio_req_dmr_target, and PTT through
+//                    the input task as the debug link's: radio_req_ptt alone never keyed the radio on the bench), in
+//                    overs of at most INPUT_INJECT_MAX_MS, encrypted as the channel is; refused under radio silence and
+//                    while stunned. The radio shows its transmission as any other (the DM-32's TX light can't be hidden)
 #ifdef UI_SVC_OTAR_PART
 
 #define LS_TRIES	2u
+#define LS_GAP_MS	300u		// between two overs of a long listen
 
 static struct {
 	// The net control
@@ -18,7 +20,7 @@ static struct {
 	uint8_t secs, tries, state;	// UI_LS_*
 	bool send, waiting;
 	// A member
-	uint32_t m_to, m_until;
+	uint32_t m_to, m_next, m_left_ms;	// the next over's start, what is left to send
 	uint8_t m_secs;
 	bool m_due, m_on;
 } ls;
@@ -55,17 +57,28 @@ static __attribute__((noinline)) bool ls_step(const radio_view_t *v, const otar_
 		ls.m_due = false;
 #if CONFIG_DMR
 		radio_req_dmr_target(ls.m_to, true);
-		radio_req_ptt(true);
 		ls.m_on = true;
-		ls.m_until = now + (uint32_t)ls.m_secs * 1000u;
+		ls.m_left_ms = (uint32_t)ls.m_secs * 1000u;
+		ls.m_next = now;
 #endif
 		changed = true;
 	}
-	if (ls.m_on && (int32_t)(now - ls.m_until) >= 0) {
-		ls.m_on = false;
+	if (ls.m_on && (int32_t)(now - ls.m_next) >= 0) {
 #if CONFIG_DMR
-		radio_req_ptt(false);
-		radio_req_dmr_target_clear();
+		if (ls.m_left_ms == 0) {
+			ls.m_on = false;	// the last over has ended by itself (its hold's time-out)
+			radio_req_dmr_target_clear();
+		} else {
+			uint32_t over = ls.m_left_ms < INPUT_INJECT_MAX_MS ? ls.m_left_ms : INPUT_INJECT_MAX_MS;
+			if (input_inject_ptt(true, over) == INPUT_INJ_OK) {
+				ls.m_left_ms -= over;
+				ls.m_next = now + over + LS_GAP_MS;
+			} else {
+				ls.m_next = now + LS_GAP_MS;	// a key still held: a moment later
+			}
+		}
+#else
+		ls.m_on = false;
 #endif
 		changed = true;
 	}

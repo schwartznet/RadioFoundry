@@ -19,6 +19,7 @@
 #include "otar/otar_msg.h"
 #include "otar/otar_net.h"
 #include "radio/radio.h"
+#include "input/input.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
 #include "support/entropy.h"
@@ -333,6 +334,14 @@ static bool ptt_down;
 static uint32_t ptt_target;
 static bool ptt_private;
 void radio_req_ptt(bool down) { ptt_down = down; }
+// The input task's PTT: held for max_ms, then released by itself
+static uint32_t ptt_until;
+input_inject_t input_inject_ptt(bool down, uint32_t max_ms)
+{
+	ptt_down = down;
+	ptt_until = now_ms + max_ms;
+	return INPUT_INJ_OK;
+}
 void radio_req_dmr_target(uint32_t id, bool private_call) { ptt_target = id; ptt_private = private_call; }
 void radio_req_dmr_target_clear(void) { ptt_target = 0; ptt_private = false; }
 void radio_req_otar(uint8_t op, uint32_t value)

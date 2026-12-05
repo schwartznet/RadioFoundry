@@ -738,8 +738,10 @@ static void test_listen(void)
 	uint32_t asked = peer_msgnum;
 	run(1000);
 	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STORED && r.echo == asked);
-	CHECK(ptt_down && ptt_target == PEER_ID && ptt_private);
-	run(9500);
+	CHECK(ptt_down && ptt_target == PEER_ID && ptt_private && (int32_t)(ptt_until - now_ms) > 8000);
+	run(10000);
+	ptt_down = (int32_t)(now_ms - ptt_until) < 0;	// the hold's time-out
+	run(1000);
 	CHECK(!ptt_down && ptt_target == 0);
 	// Under radio silence: nothing
 	radio_silence_set(true);

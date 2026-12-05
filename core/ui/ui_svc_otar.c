@@ -22,6 +22,7 @@
 #include "radio/radio.h"
 #include "radio/scan.h"
 #include "radio/silence.h"
+#include "input/input.h"	// input_inject_ptt: remote listen (otar.md 55)
 #if CONFIG_POSITION
 #include "position/position.h"
 #endif
