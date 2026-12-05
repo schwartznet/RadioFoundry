@@ -29,7 +29,7 @@ built from a small set of parts. This design keeps each of them and changes only
 | Key management messages (KMM): P25 defines several dozen (rekey, acknowledgement, hello, inventory, changeover, zeroize, and many more) | A small set of our own with the same jobs for the parts used here (7), plus roster, time and takeover for the serverless parts. Not P25's formats, and not all of its messages (23) |
 | The KMM encrypted as a whole (the outer layer, under a key the radio holds), the TEKs in it wrapped again under the KEK | The same two layers: each message body encrypted with AES-256-CTR ([NIST SP 800-38A](https://csrc.nist.gov/pubs/sp/800/38/a/final)) under a key from that message's MAC key (7.6), the TEK inside wrapped under the UKEK. The outer key is the pair's (or, for a group message, the keyset's), never only the channel's, so a radio behind on keys can still be reached (23) |
 | Message authentication and message numbers against replay | AES-256-CMAC (NIST SP 800-38B; [RFC 4493](https://www.rfc-editor.org/rfc/rfc4493) is the same mode for AES-128) under keys from the UKEK; message numbers per sender (7) |
-| The KMF queues updates for radios that are off | NC retries every minute until the changeover; a radio coming back asks for keys with HELLO (a rekey request) until NC answers, and NC answers at once: its key, or "up to date" (9) |
+| The KMF queues updates for radios that are off | NC retries 1, 2, 4, then every 8 minutes until the changeover; a radio coming back asks for keys with HELLO (a rekey request) until NC answers, and NC answers at once: its key, or "up to date" (9) |
 | Crypto period: TEKs changed daily, weekly or monthly | NC's rekey schedule: by hand, or every 1, 7 or 30 days (9) |
 
 It does not speak TIA-102.AACA's message formats: no P25 KMF can reach a DMR radio, and MOTOTRBO's OTAR is
@@ -640,7 +640,7 @@ that answered each REKEY showed "no answer", and nothing told the two apart.
 
 **Rekey:** by hand (Send new key) or on a schedule (every 1, 7 or 30 days). NC fills the pool, generates the TEKs, takes
 the changeover time (in 5 min, 1 h, 6 h, 24 h, at a time, or on command), then sends REKEY to every member one at a time. It
-retries unanswered members every 60 s until the changeover, in the background while NC stays on the net's
+retries unanswered members 1, 2, 4, then every 8 min until the changeover, in the background while NC stays on the net's
 channel. A HELLO from a member that hasn't the run's key gets its REKEY at once. At the changeover time NC sends
 CHANGEOVER.
 A restart of NC during a run doesn't end it (31): NC remembers that its next keyset is one it made (settings
@@ -879,7 +879,7 @@ air (phase 3); revoking, succession and remote zeroize (phase 4).
 |---|---|
 | Messages | `core/otar/otar_msg.c`: REKEY, ACK, HELLO and CHANGEOVER as in 7, header 10 octets, MAC the first 8 octets of AES-256-CMAC over both DMR IDs and the message. REKEY's TEK wrapped with AES key wrap under the pair's UKEK. HELLO goes to the net control alone (under the pair's MAC key), not the talkgroup. INVENTORY, TIME, ROSTER and TAKEOVER are not built |
 | Transport | `core/otar/otar_svc.c`: UDP port 4103 through the air queue (owner `AIRQ_OWNER_OTAR`); REKEY, ACK and HELLO individual and confirmed, CHANGEOVER to the channel's talkgroup unconfirmed, 3 copies 2 s apart. Up to 4 received messages held for the UI task while the radio is in a net. On an AES channel the data layer encrypts each packet under the active TEK as well |
-| Net control | Net > Send new key: random key presses, then a new TEK under the first free key ID after the one in use, stored in the managed system and made this radio's next keyset; the changeover by Net > Key change (in 5 min, 1 h, 6 h, 24 h, or by hand; 5 min first), by hand when the radio has no clock. A member's Net menu is Members and Leave the net. Then REKEY to each roster member in turn: an ACK within 20 s, else "no answer" and again after 60 s; a member's HELLO brings its REKEY at once. Key status lists each member (waiting, sent, OK, no answer, refused) and "Key 34: 1 of 2 have it". Net > Switch to new key: CHANGEOVER to the talkgroup, then this radio's own changeover. The run ends when this radio has changed over |
+| Net control | Net > Send new key: random key presses, then a new TEK under the first free key ID after the one in use, stored in the managed system and made this radio's next keyset; the changeover by Net > Key change (in 5 min, 1 h, 6 h, 24 h, or by hand; 5 min first), by hand when the radio has no clock. A member's Net menu is Members and Leave the net. Then REKEY to each roster member in turn: an ACK within 20 s, else "no answer" and again after 1, 2, 4, then every 8 minutes; a member's HELLO brings its REKEY at once. Key status lists each member (waiting, sent, OK, no answer, refused) and "Key 34: 1 of 2 have it". Net > Switch to new key: CHANGEOVER to the talkgroup, then this radio's own changeover. The run ends when this radio has changed over |
 | Member | A REKEY from a net control on its roster, checked (MAC, unwrap, a message number above the last one taken), stores the TEK in the managed system (a storage job), makes it the next keyset with the REKEY's changeover time, and ACKs with its check value; a resend of a key it holds is ACKed "held". A member not managing keys answers "not managed". A CHANGEOVER checked under the next TEK changes over at once. 20 s after start (and after joining) a member says HELLO to its net control |
 | Message numbers | `settings_t.otar_msgnum` (this radio's, one up per message) and `otar_seen` (the last taken from net control 1); 20 adds net controls 2-4 |
 | Not yet | ACK and HELLO replay checks at the net control (their worst effect is a resend), several net controls, revocation, INVENTORY, TIME (radios use GPS or a hand-set clock) |
@@ -1391,7 +1391,7 @@ Three findings of an independent review of the engine, each confirmed in the cod
 | A run started after 24.8 days without a restart sent nothing: each member's "due" was 0, which the wrapping millisecond clock reads as far ahead | Each member is due from the moment the run is made (`rk_fill`), in a rekey, a cancel run taken up and a rekey taken up |
 
 A resumed run costs one REKEY and one ACK per member, once, paced as any run; a member that doesn't answer is tried
-every minute as before.
+again as in any run: 1, 2, 4, then every 8 minutes.
 
 Tests: `otarEngineTest` (825 checks, with a run and both kinds of run taken up at 28 days of uptime) gains a second member and a restart (the engine's RAM state gone, the settings,
 key store and roster kept): Remove taken during a run, the radio out of the run and its entry sent while the run is

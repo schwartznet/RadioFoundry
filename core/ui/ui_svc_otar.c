@@ -515,7 +515,7 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 // control's run sends REKEY to each member in turn, waits for its ACK, and tries the ones that didn't answer again
 
 #define ACK_WAIT_MS	20000u		// a member's ACK after its REKEY went
-#define RETRY_MS	60000u		// a member that didn't answer is tried again after this
+#define RETRY_MS	60000u		// a member that didn't answer is tried again after this at first (rk_retry)
 #define HELLO_AFTER_MS	20000u		// a member says HELLO this long after start (and after joining)
 #define CO_COPIES	3u		// CHANGEOVER copies to the talkgroup
 #define CO_GAP_MS	2000u
@@ -596,13 +596,16 @@ typedef struct {
 	rk_member_t m[OTAR_ROSTER_MAX - 1u];
 } rekey_t;
 
-// When a member that didn't answer is tried again: a rekey run every RETRY_MS; a cancel run, which may stay open for
-// hours, 1, 2, 5 then every 15 minutes
+// When a member that didn't answer is tried again, in minutes after its 1st, 2nd, 3rd and later tries: a rekey run 1,
+// 2, 4 then every 8; a cancel run, which may stay open for hours, 1, 2, 5 then every 15. A member lost to one collision
+// is still tried a minute on; one out of reach costs fewer failed sends. Until 2026-12-05 a rekey run tried every
+// minute: on the bench a member that never hears the net's channel cost 11 REKEYs of 4 transmissions each per hourly
+// rekey (its 15 minutes to the changeover), all failed. One that comes back asks for the key itself (HELLO)
 static uint32_t rk_retry(const rekey_t *rk, const rk_member_t *mm)
 {
-	if (!rk->cancel)
-		return RETRY_MS;
-	return mm->tries <= 1u ? RETRY_MS : mm->tries == 2u ? 120000u : mm->tries == 3u ? 300000u : 900000u;
+	static const uint8_t gap_min[2][4] = { { 1u, 2u, 4u, 8u }, { 1u, 2u, 5u, 15u } };
+	uint8_t t = mm->tries <= 1u ? 0u : mm->tries >= 4u ? 3u : (uint8_t)(mm->tries - 1u);
+	return gap_min[rk->cancel ? 1 : 0][t] * RETRY_MS;
 }
 
 // A net control's Check all members (otar.md 30): INVENTORY to each member in turn, one at a time, and what each holds

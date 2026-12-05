@@ -4409,6 +4409,74 @@ static void run_half_done(uint32_t b, uint16_t mins, otar_msg_t *r, uint8_t kcv[
 	CHECK(raw_to(b, OTAR_REKEY) == 1);
 }
 
+// The times (seconds from the run's first) of the REKEYs to member b over the next secs seconds, at most n of them;
+// how many. A tick of 1 s, the outbox emptied as it goes
+static int rekey_times_to(uint32_t b, uint32_t t0, uint32_t secs, uint32_t *at, int n)
+{
+	int k = 0;
+	out_n = 0;
+	for (uint32_t s = 0; s < secs; s++) {
+		run(1000);
+		for (int i = 0; i < out_n; i++)
+			if (!outbox[i].group && outbox[i].dst == b && outbox[i].m[2] == OTAR_REKEY && k < n)
+				at[k++] = (outbox[i].at - t0) / 1000u;
+		out_n = 0;
+	}
+	return k;
+}
+
+// A member that never answers (out of reach of the net's channel: the bench's soak of 2026-12-05) is tried again a
+// minute on, then after 2, 4 and every 8 minutes: 4 REKEYs in an hourly rekey's 15 minutes to its changeover, not 12.
+// Its ACK not coming (20 s each) and its REKEY not delivered (the transport fails it at once) back off alike
+static void test_rekey_backoff(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], b_km[32], kcv[3];
+	uint32_t b, at[8];
+	uint8_t state, tries;
+	otar_msg_t r;
+	ui_rekey_view_t rv;
+
+	// No ACK: each try waits 20 s for it, then the gap
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	uint32_t t0 = now_ms;	// b's first REKEY went within the last 3 s
+	CHECK(rekey_times_to(b, t0, 897u, at, 8) == 3);	// 15 minutes from it: 3 more (was 11)
+	// ~80 s (20 + 60), then 140 (20 + 120) and 260 (20 + 240) after each other
+	CHECK(at[0] >= 75u && at[0] <= 82u);
+	CHECK(at[1] - at[0] >= 138u && at[1] - at[0] <= 142u);
+	CHECK(at[2] - at[1] >= 258u && at[2] - at[1] <= 262u);
+	// Then every 8 minutes and 20 s, for as long as the run is open (the next two within 700 s)
+	uint32_t more[4];
+	int k = rekey_times_to(b, t0, 700u, more, 4);
+	CHECK(k == 2 && more[1] - more[0] >= 498u && more[1] - more[0] <= 502u && more[0] - at[2] >= 498u &&
+	      more[0] - at[2] <= 502u);
+	uint32_t id;
+	CHECK(ui_svc_net_rekey_member(1, &id, &state, &tries) && id == b && tries == 6u);
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.done == 1);
+
+	// Not delivered (the air queue's AIRQ_FAILED): the gap from the failure, no ACK wait
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);	// b's first REKEY handed over and delivered; no ACK
+	t0 = now_ms;	// b's first REKEY went within the last 3 s
+	send_state = OTAR_SEND_FAILED;
+	CHECK(rekey_times_to(b, t0, 600u, at, 8) == 3);
+	// 60 s after its ACK wait (20 s), then 120 and 240 after each failed send
+	CHECK(at[0] >= 75u && at[0] <= 82u);
+	CHECK(at[1] - at[0] >= 119u && at[1] - at[0] <= 121u);
+	CHECK(at[2] - at[1] >= 239u && at[2] - at[1] <= 241u);
+	k = rekey_times_to(b, t0, 1000u, more, 4);
+	CHECK(k == 2 && more[0] - at[2] >= 479u && more[0] - at[2] <= 481u && more[1] - more[0] >= 479u &&
+	      more[1] - more[0] <= 481u);
+	send_state = OTAR_SEND_SENT;
+
+	// A member lost to one collision still gets its retry a minute on
+	nc_two(&b, b_km);
+	run_half_done(b, 60, &r, kcv, buf);
+	t0 = now_ms;
+	CHECK(rekey_times_to(b, t0, 85u, at, 8) == 1 && at[0] >= 75u && at[0] <= 82u);
+}
+
 // A revoked radio never gets a REKEY (7.5): revoked while a run is open, by this radio or by another net control
 static void test_revoke_in_run(void)
 {
@@ -9333,6 +9401,7 @@ int main(void)
 #endif
 	test_auto_request();
 	test_rollcall();
+	test_rekey_backoff();
 	test_revoke_in_run();
 	test_join_roster();
 	test_restart_nc();
