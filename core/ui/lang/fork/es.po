@@ -1718,6 +1718,11 @@ msgid " days"
 msgstr " días"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_NAME"
+msgid "Edit name"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_RANK"
 msgid "Rank"
 msgstr "Rango"
@@ -1767,6 +1772,7 @@ msgctxt "NM_APPROVE"
 msgid "Approve keys"
 msgstr "Aprobar claves"
 
+#: core/ui/ui_menus_net.c
 msgctxt "NM_ZONE"
 msgid "Send a zone"
 msgstr "Enviar una zona"
@@ -2045,6 +2051,16 @@ msgstr "Saneado enviado"
 msgctxt "NM_WIPE_SENT"
 msgid "Zeroize sent"
 msgstr "Puesta a cero enviada"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_NAME_SENT"
+msgid "Name sent to the net"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_NAME_BAD"
+msgid "Letters, digits, space only"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_WHY_CHANGED"
