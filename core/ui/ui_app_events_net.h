@@ -142,6 +142,29 @@
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+	case UI_EV_NET_EMERG:
+		// Secure emergency (otar.md 54). The member: its net control has it. The net control: the alarm, held until
+		// Back, with where it is from here
+		if (ev->index == 3u) {
+			ui_toast(TR(EM_NC_HAS_IT, "Net control has your emergency"));
+			break;
+		}
+		sb_str(&b, ev->index == 1u ? TR(EM_SILENT, "SILENT ALARM ") : ev->index == 2u ? TR(EM_CANCEL, "Emergency over: ") :
+			   TR(EM_ALARM, "EMERGENCY "));
+		sb_str(&b, ev->name);
+		{
+			char where[24];
+			sbuf_t wb;
+			sb_init(&wb, where, sizeof where);
+			if (ev->ok && ev->ms != 0)
+				sb_range(&wb, ev->ms - 1u, (uint16_t)(((uint8_t)ev->text[0] << 8) | (uint8_t)ev->text[1]));
+			banner(UI_BANNER_INFO, ev->index != 2u, 0, title, where);
+		}
+		ui_st.banner.hold = ev->index != 2u;
+		vibrate(UI_VIBE_MESSAGE);
+		if (ev->index != 2u)
+			ui_svc_beep(UI_BEEP_ERROR);
+		break;
 	case UI_EV_NET_FENCE: {
 		// The area (otar.md 53.1): a net control told a member left it (or is back); a member told it is outside
 		if (ev->name[0] != 0) {

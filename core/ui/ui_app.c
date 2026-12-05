@@ -2221,6 +2221,9 @@ static bool emergency_key(const input_event_t *ev)
 	if (ev->action != ACT_EMERGENCY || ev->gesture != GESTURE_LONG)
 		return false;
 	bool on = ui_svc_emergency_active();	// the radio core's state: a cancel over the debug link counts too
+#if CONFIG_OTAR
+	(void)ui_svc_net_emergency(!on);	// in a net, its net control told too, encrypted (otar.md 54)
+#endif
 	if (!(ui_svc_features() & UI_FEAT_EMERGENCY)) {
 		ui_toast(TR(WHY_EMERGENCY_NOT_IN_BUILD, "Emergency: not in this build"));
 	} else if (!ui_svc_emergency(!on)) {

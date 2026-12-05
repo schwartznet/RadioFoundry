@@ -572,6 +572,15 @@ uint8_t ui_svc_net_stun_state(uint32_t id, bool *on)
 	return UI_SIL_NONE;
 }
 bool ui_svc_net_stunned(void) { return false; }
+// Secure emergency and the duress PIN (otar.md 54)
+bool ui_svc_net_emergency(bool on) { (void)on; return true; }
+void ui_svc_net_duress(bool zero) { (void)zero; }
+static bool duress_sim_set, duress_sim_zero;
+bool ui_svc_duress_is_set(void) { return duress_sim_set; }
+uint8_t ui_svc_duress_set(const char *pin, uint8_t len) { (void)pin; (void)len; duress_sim_set = true; return 0; }
+void ui_svc_duress_clear(void) { duress_sim_set = false; }
+bool ui_svc_duress_zero(void) { return duress_sim_zero; }
+void ui_svc_duress_set_zero(bool zero) { duress_sim_zero = zero; }
 // Position tracking (otar.md 53): three members, one each way
 uint8_t ui_svc_net_track_mins(void) { return 15; }
 uint8_t ui_svc_net_track_set(uint8_t mins) { (void)mins; return UI_NET_OK; }

@@ -32,7 +32,7 @@
 enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_INVENTORY = 5, OTAR_ROSTER = 6,
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
-       OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21, OTAR_TRACK = 22, OTAR_FENCE = 23 };
+       OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21, OTAR_TRACK = 22, OTAR_FENCE = 23, OTAR_EMERGENCY = 24 };
 // LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
 // goes: it left. The net control takes it as a revoke. A build before it drops the type unread
 // SAYHELLO (43.3): a net control to one member, under the pair's MAC key: send your HELLO now. A net control that
@@ -105,6 +105,7 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_CONSENT_LEN	(OTAR_HDR + 1u + 3u + OTAR_MAC)				// 22
 #define OTAR_TRACK_LEN		(OTAR_HDR + 1u + OTAR_MAC)				// 19
 #define OTAR_FENCE_LEN		(OTAR_HDR + 4u + 4u + 2u + 1u + OTAR_MAC)		// 29
+#define OTAR_EMERGENCY_LEN	(OTAR_HDR + 1u + 4u + 4u + OTAR_MAC)			// 27
 #define OTAR_WIPE_LEN		OTAR_ZEROIZE_LEN
 #define OTAR_MOVE_LEN		OTAR_NETCHAN_LEN
 
@@ -180,6 +181,12 @@ int otar_track_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTA
 // FENCE (otar.md 53.1): a net control gives a member its area: the center (lat, lon), radius km in keyset (0: none),
 // on 1 to erase the net's keys outside it (0: only say so); under the pair's MAC key, answered by a POSITION
 int otar_fence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+// EMERGENCY (otar.md 54): a member to its net control, under the pair's MAC key: on OTAR_EM_* flags, its fix in lat,
+// lon (OTAR_EM_FIX). Answered by an ACK (STORED)
+int otar_emergency_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+#define OTAR_EM_SILENT	0x01u	// the duress PIN's: nothing shown on the radio
+#define OTAR_EM_CANCEL	0x02u	// the emergency is over
+#define OTAR_EM_FIX	0x04u	// lat, lon hold its position
 enum { OTAR_TP_NONE, OTAR_TP_SANITIZE = 1, OTAR_TP_SANITIZE_NET = 2, OTAR_TP_ZEROIZE_NET = 3, OTAR_TP_ACTIONS };
 int otar_zeroize_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // INVENTORY (otar.md 7, 9): a net control asks a member what it holds; no body. The member answers an ACK per keyset

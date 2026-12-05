@@ -2419,6 +2419,7 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_STUNNED] = TRN(NL_STUNNED, "Stunned"), [UI_NL_REVIVED] = TRN(NL_REVIVED, "Revived"),
 		[UI_NL_TRACK] = TRN(NL_TRACK, "Tracking set"), [UI_NL_FENCE] = TRN(NL_FENCE, "Area set"),
 		[UI_NL_OUTSIDE] = TRN(NL_OUTSIDE, "Outside "), [UI_NL_INSIDE] = TRN(NL_INSIDE, "Back in "),
+		[UI_NL_EMERG] = TRN(NL_EMERG, "EMERGENCY "),
 	};
 	ui_nl_entry_t e;
 	if (!ui_svc_net_log_item((uint8_t)i, &e))
@@ -2431,6 +2432,10 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		what = TR(NL_SILENCE_ON, "Silenced ");
 	if (e.kind == UI_NL_STUN && whole)
 		what = TR(NL_STUN, "Stun ");
+	else if (e.kind == UI_NL_EMERG && (e.arg & 2u))
+		what = TR(NL_EMERG_OVER, "Emerg. over ");
+	else if (e.kind == UI_NL_EMERG && whole)
+		what = TR(NL_SILENT_ALARM, "Silent alarm ");
 	else if (e.kind == UI_NL_SILENCED && (e.arg & 2u))
 		what = whole ? TR(NL_STUNNED_BY, "Stunned by ") : TR(NL_SILENCE_OFF, "Unsilenced ");
 	else if (e.kind == UI_NL_WIPE && whole)

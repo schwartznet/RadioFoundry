@@ -207,7 +207,7 @@ enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_C
        UI_NL_WIPE, UI_NL_WIPE_NET, UI_NL_WIPED, UI_NL_SILENCE, UI_NL_SILENCED, UI_NL_RANK, UI_NL_TAKE_OVER,
        UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_TP_ASK, UI_NL_TP_YES, UI_NL_TP_NO, UI_NL_TP_NONE,
        UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_STUN, UI_NL_STUNNED, UI_NL_REVIVED,
-       UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_KINDS };
+       UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_EMERG, UI_NL_KINDS };
 typedef struct {
 	uint32_t utc;		// UTC seconds, 0: no clock then
 	uint32_t id;		// the other radio, 0 none
@@ -253,6 +253,17 @@ bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t);
 // (zero) or only said; UI_NET_NO_FIX without a position
 uint8_t ui_svc_net_fence_set(uint16_t km, bool zero);
 void ui_svc_net_fence_view(uint16_t *km, bool *zero);
+// Secure emergency (otar.md 54): the emergency key's on (or cancel) told to the net control too, encrypted; false
+// out of a net. The duress PIN typed: a silent emergency, and zero erases the net's keys quietly
+bool ui_svc_net_emergency(bool on);
+void ui_svc_net_duress(bool zero);
+// The duress PIN (otar.md 54): a second PIN, typed at the key PIN's prompt, that opens as the PIN does and sends the
+// silent emergency. set: 0 done, 1 not stored, 2 the key PIN's own, 3 not 4 to 8 digits
+bool ui_svc_duress_is_set(void);
+uint8_t ui_svc_duress_set(const char *pin, uint8_t len);
+void ui_svc_duress_clear(void);
+bool ui_svc_duress_zero(void);
+void ui_svc_duress_set_zero(bool zero);
 // Intruder alert (otar.md 49): why a call on the net was said
 enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);
@@ -534,6 +545,10 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 //	for an update; else id the import's status (zone_import_status_t)
 // UI_EV_NET_ZONE_SENT: a net control's zone run ended (47.4): name the zone, index the members that have it, id the
 //	members sent to, ms those owed it
+// UI_EV_NET_EMERG: secure emergency (otar.md 54): on a net control index 0 a member's emergency, 1 its silent alarm
+//	(the duress PIN), 2 its cancel; name the member; ok: ms - 1 meters away at bearing text[0..1] (big-endian degrees)
+//	from here. On the member index 3:
+//	its net control has the emergency
 // UI_EV_NET_FENCE: the area (otar.md 53.1): index 1 outside it, 2 back inside. On a net control name is the member;
 //	on the member name is empty and ok says its net keys were erased
 // UI_EV_NET_INTRUDER: intruder alert (otar.md 49), on a net control: a call to the net's talkgroup on its channel from
@@ -542,6 +557,6 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_EV_NET_TP_ASK: ... a net control (id) asks this one to agree to action index (OTAR_TP_*) on name (or the net)
 #define UI_EV_FORK \
 	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
-	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE,
+	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE, UI_EV_NET_EMERG,
 
 #endif

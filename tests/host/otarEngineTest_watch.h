@@ -603,3 +603,118 @@ static void test_fence(void)
 	run(65000);
 	sim_fix(0, 0);
 }
+
+// Secure emergency (otar.md 54): a member's EMERGENCY to its net control every 10 s until answered, its fix in it;
+// the answer says so once; its cancel; the duress PIN's is silent and erases the net's keys. The net control answers
+// each, says the first, not its next tries, and the cancel
+static bool em_out(otar_msg_t *r)
+{
+	return find_out(OTAR_EMERGENCY, r);
+}
+static void test_emergency(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(61, 0x10, 4);
+	run(1000);
+	sim_fix(338688500, 1512093000);
+	out_n = 0;
+	CHECK(ui_svc_net_emergency(true));
+	run(1000);
+	CHECK(em_out(&r) && r.on == OTAR_EM_FIX && r.lat == 338688500);
+	uint32_t num = r.msgnum;
+	out_n = 0;
+	run(10500);
+	CHECK(em_out(&r) && r.msgnum != num);	// unanswered: again
+	// Answered
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	ev_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ev_last.kind == UI_EV_NET_EMERG && ev_last.index == 3);
+	out_n = 0;
+	run(30000);
+	CHECK(!em_out(&r));
+	// Its cancel
+	CHECK(ui_svc_net_emergency(false));
+	run(1000);
+	CHECK(em_out(&r) && (r.on & OTAR_EM_CANCEL));
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	// The duress PIN: silent, the net's keys erased, nothing said here
+	int f0 = req_forget;
+	out_n = 0;
+	ev_n = 0;
+	ui_svc_net_duress(true);
+	run(1000);
+	CHECK(req_forget == f0 + 1 && em_out(&r) && (r.on & OTAR_EM_SILENT));
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	bool said = false;
+	for (int i = 0; i < 1; i++)
+		said = ev_n != 0 && ev_last.kind == UI_EV_NET_EMERG;
+	CHECK(!said);
+	sim_fix(0, 0);
+
+	// The net control
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	sim_fix(338688500, 1512093000);
+	memset(&m, 0, sizeof m);
+	m.on = OTAR_EM_FIX;
+	m.lat = 338688500 + 90000;
+	m.lon = 1512093000;
+	ev_n = 0;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_EMERGENCY, &m, buf));
+	uint32_t asked = peer_msgnum;
+	run(500);
+	CHECK(ev_last.kind == UI_EV_NET_EMERG && ev_last.index == 0 && ev_last.id == PEER_ID && ev_last.ok &&
+	      ev_last.ms > 900u && ev_last.ms < 1100u);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STORED && r.echo == asked);
+	// Its next try (the ACK lost): answered, not said again
+	ev_n = 0;
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.on = OTAR_EM_FIX;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_EMERGENCY, &m, buf));
+	run(500);
+	CHECK(ev_n == 0 && last_out(&r) && r.type == OTAR_ACK);
+	// A replay: neither
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.on = OTAR_EM_FIX;
+	m.msgnum = asked;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_EMERGENCY, &m, buf));
+	run(500);
+	CHECK(ev_n == 0 && out_n == 0);
+	// The cancel, and a silent one
+	memset(&m, 0, sizeof m);
+	m.on = OTAR_EM_CANCEL;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_EMERGENCY, &m, buf));
+	run(500);
+	CHECK(ev_last.kind == UI_EV_NET_EMERG && ev_last.index == 2);
+	memset(&m, 0, sizeof m);
+	m.on = OTAR_EM_SILENT;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_EMERGENCY, &m, buf));
+	run(500);
+	CHECK(ev_last.kind == UI_EV_NET_EMERG && ev_last.index == 1 && !ev_last.ok);
+	sim_fix(0, 0);
+	run(65000);
+}

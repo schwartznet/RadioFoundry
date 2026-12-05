@@ -148,6 +148,26 @@ msgid ": Net screen"
 msgstr ""
 
 #: core/ui/ui_app_events_net.h
+msgctxt "EM_NC_HAS_IT"
+msgid "Net control has your emergency"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "EM_SILENT"
+msgid "SILENT ALARM "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "EM_CANCEL"
+msgid "Emergency over: "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "EM_ALARM"
+msgid "EMERGENCY "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
 msgctxt "FEN_BACK"
 msgid " back in the area"
 msgstr ""
@@ -398,6 +418,36 @@ msgid " min"
 msgstr " min"
 
 #: core/ui/ui_menus_keypin.c
+msgctxt "KP_ROW_DURESS"
+msgid "Duress PIN"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_ROW_ON_DURESS"
+msgid "On duress"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_DURESS_SET"
+msgid "Set"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
+msgctxt "NET_OFF"
+msgid "Off"
+msgstr "No"
+
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
+msgctxt "FEN_ZERO"
+msgid "Zeroize"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
+msgctxt "FEN_ALERT"
+msgid "Alert"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
 msgctxt "KP_ROW_CHANGE"
 msgid "Change PIN"
 msgstr "Cambiar PIN"
@@ -448,6 +498,11 @@ msgid "Type the PIN again, then OK"
 msgstr "Escribe el PIN otra vez y OK"
 
 #: core/ui/ui_menus_keypin.c
+msgctxt "KP_BODY_DURESS"
+msgid "Opens as the PIN does, and alarms your net control. 4 to 8 digits"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
 msgctxt "KP_BODY_MANAGE"
 msgid "Asked before the key screens open"
 msgstr "Se pide antes de las pantallas de claves"
@@ -493,6 +548,16 @@ msgid "Not the same: type the PIN again"
 msgstr "No coinciden: escribe el PIN otra vez"
 
 #: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_DURESS_SAME"
+msgid "Not the key PIN itself"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_DURESS_SET"
+msgid "Duress PIN set"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
 msgctxt "KP_TOAST_SET"
 msgid "Key PIN set"
 msgstr "PIN de claves fijado"
@@ -506,6 +571,16 @@ msgstr "Puesta a cero. No apagues"
 msgctxt "KP_TOAST_HOLD_WIPE"
 msgid "Hold OK to zeroize"
 msgstr "Mantenga OK para poner a cero"
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_HOLD_DURESS"
+msgid "Hold OK to remove the duress PIN"
+msgstr ""
+
+#: core/ui/ui_menus_keypin.c
+msgctxt "KP_TOAST_DURESS_OFF"
+msgid "Duress PIN off"
+msgstr ""
 
 #: core/ui/ui_menus_keypin.c
 msgctxt "KP_TOAST_HOLD_OFF"
@@ -1171,11 +1246,6 @@ msgstr "Recambio de clave en curso"
 msgctxt "NET_CHAN_NONE"
 msgid "None"
 msgstr "Ninguno"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_OFF"
-msgid "Off"
-msgstr "No"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_HOUR"
@@ -2618,6 +2688,11 @@ msgid "Back in "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NL_EMERG"
+msgid "EMERGENCY "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NL_SILENCE_ON"
 msgid "Silenced "
 msgstr ""
@@ -2625,6 +2700,16 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NL_STUN"
 msgid "Stun "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_EMERG_OVER"
+msgid "Emerg. over "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SILENT_ALARM"
+msgid "Silent alarm "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
@@ -2675,16 +2760,6 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "FEN_ROW_OUT"
 msgid "Outside it"
-msgstr ""
-
-#: core/ui/ui_menus_net.c
-msgctxt "FEN_ZERO"
-msgid "Zeroize"
-msgstr ""
-
-#: core/ui/ui_menus_net.c
-msgctxt "FEN_ALERT"
-msgid "Alert"
 msgstr ""
 
 #: core/ui/ui_menus_net.c

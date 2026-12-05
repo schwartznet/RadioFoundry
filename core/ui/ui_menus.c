@@ -6707,7 +6707,7 @@ enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LA
 // then that going (keys only, whatever Wipe what says)
 enum { WIPE_ASK, WIPE_RUN, WIPE_ASK_KEYS_ONLY, WIPE_RUN_KEYS_ONLY };
 // The key PIN screen's arg (key-pin.md 5, 7): typed to open the key screens; a new PIN, typed twice; Change or Turn off
-enum { KP_ASK, KP_NEW, KP_MANAGE };
+enum { KP_ASK, KP_NEW, KP_MANAGE, KP_DURESS };	// DURESS: the duress PIN typed twice (otar.md 54)
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)

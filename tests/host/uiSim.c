@@ -471,6 +471,8 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "key_pin_new", "ok 7 4 up up up ok 1 2 3 4 5 6 7 8" },
 	{ "key_pin_again", "ok 7 4 up up up ok 1 2 3 4 ok" },
 	{ "key_pin_manage", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down" },
+	{ "key_pin_duress", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down down down" },	// otar.md 54
+	{ "key_pin_duress_new", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down down ok 5 6 7 8" },
 #endif
 	{ "w_hotspot_tx", "hotspot:on pttdown" },
 };
