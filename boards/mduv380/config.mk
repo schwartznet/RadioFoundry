@@ -40,7 +40,7 @@ MAXIMAL_VARS := LTO=1 CONFIG_SATELLITE_TLE=n
 # still 25 KB over, so Italian (about 26 KB) and satellite tracking (MAXIMAL_VARS) stay out as well, and it keeps
 # 27,280 B free. Other radios' maximal builds on this platform and the other have all four between them; the other key
 # features stay in this one
-MAXIMAL_SKIP := NET_PPP APRS_IGATE LANG_FR LANG_ZH LANG_DEFAULT_ZH OTAR HOTSPOT_SPLIT LANG_IT
+MAXIMAL_SKIP := NET_PPP APRS_IGATE LANG_FR LANG_IT LANG_DEFAULT_IT LANG_ZH LANG_DEFAULT_ZH OTAR HOTSPOT_SPLIT
 
 # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
 # docs/build-config.md, "Unsupported, not written, unconfirmed"): ci's maximal configuration leaves these off

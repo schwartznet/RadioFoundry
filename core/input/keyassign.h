@@ -44,6 +44,7 @@ typedef enum {
 	KEYFN_SCAN_SKIP,	// skip the channel that stopped the scan, until the scan stops
 	KEYFN_MONITOR_TOGGLE,	// latch the monitor on / off, as quick tile 5 does (FM: the squelch held open; DMR: digital monitor)
 	KEYFN_SILENCE,		// radio silence on / off (CONFIG_RADIO_SILENCE)
+	KEYFN_SPLIT,		// a duplex channel's repeat, talkaround, reverse in turn, for now (radio-features.md 6.3)
 	KEYFN_COUNT
 } keyfn_t;
 
