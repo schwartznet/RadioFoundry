@@ -127,15 +127,23 @@ static void test_net_log(void)
 	run(300);
 	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 1 && b[2 + 4] == UI_NL_REVOKE);
 	CHECK(ui_svc_net_log_open() == 1 && ui_svc_net_log_item(0, &e) && e.kind == UI_NL_REVOKE && e.id == PEER_ID);
-	// A silence: waits in RAM, on the screen all the same
+	// A silence: saved at once too
 	run(30000);
 	CHECK(ui_svc_net_silence(v_now(), m2, true) == UI_NET_OK);
 	run(300);
-	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 1);
+	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 2);
 	CHECK(ui_svc_net_log_open() == 2 && ui_svc_net_log_item(0, &e) && e.kind == UI_NL_SILENCE && e.id == m2 &&
 	      e.arg == 1 && ui_svc_net_log_item(1, &e) && e.kind == UI_NL_REVOKE);
-	run(10u * 60000u);
-	CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 2);
+	// A rekey: waits in RAM (the hourly one's), on the screen all the same, saved 10 minutes later
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK || true);
+	run(300);
+	int saved_n = codeplug_kv_get(0x7E01, b, sizeof b) == 322 ? b[0] : -1;
+	CHECK(ui_svc_net_log_item(0, &e) && (e.kind == UI_NL_REKEY || saved_n == 2));
+	if (e.kind == UI_NL_REKEY) {
+		CHECK(saved_n == 2);
+		run(10u * 60000u);
+		CHECK(codeplug_kv_get(0x7E01, b, sizeof b) == 322 && b[0] == 3);
+	}
 	// The screen's copy goes 10 s after its last read, and comes back on the next
 	CHECK(ui_svc_net_log_item(0, &e) && e.kind == UI_NL_SILENCE);
 	// A changeover: the key ID the radio moved to

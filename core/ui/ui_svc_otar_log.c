@@ -3,9 +3,9 @@
 // Net log (docs/spec/otar.md 50): what this radio did in its net and what was done to it, with the time, kept in a
 // fork codeplug record so a restart keeps it. Part of ui_svc_otar.c, which #includes this file at its end, so it
 // shares the engine's state and helpers; compiled on its own it is empty.
-//   nl_add      an entry: into RAM (NL_PEND), saved by a storage job when NL_PEND are waiting, NL_SAVE_MS after the
-//               first, or at once for a wipe, a revoke or an alert; the hourly rekey's two entries an hour make about
-//               one write an hour (otar.md 36: a key every hour for years)
+//   nl_add      an entry: into RAM (NL_PEND), saved by a storage job at once, but for the hourly rekey's two (rekey sent,
+//               key changed): those when NL_PEND are waiting or NL_SAVE_MS after the first, about one write an hour
+//               (otar.md 36: a key every hour for years)
 //   the screen  Net > Net log: ui_svc_net_log_open loads the record (and what waits) into the heap, newest first
 #ifdef UI_SVC_OTAR_PART
 
@@ -60,8 +60,9 @@ static void nl_add(uint8_t kind, uint32_t id, uint16_t arg)
 		nl.first = now;
 	nl.n++;
 	ui_svc_net_log_close();	// the screen's copy read again, with this one
-	nl.urgent = nl.urgent || kind == UI_NL_REVOKE || kind == UI_NL_SREVOKE || kind == UI_NL_WIPE ||
-		    kind == UI_NL_WIPE_NET || kind == UI_NL_WIPED || kind == UI_NL_ALERT;
+	// Saved at once but for the hourly rekey's two (the bench lost a silence on and off to a restart within the 10
+	// minutes): the rest are a user's actions and commands, rare, and what a log is read for
+	nl.urgent = nl.urgent || (kind != UI_NL_REKEY && kind != UI_NL_CHANGEOVER);
 }
 
 // The record as stored, or empty (a record of another shape counts as none)
