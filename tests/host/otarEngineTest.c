@@ -326,8 +326,6 @@ static void sim_poll(void)
 		sim_drop_prev();	// the overlap is over, or the previous keyset was held from before a restart
 }
 
-static int8_t vol_override = -1;	// stun's mute (otar.md 52)
-void radio_req_volume_override(int8_t step) { vol_override = step; }
 static int reloads;
 void radio_req_reload(void) { reloads++; }
 void radio_req_otar(uint8_t op, uint32_t value)

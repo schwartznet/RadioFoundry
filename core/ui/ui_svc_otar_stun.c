@@ -23,8 +23,7 @@ static void stun_set(bool on)
 		settings_end(hal_millis());
 		nl_add(on ? UI_NL_STUNNED : UI_NL_REVIVED, 0, 0);
 	}
-	radio_req_volume_override(on ? 0 : -1);	// the speaker muted, or the knob's again
-	radio_req_reload();			// tx_inhibit from the settings (radio_sm)
+	radio_req_reload();	// radio_sm takes tx_inhibit and stunned (the speaker closed) from the settings
 }
 
 // Once per tick: a stun kept over a restart applied again (the mute is RAM in the radio task)

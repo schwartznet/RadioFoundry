@@ -383,7 +383,7 @@ static void test_stun(void)
 	run(500);
 	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STUNNED);
 	run(8000);
-	CHECK(ui_svc_net_stunned() && radio_silent() && vol_override == 0 && reloads > rl);
+	CHECK(ui_svc_net_stunned() && radio_silent() && reloads > rl);
 	// Revived
 	memset(&m, 0, sizeof m);
 	m.rank = 1;
@@ -391,7 +391,7 @@ static void test_stun(void)
 	out_n = 0;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SILENCE, &m, buf));
 	run(500);
-	CHECK(!ui_svc_net_stunned() && !radio_silent() && vol_override == -1);
+	CHECK(!ui_svc_net_stunned() && !radio_silent() && reloads > rl + 1);
 	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_SPEAKING);
 	// A stun from a member, or a net control not above: refused, nothing changes
 	setup(2);

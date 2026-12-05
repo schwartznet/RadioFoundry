@@ -86,6 +86,7 @@ typedef struct {
 	uint8_t bcl;		// radio_bcl_t
 	bool roger_beep;	// FM: a short tone pair at the end of each transmission (CONFIG_FM_TX_TONES)
 	bool tx_inhibit;	// refuse every transmission
+	bool stunned;		// a net control stunned the radio (otar.md 52): the speaker stays closed too
 	bool silence;		// radio silence: transmit only what the user starts (docs/spec/radio-silence.md)
 	// Scan (CONFIG_SCAN)
 	uint8_t scan_resume;	// scan_resume_t (radio/scan.h): 0 time, 1 carrier, 2 stop

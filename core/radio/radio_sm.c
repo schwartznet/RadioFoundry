@@ -832,6 +832,9 @@ static void outputs(radio_sm_t *sm)
 	}
 #endif
 	(void)muted;	// read only by APRS receive and dual watch
+#if CONFIG_OTAR
+	spk = spk && !sm->set.stunned;	// stunned by a net control (otar.md 52): nothing heard
+#endif
 	if (sm->audio_out != (int8_t)spk) {
 		sm->audio_out = (int8_t)spk;
 		board.radio->audio(spk);
@@ -8209,7 +8212,8 @@ static void settings_to_radio(const settings_t *st, radio_settings_t *s)
 	s->roger_beep = (st->rs_flags & SETTINGS_RS_ROGER_BEEP) != 0;
 	s->tx_inhibit = (st->rs_flags & SETTINGS_RS_TX_INHIBIT) != 0;
 #if CONFIG_OTAR
-	s->tx_inhibit = s->tx_inhibit || (st->otar_sil & SETTINGS_OSIL_STUN) != 0;	// stunned by a net control (otar.md 52)
+	s->stunned = (st->otar_sil & SETTINGS_OSIL_STUN) != 0;	// stunned by a net control (otar.md 52)
+	s->tx_inhibit = s->tx_inhibit || s->stunned;
 #endif
 	s->silence = CONFIG_RADIO_SILENCE && (st->rs_flags & SETTINGS_RS_SILENCE) != 0;
 	s->scan_priority = (st->rs_flags & SETTINGS_RS_SCAN_PRIORITY) != 0;
