@@ -207,7 +207,8 @@ enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_C
        UI_NL_WIPE, UI_NL_WIPE_NET, UI_NL_WIPED, UI_NL_SILENCE, UI_NL_SILENCED, UI_NL_RANK, UI_NL_TAKE_OVER,
        UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_TP_ASK, UI_NL_TP_YES, UI_NL_TP_NO, UI_NL_TP_NONE,
        UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_STUN, UI_NL_STUNNED, UI_NL_REVIVED,
-       UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_EMERG, UI_NL_KINDS };
+       UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_EMERG, UI_NL_LISTEN,
+       UI_NL_KINDS };
 typedef struct {
 	uint32_t utc;		// UTC seconds, 0: no clock then
 	uint32_t id;		// the other radio, 0 none
@@ -264,6 +265,10 @@ uint8_t ui_svc_duress_set(const char *pin, uint8_t len);
 void ui_svc_duress_clear(void);
 bool ui_svc_duress_zero(void);
 void ui_svc_duress_set_zero(bool zero);
+// Remote listen (otar.md 55): a net control asks member id to transmit its microphone for secs (1-60); its state
+enum { UI_LS_NONE, UI_LS_ASKING, UI_LS_ON, UI_LS_REFUSED, UI_LS_NO_ANSWER };
+uint8_t ui_svc_net_listen(const radio_view_t *v, uint32_t id, uint8_t secs);
+uint8_t ui_svc_net_listen_state(uint32_t id);
 // Intruder alert (otar.md 49): why a call on the net was said
 enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);

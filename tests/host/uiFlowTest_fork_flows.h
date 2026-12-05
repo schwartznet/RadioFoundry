@@ -603,8 +603,8 @@
 	{ "O a net control sends a zone to one member", NET_ADDED " 1 down ok", "up ok ok",
 	  "toast=Sending_to_the_member screen=net-member", 3, false },
 	// Everything the net does to one radio (otar.md 7.10-7.12, 29): Wipe the radio, Radio silence, Silent revoke
-	{ "O a member's rows to Silent revoke", NET_ADDED " 1 down ok", "up up up up up up up",
-	  "screen=net-member shows=Sanitize shows=Radio_silence shows=Silent_revoke", 7, false },
+	{ "O a member's rows to Silent revoke", NET_ADDED " 1 down ok", "up up up up up up up up",
+	  "screen=net-member shows=Sanitize shows=Radio_silence shows=Silent_revoke", 8, false },
 	{ "O wipe the radio asks first", NET_ADDED " 1 down ok", "7", "toast=none shows=Sanitize_it? hides=Sanitize:",
 	  1, false },
 	{ "O a press of OK doesn't wipe the radio", NET_ADDED " 1 down ok", "7 ok ok",
@@ -641,6 +641,9 @@
 	{ "O stun sent", NET_ADDED " 1 down ok", "0 long:ok", "toast=Stun_sent", 2, false },
 	{ "O stun turns to revive with Down", NET_ADDED " 1 down ok", "0 down", "toast=none shows=Revive_it?", 2, false },
 	{ "O revive sent", NET_ADDED " 1 down ok", "0 down long:ok", "toast=Revive_sent", 3, false },
+	// Listen (otar.md 55): the fourth row from the end; 30 s first, Up 60, held OK sends
+	{ "O listen asks first", NET_ADDED " 1 down ok", "up up up up ok", "toast=none shows=Listen_30_s?", 5, false },
+	{ "O listen 60 s sent", NET_ADDED " 1 down ok", "up up up up ok up long:ok", "toast=Asking_it_to_transmit", 7, false },
 	{ "O a held member on the roster", NET_ADDED " netxpheld 1", "", "screen=net-members shows=4675810_held", 0,
 	  false },
 	{ "O a held member's screen", NET_ADDED " netxpheld 1 down ok", "", "screen=net-member shows=Held:_needs_approval", 0,
@@ -743,7 +746,7 @@
 	{ "O label: Wipe its keys", NET_ADDED " 1 down ok down down down", "", "shows=Zeroize", 0, false },
 	{ "O label: Check its key", NET_ADDED " 1 down ok down down down down", "", "shows=Key_inventory", 0, false },
 	{ "O label: Get location", NET_ADDED " 1 down ok down down down down down", "", "shows=Locate", 0, false },
-	{ "O label: Wipe whole radio", NET_ADDED " 1 down ok up up up up up up up", "", "shows=Sanitize", 0, false },
+	{ "O label: Wipe whole radio", NET_ADDED " 1 down ok up up up up up up up up", "", "shows=Sanitize", 0, false },
 	{ "O label: Radio silence", NET_ADDED " 1 down ok 8 up up", "", "shows=Radio_silence shows=On", 0, false },
 	// The row's label whole on every display (its value "removed" left "Remove ...lently" on the DM-32UV: the body says it)
 	{ "O label: Remove silently, removed", NET_ADDED " 1 down ok 9 long:ok", "",

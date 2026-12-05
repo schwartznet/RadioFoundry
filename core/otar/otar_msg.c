@@ -256,6 +256,13 @@ int otar_emergency_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac
 	return seal(out, (int)(OTAR_EMERGENCY_LEN - OTAR_MAC), a, k_mac);
 }
 
+int otar_listen_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_LISTEN, m);
+	out[OTAR_HDR] = m->on;
+	return seal(out, (int)(OTAR_LISTEN_LEN - OTAR_MAC), a, k_mac);
+}
+
 int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SAYHELLO, m);
@@ -332,6 +339,7 @@ static int len_of(uint8_t type)
 	case OTAR_TRACK: return (int)OTAR_TRACK_LEN;
 	case OTAR_FENCE: return (int)OTAR_FENCE_LEN;
 	case OTAR_EMERGENCY: return (int)OTAR_EMERGENCY_LEN;
+	case OTAR_LISTEN: return (int)OTAR_LISTEN_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
 	default: return -1;
 	}
@@ -453,6 +461,9 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_TRACK:
 		m->on = p[0];
 		return p[0] <= 60u;
+	case OTAR_LISTEN:
+		m->on = p[0];
+		return p[0] >= 1u && p[0] <= 60u;
 	case OTAR_EMERGENCY:
 		m->on = p[0];
 		m->lat = (int32_t)get32(&p[1]);

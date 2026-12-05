@@ -501,7 +501,7 @@ msgstr "再输入一次密码，然后 OK"
 
 #: core/ui/ui_menus_keypin.c
 msgctxt "KP_BODY_DURESS"
-msgid "Opens as the PIN does, and alarms your net control. 4 to 8 digits"
+msgid "Opens as the PIN does and alarms your NC. 4-8 digits"
 msgstr ""
 
 #: core/ui/ui_menus_keypin.c
@@ -2000,6 +2000,11 @@ msgid "Stun"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_LISTEN"
+msgid "Listen"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_EXPIRY"
 msgid "Key expiry"
 msgstr "密钥过期"
@@ -2030,6 +2035,26 @@ msgid "revoked"
 msgstr "已撤销"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_ASKING"
+msgid "asking"
+msgstr "查询中"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LS_ON"
+msgid "on air"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_REFUSED"
+msgid "refused"
+msgstr "已拒绝"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_NO_ANSWER"
+msgid "no answer"
+msgstr "无回应"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_SIL_MAYBE"
 msgid "On?"
 msgstr "开？"
@@ -2045,24 +2070,9 @@ msgid "Location: "
 msgstr "位置： "
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_KEYS_ASKING"
-msgid "asking"
-msgstr "查询中"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NM_LOC_NO_FIX"
 msgid "no fix"
 msgstr "无定位"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_WIPE_REFUSED"
-msgid "refused"
-msgstr "已拒绝"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_KEYS_NO_ANSWER"
-msgid "no answer"
-msgstr "无回应"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_LOC_NOW"
@@ -2102,6 +2112,21 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_REVIVE"
 msgid "Revive it? Its voice and screen back. Up/Down: stun"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_LS10"
+msgid "Listen 10 s? It transmits to you. Up/Down"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_LS30"
+msgid "Listen 30 s? It transmits to you. Up/Down"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_LS60"
+msgid "Listen 60 s? It transmits to you. Up/Down"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
@@ -2278,6 +2303,11 @@ msgstr "已允许：请求时发送密钥"
 msgctxt "NM_NOT_HELD"
 msgid "Not held"
 msgstr "未暂停"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LS_SENT"
+msgid "Asking it to transmit"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_STUN_SENT"
@@ -2692,6 +2722,11 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NL_EMERG"
 msgid "EMERGENCY "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_LISTEN"
+msgid "Listened to "
 msgstr ""
 
 #: core/ui/ui_menus_net.c

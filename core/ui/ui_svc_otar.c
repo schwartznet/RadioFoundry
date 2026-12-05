@@ -70,6 +70,10 @@ static bool em_step(const radio_view_t *v, const otar_net_t *n, uint32_t now);	/
 static bool em_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
 static void on_emergency(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 			 uint32_t now);
+static bool ls_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);	// remote listen (otar.md 55)
+static bool ls_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
+static void on_listen(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+		      uint32_t now);
 static struct {
 	bool due;		// a stun answered, applied with the silence once its ACK has gone (on_silence)
 	bool boot;		// the settings looked at since the start (stun_tick)
@@ -4942,6 +4946,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_fence(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_EMERGENCY && !group && src != v->dmr.own_id && n.rank != 0)
 				on_emergency(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_LISTEN && !group && src != v->dmr.own_id)
+				on_listen(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_ROSTER && !group)
 				on_roster(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_INVENTORY && !group && src != v->dmr.own_id)
@@ -4971,6 +4977,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 #endif
 				    && !(h.type == OTAR_ACK && tp_ack(v, msg, len, src, &n, now))	// a CONSENT's (51)
 				    && !(h.type == OTAR_ACK && em_ack(v, msg, len, src, &n, now))	// its EMERGENCY's (54)
+				    && !(h.type == OTAR_ACK && ls_ack(v, msg, len, src, &n, now))	// a LISTEN's (55)
 				   )
 					on_member(v, msg, len, src, &n, now);
 			} else if (h.type == OTAR_ACK && !group && n.rank == 0 && !em_ack(v, msg, len, src, &n, now))
@@ -5212,6 +5219,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		changed = trk_step(v, &n, now, air) || changed;	// position tracking (53)
 	if (mn_ok)
 		changed = em_step(v, &n, now) || changed;	// a secure emergency (54)
+	changed = ls_step(v, &n, now, air) || changed;	// remote listen (55)
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
 		changed = untold_step() || changed;
@@ -6422,5 +6430,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_stun.c"	// stun and revive (otar.md 52)
 #include "ui_svc_otar_trk.c"	// position tracking (otar.md 53)
 #include "ui_svc_otar_em.c"	// secure emergency and duress (otar.md 54)
+#include "ui_svc_otar_listen.c"	// remote listen (otar.md 55)
 #undef UI_SVC_OTAR_PART
 #endif

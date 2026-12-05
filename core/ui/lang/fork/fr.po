@@ -499,7 +499,7 @@ msgstr "Retapez le PIN puis OK"
 
 #: core/ui/ui_menus_keypin.c
 msgctxt "KP_BODY_DURESS"
-msgid "Opens as the PIN does, and alarms your net control. 4 to 8 digits"
+msgid "Opens as the PIN does and alarms your NC. 4-8 digits"
 msgstr ""
 
 #: core/ui/ui_menus_keypin.c
@@ -1998,6 +1998,11 @@ msgid "Stun"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_LISTEN"
+msgid "Listen"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_EXPIRY"
 msgid "Key expiry"
 msgstr "Expiration des clés"
@@ -2028,6 +2033,26 @@ msgid "revoked"
 msgstr "révoquée"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_ASKING"
+msgid "asking"
+msgstr "demande en cours"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LS_ON"
+msgid "on air"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE_REFUSED"
+msgid "refused"
+msgstr "refusé"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_KEYS_NO_ANSWER"
+msgid "no answer"
+msgstr "pas de réponse"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_SIL_MAYBE"
 msgid "On?"
 msgstr "Oui ?"
@@ -2043,24 +2068,9 @@ msgid "Location: "
 msgstr "Position : "
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_KEYS_ASKING"
-msgid "asking"
-msgstr "demande en cours"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NM_LOC_NO_FIX"
 msgid "no fix"
 msgstr "pas de position"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_WIPE_REFUSED"
-msgid "refused"
-msgstr "refusé"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_KEYS_NO_ANSWER"
-msgid "no answer"
-msgstr "pas de réponse"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_LOC_NOW"
@@ -2100,6 +2110,21 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_REVIVE"
 msgid "Revive it? Its voice and screen back. Up/Down: stun"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_LS10"
+msgid "Listen 10 s? It transmits to you. Up/Down"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_LS30"
+msgid "Listen 30 s? It transmits to you. Up/Down"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_LS60"
+msgid "Listen 60 s? It transmits to you. Up/Down"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
@@ -2276,6 +2301,11 @@ msgstr "Approuvé : il aura la clé en la demandant"
 msgctxt "NM_NOT_HELD"
 msgid "Not held"
 msgstr "Non retenu"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_LS_SENT"
+msgid "Asking it to transmit"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_STUN_SENT"
@@ -2690,6 +2720,11 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NL_EMERG"
 msgid "EMERGENCY "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_LISTEN"
+msgid "Listened to "
 msgstr ""
 
 #: core/ui/ui_menus_net.c

@@ -1414,6 +1414,7 @@ enum {
        NM_NAME,
 #endif
        NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_STUN,	// Stun: otar.md 52
+       NM_LISTEN,	// Listen: otar.md 55 (after Stun: the rows counted from the end stay where they were)
 #if CONFIG_OTAR_EXPIRY
        NM_EXPIRY, NM_APPROVE,
 #endif
@@ -1447,6 +1448,7 @@ static void nm_xp_text(sbuf_t *b, uint8_t code)
 // control 1; 3 and 4 for net control 2 after its take over)
 static uint8_t nm_own;		// ... this radio's own rank when Rank was asked (nm_select)
 static bool nm_stun_on;		// Stun asked: true stun, false revive (otar.md 52)
+static uint8_t nm_ls_secs;	// Listen asked: 10, 30 or 60 seconds (otar.md 55)
 static uint8_t nm_rank_next(uint8_t r)
 {
 	r = r == 0 || r < nm_own ? (uint8_t)(nm_own + 1u) : (uint8_t)(r + 1u);
@@ -1502,6 +1504,7 @@ static void nm_item(uint16_t at, ui_item_t *it)
 					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
 					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
 					 TRN(NM_SREVOKE, "Silent revoke"), TRN(NM_STUN, "Stun"),
+					 TRN(NM_LISTEN, "Listen"),
 #if CONFIG_OTAR_EXPIRY
 					 TRN(NM_EXPIRY, "Key expiry"), TRN(NM_APPROVE, "Approve keys"),
 #endif
@@ -1526,6 +1529,11 @@ static void nm_item(uint16_t at, ui_item_t *it)
 		// On Remove alone: beside Remove silently it left no room for the label on a 160x128 display ("Remove ...lently");
 		// the body says how it was removed
 		sb_str(&b, TR(NM_REVOKED, "revoked"));
+	} else if (i == NM_LISTEN) {
+		uint8_t st = ui_svc_net_listen_state(id);
+		sb_str(&b, st == UI_LS_ASKING ? TR(NM_KEYS_ASKING, "asking") : st == UI_LS_ON ? TR(NM_LS_ON, "on air") :
+			   st == UI_LS_REFUSED ? TR(NM_WIPE_REFUSED, "refused") :
+			   st == UI_LS_NO_ANSWER ? TR(NM_KEYS_NO_ANSWER, "no answer") : "");
 	} else if (i == NM_STUN) {
 		bool asked;
 		uint8_t st = ui_svc_net_stun_state(id, &asked);
@@ -1649,6 +1657,9 @@ static const char *nm_body(void)
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
 			   nm_ask == NM_STUN && nm_stun_on ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived. Up/Down: revive") :
 			   nm_ask == NM_STUN ? TR(NM_ASK_REVIVE, "Revive it? Its voice and screen back. Up/Down: stun") :
+			   nm_ask == NM_LISTEN && nm_ls_secs == 10u ? TR(NM_ASK_LS10, "Listen 10 s? It transmits to you. Up/Down") :
+			   nm_ask == NM_LISTEN && nm_ls_secs == 30u ? TR(NM_ASK_LS30, "Listen 30 s? It transmits to you. Up/Down") :
+			   nm_ask == NM_LISTEN ? TR(NM_ASK_LS60, "Listen 60 s? It transmits to you. Up/Down") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize it? Keys, channels, settings") :
 						   TR(NM_ASK_WIPE, "Zeroize its keys? It leaves the net"));
 		return id_body;
@@ -1811,6 +1822,11 @@ static void nm_do(uint16_t i)
 			 TR(NM_NOT_HELD, "Not held"));
 		break;
 #endif
+	case NM_LISTEN:
+		res = ui_svc_net_listen(v, id, nm_ls_secs);
+		ui_toast(res == UI_NET_OK ? TR(NM_LS_SENT, "Asking it to transmit") :
+			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
 	case NM_STUN: {
 		bool on = nm_stun_on;	// the question's choice
 		res = ui_svc_net_stun(v, id, on);
@@ -1948,7 +1964,13 @@ static void nm_select(uint16_t at, bool hold)
 		}
 	}
 #endif
-	else if (i == NM_STUN) {
+	else if (i == NM_LISTEN) {
+		if (nm_member(&id, &r, &f, fp)) {
+			nm_ls_secs = 30;
+			nm_ask_id = id;
+			nm_ask = NM_LISTEN;
+		}
+	} else if (i == NM_STUN) {
 		// Stun or revive, asked (Hold OK) and chosen with Up/Down: this radio may have restarted since its stun and
 		// not know it (found on the bench: it offered Stun to a stunned radio). The opposite of what it last knew first
 		bool asked;
@@ -1974,7 +1996,7 @@ static bool nm_key(const input_event_t *ev)
 	if (nm_ask == NM_ROWS)
 		return false;
 	// Only OK says yes (held, but for a rank): a digit (SF_NUMBERED picks rows) or any other key never does
-	bool step = nm_ask == NM_RANK || nm_ask == NM_STUN;
+	bool step = nm_ask == NM_RANK || nm_ask == NM_STUN || nm_ask == NM_LISTEN;
 #if CONFIG_OTAR_EXPIRY
 	step = step || nm_ask == NM_EXPIRY;
 #endif
@@ -1988,13 +2010,17 @@ static bool nm_key(const input_event_t *ev)
 #endif
 			if (nm_ask == NM_STUN)
 				nm_stun_on = !nm_stun_on;
+			else if (nm_ask == NM_LISTEN)
+				nm_ls_secs = nm_ls_secs == 10u ? (ev->action == ACT_NAV_DOWN ? 60u : 30u) :
+					     nm_ls_secs == 30u ? (ev->action == ACT_NAV_DOWN ? 10u : 60u) :
+					     (ev->action == ACT_NAV_DOWN ? 30u : 10u);
 			else
 				nm_rank = nm_rank_next(nm_rank);
 			ui_dirty();
 		}
 		return true;
 	}
-	int yes = otar_ask_key(ev, !step || nm_ask == NM_STUN);	// Stun / revive: held OK, though Up/Down choose
+	int yes = otar_ask_key(ev, !step || nm_ask == NM_STUN || nm_ask == NM_LISTEN);	// held OK, though Up/Down choose
 	if (yes >= 0) {
 		uint8_t row = nm_ask;
 		nm_ask = NM_ROWS;
@@ -2419,7 +2445,7 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_STUNNED] = TRN(NL_STUNNED, "Stunned"), [UI_NL_REVIVED] = TRN(NL_REVIVED, "Revived"),
 		[UI_NL_TRACK] = TRN(NL_TRACK, "Tracking set"), [UI_NL_FENCE] = TRN(NL_FENCE, "Area set"),
 		[UI_NL_OUTSIDE] = TRN(NL_OUTSIDE, "Outside "), [UI_NL_INSIDE] = TRN(NL_INSIDE, "Back in "),
-		[UI_NL_EMERG] = TRN(NL_EMERG, "EMERGENCY "),
+		[UI_NL_EMERG] = TRN(NL_EMERG, "EMERGENCY "), [UI_NL_LISTEN] = TRN(NL_LISTEN, "Listened to "),
 	};
 	ui_nl_entry_t e;
 	if (!ui_svc_net_log_item((uint8_t)i, &e))

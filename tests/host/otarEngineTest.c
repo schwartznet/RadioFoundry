@@ -328,6 +328,13 @@ static void sim_poll(void)
 
 static int reloads;
 void radio_req_reload(void) { reloads++; }
+// Remote listen (otar.md 55): the transmission a member makes
+static bool ptt_down;
+static uint32_t ptt_target;
+static bool ptt_private;
+void radio_req_ptt(bool down) { ptt_down = down; }
+void radio_req_dmr_target(uint32_t id, bool private_call) { ptt_target = id; ptt_private = private_call; }
+void radio_req_dmr_target_clear(void) { ptt_target = 0; ptt_private = false; }
 void radio_req_otar(uint8_t op, uint32_t value)
 {
 	if (req_hold && op != RADIO_OTAR_TIME && op != RADIO_OTAR_GPS_TIME) {
@@ -703,6 +710,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_TRACK: return otar_track_build(out, &a, kmac, m);
 	case OTAR_FENCE: return otar_fence_build(out, &a, kmac, m);
 	case OTAR_EMERGENCY: return otar_emergency_build(out, &a, kmac, m);
+	case OTAR_LISTEN: return otar_listen_build(out, &a, kmac, m);
 	default: return 0;
 	}
 }
@@ -9345,6 +9353,7 @@ int main(void)
 	test_track();
 	test_fence();
 	test_emergency();
+	test_listen();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

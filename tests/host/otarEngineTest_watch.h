@@ -718,3 +718,65 @@ static void test_emergency(void)
 	sim_fix(0, 0);
 	run(65000);
 }
+
+// Remote listen (otar.md 55): a member asked by its net control answers, then transmits a private call to it for the
+// seconds asked and stops; under radio silence it answers nothing and doesn't transmit. The net control sends LISTEN
+// and takes the ACK as on air
+static void test_listen(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(1000);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = 10;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_LISTEN, &m, buf));
+	uint32_t asked = peer_msgnum;
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STORED && r.echo == asked);
+	CHECK(ptt_down && ptt_target == PEER_ID && ptt_private);
+	run(9500);
+	CHECK(!ptt_down && ptt_target == 0);
+	// Under radio silence: nothing
+	radio_silence_set(true);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = 10;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_LISTEN, &m, buf));
+	run(2000);
+	CHECK(out_n == 0 && !ptt_down);
+	radio_silence_set(false);
+	// From a member (rank 0 on the roster): nothing
+	setup(0);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	memset(&m, 0, sizeof m);
+	m.on = 10;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_LISTEN, &m, buf));
+	run(2000);
+	CHECK(!ptt_down);
+
+	// The net control
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	out_n = 0;
+	CHECK(ui_svc_net_listen(v_now(), PEER_ID, 30) == UI_NET_OK);
+	CHECK(ui_svc_net_listen(v_now(), PEER_ID, 30) == UI_NET_BUSY);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_LISTEN && r.on == 30);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_listen_state(PEER_ID) == UI_LS_ON);
+	CHECK(ui_svc_net_listen(v_now(), PEER_ID, 61) == UI_NET_NO_MEMBER);
+}
