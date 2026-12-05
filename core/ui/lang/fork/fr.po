@@ -613,6 +613,11 @@ msgid "Net log"
 msgstr ""
 
 #: core/ui/ui_menus_keys.c
+msgctxt "TRK_KEYS_ROW"
+msgid "Positions"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
 msgctxt "KF_WHY_DMR_ONLY"
 msgid "Key fill: DMR channels only"
 msgstr "Transfert de clé : canaux DMR seulement"
@@ -2563,6 +2568,11 @@ msgid "Revived"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NL_TRACK"
+msgid "Tracking set"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NL_SILENCE_ON"
 msgid "Silenced "
 msgstr ""
@@ -2600,6 +2610,36 @@ msgstr ""
 #: core/ui/ui_menus_net.c
 msgctxt "NL_EMPTY"
 msgid "Nothing yet"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_ROW"
+msgid "Tracking"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_MIN"
+msgid " min"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_TELLING"
+msgid "Telling every member"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_OFF"
+msgid "Tracking off: telling them"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_WHY_NOT_NC"
+msgid "Net controls only"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_TITLE"
+msgid "Positions"
 msgstr ""
 
 #: core/ui/ui_menus_net.c

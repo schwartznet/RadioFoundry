@@ -700,6 +700,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_SAYHELLO: return otar_sayhello_build(out, &a, kmac, m);
 	case OTAR_LEFT: return otar_left_build(out, &a, kmac, m);
 	case OTAR_CONSENT: return otar_consent_build(out, &a, kmac, m);
+	case OTAR_TRACK: return otar_track_build(out, &a, kmac, m);
 	default: return 0;
 	}
 }
@@ -9339,6 +9340,7 @@ int main(void)
 	test_net_log();
 	test_two_person();
 	test_stun();
+	test_track();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

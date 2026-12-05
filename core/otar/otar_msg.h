@@ -32,7 +32,7 @@
 enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_INVENTORY = 5, OTAR_ROSTER = 6,
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
-       OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21 };
+       OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21, OTAR_TRACK = 22 };
 // LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
 // goes: it left. The net control takes it as a revoke. A build before it drops the type unread
 // SAYHELLO (43.3): a net control to one member, under the pair's MAC key: send your HELLO now. A net control that
@@ -103,6 +103,7 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_WITHDRAW_LEN	(OTAR_HDR + 4u + 1u + OTAR_MAC)				// 23
 #define OTAR_SILENCE_LEN	(OTAR_HDR + 1u + OTAR_MAC)				// 19
 #define OTAR_CONSENT_LEN	(OTAR_HDR + 1u + 3u + OTAR_MAC)				// 22
+#define OTAR_TRACK_LEN		(OTAR_HDR + 1u + OTAR_MAC)				// 19
 #define OTAR_WIPE_LEN		OTAR_ZEROIZE_LEN
 #define OTAR_MOVE_LEN		OTAR_NETCHAN_LEN
 
@@ -172,6 +173,9 @@ int otar_silence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[O
 // CONSENT (otar.md 51): net control 1 asks a backup net control to agree to an action (on: OTAR_TP_*) on target,
 // under the pair's MAC key. The answer is an ACK: OTAR_ACK_STORED agreed, OTAR_ACK_REFUSED not
 int otar_consent_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+// TRACK (otar.md 53): a net control asks a member for its POSITION now and every on minutes (0: stop), under the
+// pair's MAC key; the member's POSITIONs come with echo 0 after the first
+int otar_track_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 enum { OTAR_TP_NONE, OTAR_TP_SANITIZE = 1, OTAR_TP_SANITIZE_NET = 2, OTAR_TP_ZEROIZE_NET = 3, OTAR_TP_ACTIONS };
 int otar_zeroize_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // INVENTORY (otar.md 7, 9): a net control asks a member what it holds; no body. The member answers an ACK per keyset

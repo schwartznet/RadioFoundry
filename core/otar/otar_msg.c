@@ -229,6 +229,13 @@ int otar_locate_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 	return seal(out, (int)OTAR_HDR, a, k_mac);
 }
 
+int otar_track_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_TRACK, m);
+	out[OTAR_HDR] = m->on;
+	return seal(out, (int)(OTAR_TRACK_LEN - OTAR_MAC), a, k_mac);
+}
+
 int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SAYHELLO, m);
@@ -302,6 +309,7 @@ static int len_of(uint8_t type)
 	case OTAR_WITHDRAW: return (int)OTAR_WITHDRAW_LEN;
 	case OTAR_SILENCE: return (int)OTAR_SILENCE_LEN;
 	case OTAR_CONSENT: return (int)OTAR_CONSENT_LEN;
+	case OTAR_TRACK: return (int)OTAR_TRACK_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
 	default: return -1;
 	}
@@ -420,6 +428,9 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_SILENCE:
 		m->on = p[0];
 		return p[0] <= OTAR_SIL_STUN;	// 2: stun (otar.md 52)
+	case OTAR_TRACK:
+		m->on = p[0];
+		return p[0] <= 60u;
 	case OTAR_CONSENT:
 		m->on = p[0];
 		m->target = ((uint32_t)p[0 + 1] << 16) | ((uint32_t)p[2] << 8) | p[3];

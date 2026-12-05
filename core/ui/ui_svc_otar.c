@@ -56,6 +56,13 @@ static void nl_tick(const radio_view_t *v, uint32_t now);
 static uint8_t tp_gate(const radio_view_t *v, uint8_t action, uint32_t target);	// two-person rule (otar.md 51)
 static void stun_set(bool on);	// stun (otar.md 52)
 static void stun_tick(void);
+static bool trk_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);	// tracking (otar.md 53)
+static void on_track(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+		     uint32_t now);
+static void trk_position(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+			 uint32_t now);
+static void trk_hello(uint32_t id, uint32_t now);
+static void trk_forget(void);
 static struct {
 	bool due;		// a stun answered, applied with the silence once its ACK has gone (on_silence)
 	bool boot;		// the settings looked at since the start (stun_tick)
@@ -250,6 +257,7 @@ static bool pair_fresh(uint32_t id);
 
 void ui_svc_net_leave(const radio_view_t *v)
 {
+	trk_forget();	// no more positions (53)
 	nl_add(UI_NL_LEFT, 0, SETTINGS_FIELD(otar_net.net_id));
 	left_notice(v);
 	eng_scrub();	// what the engine and the Net screen keep in RAM of the key pair and the net's keys
@@ -2448,8 +2456,10 @@ static __attribute__((noinline)) void loc_send(const radio_view_t *v, const otar
 static __attribute__((noinline)) void on_position(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 						   const otar_net_t *n, uint32_t now)
 {
-	if (!eng.loc.waiting || src != eng.loc.id)
+	if (!eng.loc.waiting || src != eng.loc.id) {
+		trk_position(v, msg, len, src, n, now);	// tracking's (53)
 		return;
+	}
 	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
 	if (!pair_keys(v->dmr.own_id, src, n->net_id, ukek, kmac))
 		return;
@@ -2725,6 +2735,7 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 	if (v->dmr.own_id == authority())
 		nz_hello(src, now);	// a zone it is owed goes after this answer (47.4)
 #endif
+	trk_hello(src, now);	// its TRACK, when tracking is on (53)
 	rekey_t *rk = eng.rk;
 	bool behind = v->otar.on && ks_newer(v->otar.keyset, m->keyset);	// round the ring (36); naming none is behind
 	// Ahead on a keyset this net never had (above the active one, not the next one, not one withdrawn): a silent
@@ -4920,6 +4931,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_silence(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_CONSENT && !group && src != v->dmr.own_id && n.rank != 0)
 				tp_on_consent(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_TRACK && !group && src != v->dmr.own_id && n.rank == 0)
+				on_track(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_ROSTER && !group)
 				on_roster(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_INVENTORY && !group && src != v->dmr.own_id)
@@ -5183,6 +5196,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 #endif
 	if (n.rank != 0 && mn_ok)
 		changed = tp_step(v, &n, now, air) || changed;	// two-person rule (51): the question to the other net control
+	if (mn_ok)
+		changed = trk_step(v, &n, now, air) || changed;	// position tracking (53)
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
 		changed = untold_step() || changed;
@@ -6391,5 +6406,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_log.c"	// net log (otar.md 50)
 #include "ui_svc_otar_tp.c"	// two-person rule (otar.md 51)
 #include "ui_svc_otar_stun.c"	// stun and revive (otar.md 52)
+#include "ui_svc_otar_trk.c"	// position tracking (otar.md 53)
 #undef UI_SVC_OTAR_PART
 #endif

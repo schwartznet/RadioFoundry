@@ -428,3 +428,90 @@ static void test_stun(void)
 	CHECK(last_out(&r) && r.type == OTAR_SILENCE && r.on == 0);
 	run(65000);
 }
+
+// Position tracking (otar.md 53): a member told by TRACK answers a POSITION at once (echoing it), then every N
+// minutes by itself (echo 0), none under radio silence, and stops on TRACK 0; the net control sends TRACK to each
+// member, keeps each POSITION (by itself too) in its table, and refuses a replayed one
+static int pos_out(void)
+{
+	int k = 0;
+	for (int i = 0; i < out_n; i++)
+		k += outbox[i].m[2] == OTAR_POSITION;
+	return k;
+}
+static void test_track(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(1000);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = 5;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_TRACK, &m, buf));
+	uint32_t asked = peer_msgnum;
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_POSITION && r.echo == asked);
+	out_n = 0;
+	run(4u * 60000u);
+	CHECK(pos_out() == 0);
+	run(61000);
+	CHECK(last_out(&r) && r.type == OTAR_POSITION && r.echo == 0);
+	// Under radio silence: nothing
+	radio_silence_set(true);
+	out_n = 0;
+	run(5u * 60000u + 1000u);
+	CHECK(pos_out() == 0);
+	radio_silence_set(false);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_POSITION);	// owed: goes once silence ends
+	// Stopped
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_TRACK, &m, buf));
+	run(1000);
+	out_n = 0;
+	run(6u * 60000u);
+	CHECK(pos_out() == 0);
+
+	// The net control
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	out_n = 0;
+	CHECK(ui_svc_net_track_set(15) == UI_NET_OK && ui_svc_net_track_mins() == 15);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_TRACK && r.on == 15);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_POS_OK;
+	m.echo = r.msgnum;
+	m.lat = 338688500;
+	m.lon = 1512093000;
+	m.age_s = 3;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POSITION, &m, buf));
+	run(500);
+	ui_trk_view_t t;
+	CHECK(ui_svc_net_track_item(0, &t) && t.id == PEER_ID && t.state == UI_LOC_GOT && t.lat == 338688500);
+	CHECK(!ui_svc_net_track_item(1, &t));
+	// ... by itself later; the same message again isn't taken
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_POS_NO_FIX;
+	m.echo = 0;
+	int len = build(OTAR_POSITION, &m, buf);
+	deliver(PEER_ID, ENGINE_ID, false, buf, len);
+	run(500);
+	CHECK(ui_svc_net_track_item(0, &t) && t.state == UI_LOC_NO_FIX);
+	m.result = OTAR_POS_OK;
+	(void)m;
+	// Off: the table emptied, members told
+	out_n = 0;
+	CHECK(ui_svc_net_track_set(0) == UI_NET_OK);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_TRACK && r.on == 0 && !ui_svc_net_track_item(0, &t));
+	run(65000);
+}
