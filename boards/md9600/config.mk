@@ -59,8 +59,8 @@ BOARD_REQUIRED := FM
 # board record (board.toml [flash.stub], docs/spec/stub-stm32f4.md)
 # Supported, but the maximal configuration leaves PPP off: it stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter. The all-feature image exceeds app FLASH with satellite tracking
-# enabled, so only the maximal build turns it off; the default build keeps it on. OTAR is off by default for room
-# (below), and the maximal build leaves it off too.
+# enabled, so the maximal build turns it off; the default build has it off too (below). OTAR is off by default for
+# room (below), and the maximal build leaves it off too.
 MAXIMAL_SKIP := NET_PPP LANG_ES LANG_IT LANG_FR LANG_ZH OTAR
 MAXIMAL_VARS := CONFIG_SATELLITE_TLE=n
 # English only (the owner's choice, 2026-11-03)
@@ -72,5 +72,10 @@ CONFIG_LANG_ES ?= n
 # builds in a custom image that turns enough else off (make VARIANT=offgrid CONFIG_OTAR=y)
 CONFIG_OTAR ?= n
 BOARD_DEFAULT_OFF += OTAR	# Off by default on this radio: its 720 KB of program memory has no room for it beside the other features. Key fill, group key fill, the key PIN and the emergency wipe stay on.
+# Fork: satellite tracking (docs/spec/satellite.md) is about 27.8 KB of flash and 1.3 KB of RAM here. With it and
+# the key features the default image left 296 B of the 720 KB (2026-12-05); without, about 28 KB. A mobile radio in a
+# vehicle can't point an antenna at a pass, and the maximal build already leaves it out on this radio
+CONFIG_SATELLITE_TLE ?= n
+BOARD_DEFAULT_OFF += SATELLITE_TLE	# Off by default on this radio: its 720 KB of program memory has no room for it beside the key features, and a mobile radio's fixed antenna can't follow a pass. FM satellites still work as ordinary channels.
 CONFIG_RX_EXT ?= n
 BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and an IF chain, no single receiver chip)
