@@ -515,3 +515,91 @@ static void test_track(void)
 	CHECK(last_out(&r) && r.type == OTAR_TRACK && r.on == 0 && !ui_svc_net_track_item(0, &t));
 	run(65000);
 }
+
+// The newest message of type ty to the test's radio in the outbox
+static bool find_out(uint8_t ty, otar_msg_t *m)
+{
+	for (int i = out_n - 1; i >= 0; i--) {
+		pkt_t *p = &outbox[i];
+		otar_addr_t a = { ENGINE_ID, p->dst };
+		if (p->dst == PEER_ID && p->m[2] == ty && otar_open(p->m, p->len, &a, ukek, kmac, m))
+			return true;
+	}
+	return false;
+}
+static void sim_fix(int32_t lat, int32_t lon)
+{
+	fake_fix = lat != 0 || lon != 0;
+	fake_lat = lat;
+	fake_lon = lon;
+	fake_ms = now_ms;
+}
+// The area (otar.md 53.1): a member given an area 1 km around a point it is 5 km from says OUTSIDE after two looks
+// (30 s apart), erasing the net's keys when told; back inside (fix moved) it says OK. The net control sends FENCE and
+// shows the member outside
+static void test_fence(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(60, 0x10, 4);
+	run(1000);
+	sim_fix(338688500, 1512093000);		// here
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.lat = 338688500 + 450000;		// the area's center 5 km north
+	m.lon = 1512093000;
+	m.keyset = 1;				// 1 km
+	m.on = 1;				// erase the keys outside it
+	out_n = 0;
+	ev_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_FENCE, &m, buf));
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_POSITION);	// answered
+	int forget0 = req_forget;
+	run(15000);
+	CHECK(req_forget == forget0);			// one look outside (as it came): not yet
+	out_n = 0;
+	sim_fix(338688500, 1512093000);
+	run(17000);
+	CHECK(req_forget == forget0 + 1);			// two, 30 s later: the keys erased
+	CHECK(ev_last.kind == UI_EV_NET_FENCE && ev_last.index == 1 && ev_last.ok && ev_last.name[0] == 0);
+	run(5000);
+	CHECK(find_out(OTAR_POSITION, &r) && r.result == OTAR_POS_OUTSIDE && r.echo == 0);
+	// Back inside
+	sim_fix(338688500 + 450000, 1512093000);
+	out_n = 0;
+	run(32000);
+	CHECK(ev_last.kind == UI_EV_NET_FENCE && ev_last.index == 2);
+	run(5000);
+	CHECK(find_out(OTAR_POSITION, &r) && r.result == OTAR_POS_OK);
+	sim_fix(0, 0);
+
+	// The net control: FENCE to the member; its OUTSIDE shown and said
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	sim_fix(338688500, 1512093000);
+	out_n = 0;
+	CHECK(ui_svc_net_fence_set(5, false) == UI_NET_OK);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_FENCE && r.keyset == 5 && r.on == 0 && r.lat == 338688500);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_POS_OUTSIDE;
+	m.echo = 0;
+	m.lat = 338688500 + 900000;
+	m.lon = 1512093000;
+	ev_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POSITION, &m, buf));
+	run(500);
+	ui_trk_view_t t;
+	CHECK(ui_svc_net_track_item(0, &t) && t.state == UI_LOC_OUTSIDE && t.range && t.dist_m >= 8900u &&
+	      t.dist_m <= 10100u);
+	CHECK(ev_last.kind == UI_EV_NET_FENCE && ev_last.index == 1 && ev_last.name[0] != 0);
+	CHECK(ui_svc_net_fence_set(0, false) == UI_NET_OK);
+	run(65000);
+	sim_fix(0, 0);
+}

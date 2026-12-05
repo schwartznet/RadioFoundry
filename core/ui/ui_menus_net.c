@@ -2417,7 +2417,8 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_TP_ASKED] = TRN(NL_TP_ASKED, "Asked by "), [UI_NL_TP_AGREE] = TRN(NL_TP_AGREE, "I agreed "),
 		[UI_NL_TP_REFUSE] = TRN(NL_TP_REFUSE, "I refused "), [UI_NL_STUN] = TRN(NL_UNSTUN, "Revive "),
 		[UI_NL_STUNNED] = TRN(NL_STUNNED, "Stunned"), [UI_NL_REVIVED] = TRN(NL_REVIVED, "Revived"),
-		[UI_NL_TRACK] = TRN(NL_TRACK, "Tracking set"),
+		[UI_NL_TRACK] = TRN(NL_TRACK, "Tracking set"), [UI_NL_FENCE] = TRN(NL_FENCE, "Area set"),
+		[UI_NL_OUTSIDE] = TRN(NL_OUTSIDE, "Outside "), [UI_NL_INSIDE] = TRN(NL_INSIDE, "Back in "),
 	};
 	ui_nl_entry_t e;
 	if (!ui_svc_net_log_item((uint8_t)i, &e))
@@ -2468,14 +2469,17 @@ static const ui_scr_def_t net_log_screen = {
 	.count = netlog_count, .item = netlog_item,
 };
 
-// Positions (otar.md 53): row 0 the net's tracking (OK steps Off, 5, 15, 60 minutes and tells every member), then each
-// member's last position: name, then distance and direction from here and the fix's age, or why there is none
+// Positions (otar.md 53): row 0 the net's tracking (OK steps Off, 5, 15, 60 minutes and tells every member), row 1
+// the area around this radio (Off, 1, 5, 25 km; 53.1) and row 2 what a member outside it does (Alert, Zeroize); then
+// each member's last position: name, then distance and direction from here and the fix's age, or why there is none
+#define TRK_ROWS	3u
 static const uint8_t trk_steps[] = { 0, 5, 15, 60 };
+static const uint8_t fen_steps[] = { 0, 1, 5, 25 };
 static uint16_t trkpos_count(void)
 {
 	ui_trk_view_t t;
-	uint16_t n = 1;
-	while (n < 64u && ui_svc_net_track_item((uint8_t)(n - 1u), &t))
+	uint16_t n = TRK_ROWS;
+	while (n < 64u && ui_svc_net_track_item((uint8_t)(n - TRK_ROWS), &t))
 		n++;
 	return n;
 }
@@ -2494,13 +2498,31 @@ static void trkpos_item(uint16_t i, ui_item_t *it)
 		}
 		return;
 	}
+	if (i == 1 || i == 2) {
+		uint16_t km;
+		bool zero;
+		ui_svc_net_fence_view(&km, &zero);
+		str_copy(it->label, sizeof it->label, i == 1 ? TR(FEN_ROW, "Area") : TR(FEN_ROW_OUT, "Outside it"));
+		sb_init(&b, it->value, sizeof it->value);
+		if (i == 2) {
+			sb_str(&b, zero ? TR(FEN_ZERO, "Zeroize") : TR(FEN_ALERT, "Alert"));
+		} else if (km == 0) {
+			sb_str(&b, TR(NET_OFF, "Off"));
+		} else {
+			sb_u32(&b, km, 1);
+			sb_str(&b, TR(FEN_KM, " km here"));
+		}
+		return;
+	}
 	ui_trk_view_t t;
-	if (!ui_svc_net_track_item((uint8_t)(i - 1u), &t))
+	if (!ui_svc_net_track_item((uint8_t)(i - TRK_ROWS), &t))
 		return;
 	sb_init(&b, it->label, sizeof it->label);
 	net_name(&b, t.id);
 	sb_init(&b, it->value, sizeof it->value);
-	if (t.state == UI_LOC_GOT && t.range) {
+	if (t.state == UI_LOC_OUTSIDE)
+		sb_str(&b, TR(FEN_OUT_TAG, "OUT "));
+	if ((t.state == UI_LOC_GOT || t.state == UI_LOC_OUTSIDE) && t.range) {
 		sb_range(&b, t.dist_m, t.bearing);
 		sb_chr(&b, ' ');
 	} else if (t.state == UI_LOC_NO_FIX) {
@@ -2515,6 +2537,25 @@ static void trkpos_item(uint16_t i, ui_item_t *it)
 static void trkpos_select(uint16_t i, bool hold)
 {
 	(void)hold;
+	if (i == 1 || i == 2) {
+		uint16_t km;
+		bool zero;
+		ui_svc_net_fence_view(&km, &zero);
+		if (i == 1) {
+			uint8_t k = 0;
+			while (k < sizeof fen_steps && fen_steps[k] != km)
+				k++;
+			km = fen_steps[(k + 1u) % sizeof fen_steps];
+		} else {
+			zero = !zero;
+		}
+		uint8_t r = ui_svc_net_fence_set(km, zero);
+		ui_toast(r == UI_NET_OK ? TR(TRK_TELLING, "Telling every member") :
+			 r == UI_NET_NO_FIX ? TR(FEN_WHY_FIX, "No position here: GPS needed") :
+			 r == UI_NET_NOT_NC ? TR(TRK_WHY_NOT_NC, "Net controls only") : TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+		ui_dirty();
+		return;
+	}
 	if (i != 0)
 		return;
 	uint8_t m = ui_svc_net_track_mins(), k = 0;

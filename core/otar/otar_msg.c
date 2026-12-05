@@ -236,6 +236,17 @@ int otar_track_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTA
 	return seal(out, (int)(OTAR_TRACK_LEN - OTAR_MAC), a, k_mac);
 }
 
+int otar_fence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_FENCE, m);
+	put32(&out[OTAR_HDR], (uint32_t)m->lat);
+	put32(&out[OTAR_HDR + 4], (uint32_t)m->lon);
+	out[OTAR_HDR + 8] = (uint8_t)(m->keyset >> 8);
+	out[OTAR_HDR + 9] = (uint8_t)m->keyset;
+	out[OTAR_HDR + 10] = m->on;
+	return seal(out, (int)(OTAR_FENCE_LEN - OTAR_MAC), a, k_mac);
+}
+
 int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SAYHELLO, m);
@@ -310,6 +321,7 @@ static int len_of(uint8_t type)
 	case OTAR_SILENCE: return (int)OTAR_SILENCE_LEN;
 	case OTAR_CONSENT: return (int)OTAR_CONSENT_LEN;
 	case OTAR_TRACK: return (int)OTAR_TRACK_LEN;
+	case OTAR_FENCE: return (int)OTAR_FENCE_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
 	default: return -1;
 	}
@@ -431,6 +443,12 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_TRACK:
 		m->on = p[0];
 		return p[0] <= 60u;
+	case OTAR_FENCE:
+		m->lat = (int32_t)get32(p);
+		m->lon = (int32_t)get32(&p[4]);
+		m->keyset = (uint32_t)((p[8] << 8) | p[9]);
+		m->on = p[10];
+		return p[10] <= 1u;
 	case OTAR_CONSENT:
 		m->on = p[0];
 		m->target = ((uint32_t)p[0 + 1] << 16) | ((uint32_t)p[2] << 8) | p[3];
@@ -452,9 +470,9 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		m->alt_m = (int16_t)(uint16_t)((p[13] << 8) | p[14]);
 		m->age_s = (uint16_t)((p[15] << 8) | p[16]);
 		// A known result, and a position on the globe (another result carries none)
-		if (m->result > OTAR_POS_REFUSED)
+		if (m->result > OTAR_POS_OUTSIDE)
 			return false;
-		return m->result != OTAR_POS_OK ||
+		return (m->result != OTAR_POS_OK && m->result != OTAR_POS_OUTSIDE) ||
 		       (m->lat >= -900000000 && m->lat <= 900000000 && m->lon >= -1800000000 && m->lon <= 1800000000);
 	case OTAR_NETCHAN:
 	case OTAR_MOVE:

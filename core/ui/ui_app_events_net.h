@@ -142,6 +142,22 @@
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+	case UI_EV_NET_FENCE: {
+		// The area (otar.md 53.1): a net control told a member left it (or is back); a member told it is outside
+		if (ev->name[0] != 0) {
+			sb_str(&b, ev->name);
+			sb_str(&b, ev->index == 2u ? TR(FEN_BACK, " back in the area") : TR(FEN_LEFT, " left the area"));
+			banner(UI_BANNER_INFO, ev->index != 2u, 0, title, "");
+		} else {
+			sb_str(&b, ev->index == 2u ? TR(FEN_ME_BACK, "Back in the area") : TR(FEN_ME_OUT, "Outside the area"));
+			banner(UI_BANNER_INFO, ev->index != 2u, 0, title,
+			       ev->index == 2u ? "" : ev->ok ? TR(FEN_ERASED, "Net keys erased. Ask your NC") :
+			       TR(FEN_TOLD, "Your net control is told"));
+		}
+		ui_st.banner.hold = ev->index != 2u;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
 	case UI_EV_NET_INTRUDER: {
 		// Intruder alert (otar.md 49): a call on the net's talkgroup a net control should know of. Held until Back,
 		// amber: it may be a radio that has no business on the net. A stranger is named by its contact or the DMR ID

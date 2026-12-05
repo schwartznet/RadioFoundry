@@ -9,6 +9,9 @@
 //                    gets it again (a member forgets it at a restart). Each member's last POSITION in a table
 //   a member         TRACK from a net control on the roster: a POSITION now, then every that many minutes while it
 //                    is in the net, not silent (radio silence), Share location on; RAM only
+// The area (geofence, otar.md 53.1): the net control's position and a radius, sent with FENCE through the same run;
+// a member keeps it in the codeplug (FEN_KEY), looks at its own fix every FEN_LOOK_MS, and outside (twice in a row,
+// past the radius; back inside 90 % of it) says so with a POSITION OUTSIDE, erasing the net's keys first when told
 #ifdef UI_SVC_OTAR_PART
 
 #define TRK_KEY		0x7E02u		// the fork codeplug record: the net control's tracking minutes (1 octet)
@@ -16,6 +19,11 @@
 #define TRK_TRIES	2u
 #define TRK_WAIT_MS	ACK_WAIT_MS
 #define TRK_HELLO_MS	20000u		// after a HELLO's answer, its TRACK
+#define TRK_REC		12u		// TRK_KEY: minutes, radius km (2), on (zeroize outside), center lat (4), lon (4)
+#define FEN_KEY		0x7E03u		// a member's area: its net control (4), lat (4), lon (4), radius km (2), on (1)
+#define FEN_REC		15u
+#define FEN_LOOK_MS	30000u
+enum { TRK_TRACK = 1, TRK_FENCE = 2 };	// what a run or a HELLO's again sends
 
 static struct {
 	// The net control
@@ -25,7 +33,12 @@ static struct {
 	uint16_t next;			// the roster's next entry to send to
 	uint8_t tries;
 	uint32_t to, num, due;
-	uint32_t again_id, again_at;	// a member whose HELLO was answered: its TRACK again
+	uint8_t what;			// the run's: TRK_TRACK or TRK_FENCE
+	uint32_t again_id, again_at;	// a member whose HELLO was answered: its TRACK and FENCE again
+	uint8_t again_what;
+	uint16_t fen_km;		// the net control's area (0 none) ...
+	uint8_t fen_zero;		// ... outside it erase the keys
+	int32_t fen_lat, fen_lon;
 	struct {
 		uint32_t id;		// 0: free
 		int32_t lat, lon;
@@ -37,13 +50,43 @@ static struct {
 	uint32_t m_to, m_echo, m_due;
 	uint8_t m_mins;
 	bool m_now;
+	uint8_t m_owe;			// a POSITION owed by the area: 1 outside, 2 back inside, 0 none
 } trk;
 
-static uint8_t trk_kv;	// the value the storage job writes
+// A member's area
+static struct {
+	bool loaded;
+	uint32_t nc;
+	int32_t lat, lon;
+	uint16_t km;			// 0: none
+	uint8_t zero;
+	bool out;
+	uint8_t seen;			// looks in a row past the line
+	uint32_t look_at;
+	uint8_t rec[FEN_REC];		// the storage job's copy
+} fen;
+
+static uint8_t trk_kv[TRK_REC];	// the record the storage job writes
 static void trk_job(void *ctx)
 {
 	(void)ctx;
-	(void)codeplug_kv_set(TRK_KEY, &trk_kv, 1);
+	(void)codeplug_kv_set(TRK_KEY, trk_kv, TRK_REC);
+}
+static void fen_job(void *ctx)
+{
+	(void)ctx;
+	(void)codeplug_kv_set(FEN_KEY, fen.rec, FEN_REC);
+}
+static int32_t trk_get32(const uint8_t *p)
+{
+	return (int32_t)(((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]);
+}
+static void trk_put32(uint8_t *p, int32_t v)
+{
+	p[0] = (uint8_t)((uint32_t)v >> 24);
+	p[1] = (uint8_t)((uint32_t)v >> 16);
+	p[2] = (uint8_t)((uint32_t)v >> 8);
+	p[3] = (uint8_t)v;
 }
 
 static void trk_load(void)
@@ -51,8 +94,40 @@ static void trk_load(void)
 	if (trk.loaded)
 		return;
 	trk.loaded = true;
-	uint8_t b = 0;
-	trk.mins = codeplug_kv_get(TRK_KEY, &b, 1) == 1 && b <= 60u ? b : 0u;
+	uint8_t b[TRK_REC];
+	memset(b, 0, sizeof b);
+	int n = codeplug_kv_get(TRK_KEY, b, TRK_REC);
+	trk.mins = n >= 1 && b[0] <= 60u ? b[0] : 0u;
+	if (n == (int)TRK_REC) {
+		trk.fen_km = (uint16_t)((b[1] << 8) | b[2]);
+		trk.fen_zero = b[3] != 0;
+		trk.fen_lat = trk_get32(&b[4]);
+		trk.fen_lon = trk_get32(&b[8]);
+	}
+}
+static void trk_save(void)
+{
+	trk_kv[0] = trk.mins;
+	trk_kv[1] = (uint8_t)(trk.fen_km >> 8);
+	trk_kv[2] = (uint8_t)trk.fen_km;
+	trk_kv[3] = trk.fen_zero;
+	trk_put32(&trk_kv[4], trk.fen_lat);
+	trk_put32(&trk_kv[8], trk.fen_lon);
+	(void)storage_job_post(trk_job, NULL);
+}
+static void fen_load(void)
+{
+	if (fen.loaded)
+		return;
+	fen.loaded = true;
+	uint8_t b[FEN_REC];
+	if (codeplug_kv_get(FEN_KEY, b, FEN_REC) != (int)FEN_REC)
+		return;
+	fen.nc = (uint32_t)trk_get32(b);
+	fen.lat = trk_get32(&b[4]);
+	fen.lon = trk_get32(&b[8]);
+	fen.km = (uint16_t)((b[12] << 8) | b[13]);
+	fen.zero = b[14] != 0;
 }
 
 uint8_t ui_svc_net_track_mins(void)
@@ -72,8 +147,8 @@ uint8_t ui_svc_net_track_set(uint8_t mins)
 		return UI_NET_BUSY;
 	trk_load();
 	trk.mins = mins;
-	trk_kv = mins;
-	(void)storage_job_post(trk_job, NULL);
+	trk_save();
+	trk.what = TRK_TRACK;
 	trk.run = true;
 	trk.next = 0;
 	trk.tries = 0;
@@ -89,13 +164,54 @@ uint8_t ui_svc_net_track_set(uint8_t mins)
 static void trk_hello(uint32_t id, uint32_t now)
 {
 	trk_load();
-	if (trk.mins != 0 && !trk.run) {
+	uint8_t what = (uint8_t)((trk.mins != 0 ? TRK_TRACK : 0u) | (trk.fen_km != 0 ? TRK_FENCE : 0u));
+	if (what != 0 && !trk.run) {
 		trk.again_id = id;
+		trk.again_what = what;
 		trk.again_at = now + TRK_HELLO_MS;
 	}
 }
 
-static void trk_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint32_t now)
+// The net control: the area, around this radio's position now (0 km: none), told to every member in turn
+uint8_t ui_svc_net_fence_set(uint16_t km, bool zero)
+{
+	if (own_rank() == 0)
+		return UI_NET_NOT_NC;
+	if (storage_job_busy())
+		return UI_NET_BUSY;
+	trk_load();
+	if (km != 0) {
+#if CONFIG_POSITION
+		position_fix_t f;
+		if (position_fix(&f, hal_millis()) == POSITION_SRC_NONE)
+			return UI_NET_NO_FIX;
+		trk.fen_lat = f.lat;
+		trk.fen_lon = f.lon;
+#else
+		return UI_NET_NO_FIX;
+#endif
+	}
+	trk.fen_km = km;
+	trk.fen_zero = zero ? 1u : 0u;
+	trk_save();
+	trk.what = TRK_FENCE;
+	trk.run = true;
+	trk.next = 0;
+	trk.tries = 0;
+	trk.waiting = false;
+	trk.send = true;
+	nl_add(UI_NL_FENCE, 0, (uint16_t)(km | (zero ? 0x8000u : 0u)));
+	return UI_NET_OK;
+}
+
+void ui_svc_net_fence_view(uint16_t *km, bool *zero)
+{
+	trk_load();
+	*km = trk.fen_km;
+	*zero = trk.fen_zero != 0;
+}
+
+static void trk_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint8_t what, uint32_t now)
 {
 	if (!pair_fresh(to)) {
 		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
@@ -109,9 +225,17 @@ static void trk_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, ui
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	m->on = trk.mins;
 	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_track_build(eng.out, &a, eng.kmac, m));
+	if (what == TRK_FENCE) {
+		m->lat = trk.fen_lat;
+		m->lon = trk.fen_lon;
+		m->keyset = trk.fen_km;
+		m->on = trk.fen_zero;
+		out_set(to, false, otar_fence_build(eng.out, &a, eng.kmac, m));
+	} else {
+		m->on = trk.mins;
+		out_set(to, false, otar_track_build(eng.out, &a, eng.kmac, m));
+	}
 	trk.to = to;
 	trk.num = m->msgnum;
 }
@@ -142,24 +266,33 @@ static __attribute__((noinline)) bool trk_step(const radio_view_t *v, const otar
 				trk.next++;
 			}
 			trk.send = false;
-			trk_send(v, n, e.id, now);
+			trk_send(v, n, e.id, trk.what, now);
 			trk.tries++;
 			trk.waiting = true;
 			trk.due = now + TRK_WAIT_MS;
 			return true;
 		}
 		if (!trk.run && trk.again_id != 0 && (int32_t)(now - trk.again_at) >= 0 && free_air) {
-			trk_send(v, n, trk.again_id, now);
-			trk.again_id = 0;
+			uint8_t w = (trk.again_what & TRK_FENCE) ? TRK_FENCE : TRK_TRACK;
+			trk_send(v, n, trk.again_id, w, now);
+			trk.again_what &= (uint8_t)~w;
+			if (trk.again_what == 0)
+				trk.again_id = 0;
+			else
+				trk.again_at = now + TRK_HELLO_MS;	// the other after this one's answer
 			return true;
 		}
 		return false;
 	}
-	// A member: its POSITION when due
-	if (trk.m_mins == 0 && !trk.m_now)
+	// A member: its area looked at; its POSITION when due
+	fen_look(v, now);
+	bool owed = trk.m_owe != 0 && fen.nc != 0;
+	if (trk.m_mins == 0 && !trk.m_now && !owed)
 		return false;
-	if ((!trk.m_now && (int32_t)(now - trk.m_due) < 0) || !free_air || radio_silent())
+	if ((!trk.m_now && !owed && (int32_t)(now - trk.m_due) < 0) || !free_air || radio_silent())
 		return false;
+	if (owed && !trk.m_now)
+		trk.m_to = fen.nc;	// the area's net control is told
 	otar_msg_t *m = &eng.ros_m;
 	uint32_t to = trk.m_to;
 	if (!pair_fresh(to)) {
@@ -175,13 +308,103 @@ static __attribute__((noinline)) bool trk_step(const radio_view_t *v, const otar
 	m->echo = trk.m_now ? trk.m_echo : 0u;	// the first answers the TRACK; the rest come by themselves
 	m->result = SETTINGS_FIELD(otar_loc_off) != 0u ? OTAR_POS_REFUSED : own_fix(m, now) ? OTAR_POS_OK :
 		    OTAR_POS_NO_FIX;
+	if (m->result == OTAR_POS_OK && fen.out)
+		m->result = OTAR_POS_OUTSIDE;	// outside its area: said whatever else asked (53.1)
+	trk.m_owe = 0;
 	m->msgnum = next_msgnum(now);
 	otar_addr_t back = { v->dmr.own_id, to };
 	out_set(to, false, otar_position_build(eng.out, &back, eng.kmac, m));
 	crypto_wipe(m, sizeof *m);
 	trk.m_now = false;
-	trk.m_due = now + (uint32_t)trk.m_mins * 60000u;
+	if (trk.m_mins != 0)
+		trk.m_due = now + (uint32_t)trk.m_mins * 60000u;
 	return true;
+}
+
+// A member: its own fix against its area, every FEN_LOOK_MS
+static __attribute__((noinline)) void fen_look(const radio_view_t *v, uint32_t now)
+{
+	fen_load();
+	if (fen.km == 0 || (int32_t)(now - fen.look_at) < 0)
+		return;
+	fen.look_at = now + FEN_LOOK_MS;
+#if CONFIG_POSITION
+	position_fix_t f;
+	if (position_fix(&f, now) == POSITION_SRC_NONE)
+		return;
+	uint32_t d;
+	uint16_t brg;
+	dmr_gps_range(fen.lat, fen.lon, f.lat, f.lon, &d, &brg);
+	uint32_t lim = (uint32_t)fen.km * 1000u;
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_FENCE;
+	ev.id = fen.nc;
+	if (!fen.out) {
+		fen.seen = d > lim ? (uint8_t)(fen.seen + 1u) : 0u;
+		if (fen.seen < 2u)
+			return;		// twice in a row: a fix that jumps once isn't a radio gone
+		fen.out = true;
+		fen.seen = 0;
+		trk.m_owe = 1;
+		nl_add(UI_NL_OUTSIDE, fen.nc, fen.zero);
+		if (fen.zero && v->otar.on) {
+			radio_req_otar(RADIO_OTAR_FORGET, 0);	// the net's keys, as key expiry erases them (46)
+			eng_scrub();
+		}
+		ev.index = 1;
+		ev.ok = fen.zero != 0;
+	} else if (d < lim / 10u * 9u) {
+		fen.out = false;
+		trk.m_owe = 2;
+		nl_add(UI_NL_INSIDE, fen.nc, 0);
+		ev.index = 2;
+	} else {
+		return;
+	}
+	(void)ui_notify(&ev);
+#else
+	(void)v;
+#endif
+}
+
+// A member: FENCE from a net control on the roster, fresh: the area kept, a POSITION answers it
+static __attribute__((noinline)) void on_fence(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
+					       const otar_net_t *n, uint32_t now)
+{
+	otar_member_t nc;
+	if (n->rank != 0 || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+		return;
+	if (!pair_fresh(src)) {
+		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
+		eng.pair_id = src;
+		eng.pair_serial = codeplug_kv_serial();
+		if (!eng.pair_ok)
+			return;
+	}
+	otar_addr_t a = { src, v->dmr.own_id };
+	otar_msg_t *m = &eng.ros_m;
+	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
+		return;
+	fen_load();
+	fen.nc = src;
+	fen.lat = m->lat;
+	fen.lon = m->lon;
+	fen.km = (uint16_t)m->keyset;
+	fen.zero = m->on;
+	fen.out = false;
+	fen.seen = 0;
+	fen.look_at = now;
+	trk_put32(fen.rec, (int32_t)fen.nc);
+	trk_put32(&fen.rec[4], fen.lat);
+	trk_put32(&fen.rec[8], fen.lon);
+	fen.rec[12] = (uint8_t)(fen.km >> 8);
+	fen.rec[13] = (uint8_t)fen.km;
+	fen.rec[14] = fen.zero;
+	(void)storage_job_post(fen_job, NULL);	// busy: kept in RAM, the next FENCE or HELLO's saves it
+	trk.m_to = src;
+	trk.m_echo = m->msgnum;
+	trk.m_now = true;
 }
 
 // A member: TRACK from a net control on the roster, fresh
@@ -244,10 +467,27 @@ static __attribute__((noinline)) void trk_position(const radio_view_t *v, const 
 	if (slot == TRK_MAX)
 		slot = oldest;
 	__typeof__(trk.pos[0]) *p = &trk.pos[slot];
+	bool was_out = p->id == src && p->state == UI_LOC_OUTSIDE;
 	p->id = src;
-	p->state = m->result == OTAR_POS_OK ? UI_LOC_GOT : m->result == OTAR_POS_NO_FIX ? UI_LOC_NO_FIX : UI_LOC_REFUSED;
-	p->lat = p->state == UI_LOC_GOT ? m->lat : 0;
-	p->lon = p->state == UI_LOC_GOT ? m->lon : 0;
+	p->state = m->result == OTAR_POS_OK ? UI_LOC_GOT : m->result == OTAR_POS_NO_FIX ? UI_LOC_NO_FIX :
+		   m->result == OTAR_POS_OUTSIDE ? UI_LOC_OUTSIDE : UI_LOC_REFUSED;
+	p->lat = p->state == UI_LOC_GOT || p->state == UI_LOC_OUTSIDE ? m->lat : 0;
+	p->lon = p->state == UI_LOC_GOT || p->state == UI_LOC_OUTSIDE ? m->lon : 0;
+	if (was_out != (p->state == UI_LOC_OUTSIDE) && (was_out || p->state == UI_LOC_OUTSIDE)) {
+		// Left its area, or back in it (53.1): said at once, and logged
+		nl_add(was_out ? UI_NL_INSIDE : UI_NL_OUTSIDE, src, 0);
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_FENCE;
+		ev.id = src;
+		ev.index = was_out ? 2u : 1u;
+		ev.ok = true;	// a net control's own (the member's name in name)
+		char nm[UI_NET_NAME_MAX];
+		ui_svc_net_name(src, nm);
+		memcpy(ev.name, nm, sizeof nm < sizeof ev.name ? sizeof nm : sizeof ev.name - 1u);
+		ev.why = TR_NONE;
+		(void)ui_notify(&ev);
+	}
 	p->age_s = m->age_s;
 	p->got_at = now;
 	crypto_wipe(m, sizeof *m);
@@ -255,6 +495,15 @@ static __attribute__((noinline)) void trk_position(const radio_view_t *v, const 
 
 static void trk_forget(void)
 {
+	fen_load();
+	if (fen.km != 0) {	// leaving the net: its area goes too
+		memset(fen.rec, 0, sizeof fen.rec);
+		(void)storage_job_post(fen_job, NULL);
+	}
+	fen.km = 0;
+	fen.nc = 0;
+	fen.out = false;
+	trk.m_owe = 0;
 	trk.m_mins = 0;
 	trk.m_now = false;
 	trk.run = false;
@@ -280,7 +529,7 @@ bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t)
 		t->age_s = trk.pos[j].age_s + (uint32_t)(now - trk.pos[j].got_at) / 1000u;
 #if CONFIG_POSITION
 		position_fix_t f;
-		if (t->state == UI_LOC_GOT && position_fix(&f, now) != POSITION_SRC_NONE) {
+		if ((t->state == UI_LOC_GOT || t->state == UI_LOC_OUTSIDE) && position_fix(&f, now) != POSITION_SRC_NONE) {
 			t->range = true;
 			dmr_gps_range(f.lat, f.lon, t->lat, t->lon, &t->dist_m, &t->bearing);
 		}

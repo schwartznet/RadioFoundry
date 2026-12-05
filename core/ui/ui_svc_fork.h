@@ -108,7 +108,7 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL, UI_NET_BAD_NAME, UI_NET_ASKING };	// FULL: a 10th member given a key expiry (46)	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
+       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL, UI_NET_BAD_NAME, UI_NET_ASKING, UI_NET_NO_FIX };	// FULL: a 10th member given a key expiry (46)	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
 								// control on the roster: only a join helps	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
 					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
@@ -207,7 +207,7 @@ enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_C
        UI_NL_WIPE, UI_NL_WIPE_NET, UI_NL_WIPED, UI_NL_SILENCE, UI_NL_SILENCED, UI_NL_RANK, UI_NL_TAKE_OVER,
        UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_TP_ASK, UI_NL_TP_YES, UI_NL_TP_NO, UI_NL_TP_NONE,
        UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_STUN, UI_NL_STUNNED, UI_NL_REVIVED,
-       UI_NL_TRACK, UI_NL_KINDS };
+       UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_KINDS };
 typedef struct {
 	uint32_t utc;		// UTC seconds, 0: no clock then
 	uint32_t id;		// the other radio, 0 none
@@ -249,6 +249,10 @@ typedef struct {
 uint8_t ui_svc_net_track_mins(void);
 uint8_t ui_svc_net_track_set(uint8_t mins);
 bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t);
+// The area (otar.md 53.1): around this radio's position now, km (0: none), outside it a member's net keys erased
+// (zero) or only said; UI_NET_NO_FIX without a position
+uint8_t ui_svc_net_fence_set(uint16_t km, bool zero);
+void ui_svc_net_fence_view(uint16_t *km, bool *zero);
 // Intruder alert (otar.md 49): why a call on the net was said
 enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);
@@ -318,7 +322,8 @@ void ui_svc_net_member_added(uint32_t id);
 uint8_t ui_svc_net_locate(const radio_view_t *v, uint32_t id);
 // ... and what member id answered, as its member screen shows it: where it is, no fix, refused (its Share location
 // off), or no answer after the tries (off, out of range, under radio silence, or a radio from before LOCATE)
-enum { UI_LOC_NONE, UI_LOC_ASKING, UI_LOC_GOT, UI_LOC_NO_FIX, UI_LOC_REFUSED, UI_LOC_NO_ANSWER };
+enum { UI_LOC_NONE, UI_LOC_ASKING, UI_LOC_GOT, UI_LOC_NO_FIX, UI_LOC_REFUSED, UI_LOC_NO_ANSWER,
+       UI_LOC_OUTSIDE };	// OUTSIDE: tracking's, a member outside its area (otar.md 53.1)
 typedef struct {
 	uint8_t state;		// UI_LOC_*
 	int32_t lat, lon;	// GOT: 1e-7 degree
@@ -529,12 +534,14 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 //	for an update; else id the import's status (zone_import_status_t)
 // UI_EV_NET_ZONE_SENT: a net control's zone run ended (47.4): name the zone, index the members that have it, id the
 //	members sent to, ms those owed it
+// UI_EV_NET_FENCE: the area (otar.md 53.1): index 1 outside it, 2 back inside. On a net control name is the member;
+//	on the member name is empty and ok says its net keys were erased
 // UI_EV_NET_INTRUDER: intruder alert (otar.md 49), on a net control: a call to the net's talkgroup on its channel from
 //	id, not on the roster, revoked or in the clear (index, UI_NET_IW_*); name = its name or DMR ID
 // UI_EV_NET_TP: two-person rule (otar.md 51), the asker: index UI_TP_* (AGREED: ok); id, name the other net control
 // UI_EV_NET_TP_ASK: ... a net control (id) asks this one to agree to action index (OTAR_TP_*) on name (or the net)
 #define UI_EV_FORK \
 	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
-	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK,
+	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE,
 
 #endif

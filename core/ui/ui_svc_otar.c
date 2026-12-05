@@ -63,6 +63,9 @@ static void trk_position(const radio_view_t *v, const uint8_t *msg, int len, uin
 			 uint32_t now);
 static void trk_hello(uint32_t id, uint32_t now);
 static void trk_forget(void);
+static void on_fence(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+		     uint32_t now);	// the area (otar.md 53.1)
+static void fen_look(const radio_view_t *v, uint32_t now);
 static struct {
 	bool due;		// a stun answered, applied with the silence once its ACK has gone (on_silence)
 	bool boot;		// the settings looked at since the start (stun_tick)
@@ -4933,6 +4936,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				tp_on_consent(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_TRACK && !group && src != v->dmr.own_id && n.rank == 0)
 				on_track(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_FENCE && !group && src != v->dmr.own_id && n.rank == 0)
+				on_fence(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_ROSTER && !group)
 				on_roster(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_INVENTORY && !group && src != v->dmr.own_id)

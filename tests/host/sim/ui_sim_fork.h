@@ -575,12 +575,15 @@ bool ui_svc_net_stunned(void) { return false; }
 // Position tracking (otar.md 53): three members, one each way
 uint8_t ui_svc_net_track_mins(void) { return 15; }
 uint8_t ui_svc_net_track_set(uint8_t mins) { (void)mins; return UI_NET_OK; }
+void ui_svc_net_fence_view(uint16_t *km, bool *zero) { *km = 25; *zero = true; }
+uint8_t ui_svc_net_fence_set(uint16_t km, bool zero) { (void)km; (void)zero; return UI_NET_OK; }
 bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t)
 {
 	static const ui_trk_view_t sim[] = {
 		{ 4674719u, UI_LOC_GOT, 0, 0, 125u, true, 12500u, 45u },
 		{ 4675810u, UI_LOC_NO_FIX, 0, 0, 3600u, false, 0, 0 },
 		{ 4674131u, UI_LOC_REFUSED, 0, 0, 30u, false, 0, 0 },
+		{ 4678512u, UI_LOC_OUTSIDE, 0, 0, 65u, true, 26300u, 270u },
 	};
 	if (i >= sizeof sim / sizeof sim[0])
 		return false;

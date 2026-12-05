@@ -150,6 +150,36 @@ msgid ": Net screen"
 msgstr ""
 
 #: core/ui/ui_app_events_net.h
+msgctxt "FEN_BACK"
+msgid " back in the area"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "FEN_LEFT"
+msgid " left the area"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "FEN_ME_BACK"
+msgid "Back in the area"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "FEN_ME_OUT"
+msgid "Outside the area"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "FEN_ERASED"
+msgid "Net keys erased. Ask your NC"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "FEN_TOLD"
+msgid "Your net control is told"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
 msgctxt "NET_IW_REVOKED"
 msgid "Revoked radio on net"
 msgstr ""
@@ -2575,6 +2605,21 @@ msgid "Tracking set"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NL_FENCE"
+msgid "Area set"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_OUTSIDE"
+msgid "Outside "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_INSIDE"
+msgid "Back in "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NL_SILENCE_ON"
 msgid "Silenced "
 msgstr ""
@@ -2625,18 +2670,53 @@ msgid " min"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "FEN_ROW"
+msgid "Area"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "FEN_ROW_OUT"
+msgid "Outside it"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "FEN_ZERO"
+msgid "Zeroize"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "FEN_ALERT"
+msgid "Alert"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "FEN_KM"
+msgid " km here"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "FEN_OUT_TAG"
+msgid "OUT "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "TRK_TELLING"
 msgid "Telling every member"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
-msgctxt "TRK_OFF"
-msgid "Tracking off: telling them"
+msgctxt "FEN_WHY_FIX"
+msgid "No position here: GPS needed"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "TRK_WHY_NOT_NC"
 msgid "Net controls only"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "TRK_OFF"
+msgid "Tracking off: telling them"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
