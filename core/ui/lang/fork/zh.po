@@ -2256,7 +2256,7 @@ msgstr "一个电台"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NZ_ROW_CLEAR"
-msgid "A contact or ID (clear)"
+msgid "Any radio (clear)"
 msgstr "联系人或ID（明文）"
 
 #: core/ui/ui_menus_net.c

@@ -2254,7 +2254,7 @@ msgstr "Un membre"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NZ_ROW_CLEAR"
-msgid "A contact or ID (clear)"
+msgid "Any radio (clear)"
 msgstr "Un contact ou ID (en clair)"
 
 #: core/ui/ui_menus_net.c

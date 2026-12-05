@@ -2185,7 +2185,7 @@ static const ui_scr_def_t net_members_screen = {
 };
 
 #if CONFIG_ZONE_SHARE
-// Share zone to... on a radio in a net (otar.md 47.1): Every member, One member (the roster), or A contact or ID, in
+// Share zone to... on a radio in a net (otar.md 47.1): Every member, One member (the roster), or Any radio, in
 // the clear as before (zone sharing's Share To). A net control's go sealed under each member's pair keys and are taken
 // without asking; a member's under the net's key, offered to whoever gets it
 enum { NZ_ALL, NZ_ONE, NZ_CLEAR, NZ_ROWS };
@@ -2235,7 +2235,7 @@ static uint16_t nzt_count(void) { return NZ_ROWS; }
 static void nzt_item(uint16_t i, ui_item_t *it)
 {
 	str_copy(it->label, sizeof it->label, i == NZ_ALL ? TR(NZ_ROW_ALL, "Every member") :
-		 i == NZ_ONE ? TR(NZ_ROW_ONE, "One member") : TR(NZ_ROW_CLEAR, "A contact or ID (clear)"));
+		 i == NZ_ONE ? TR(NZ_ROW_ONE, "One member") : TR(NZ_ROW_CLEAR, "Any radio (clear)"));
 	item_num(it, (uint16_t)(i + 1u));
 }
 

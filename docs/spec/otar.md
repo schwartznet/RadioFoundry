@@ -2461,7 +2461,7 @@ The screens, every way in (`uiFlowTest` flows `O send a zone ...`):
 
 | Where | What |
 |---|---|
-| A zone's **Share zone to...** (Zone options, or Share), on a radio in a net and not removed | **Send to the net** first: 1 Every member, 2 One member (the roster: DMR ID and rank), 3 A contact or ID (clear), which goes on to zone sharing's Share To as before |
+| A zone's **Share zone to...** (Zone options, or Share), on a radio in a net and not removed | **Send to the net** first: 1 Every member, 2 One member (the roster: DMR ID and rank), 3 Any radio (clear), which goes on to zone sharing's Share To as before |
 | Tools > Keys > Net > **Send a zone** (every radio in a net, before Leave the net) | the zones, then Send to the net |
 | Net > Roster > a member > **Send a zone** (a net control; the member's last row, 9) | the zones; OK sends to that member alone |
 | The Net screen's body, while a net control's run goes | "Sending zone OPS: 1 of 3" (members done of those it goes to) |
@@ -2646,8 +2646,21 @@ Mutation check: 20 rules, each line taken out in turn; every one is caught by a 
 were each taken out in turn as well, and each is caught by `test_net_zone_review`; a ZONE accepted without its MAC is
 caught by the fuzz test too.
 
-Bench: not run yet (2026-12-04): the four bench radios were reserved by the key expiry test until 4:22 PM CST. The
-image is `rfoundry_dm32_codec_all_netzone_8b15274d4.bin` (key expiry and this, local branch bench/net-zone-xp).
+Bench, 2026-12-04, four DM-32 handhelds on net 0E95 (net control 1 4678512; members 4674719, 4674131, 4675810;
+a fourth roster member off the bench), all on `rfoundry_dm32_codec_all_netzone_d8b85600b.bin` (all of feat/otar to
+c4f7a39ac and this, local branch bench/net-zone-xp), keyset 40 / key 116 at the start:
+
+- **Every member.** A new zone of 3 channels, sent from the net control: "3 of 4" in about 20 s; each member showed
+  it with the same 3 channels, nothing asked. The member off the bench was tried three times and the run ended.
+- **Changed and sent again** (a channel added, then sent while the hourly rekey's changeover was pending): each
+  member's zone of that name went to 4 channels, no second copy. Then a channel taken out: the members took the
+  3-channel zone (the whole zone replaces theirs).
+- **Catch-up.** One member moved off the net channel ("Off the net channel" shown) missed the 3-channel send; back
+  on the channel and restarted, it had the 3-channel zone within a minute of its HELLO, nothing pressed.
+- **A member's send.** A member's 1-channel zone to the net: the net control and both other members were offered it
+  ("Zone from 4674719"), nothing taken until a user chose; Import took it (with zone sharing's own note that its P25
+  trunked channel has no system there), Reject left nothing.
+- The rekey's changeover to keyset 41 / key 117 went through on all four during the test.
 
 ## 48. GPS net time: a member's wrong clock set right (as built, 2026-12-04)
 
