@@ -2202,7 +2202,7 @@ The screens, every way in (`uiFlowTest` flows `O send a zone ...`):
 
 | Where | What |
 |---|---|
-| A zone's **Share zone to...** (Zone options, or Share), on a radio in a net and not removed | **Send to the net** first: 1 Every member, 2 One member (the roster: DMR ID and rank), 3 A contact or ID (clear), which goes on to zone sharing's Share To as before |
+| A zone's **Share zone to...** (Zone options, or Share), on a radio in a net and not removed | **Send to the net** first: 1 Every member, 2 One member (the roster: DMR ID and rank), 3 Any radio (clear), which goes on to zone sharing's Share To as before |
 | Tools > Keys > Net > **Send a zone** (every radio in a net, before Leave the net) | the zones, then Send to the net |
 | Net > Roster > a member > **Send a zone** (a net control; the member's last row, 9) | the zones; OK sends to that member alone |
 | The Net screen's body, while a net control's run goes | "Sending zone OPS: 1 of 3" (members done of those it goes to) |
