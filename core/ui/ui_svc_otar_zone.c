@@ -23,7 +23,10 @@
 #define NZ_SEEN		4u	// group ZONEs taken lately (sender, number): the same one again is dropped
 // The owed list (otar.md 47.4), a fork codeplug record: [0] entries, [1] the next name slot to reuse, [2..] NZ_ZONES
 // names of CODEPLUG_NAME_LEN octets (empty: free), then the entries: a member's DMR ID (3) and a bit per name slot
-#define NZ_KEY		0x7E00u
+// The fork codeplug keys: 0x7E00-0x7E3F member names (otar.md 45), 0x7E40-0x7E5F key names, 0x7E60-0x7E64 the secure
+// net's records (otar.md 56.1); this one past them. It was 0x7E00, member name slot 0: moved by nz_migrate
+#define NZ_KEY		0x7E65u
+#define NZ_KEY_OLD	0x7E00u
 #define NZ_ZONES	4u
 #define NZ_NAMES	2u
 #define NZ_ENT		(NZ_NAMES + NZ_ZONES * CODEPLUG_NAME_LEN)
@@ -48,6 +51,7 @@ static struct {
 	volatile uint8_t job_st;
 	volatile bool owe_saving;	// the owed list's save posted, not yet written: read again only after it
 	bool job_quiet;		// the import outlived the net: no answer, no banner
+	bool migrated;		// the owed list looked for at NZ_KEY_OLD since the radio was last out of a net (nz_reap)
 	uint32_t from, num;
 	uint32_t last_from, last_hash;	// the last zone imported: the same again is answered without a write
 	uint8_t rec_sys, own_sys;
@@ -540,8 +544,11 @@ static bool nz_open_group(const radio_view_t *v, uint8_t *buf, int len, const ot
 }
 
 // A ZONE received (otar.md 47.3), from the engine's tick. True: something changed
+static void nz_migrate_job(void *ctx);
 static __attribute__((noinline)) bool nz_rx(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
+	if (!nz.migrated && !storage_job_busy())
+		nz.migrated = storage_job_post(nz_migrate_job, NULL);
 	// The authority's import done: its answer and the banner, then the buffer is free
 	if (nz.job) {
 		if (!nz.job_done)
@@ -666,6 +673,25 @@ static bool nz_busy(void)
 	return nz.on && (nz.waiting || nz.sending);
 }
 
+// Once the radio is in its net, after the start or a join (housekeeping task): an owed list a build before 2026-12-05
+// kept at NZ_KEY_OLD, member name slot 0, moved to NZ_KEY (unless one is there already) and removed there. A name record (at most 13 octets) is left
+// alone: an owed list is never shorter than NZ_ENT
+static void nz_migrate_job(void *ctx)
+{
+	(void)ctx;
+	uint8_t *b = pvPortMalloc(NZ_REC_MAX);
+	if (b == NULL)
+		return;
+	int n = codeplug_kv_get(NZ_KEY_OLD, b, NZ_REC_MAX);
+	if (n >= (int)NZ_ENT && n <= (int)NZ_REC_MAX) {
+		uint8_t none;
+		if (codeplug_kv_get(NZ_KEY, &none, 1) < 0)
+			(void)codeplug_kv_set(NZ_KEY, b, (uint16_t)n);
+		(void)codeplug_kv_remove(NZ_KEY_OLD);
+	}
+	vPortFree(b);
+}
+
 // Leaving or starting a net (the roster cleared, the housekeeping task): no zone is owed to anyone
 static void nz_forget(void)
 {
@@ -705,6 +731,7 @@ static void nz_left(void)
 // Out of the net, each tick: an import that outlived it done, the buffer free
 static void nz_reap(void)
 {
+	nz.migrated = false;	// out of a net: the owed list's old record looked for again once the radio is in one
 	if (nz.job && nz.job_done) {
 		nz.job = false;
 		nz.job_quiet = false;
