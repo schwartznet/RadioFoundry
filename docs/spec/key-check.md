@@ -68,7 +68,7 @@ with `traffic.kcv = "aes"`.
 
 | Where | What |
 |---|---|
-| Settings > Privacy > Key check | Slot 1's KCV, `-` with no key. OK says how to use it. Dimmed until a key type is picked |
+| Settings > Privacy > Key check | Slot 1's KCV, `-` with no key. OK says how to use it. Dimmed until a key type is picked. Only with the radio-wide key (`CONFIG_RADIO_BP`; not on the fork's builds, where Stored keys shows every key's) |
 | Settings > Privacy > Stored keys | Every stored key, one row each: `Privacy 1 8-bit` (the type's short name, 8-bit or 16-bit), a traffic key's name (6) or the system's name and `#` key ID, its KCV as the value. The privacy slots that hold a valid key first, then the traffic keys whose system exists, in the area's order. A key with no KCV in this build shows `-`. OK opens the key's details (6); OK held on a traffic key asks to zeroize it ([otar.md](otar.md) 39). From Tools > Keys > Send a key the same list sends the key on OK ([key-fill.md](key-fill.md) 9) |
 | Key details | The key's check value on its Check row (6) |
 | Codeplug Editor, a system's traffic keys | A Key check column, computed from the row as typed, `-` while a field doesn't parse. Shown when the key itself is hidden |
