@@ -17,6 +17,7 @@
 #define GS_MV_MS	60000u
 #define GS_MV_QUIET_MS	30000u	// no sample this soon after a transmission ended: its load pulled the voltage down
 #define GS_MV_STALE_MS	(3u * GS_MV_MS)	// no trend when the newest sample is older (transmitting all the time)
+#define GS_RX_SELF_MS	5000u	// a reception that ended this recently is the question itself: the one before is said
 
 static struct {
 	// The net control's question
@@ -33,6 +34,8 @@ static struct {
 	// Any radio: the user's last transmission and the last reception (seen going on, 0 none), any transmission
 	// (the radio's own data too: its load is the same), the battery samples
 	uint32_t ptt_at, rx_at, tx_at;
+	uint32_t rx_prev;	// the reception before the last (or the one going on): its last tick, 0 none
+	bool rx_in;		// a reception is going on (gs_track saw RS_RX at its last tick)
 	uint32_t mv_at;		// the newest sample's time
 	uint16_t mv[GS_MV_N];	// oldest first
 	uint8_t mv_n;
@@ -50,8 +53,11 @@ static __attribute__((noinline)) void gs_track(const radio_view_t *v, uint32_t n
 		if (!v->tx_auto && !v->aprs_tx)
 			gs.ptt_at = t;
 	} else if (v->state == RS_RX) {
+		if (!gs.rx_in)
+			gs.rx_prev = gs.rx_at;	// a new reception: the last one's end kept
 		gs.rx_at = t;
 	}
+	gs.rx_in = v->state == RS_RX;
 	if (v->battery_mv == 0 || v->state == RS_TX || (gs.mv_n != 0 && (uint32_t)(now - gs.mv_at) < GS_MV_MS) ||
 	    (gs.tx_at != 0 && (uint32_t)(now - gs.tx_at) < GS_MV_QUIET_MS))
 		return;
@@ -86,7 +92,9 @@ static __attribute__((noinline)) void gs_fill(const radio_view_t *v, otar_msg_t 
 		s.flags |= OTAR_STS_TREND;
 	}
 	s.ptt_s = gs_since(gs.ptt_at, now);
-	s.rx_s = gs_since(gs.rx_at, now);
+	// The question was a reception too, just ended (found on the bench, 2026-12-05: "Last heard 0s ago" every time):
+	// the reception before it is said
+	s.rx_s = gs_since(gs.rx_at != 0 && (uint32_t)(now - gs.rx_at) < GS_RX_SELF_MS ? gs.rx_prev : gs.rx_at, now);
 	// The request as heard: its data burst's level, else the receiver's now
 	int16_t r = v->dmr.rssi_dbm != 0 ? v->dmr.rssi_dbm : v->rssi_dbm;
 	s.rssi_dbm = (int8_t)(r < -127 ? -127 : r > 0 ? 0 : r);

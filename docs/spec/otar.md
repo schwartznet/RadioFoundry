@@ -2992,7 +2992,7 @@ the question's message number (echo, 4 octets), then 30 octets, all encrypted (7
 | 3 | percent | 0-100, 0xFF not known. Over 100 otherwise: the STATUS is refused whole |
 | 4 | trend | the battery's change over the last 5 minutes, signed, 10 mV steps (57.2) |
 | 5-8 | last PTT | seconds since the user last transmitted; 0xFFFFFFFF not since the radio was switched on. The radio's own data (an ACK, a beacon, this answer) doesn't count |
-| 9-12 | last heard | seconds since the radio last received (squelch open or a call played) |
+| 9-12 | last heard | seconds since the radio last received (squelch open or a call played). The question is a reception too: one that ended under 5 s ago is taken for it, and the reception before it is said (found on the bench, 2026-12-05) |
 | 13 | signal | the question as heard, dBm (signed); 0 not known |
 | 14-17 | on for | seconds since the radio was switched on |
 | 18-21 | build | the commit's first 8 hex digits as a number; 0 not known |
@@ -3062,3 +3062,14 @@ message number" path, revoked not asked. Mutation-checked: 12 of 13 changes to t
 doesn't, the member's net number check, can't be told apart (the dispatch drops another net's message first).
 `uiFlowTest`: the row, asking, the answer, each row, a rising and a falling battery, no answer, Still asking, OK asks
 again, Back. `uiSim --layout`: the screen answered, scrolled to its end, and asking, on every display.
+
+### 57.6 Bench (2026-12-05, 4:17-4:20 PM CST)
+
+All four bench radios on bench/status-securenet 52a6e5d2f (secure-net plus this). Net control COM60 (4678512) asked
+AHT (COM64, 4674719), 4674131 (COM68) and TAG 2 (COM56, 4675810): each answered in about 4 s on the first try.
+Battery 8.31, 8.39 and 8.44 V at 100% (the radios' own debug link read 8,309, 8,399 and 8,452 mV), "Charging?" can't
+tell (all on chargers, full), keyset 59 / key 136 on all as the debug link said, clock GPS, GPS fix now, Allow locating
+and wiping On, build 52a6e5d2, Last PTT "not since on" (no PTT in 8 hours). Signal -41 dBm on all three (the radios
+are a few feet apart; idle noise reads about -100 dBm). Found: "Last heard 0s ago" on all three, the question itself;
+fixed as above, not yet on air. Not seen on air: "no answer" from an older build (all four run this one; host test),
+the rise of a battery on a charger from below full, the 10 s limit.

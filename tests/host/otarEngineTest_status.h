@@ -113,6 +113,10 @@ static void test_status_member(void)
 	fake_fix = true;
 	fake_ms = now_ms - 30000u;
 	out_n = 0;
+	// The question's own burst is a reception too: not the one said (found on the bench: "Last heard 0s ago")
+	view.state = RS_RX;
+	run(300);
+	view.state = RS_IDLE;
 	int n1 = status_q_msg(&m, buf);
 	deliver(PEER_ID, ENGINE_ID, false, buf, n1);
 	run(1000);
