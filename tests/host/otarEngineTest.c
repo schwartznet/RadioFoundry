@@ -151,6 +151,7 @@ static int kv_n;
 static uint8_t kv_ser;
 uint8_t codeplug_kv_serial(void) { return kv_ser; }
 static int kv_walks;	// walks of the area begun (each reads it whole on a radio)
+static long kv_reads;	// entries read from the area, each a flash read on a radio
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 {
 	kv_walks++;
@@ -162,6 +163,7 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 {
 	while (c->at < kv_n) {
 		int i = c->at++;
+		kv_reads++;
 		if (kv[i].key < c->lo || kv[i].key > c->hi)
 			continue;
 		*key = kv[i].key;
@@ -4885,6 +4887,75 @@ static void restart(void)
 	view.dmr.key_missed = 0;
 }
 
+// A full roster (OTAR_ROSTER_MAX entries): each pass over it reads the roster once. Until 2026-12-05 Check all
+// members' start and a rekey run's start read it a member (or two) at a time, and the roster run an entry at a time,
+// each read a walk of the whole codeplug area: on a radio, flash reads that grow with the square of the roster
+static void roster_walks_keys(void)
+{
+	otar_start(&keys, 0, 77);
+	tek[77].used = true;
+	keys.ks_active = 4;
+}
+static void test_roster_walks(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	uint8_t pub[32];
+	uint32_t last = 0;
+	for (unsigned k = 2; k < OTAR_ROSTER_MAX; k++) {
+		for (int i = 0; i < 32; i++)
+			pub[i] = (uint8_t)(k * 3u + (unsigned)i);
+		last = 4691000u + k;
+		roster_add(last, 0, pub);
+	}
+	uint16_t total = 0;
+	CHECK(otar_roster_window(0, NULL, 0, &total) == 0 && total == OTAR_ROSTER_MAX);
+	roster_walks_keys();
+	run(3000);
+
+	// Check all members: every member but this radio, from one walk
+	kv_walks = 0;
+	kv_reads = 0;
+	CHECK(ui_svc_net_rollcall(v_now()) == UI_NET_OK);
+	ui_rc_view_t cv;
+	ui_svc_net_rollcall_view(&cv);
+	CHECK(cv.members == OTAR_ROSTER_MAX - 1u);
+	printf("roster walks: roll call start %d walks, %ld reads\n", kv_walks, kv_reads);
+	CHECK(kv_walks == 1);
+
+	// A rekey run: the same
+	restart();
+	roster_walks_keys();
+	run(3000);
+	kv_walks = 0;
+	kv_reads = 0;
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK);
+	ui_rekey_view_t rv;
+	ui_svc_net_rekey_view(&rv);
+	CHECK(rv.on && rv.members == OTAR_ROSTER_MAX - 1u);
+	printf("roster walks: rekey start %d walks, %ld reads\n", kv_walks, kv_reads);
+	CHECK(kv_walks <= 4);
+
+	// The roster run for the last entry (Send roster for a member just added): this radio's own place and the
+	// entries before the last looked past in a walk each, the first ROSTER out on the first tick
+	restart();
+	roster_walks_keys();
+	run(3000);
+	out_n = 0;
+	kv_walks = 0;
+	kv_reads = 0;
+	CHECK(ui_svc_net_roster_send(last) == UI_NET_OK);
+	int ticks = 0;
+	while (raw_to(PEER_ID, OTAR_ROSTER) == 0 && ticks < 200) {
+		run(100);
+		ticks++;
+	}
+	printf("roster walks: first ROSTER after %d ticks, %d walks, %ld reads\n", ticks, kv_walks, kv_reads);
+	CHECK(raw_to(PEER_ID, OTAR_ROSTER) == 1 && ticks <= 2);
+	CHECK(kv_walks <= 12);
+}
+
 // A net control restarted during a rekey run takes the run up again (otar.md 9)
 static void test_restart_nc(void)
 {
@@ -9361,6 +9432,7 @@ int main(void)
 	test_takeover_roster();
 	test_join_run_skips_revoked();
 	test_view_walks();
+	test_roster_walks();
 	test_new_net_keys();
 	test_zeroize_member();
 	test_zeroize_nc();

@@ -1068,7 +1068,7 @@ static void run_mark(bool on, uint8_t kid, uint32_t now)
 #define ZZ_AGAIN_MS	2500u	// ... and its second copy this long after the first (a repeater's hang time between)
 #define OOS_GAP_MS	300000u	// a member says "old message number" to one net control at most this often (7.6)
 #define MSGNUM_SKIP_MAX	65536u	// a net control skips its numbers past a member's at most this far (oos_got)
-#define ROS_SCAN	4u	// roster pairs looked at per tick
+#define ROS_SCAN	4u	// roster members looked at per tick (and entries whose name is looked up, ros_find)
 #define SCHED_LOOK_MS	10000u	// the rekey schedule is looked at this often
 #define SH_GAP_MS	60000u	// SAYHELLO: one member asked a minute, round the roster; a member answers one a minute
 #define ROS_RETRY_MS	20000u	// a member that answered ROSTER: its REKEY again this long after the take over's entry went
@@ -3535,6 +3535,38 @@ static void ros_fail(uint32_t dst)
 		owed_note(dst, true);
 }
 
+// ros_step's search: the first entry from index at on that member d wants, from one walk of the roster. Until
+// 2026-12-05 each entry looked at was a walk of its own, each walk reading the whole codeplug area: a one-entry run on
+// a full roster looked at 64 entries per member, a few thousand walks before its last ROSTER went
+typedef struct {
+	const otar_member_t *d;
+	otar_member_t *e;	// the entry found
+	uint32_t own;
+	uint16_t at, i;		// the first index looked at; the next index walked
+	uint8_t names;		// name lookups left (a names-only run looks one up per entry)
+	bool hit, out;		// found; stopped at the lookups' limit
+} ros_find_t;
+
+static bool ros_find_scan(const otar_member_t *m, void *ctx)
+{
+	ros_find_t *f = ctx;
+	if (f->i < f->at) {
+		f->i++;
+		return true;
+	}
+	if (eng.ros.names_to != 0 && f->d->id == eng.ros.names_to && f->names-- == 0) {
+		f->out = true;	// the next tick goes on from f->i
+		return false;
+	}
+	if (ros_wanted(f->d, m, f->own)) {
+		*f->e = *m;
+		f->hit = true;
+		return false;
+	}
+	f->i++;
+	return true;
+}
+
 // The net control's roster run: the next wanted pair, its ROSTER out, then its ACK (on_member) or a try again
 static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
@@ -3583,6 +3615,16 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		}
 		if (eng.ros.chan_only && eng.ros.ent_i < total)
 			eng.ros.ent_i = total;		// the net's channel alone
+		if (eng.ros.ent_i < total) {
+			// The next entry it wants, from one walk: none left, the entries are done for this member
+			ros_find_t f = { .d = d, .e = e, .own = v->dmr.own_id, .at = eng.ros.ent_i, .names = ROS_SCAN };
+			(void)otar_roster_each(ros_find_scan, &f);
+			eng.ros.ent_i = f.hit || f.out ? f.i : total;
+			if (f.out)
+				return false;
+			if (f.hit && f.i >= total)
+				total = (uint16_t)(f.i + 1u);	// an entry stored between the two walks: still an entry
+		}
 		// After the entries, the net's channel (7.8): entry position total. Its ACK, as an entry's, moves past it
 		bool chan = eng.ros.ent_i == total && ros_chan_wanted(d, v->dmr.own_id);
 		if (eng.ros.ent_i >= total && !chan) {
@@ -3607,10 +3649,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 			eng.ros.ack_by = now + ACK_WAIT_MS;
 			return true;
 		}
-		if (otar_roster_window(eng.ros.ent_i, e, 1, &total) != 1 || !ros_wanted(d, e, v->dmr.own_id)) {
-			eng.ros.ent_i++;
-			continue;
-		}
+		// e: the entry at ent_i, found wanted above
 		if (!pair_fresh(d->id)) {
 			eng.pair_ok = pair_keys(v->dmr.own_id, d->id, n->net_id, eng.ukek, eng.kmac);
 			eng.pair_id = d->id;
@@ -5275,19 +5314,26 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 
 // Every member a run sends to: the roster but this radio and the revoked
 // Each due from now: the clock wraps, and a due of 0 reads as far in the future once the radio has been on 24.8 days
+// From one walk of the roster: until 2026-12-05 a walk per two members, 32 on a full roster at each rekey
+typedef struct {
+	rekey_t *rk;
+	uint32_t own, now;
+} rk_fill_t;
+
+static bool rk_fill_one(const otar_member_t *m, void *ctx)
+{
+	rk_fill_t *f = ctx;
+	if (m->id != f->own && !(m->flags & OTAR_M_REVOKED))
+		f->rk->m[f->rk->n++] = (rk_member_t){ .id = m->id, .state = UI_RK_WAIT, .due = f->now };
+	return f->rk->n < OTAR_ROSTER_MAX - 1u;
+}
+
 static void rk_fill(rekey_t *rk, uint32_t own, uint32_t now)
 {
-	uint16_t total = 0, first = 0;
-	otar_member_t page[2];
-	do {
-		uint16_t got = otar_roster_window(first, page, 2, &total);
-		for (uint16_t i = 0; i < got; i++)
-			if (page[i].id != own && !(page[i].flags & OTAR_M_REVOKED) && rk->n < OTAR_ROSTER_MAX - 1u)
-				rk->m[rk->n++] = (rk_member_t){ .id = page[i].id, .state = UI_RK_WAIT, .due = now };
-		first = (uint16_t)(first + got);
-		if (got == 0)
-			break;
-	} while (first < total);
+	if (rk->n >= OTAR_ROSTER_MAX - 1u)
+		return;
+	rk_fill_t f = { rk, own, now };
+	(void)otar_roster_each(rk_fill_one, &f);
 }
 
 // A net control after a restart (otar.md 7.9): the cancel run of its withdrawn keyset (otar_cut) taken up again while
@@ -6398,6 +6444,19 @@ uint8_t ui_svc_net_inventory(const radio_view_t *v, uint32_t id)
 	return UI_NET_OK;
 }
 
+typedef struct {
+	rollcall_t *rc;
+	uint32_t own;
+} rc_fill_t;
+
+static bool rc_fill(const otar_member_t *m, void *ctx)
+{
+	rc_fill_t *f = ctx;
+	if (m->id != f->own && !(m->flags & OTAR_M_REVOKED))
+		f->rc->m[f->rc->n++] = (rc_member_t){ .id = m->id, .state = UI_RC_WAIT };
+	return f->rc->n < OTAR_ROSTER_MAX - 1u;
+}
+
 uint8_t ui_svc_net_rollcall(const radio_view_t *v)
 {
 	if (own_rank() == 0)
@@ -6411,12 +6470,9 @@ uint8_t ui_svc_net_rollcall(const radio_view_t *v)
 		return UI_NET_BUSY;
 	memset(rc, 0, sizeof *rc);
 	rc->cur = 0xFF;
-	// Every member but this radio and the revoked, in roster order
-	otar_member_t m;
-	uint16_t total = 0;
-	for (uint16_t i = 0; otar_roster_window(i, &m, 1, &total) == 1 && rc->n < OTAR_ROSTER_MAX - 1u; i++)
-		if (m.id != v->dmr.own_id && !(m.flags & OTAR_M_REVOKED))
-			rc->m[rc->n++] = (rc_member_t){ .id = m.id, .state = UI_RC_WAIT };
+	// Every member but this radio and the revoked, in roster order, from one walk (until 2026-12-05 a walk per member)
+	rc_fill_t f = { rc, v->dmr.own_id };
+	(void)otar_roster_each(rc_fill, &f);
 	if (rc->n == 0) {
 		vPortFree(rc);
 		eng.rc = NULL;
