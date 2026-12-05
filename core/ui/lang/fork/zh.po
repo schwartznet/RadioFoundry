@@ -1890,6 +1890,11 @@ msgid "Silent revoke"
 msgstr "静默撤销"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_STUN"
+msgid "Stun"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_EXPIRY"
 msgid "Key expiry"
 msgstr "密钥过期"
@@ -1983,6 +1988,11 @@ msgstr "撤销？无法恢复。失联请先清除密钥"
 msgctxt "NM_ASK_SREVOKE"
 msgid "Silent revoke for good? It isn't told"
 msgstr "静默撤销？对方不会收到。无法撤消"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_STUN"
+msgid "Stun it? Dark and silent until revived"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_WIPE_ALL"
@@ -2158,6 +2168,16 @@ msgstr "已允许：请求时发送密钥"
 msgctxt "NM_NOT_HELD"
 msgid "Not held"
 msgstr "未暂停"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_STUN_SENT"
+msgid "Stun sent"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REVIVE_SENT"
+msgid "Revive sent"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_SR_SENT"
@@ -2525,8 +2545,33 @@ msgid "I refused "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NL_UNSTUN"
+msgid "Revive "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STUNNED"
+msgid "Stunned"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_REVIVED"
+msgid "Revived"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NL_SILENCE_ON"
 msgid "Silenced "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STUN"
+msgid "Stun "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STUNNED_BY"
+msgid "Stunned by "
 msgstr ""
 
 #: core/ui/ui_menus_net.c

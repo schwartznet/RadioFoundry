@@ -8208,6 +8208,9 @@ static void settings_to_radio(const settings_t *st, radio_settings_t *s)
 	s->bcl = st->rs_bcl;
 	s->roger_beep = (st->rs_flags & SETTINGS_RS_ROGER_BEEP) != 0;
 	s->tx_inhibit = (st->rs_flags & SETTINGS_RS_TX_INHIBIT) != 0;
+#if CONFIG_OTAR
+	s->tx_inhibit = s->tx_inhibit || (st->otar_sil & SETTINGS_OSIL_STUN) != 0;	// stunned by a net control (otar.md 52)
+#endif
 	s->silence = CONFIG_RADIO_SILENCE && (st->rs_flags & SETTINGS_RS_SILENCE) != 0;
 	s->scan_priority = (st->rs_flags & SETTINGS_RS_SCAN_PRIORITY) != 0;
 	s->scan_beep = (st->rs_flags & SETTINGS_RS_SCAN_BEEP) != 0;

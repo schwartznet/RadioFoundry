@@ -361,3 +361,70 @@ static void test_two_person(void)
 	run(500);
 	CHECK(!ui_svc_net_tp_question(&q));
 }
+
+// Stun (otar.md 52): a member stunned by its net control answers STUNNED, then goes silent, muted (the volume held at
+// 0) and stunned (kept in the settings), and its transmissions are refused (a reload of the radio's settings); a
+// revive (SILENCE off) gives everything back and answers SPEAKING. The net control sends on 2, and STUNNED counts as on
+static void test_stun(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(1000);
+	CHECK(!ui_svc_net_stunned());
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_SIL_STUN;
+	out_n = 0;
+	int rl = reloads;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SILENCE, &m, buf));
+	run(500);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STUNNED);
+	run(8000);
+	CHECK(ui_svc_net_stunned() && radio_silent() && vol_override == 0 && reloads > rl);
+	// Revived
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = 0;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SILENCE, &m, buf));
+	run(500);
+	CHECK(!ui_svc_net_stunned() && !radio_silent() && vol_override == -1);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_SPEAKING);
+	// A stun from a member, or a net control not above: refused, nothing changes
+	setup(2);
+	roster_add(PEER_ID, 3, peer_pub);
+	run(1000);
+	memset(&m, 0, sizeof m);
+	m.rank = 3;
+	m.on = OTAR_SIL_STUN;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SILENCE, &m, buf));
+	run(9000);
+	CHECK(!ui_svc_net_stunned());
+	if (radio_silent())
+		radio_silence_set(false);
+
+	// The net control: Stun sends on 2; STUNNED is on; revive sends 0
+	setup(1);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(1000);
+	out_n = 0;
+	CHECK(ui_svc_net_stun(v_now(), PEER_ID, true) == UI_NET_OK);
+	run(3000);
+	CHECK(last_out(&r) && r.type == OTAR_SILENCE && r.on == OTAR_SIL_STUN);
+	memset(&m, 0, sizeof m);
+	m.rank = 0;
+	m.result = OTAR_ACK_STUNNED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	bool on = false;
+	CHECK(ui_svc_net_stun_state(PEER_ID, &on) == UI_SIL_ON && on);
+	out_n = 0;
+	CHECK(ui_svc_net_stun(v_now(), PEER_ID, false) == UI_NET_OK);
+	run(3000);
+	CHECK(last_out(&r) && r.type == OTAR_SILENCE && r.on == 0);
+	run(65000);
+}

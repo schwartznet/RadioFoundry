@@ -206,7 +206,7 @@ void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX]);
 enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_CHANGEOVER, UI_NL_REVOKE, UI_NL_SREVOKE,
        UI_NL_WIPE, UI_NL_WIPE_NET, UI_NL_WIPED, UI_NL_SILENCE, UI_NL_SILENCED, UI_NL_RANK, UI_NL_TAKE_OVER,
        UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_TP_ASK, UI_NL_TP_YES, UI_NL_TP_NO, UI_NL_TP_NONE,
-       UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_KINDS };
+       UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_STUN, UI_NL_STUNNED, UI_NL_REVIVED, UI_NL_KINDS };
 typedef struct {
 	uint32_t utc;		// UTC seconds, 0: no clock then
 	uint32_t id;		// the other radio, 0 none
@@ -229,6 +229,11 @@ typedef struct {
 void ui_svc_net_tp_view(ui_tp_view_t *s);
 bool ui_svc_net_tp_question(ui_tp_view_t *q);
 uint8_t ui_svc_net_tp_answer(const radio_view_t *v, bool yes);
+// Stun and revive (otar.md 52): a net control stuns member id (on) or revives it; its state as a silence's
+// (UI_SIL_*, ON: stunned, OFF: revived). This radio stunned: silent, muted, dark, its keys dead
+uint8_t ui_svc_net_stun(const radio_view_t *v, uint32_t id, bool on);
+uint8_t ui_svc_net_stun_state(uint32_t id, bool *on);
+bool ui_svc_net_stunned(void);
 // Intruder alert (otar.md 49): why a call on the net was said
 enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);

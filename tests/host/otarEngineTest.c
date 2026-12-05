@@ -326,6 +326,10 @@ static void sim_poll(void)
 		sim_drop_prev();	// the overlap is over, or the previous keyset was held from before a restart
 }
 
+static int8_t vol_override = -1;	// stun's mute (otar.md 52)
+void radio_req_volume_override(int8_t step) { vol_override = step; }
+static int reloads;
+void radio_req_reload(void) { reloads++; }
 void radio_req_otar(uint8_t op, uint32_t value)
 {
 	if (req_hold && op != RADIO_OTAR_TIME && op != RADIO_OTAR_GPS_TIME) {
@@ -9336,6 +9340,7 @@ int main(void)
 	test_intruder();
 	test_net_log();
 	test_two_person();
+	test_stun();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

@@ -54,6 +54,12 @@ static void iw_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now);	/
 static void nl_add(uint8_t kind, uint32_t id, uint16_t arg);	// net log (otar.md 50)
 static void nl_tick(const radio_view_t *v, uint32_t now);
 static uint8_t tp_gate(const radio_view_t *v, uint8_t action, uint32_t target);	// two-person rule (otar.md 51)
+static void stun_set(bool on);	// stun (otar.md 52)
+static void stun_tick(void);
+static struct {
+	bool due;		// a stun answered, applied with the silence once its ACK has gone (on_silence)
+	bool boot;		// the settings looked at since the start (stun_tick)
+} stn;
 static bool tp_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);
 static bool tp_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
 static void tp_on_consent(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
@@ -343,7 +349,8 @@ __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t n
 	if (pool_wanted())
 		ui_svc_noise_want(now);
 	bool changed = false;
-	nl_tick(v, now);	// net log (otar.md 50): a changeover seen, entries saved
+	nl_tick(v, now);
+	stun_tick();	// a stun kept over a restart (otar.md 52)	// net log (otar.md 50): a changeover seen, entries saved
 	// A scrub owed from before a restart (OTAR_NET_SCRUB, saved with the zeroed key pair): taken up at the start,
 	// whether or not the radio is in a net. Until 2026-11-29 it was owed in RAM alone, and a power cut during Leave
 	// or after "Removed" left the old key pair in the ring's older records for good
@@ -726,6 +733,7 @@ static struct {
 		uint32_t id;		// the member (0 none)
 		uint8_t state;		// UI_SIL_*
 		bool on;		// what was asked
+		bool stun;		// ... a stun or revive (otar.md 52), not a silence
 		bool send, waiting;
 		uint8_t tries;
 		uint32_t sent_num, ack_by;
@@ -2084,17 +2092,23 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 	bool may = CONFIG_RADIO_SILENCE && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_OFF) == 0u &&
 		   !(n->rank != 0 && nc.rank >= n->rank);
 	bool on = m->on != 0;
-	nl_add(UI_NL_SILENCED, src, (uint16_t)((on ? 1u : 0u) | (may ? 0u : 0x100u)));
+	bool stun = m->on == OTAR_SIL_STUN;	// stun (otar.md 52): silent, muted, dark
+	nl_add(UI_NL_SILENCED, src, (uint16_t)((on ? 1u : 0u) | (may ? 0u : 0x100u) | (stun ? 2u : 0u)));
 	uint8_t result = OTAR_ACK_REFUSED;
 	if (may && on) {
-		result = OTAR_ACK_SILENT;
+		result = stun ? OTAR_ACK_STUNNED : OTAR_ACK_SILENT;
 	} else if (may) {
+		if (ui_svc_net_stunned())
+			stun_set(false);	// revived: its voice back too
 		if (radio_silent() && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_BY_NC) != 0u)
 			sil_set(false);
 		result = OTAR_ACK_SPEAKING;
 	}
-	if (radio_silent())
+	if (radio_silent()) {
+		if (may && stun)
+			stun_set(true);	// already silent: it can't answer, stunned at once
 		return;		// silent (the user's own, or already the net control's): nothing goes out
+	}
 	uint32_t echo = m->msgnum;
 	memset(m, 0, sizeof *m);
 	m->net_id = n->net_id;
@@ -2106,7 +2120,8 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 	if (eng.out_len != 0)
 		return;		// another message waits: the net control asks again
 	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
-	if (result == OTAR_ACK_SILENT) {
+	if (result == OTAR_ACK_SILENT || result == OTAR_ACK_STUNNED) {
+		stn.due = result == OTAR_ACK_STUNNED;
 		eng.sil_due = true;
 		eng.sil_by = now + ZZ_SEND_MS;
 		eng.sil_again = 0;
@@ -2963,7 +2978,7 @@ static __attribute__((noinline)) void sil_send(const radio_view_t *v, const otar
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	m->on = eng.sil.on ? 1u : 0u;
+	m->on = eng.sil.on ? (eng.sil.stun ? OTAR_SIL_STUN : 1u) : 0u;
 	otar_addr_t a = { v->dmr.own_id, to };
 	out_set(to, false, otar_silence_build(eng.out, &a, eng.kmac, m));
 	eng.sil.sent_num = m->msgnum;
@@ -3066,11 +3081,12 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	// The answer may be to an earlier try, and come after the last try's wait: a radio that went silent answers no
 	// later try (found through a repeater: "no answer", though it had gone silent)
 	if (m.type == OTAR_ACK && src == eng.sil.id && eng.sil.id != 0 &&
-	    (eng.sil.waiting || (sil_late(now) && (m.result == OTAR_ACK_SILENT || m.result == OTAR_ACK_SPEAKING))) &&
+	    (eng.sil.waiting || (sil_late(now) && (m.result == OTAR_ACK_SILENT || m.result == OTAR_ACK_SPEAKING ||
+						   m.result == OTAR_ACK_STUNNED))) &&
 	    sil_num(m.echo)) {
 		eng.sil.waiting = false;
-		eng.sil.state = m.result == OTAR_ACK_SILENT ? UI_SIL_ON : m.result == OTAR_ACK_SPEAKING ? UI_SIL_OFF :
-				UI_SIL_REFUSED;
+		eng.sil.state = m.result == OTAR_ACK_SILENT || m.result == OTAR_ACK_STUNNED ? UI_SIL_ON :
+				m.result == OTAR_ACK_SPEAKING ? UI_SIL_OFF : UI_SIL_REFUSED;
 		return;
 	}
 	// A silent revoke's REKEY: stored (or held), then the member revoked; refused: another key ID, another try
@@ -5073,6 +5089,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.sil_again = 0;
 		crypto_wipe(eng.sil_ack, sizeof eng.sil_ack);
 		sil_set(true);
+		if (stn.due)
+			stun_set(true);	// otar.md 52
+		stn.due = false;
 		changed = true;
 	} else if (!eng.sil_due && !radio_silent() && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_BY_NC) != 0u) {
 		settings_t *st = settings_begin();
@@ -6371,5 +6390,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_watch.c"	// intruder alert (otar.md 49)
 #include "ui_svc_otar_log.c"	// net log (otar.md 50)
 #include "ui_svc_otar_tp.c"	// two-person rule (otar.md 51)
+#include "ui_svc_otar_stun.c"	// stun and revive (otar.md 52)
 #undef UI_SVC_OTAR_PART
 #endif

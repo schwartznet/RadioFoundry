@@ -557,6 +557,21 @@ uint8_t ui_svc_net_tp_answer(const radio_view_t *v, bool yes)
 	return UI_NET_OK;
 }
 void ui_svc_net_tp_view(ui_tp_view_t *s) { memset(s, 0, sizeof *s); }
+// Stun (otar.md 52): as radio silence in the sim
+uint8_t ui_svc_net_stun(const radio_view_t *v, uint32_t id, bool on)
+{
+	(void)v;
+	(void)id;
+	(void)on;
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_stun_state(uint32_t id, bool *on)
+{
+	(void)id;
+	*on = false;
+	return UI_SIL_NONE;
+}
+bool ui_svc_net_stunned(void) { return false; }
 static bool rc_sim_token(const char *arg)
 {
 	for (uint8_t i = 0; i < rc_sim.n; i++) {

@@ -195,7 +195,7 @@ int otar_wipe_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 int otar_silence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SILENCE, m);
-	out[OTAR_HDR] = m->on ? 1u : 0u;
+	out[OTAR_HDR] = m->on > OTAR_SIL_STUN ? 1u : m->on;
 	return seal(out, (int)(OTAR_SILENCE_LEN - OTAR_MAC), a, k_mac);
 }
 
@@ -419,7 +419,7 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		return true;
 	case OTAR_SILENCE:
 		m->on = p[0];
-		return p[0] <= 1u;
+		return p[0] <= OTAR_SIL_STUN;	// 2: stun (otar.md 52)
 	case OTAR_CONSENT:
 		m->on = p[0];
 		m->target = ((uint32_t)p[0 + 1] << 16) | ((uint32_t)p[2] << 8) | p[3];

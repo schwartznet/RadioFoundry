@@ -1888,6 +1888,11 @@ msgid "Silent revoke"
 msgstr "Révocation silencieuse"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_STUN"
+msgid "Stun"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_EXPIRY"
 msgid "Key expiry"
 msgstr "Expiration des clés"
@@ -1981,6 +1986,11 @@ msgstr "Révoquer définitivement ? Perdue : RAZ d'abord"
 msgctxt "NM_ASK_SREVOKE"
 msgid "Silent revoke for good? It isn't told"
 msgstr "Révoquer en silence ? Non avertie. Irréversible"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_STUN"
+msgid "Stun it? Dark and silent until revived"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_WIPE_ALL"
@@ -2156,6 +2166,16 @@ msgstr "Approuvé : il aura la clé en la demandant"
 msgctxt "NM_NOT_HELD"
 msgid "Not held"
 msgstr "Non retenu"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_STUN_SENT"
+msgid "Stun sent"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REVIVE_SENT"
+msgid "Revive sent"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_SR_SENT"
@@ -2523,8 +2543,33 @@ msgid "I refused "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
+msgctxt "NL_UNSTUN"
+msgid "Revive "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STUNNED"
+msgid "Stunned"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_REVIVED"
+msgid "Revived"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NL_SILENCE_ON"
 msgid "Silenced "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STUN"
+msgid "Stun "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_STUNNED_BY"
+msgid "Stunned by "
 msgstr ""
 
 #: core/ui/ui_menus_net.c

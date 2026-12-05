@@ -72,7 +72,7 @@ enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2 };
 enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_FAILED = 3, OTAR_ACK_WRAP = 4,
        OTAR_ACK_NOT_MANAGED = 5, OTAR_ACK_REFUSED = 6, OTAR_ACK_ASKED = 7, OTAR_ACK_WIPED = 8, OTAR_ACK_CURRENT = 9,
        OTAR_ACK_MSGNUM = 10, OTAR_ACK_DROPPED = 11, OTAR_ACK_SILENT = 12, OTAR_ACK_SPEAKING = 13,
-       OTAR_ACK_MOVING = 14, OTAR_ACK_NO_CHANNEL = 15, OTAR_ACK_ROSTER = 16 };
+       OTAR_ACK_MOVING = 14, OTAR_ACK_NO_CHANNEL = 15, OTAR_ACK_ROSTER = 16, OTAR_ACK_STUNNED = 17 };
 // ROSTER: a REKEY's, refused because its sender isn't the net's authority on this radio's roster (10), though it is a
 // net control there: send the roster first (35's open point, 2026-11-30). A build before it answers REFUSED, and a net
 // control before it takes ROSTER as REFUSED (any result but STORED or HELD), so the two still work together
@@ -165,7 +165,9 @@ int otar_roster_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 // ZEROIZE (otar.md 7.5): a net control tells one member to wipe its keys, under the pair's MAC key. WIPE (7.10): the
 // whole radio; the same body
 int otar_wipe_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
-// SILENCE (7.11): a net control turns one member's radio silence on or off, under the pair's MAC key
+// SILENCE (7.11): a net control turns one member's radio silence on or off, under the pair's MAC key; on 2 stuns it
+// (otar.md 52: silent, muted, dark, keys dead), 0 also revives it
+#define OTAR_SIL_STUN	2u
 int otar_silence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // CONSENT (otar.md 51): net control 1 asks a backup net control to agree to an action (on: OTAR_TP_*) on target,
 // under the pair's MAC key. The answer is an ACK: OTAR_ACK_STORED agreed, OTAR_ACK_REFUSED not

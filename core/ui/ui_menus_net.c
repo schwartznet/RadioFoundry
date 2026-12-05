@@ -1413,7 +1413,7 @@ enum {
 #if CONFIG_CHANNEL_EDIT
        NM_NAME,
 #endif
-       NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE,
+       NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_STUN,	// Stun: otar.md 52
 #if CONFIG_OTAR_EXPIRY
        NM_EXPIRY, NM_APPROVE,
 #endif
@@ -1500,7 +1500,7 @@ static void nm_item(uint16_t at, ui_item_t *it)
 					 TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
 					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
 					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
-					 TRN(NM_SREVOKE, "Silent revoke"),
+					 TRN(NM_SREVOKE, "Silent revoke"), TRN(NM_STUN, "Stun"),
 #if CONFIG_OTAR_EXPIRY
 					 TRN(NM_EXPIRY, "Key expiry"), TRN(NM_APPROVE, "Approve keys"),
 #endif
@@ -1525,6 +1525,11 @@ static void nm_item(uint16_t at, ui_item_t *it)
 		// On Remove alone: beside Remove silently it left no room for the label on a 160x128 display ("Remove ...lently");
 		// the body says how it was removed
 		sb_str(&b, TR(NM_REVOKED, "revoked"));
+	} else if (i == NM_STUN) {
+		bool asked;
+		uint8_t st = ui_svc_net_stun_state(id, &asked);
+		sb_str(&b, st == UI_SIL_NO_ANSWER && asked ? TR(NM_SIL_MAYBE, "On?") :
+			   st == UI_SIL_ON || (st == UI_SIL_SENDING && asked) ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 	} else if (i == NM_SILENCE) {
 		// What was asked last: On, Off; "On?" for an on unanswered (it may be silent: OK then sends off)
 		bool asked;
@@ -1641,6 +1646,7 @@ static const char *nm_body(void)
 #endif
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
+			   nm_ask == NM_STUN ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize it? Keys, channels, settings") :
 						   TR(NM_ASK_WIPE, "Zeroize its keys? It leaves the net"));
 		return id_body;
@@ -1803,6 +1809,16 @@ static void nm_do(uint16_t i)
 			 TR(NM_NOT_HELD, "Not held"));
 		break;
 #endif
+	case NM_STUN: {
+		// As Radio silence: an on unanswered is taken as on, OK then revives
+		bool asked;
+		uint8_t st = ui_svc_net_stun_state(id, &asked);
+		bool on = !(st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked));
+		res = ui_svc_net_stun(v, id, on);
+		ui_toast(res == UI_NET_OK ? (on ? TR(NM_STUN_SENT, "Stun sent") : TR(NM_REVIVE_SENT, "Revive sent")) :
+			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
+	}
 	case NM_SREVOKE:
 		res = ui_svc_net_silent_revoke(v, id);
 		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Revoking it silently") :
@@ -1864,7 +1880,7 @@ static void nm_name_open(uint32_t id)
 static void nm_select(uint16_t at, bool hold)
 {
 	(void)hold;
-	uint32_t id;
+	uint32_t id = 0;
 	uint8_t r, f, fp[3];
 	uint16_t i = nm_row(at);
 #if CONFIG_CHANNEL_EDIT
@@ -1933,7 +1949,17 @@ static void nm_select(uint16_t at, bool hold)
 		}
 	}
 #endif
-	else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
+	else if (i == NM_STUN) {
+		// Stun asks first (Hold OK); revive goes at once
+		bool asked;
+		uint8_t st = nm_member(&id, &r, &f, fp) ? ui_svc_net_stun_state(id, &asked) : UI_SIL_NONE;
+		if (st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked)) {
+			nm_do(i);
+		} else if (id != 0) {
+			nm_ask_id = id;
+			nm_ask = NM_STUN;
+		}
+	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
 		if (nm_member(&id, &r, &f, fp)) {
 			nm_ask_id = id;
 			nm_ask = (uint8_t)i;
@@ -2387,7 +2413,8 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_TP_ASK] = TRN(NL_TP_ASK, "Asked "), [UI_NL_TP_YES] = TRN(NL_TP_YES, "Agreed by "),
 		[UI_NL_TP_NO] = TRN(NL_TP_NO, "Refused by "), [UI_NL_TP_NONE] = TRN(NL_TP_NONE, "No answer "),
 		[UI_NL_TP_ASKED] = TRN(NL_TP_ASKED, "Asked by "), [UI_NL_TP_AGREE] = TRN(NL_TP_AGREE, "I agreed "),
-		[UI_NL_TP_REFUSE] = TRN(NL_TP_REFUSE, "I refused "),
+		[UI_NL_TP_REFUSE] = TRN(NL_TP_REFUSE, "I refused "), [UI_NL_STUN] = TRN(NL_UNSTUN, "Revive "),
+		[UI_NL_STUNNED] = TRN(NL_STUNNED, "Stunned"), [UI_NL_REVIVED] = TRN(NL_REVIVED, "Revived"),
 	};
 	ui_nl_entry_t e;
 	if (!ui_svc_net_log_item((uint8_t)i, &e))
@@ -2398,6 +2425,10 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 	const char *what = tr(kinds[e.kind < UI_NL_KINDS ? e.kind : 0]);
 	if ((e.kind == UI_NL_SILENCE || e.kind == UI_NL_SILENCED) && whole)
 		what = TR(NL_SILENCE_ON, "Silenced ");
+	if (e.kind == UI_NL_STUN && whole)
+		what = TR(NL_STUN, "Stun ");
+	else if (e.kind == UI_NL_SILENCED && (e.arg & 2u))
+		what = whole ? TR(NL_STUNNED_BY, "Stunned by ") : TR(NL_SILENCE_OFF, "Unsilenced ");
 	else if (e.kind == UI_NL_WIPE && whole)
 		what = TR(NL_SANITIZE, "Sanitize ");
 	else if (e.kind == UI_NL_WIPED && whole)
