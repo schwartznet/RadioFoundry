@@ -2248,7 +2248,9 @@ approved by that. Approving on one net control approves there only.
 
 **A net control's restart.** It saves, per member with a limit, at its rank by DMR ID among them: held (1 bit) and
 the quarters of its limit gone silent, rounded down (2 bits); with them a 4-bit check of those members' IDs and the
-minute by a trusted clock. They are saved when a hold or a quarter changes, and the minute every 10 minutes. After a
+minute by a trusted clock. They are saved when a hold or a quarter changes, and the minute at most every 10 minutes
+after a member is heard. With nobody heard since the minute saved, a restart counts at most the true silence from it,
+so an idle net control writes nothing between rekeys (it saved every 10 minutes before, 2026-12-05). After a
 restart a member not held starts that many quarters in, plus the time off since the minute saved: late by under a
 quarter of its limit (30 minutes for 2 h), never early. The exact times stay in RAM: 7 bytes of settings, not the 68
 of the first build. A member heard before the first tick builds the slots first, so its message counts.
@@ -2279,7 +2281,8 @@ Off, nothing), `test_xp_nc` (refusals; the entry with its limit to the member, a
 member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO unanswered, held in the rekey run and
 sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start, and its HELLO in the
 first tick held first; joined again, released; heard every 20 minutes for 3 hours, then off 10: not held; 1 h 40 min
-silent then off 5 minutes: not held 10 minutes on, held by 26; a hold saved for an empty rank: nobody held; the check
+silent then off 5 minutes: not held 10 minutes on, held by 26; an hour idle by GPS: no save; heard once: the minute
+saved once, within 10 minutes; a hold saved for an empty rank: nobody held; the check
 changed with a hold saved: held, before the first tick too; heard just after a restart: not held for the time off;
 Off: its bits freed; set again: counted from then; no trusted clock: held, saved with no minute, held after a
 restart) and `test_xp_order` (three members with a limit set out of ID order: each hold stays its member's across a

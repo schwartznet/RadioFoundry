@@ -49,8 +49,8 @@ static struct {
 	// own limit as its roster entry says (code, cached by the codeplug's write count), its last HELLO for the limit
 	bool heard, fresh, code_ok, ka;
 	// A net control: slots made from the roster (nc_ok, at write count nc_ser), the saved bits taken (loaded), a
-	// change not saved yet (dirty)
-	bool nc_ok, loaded, dirty;
+	// change not saved yet (dirty), a member heard since the minute was last saved (touch_due)
+	bool nc_ok, loaded, dirty, touch_due;
 	uint8_t code, code_ser, nc_ser, nc_total;	// members with a limit (past XP_N counted, not kept)
 	uint32_t boot_ms;	// the engine's first tick: the start, for the silence before any contact
 	uint32_t tick_at, heard_ms, ka_at;
@@ -347,6 +347,8 @@ static void xp_save(const radio_view_t *v, uint32_t now)
 		xp_put24(st->otar_xp_touch, at);
 		ch = ch || at != was;
 	}
+	// A contact still owed a minute when it couldn't move (under XP_SAVE_MIN since the last): saved at the next look
+	xp.touch_due = xp.touch_due && xp_u24(st->otar_xp_touch) != at;
 	settings_end(ch ? now : 0u);
 	xp.dirty = false;
 	xp.save_ms = now;
@@ -373,9 +375,13 @@ static bool xp_nc_tick(const radio_view_t *v, uint32_t now)
 			xp.dirty = true;
 		}
 	}
-	// Saved on a change; the minute with them every XP_SAVE_MIN by a trusted clock (not each tick: the bits' ranks and
-	// check are worked out only then)
-	if (held || xp.dirty || (xp_clock(v) && (uint32_t)(now - xp.save_ms) >= XP_SAVE_MIN * 60000u))
+	// Saved on a change; the minute with them at most every XP_SAVE_MIN by a trusted clock, and only after a member was
+	// heard (not each tick: the bits' ranks and check are worked out only then). With nobody heard since the minute
+	// saved, the silence a restart counts from it (quarters plus the time off) is at most the true one, and a later
+	// minute only makes it less: late, never early. Moving it then is a flash write for nothing, every 10 minutes
+	// (found on the bench, 2026-12-05: 8 saves an hour on an idle net control)
+	if (held || xp.dirty ||
+	    (xp.touch_due && xp_clock(v) && (uint32_t)(now - xp.save_ms) >= XP_SAVE_MIN * 60000u))
 		xp_save(v, now);
 	return held;
 }
@@ -404,6 +410,7 @@ static void xp_heard(const radio_view_t *v, uint32_t src, uint32_t num, uint32_t
 	*f |= XS_HEARD;
 	e->heard_ms = now;
 	e->num = num;
+	xp.touch_due = true;
 }
 
 // Member id held for approval here. Before the saved holds are taken (the first tick), any hold saved counts for all
