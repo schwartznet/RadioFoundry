@@ -1991,7 +1991,12 @@ msgstr "静默撤销？对方不会收到。无法撤消"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_STUN"
-msgid "Stun it? Dark and silent until revived"
+msgid "Stun it? Dark and silent until revived. Up/Down: revive"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_REVIVE"
+msgid "Revive it? Its voice and screen back. Up/Down: stun"
 msgstr ""
 
 #: core/ui/ui_menus_net.c

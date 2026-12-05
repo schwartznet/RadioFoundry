@@ -1989,7 +1989,12 @@ msgstr "Revoca silenziosa? Non viene avvisata. Irreversibile"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_STUN"
-msgid "Stun it? Dark and silent until revived"
+msgid "Stun it? Dark and silent until revived. Up/Down: revive"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ASK_REVIVE"
+msgid "Revive it? Its voice and screen back. Up/Down: stun"
 msgstr ""
 
 #: core/ui/ui_menus_net.c

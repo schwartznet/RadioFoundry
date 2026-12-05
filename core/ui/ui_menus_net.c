@@ -1446,6 +1446,7 @@ static void nm_xp_text(sbuf_t *b, uint8_t code)
 // The rank after r among those this radio may give: member, then the net controls ranked below its own (2-4 for net
 // control 1; 3 and 4 for net control 2 after its take over)
 static uint8_t nm_own;		// ... this radio's own rank when Rank was asked (nm_select)
+static bool nm_stun_on;		// Stun asked: true stun, false revive (otar.md 52)
 static uint8_t nm_rank_next(uint8_t r)
 {
 	r = r == 0 || r < nm_own ? (uint8_t)(nm_own + 1u) : (uint8_t)(r + 1u);
@@ -1646,7 +1647,8 @@ static const char *nm_body(void)
 #endif
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
-			   nm_ask == NM_STUN ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived") :
+			   nm_ask == NM_STUN && nm_stun_on ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived. Up/Down: revive") :
+			   nm_ask == NM_STUN ? TR(NM_ASK_REVIVE, "Revive it? Its voice and screen back. Up/Down: stun") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize it? Keys, channels, settings") :
 						   TR(NM_ASK_WIPE, "Zeroize its keys? It leaves the net"));
 		return id_body;
@@ -1810,10 +1812,7 @@ static void nm_do(uint16_t i)
 		break;
 #endif
 	case NM_STUN: {
-		// As Radio silence: an on unanswered is taken as on, OK then revives
-		bool asked;
-		uint8_t st = ui_svc_net_stun_state(id, &asked);
-		bool on = !(st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked));
+		bool on = nm_stun_on;	// the question's choice
 		res = ui_svc_net_stun(v, id, on);
 		ui_toast(res == UI_NET_OK ? (on ? TR(NM_STUN_SENT, "Stun sent") : TR(NM_REVIVE_SENT, "Revive sent")) :
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
@@ -1950,12 +1949,12 @@ static void nm_select(uint16_t at, bool hold)
 	}
 #endif
 	else if (i == NM_STUN) {
-		// Stun asks first (Hold OK); revive goes at once
+		// Stun or revive, asked (Hold OK) and chosen with Up/Down: this radio may have restarted since its stun and
+		// not know it (found on the bench: it offered Stun to a stunned radio). The opposite of what it last knew first
 		bool asked;
 		uint8_t st = nm_member(&id, &r, &f, fp) ? ui_svc_net_stun_state(id, &asked) : UI_SIL_NONE;
-		if (st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked)) {
-			nm_do(i);
-		} else if (id != 0) {
+		if (id != 0) {
+			nm_stun_on = !(st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked));
 			nm_ask_id = id;
 			nm_ask = NM_STUN;
 		}
@@ -1975,7 +1974,7 @@ static bool nm_key(const input_event_t *ev)
 	if (nm_ask == NM_ROWS)
 		return false;
 	// Only OK says yes (held, but for a rank): a digit (SF_NUMBERED picks rows) or any other key never does
-	bool step = nm_ask == NM_RANK;
+	bool step = nm_ask == NM_RANK || nm_ask == NM_STUN;
 #if CONFIG_OTAR_EXPIRY
 	step = step || nm_ask == NM_EXPIRY;
 #endif
@@ -1987,12 +1986,15 @@ static bool nm_key(const input_event_t *ev)
 						  OTAR_XP_CODES_UI);
 			else
 #endif
+			if (nm_ask == NM_STUN)
+				nm_stun_on = !nm_stun_on;
+			else
 				nm_rank = nm_rank_next(nm_rank);
 			ui_dirty();
 		}
 		return true;
 	}
-	int yes = otar_ask_key(ev, !step);
+	int yes = otar_ask_key(ev, !step || nm_ask == NM_STUN);	// Stun / revive: held OK, though Up/Down choose
 	if (yes >= 0) {
 		uint8_t row = nm_ask;
 		nm_ask = NM_ROWS;

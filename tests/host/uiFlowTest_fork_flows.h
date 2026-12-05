@@ -639,6 +639,8 @@
 	// Stun (otar.md 52): row 10 (0), asks first; a held OK sends it
 	{ "O stun asks first", NET_ADDED " 1 down ok", "0", "toast=none shows=Stun_it?", 1, false },
 	{ "O stun sent", NET_ADDED " 1 down ok", "0 long:ok", "toast=Stun_sent", 2, false },
+	{ "O stun turns to revive with Down", NET_ADDED " 1 down ok", "0 down", "toast=none shows=Revive_it?", 2, false },
+	{ "O revive sent", NET_ADDED " 1 down ok", "0 down long:ok", "toast=Revive_sent", 3, false },
 	{ "O a held member on the roster", NET_ADDED " netxpheld 1", "", "screen=net-members shows=4675810_held", 0,
 	  false },
 	{ "O a held member's screen", NET_ADDED " netxpheld 1 down ok", "", "screen=net-member shows=Held:_needs_approval", 0,
