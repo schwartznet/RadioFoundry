@@ -26,8 +26,13 @@ static struct {
 	uint8_t tries;
 	uint32_t to, num, due;
 	uint32_t again_id, again_at;	// a member whose HELLO was answered: its TRACK again
-	ui_trk_view_t pos[TRK_MAX];	// the members' positions (id 0: free); got_at in ms in age_s's place until shown
-	uint32_t got_at[TRK_MAX];
+	struct {
+		uint32_t id;		// 0: free
+		int32_t lat, lon;
+		uint32_t got_at;	// ms
+		uint16_t age_s;		// the fix's age when it came
+		uint8_t state;		// UI_LOC_*
+	} pos[TRK_MAX];			// the members' last positions: 20 octets each (a view each was 32)
 	// A member
 	uint32_t m_to, m_echo, m_due;
 	uint8_t m_mins;
@@ -233,18 +238,18 @@ static __attribute__((noinline)) void trk_position(const radio_view_t *v, const 
 		}
 		if (trk.pos[i].id == 0 && slot == TRK_MAX)
 			slot = i;
-		if ((int32_t)(trk.got_at[i] - trk.got_at[oldest]) < 0)
+		if ((int32_t)(trk.pos[i].got_at - trk.pos[oldest].got_at) < 0)
 			oldest = i;
 	}
 	if (slot == TRK_MAX)
 		slot = oldest;
-	ui_trk_view_t *p = &trk.pos[slot];
+	__typeof__(trk.pos[0]) *p = &trk.pos[slot];
 	p->id = src;
 	p->state = m->result == OTAR_POS_OK ? UI_LOC_GOT : m->result == OTAR_POS_NO_FIX ? UI_LOC_NO_FIX : UI_LOC_REFUSED;
 	p->lat = p->state == UI_LOC_GOT ? m->lat : 0;
 	p->lon = p->state == UI_LOC_GOT ? m->lon : 0;
 	p->age_s = m->age_s;
-	trk.got_at[slot] = now;
+	p->got_at = now;
 	crypto_wipe(m, sizeof *m);
 }
 
@@ -268,8 +273,11 @@ bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t)
 			continue;
 		if (k++ != i)
 			continue;
-		*t = trk.pos[j];
-		t->age_s += (uint32_t)(now - trk.got_at[j]) / 1000u;
+		t->id = trk.pos[j].id;
+		t->state = trk.pos[j].state;
+		t->lat = trk.pos[j].lat;
+		t->lon = trk.pos[j].lon;
+		t->age_s = trk.pos[j].age_s + (uint32_t)(now - trk.pos[j].got_at) / 1000u;
 #if CONFIG_POSITION
 		position_fix_t f;
 		if (t->state == UI_LOC_GOT && position_fix(&f, now) != POSITION_SRC_NONE) {
