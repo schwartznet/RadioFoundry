@@ -174,6 +174,6 @@ FORK_PARTS := $(wildcard $(CORE)/ui/ui_svc_fork.h $(CORE)/ui/ui_menus_*.c $(CORE
 $(TESTS): $(FORK_PARTS)
 
 # The radio-wide basic privacy key (CONFIG_RADIO_BP, config/fork.mk) is off on the fork's builds, as per-channel privacy
-# is on; these two still test it with it on, as upstream builds without per-channel privacy carry it
+# is on; these still test it with it on, as upstream builds without per-channel privacy carry it
 radioCoreTest: CFLAGS += -DCONFIG_RADIO_BP=1
-uiFlowTest: UIFLAGS += -DCONFIG_RADIO_BP=1
+uiFlowTest uiFlowTestSatellite: UIFLAGS += -DCONFIG_RADIO_BP=1

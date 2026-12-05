@@ -178,8 +178,10 @@
 	  false },
 	{ "G Privacy generate lists the types", "", KG_OPEN,
 	  "screen=key-gen-pick shows=DMR_AES-256 shows=DMR_AES-128 shows=DMR_ARC4", 8, false },
+#if CONFIG_P25	// the list's last type is P25 ADP only where P25 is built in (uiFlowTestSatellite has no P25)
 	{ "G Privacy generate: P25 needs a system made in the editor", KG_OPEN, "up ok",
 	  "screen=key-gen-pick toast=Needs_a_P25_system:_make_one_in_the_editor gksaved=0", 2, false },
+#endif
 	{ "G Privacy generate: a new AES-256 key", KG_OPEN, "ok",
 	  "screen=key-gen shows=New_key:_DMR_AES-256 shows=5D2E91 shows=Save_as_key:_1", 1, false },
 	{ "G Privacy generate: saved, its details open", KG_OPEN " ok", "ok",
