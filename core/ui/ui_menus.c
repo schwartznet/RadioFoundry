@@ -6936,7 +6936,7 @@ static const int16_t v_sfrcwid[] = { 0, 1, 2, 3, 4 };	// radio_cwid_interval_ms 
 static const tr_id_t n_sfrcwid[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min"),
 	TRN(VALUE_15_MIN, "15 min"), TRN(VALUE_30_MIN, "30 min") };
 #endif
-#if CONFIG_DMR && CONFIG_DMR_PRIVACY
+#if CONFIG_DMR && CONFIG_DMR_PRIVACY && CONFIG_RADIO_BP
 static const int16_t v_ptype[] = { 0, 1, 2, 3 };	// dmrPrivacyType_t
 // Basic privacy key types, named by key size with the key's range (set_range follows the type)
 // A type's key range drops out where it and the row's label don't both fit: a row keeps its label whole (ui.md)
@@ -7058,9 +7058,11 @@ static const set_item_t s_talk[] = {
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
+#if CONFIG_RADIO_BP	// the radio-wide key; not where channels name their own (fork.mk)
 	LIST(TRN(SET_LABEL_PRIVACY_KEY_TYPE, "Key type"), "privacy encryption", UI_SET_PRIVACY_TYPE, v_ptype, n_ptype),
 	// the range follows the type (set_range)
 	NUMBER(TRN(SET_LABEL_PRIVACY_KEY, "Key"), "privacy BP", UI_SET_PRIVACY_KEY, 1, 255, 1, NULL),
+#endif
 #include "ui_menus_privacy_rows.h"	// the fork's rows
 };
 #endif

@@ -43,14 +43,19 @@ CONFIG_RADIO_SILENCE ?= y
 # off on the MD-UV380 for flash (about 1 KB); the English-only build (CONFIG_LANG_ES=n, commit 894f5397b) freed ~34 KB,
 # so it now fits there too with ~29 KB to spare.
 CONFIG_DMR_CHAN_PRIVACY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_DMR_PRIVACY))),y,n)
+# the radio-wide basic privacy key (Settings > Privacy > Key type, Key): a fallback scrambler for every DMR channel
+# without a key of its own. Off where channels name their own key (DMR_CHAN_PRIVACY): every encrypted channel names
+# its key, so a hidden radio-wide one would only scramble channels meant to be clear. The rows are gone and a key
+# left in slot 1 by an older build is ignored (kept, listed in Stored keys, erased by a zeroize)
+CONFIG_RADIO_BP ?= $(if $(and $(filter y,$(CONFIG_DMR_PRIVACY)),$(filter-out y,$(CONFIG_DMR_CHAN_PRIVACY))),y,n)
 # TX past bands: Settings > Advanced > TX past bands lets the radio transmit on 16-65, 174-400 and 480-1000 MHz (never
 # the broadcast or air band), FM only, at the lowest power levels, refused when the synthesizer doesn't lock; and
 # RX past bands reaches 1 GHz (docs/spec/tx-ext.md). Off until the user turns it on. Only the DM-32 (its FD6818 tunes
 # 16 MHz and up, hardware-dm32.md 8.3). Needs UI_SETTINGS
 CONFIG_TX_EXT ?= $(if $(filter dm32,$(BOARD)),$(CONFIG_UI_SETTINGS),n)
 
-FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_EXT
-FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY TX_EXT
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT
 
 # Dependencies
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))

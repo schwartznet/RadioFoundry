@@ -7852,7 +7852,7 @@ static void apply_prefs(radio_sm_t *sm, const settings_t *st)
 #if CONFIG_DMR_PRIVACY
 	// The privacy key in use, kept in the settings (slot 1 for now; per-channel choice: codeplug-native.md)
 	uint8_t slot = st->privacy_active;
-	if (slot >= 1 && slot <= SETTINGS_PRIVACY_KEYS && st->privacy_type[slot - 1] < DMR_PRIVACY_NUM_TYPES &&
+	if (CONFIG_RADIO_BP && slot >= 1 && slot <= SETTINGS_PRIVACY_KEYS && st->privacy_type[slot - 1] < DMR_PRIVACY_NUM_TYPES &&
 	    st->privacy_type[slot - 1] != DMR_PRIVACY_OFF &&
 	    dmrPrivacyKeyIsValid(st->privacy_type[slot - 1], (uint16_t)st->privacy_key[slot - 1])) {
 		sm->privacy_type = st->privacy_type[slot - 1];
@@ -9426,6 +9426,8 @@ static void dmr_privacy_request(radio_sm_t *sm, const radio_req_t *req)
 	if (type >= DMR_PRIVACY_NUM_TYPES || (type != DMR_PRIVACY_OFF && !dmrPrivacyKeyIsValid(type, key))) {
 		return;
 	}
+	if (!CONFIG_RADIO_BP && type != DMR_PRIVACY_OFF)	// no radio-wide key on this build (fork.mk)
+		return;
 	sm->privacy_type = type;
 	sm->privacy_key = type != DMR_PRIVACY_OFF ? key : 0;
 	if (sm->dmr_running) {
