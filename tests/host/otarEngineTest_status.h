@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Get status (docs/spec/otar.md 49) in otarEngineTest: the STATUS_Q and STATUS messages (otar_msg.c, real), the
+// Get status (docs/spec/otar.md 57) in otarEngineTest: the STATUS_Q and STATUS messages (otar_msg.c, real), the
 // member's answer and the net control's question (ui_svc_otar_status.c). Included by otarEngineTest.c after its
 // helpers; the tests are run from its main
 
@@ -76,7 +76,7 @@ static void test_status_msg(void)
 	CHECK(n == (int)OTAR_STATUS_Q_LEN && otar_open(buf, n, &a, NULL, kmac, &r) && r.type == OTAR_STATUS_Q);
 }
 
-// ===================== STATUS_Q answered (otar.md 49): the engine a member, the test its net control
+// ===================== STATUS_Q answered (otar.md 57): the engine a member, the test its net control
 static void test_status_member(void)
 {
 	setup(0);
@@ -223,7 +223,7 @@ static void test_status_member(void)
 	fake_fix = false;
 }
 
-// ===================== the battery's trend (otar.md 49.2): a rise while on a charger, a fall, a transmission's dip
+// ===================== the battery's trend (otar.md 57.2): a rise while on a charger, a fall, a transmission's dip
 static void test_status_trend(void)
 {
 	setup(0);
@@ -301,7 +301,7 @@ static int status_msg(uint32_t echo, uint16_t mv, uint8_t *buf)
 	return build(OTAR_STATUS, &m, buf);
 }
 
-// ===================== STATUS_Q asked until answered (otar.md 49): the engine net control 1, the test a member
+// ===================== STATUS_Q asked until answered (otar.md 57): the engine net control 1, the test a member
 static void test_status_nc(void)
 {
 	setup(1);
@@ -369,7 +369,7 @@ static void test_status_nc(void)
 	ui_svc_net_status_view(PEER_ID, &g);
 	CHECK(g.state == UI_GS_GOT && g.s.bat_mv == 8040);
 
-	// No answer: 3 tries, 20 s apart, then shown as no answer (a radio from before drops type 21 unread)
+	// No answer: 3 tries, 20 s apart, then shown as no answer (a radio from before drops type 27 unread)
 	out_n = 0;
 	CHECK(ui_svc_net_status(v_now(), PEER_ID) == UI_NET_OK);
 	ui_svc_net_status_view(PEER_ID, &g);

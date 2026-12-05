@@ -376,7 +376,7 @@ typedef struct {
 	uint16_t bearing;	// degrees from north
 } ui_loc_view_t;
 void ui_svc_net_locate_view(uint32_t id, ui_loc_view_t *r);
-// A net control: STATUS_Q to member id (otar.md 49), tried up to 3 times 20 s apart until its STATUS comes. One at a
+// A net control: STATUS_Q to member id (otar.md 57), tried up to 3 times 20 s apart until its STATUS comes. One at a
 // time. UI_NET_OK, NOT_NC, NO_MEMBER (this radio, not on the roster, or revoked), BUSY (one is still asking)
 uint8_t ui_svc_net_status(const radio_view_t *v, uint32_t id);
 // ... and what member id answered: its status, or no answer after the tries (off, out of range, under radio silence,

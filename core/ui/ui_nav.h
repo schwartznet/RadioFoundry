@@ -58,7 +58,7 @@ typedef enum {
 	SCR_NET_STATUS,			// Net status (CONFIG_OTAR): the net control's rekey run, member by member
 	SCR_NET_MEMBER,			// a roster member's actions (CONFIG_OTAR, net control): rank, revoke, wipe its keys
 	SCR_NET_LOCATION,		// ... and where it is: Get location's answer (arg: the member, as SCR_NET_MEMBER's)
-	SCR_NET_MSTAT,			// ... and its status: Get status's answer (arg: the same; otar.md 49)
+	SCR_NET_MSTAT,			// ... and its status: Get status's answer (arg: the same; otar.md 57)
 	SCR_NET_ROLLCALL,		// Roll call (CONFIG_OTAR, net control): Check all members, member by member
 	SCR_NET_GO,			// Move the net (CONFIG_OTAR, net control 1): the AES channels on the net's keys
 	SCR_NET_LOG,			// Net log (CONFIG_OTAR, otar.md 50)

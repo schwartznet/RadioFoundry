@@ -409,7 +409,7 @@ distance and compass point from this radio's own position when it has one ("850 
 ("40s ago", counting on while shown), or the age alone.
 
 A radio from before LOCATE drops type 10 unread (an unknown type, `otar_peek`), so asking it ends in "no answer".
-Get status (49) asks the same way for the rest: battery, last transmit and receive, key, clock, and whether there
+Get status (57) asks the same way for the rest: battery, last transmit and receive, key, clock, and whether there
 is a fix, never where.
 The protocol version stays 4, as for the ACK results of 7.2.
 
@@ -2973,15 +2973,15 @@ Bench, 2026-12-05, all four DM-32s: 4674131's fingerprint ABF693 on its Net scre
 Keys > 9: the first build refused ("Randomness pool not full yet"); the next gathered randomness first, then within a
 minute 4674131 showed AEFE90, the net control's roster and member 4674719's roster AEFE90 too; the net control's
 Locate of 4674131 answered under the new pair keys ("4 m NW - 13s ago").
-## 49. Get status: a member's battery and state, asked by the net control (as built, 2026-12-04)
+## 57. Get status: a member's battery and state, asked by the net control (as built, 2026-12-04)
 
 A net control asks one roster member how it is: Net > Members > OK on a radio > **Get status**, the last row (one Up
 from the first, so the digits of the rows above stay where they were). It works as Get location (7.7): one question
 at a time, under the pair's keys, the answer encrypted, the result on a screen of its own.
 
-### 49.1 The messages
+### 57.1 The messages
 
-STATUS_Q (type 21, 18 octets, no body) goes under the pair's MAC key. The member answers STATUS (type 22, 52 octets):
+STATUS_Q (type 27, 18 octets, no body) goes under the pair's MAC key. The member answers STATUS (type 28, 52 octets):
 the question's message number (echo, 4 octets), then 30 octets, all encrypted (7.6):
 
 | Octets | Field | Meaning |
@@ -2989,7 +2989,7 @@ the question's message number (echo, 4 octets), then 30 octets, all encrypted (7
 | 0 | flags | 0x01 a next keyset is held; 0x02 Allow locating On; 0x04 Allow wiping On; 0x08 a position now (octets 27-29 hold); 0x10 the clock is set (octet 27 holds); 0x20 the battery trend holds (octet 4); 0x40 the build had local changes. A bit a build doesn't know is ignored |
 | 1-2 | battery | its average voltage, mV; 0 not known |
 | 3 | percent | 0-100, 0xFF not known. Over 100 otherwise: the STATUS is refused whole |
-| 4 | trend | the battery's change over the last 5 minutes, signed, 10 mV steps (49.2) |
+| 4 | trend | the battery's change over the last 5 minutes, signed, 10 mV steps (57.2) |
 | 5-8 | last PTT | seconds since the user last transmitted; 0xFFFFFFFF not since the radio was switched on. The radio's own data (an ACK, a beacon, this answer) doesn't count |
 | 9-12 | last heard | seconds since the radio last received (squelch open or a call played) |
 | 13 | signal | the question as heard, dBm (signed); 0 not known |
@@ -3004,7 +3004,7 @@ The position itself is never in it: only whether there is one and how old (Get l
 **Allow locating** doesn't cover Get status, and the member answers with it Off (the user's decision, 2026-12-04; in a
 net the net decides, 40). The STATUS carries the switch's state.
 
-### 49.2 Charging: a guess from the voltage
+### 57.2 Charging: a guess from the voltage
 
 The DM-32UV can't see a charger. Its USB-C socket and its charging cradle are the battery pack's, and the pack charges
 itself through its own circuit (hardware-dm32.md 3.11). The radio body has no charge pin or charger signal: it sees
@@ -3024,17 +3024,17 @@ The member samples its battery once a minute, never while it transmits nor in th
 oldest of the last six; with the newest older than 3 minutes (transmitting all the time) there is none. The "Last 5
 min" row shows the number ("+60 mV").
 
-### 49.3 Checks and limits
+### 57.3 Checks and limits
 
 As LOCATE (7.7): the member answers only a net control on its roster, not revoked, under the pair's keys, of its net,
 with a fresh message number (7.6); a question played back gets at most the rate-limited "old message number". It
 answers one net control at most once every 10 s (4 net controls kept, apart from LOCATE's, so a Get location just
 before doesn't hold up a Get status). Under radio silence it doesn't answer at all, and doesn't spend the 10 s on a
 question it didn't answer. The net control takes a STATUS only from the member it asked, echoing its last try; it
-tries 3 times 20 s apart, then shows "no answer". A radio from before Get status drops types 21 and 22 unread
+tries 3 times 20 s apart, then shows "no answer". A radio from before Get status drops types 27 and 28 unread
 (`otar_peek`), so asking it ends in "no answer". The protocol version stays 4.
 
-### 49.4 On the net control
+### 57.4 On the net control
 
 The member screen's last row, "Get status", shows the battery percent of the last answer, "asking" or "no answer".
 The result screen: the member's name and "answered 40s ago", then a row per fact: Battery ("78% 8.04 V"), Charging?,
@@ -3044,7 +3044,7 @@ ago", "host fix", "fixed position", "no fix"), Allow locating, Allow wiping, Bui
 changes). OK on that screen asks again; Back returns to the Get status row. Not built: Status all over the roster
 (the user's choice, 2026-12-04), and the channel the member is on.
 
-### 49.5 Code and tests
+### 57.5 Code and tests
 
 `core/otar/otar_msg.c` (the two types, `otar_status_pack`/`unpack`, `otar_build_id`), `core/ui/ui_svc_otar_status.c`
 (the engine's half, included at the end of `ui_svc_otar.c` with one-line hooks: dispatch, quiet, the "old message

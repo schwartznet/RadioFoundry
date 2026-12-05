@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Get status (docs/spec/otar.md 49): the OTAR engine's half. Part of ui_svc_otar.c, which #includes this file at its
+// Get status (docs/spec/otar.md 57): the OTAR engine's half. Part of ui_svc_otar.c, which #includes this file at its
 // end, so it shares the engine's state and helpers; compiled on its own (the build compiles every .c here) it is empty.
 //   the net control  STATUS_Q to one member, tried up to GS_TRIES times ACK_WAIT_MS apart until the STATUS echoing
 //                    the last try comes (gs_step, gs_on_status); one at a time
 //   a member         a roster net control's STATUS_Q, not revoked, with a fresh number: STATUS back under the pair's
 //                    keys (gs_on_query), at most once per GS_GAP_MS per net control, never under radio silence. Allow
-//                    locating doesn't cover it: it carries no position (49.3)
+//                    locating doesn't cover it: it carries no position (57.3)
 //   any radio        what the answer needs and the radio core doesn't keep: when the user last transmitted, when the
 //                    radio last received, and the battery's voltage over the last 5 minutes (gs_track)
 #ifdef UI_SVC_OTAR_PART
@@ -106,7 +106,7 @@ static __attribute__((noinline)) void gs_fill(const radio_view_t *v, otar_msg_t 
 	if (SETTINGS_FIELD(otar_wipe) == 1u)
 		s.flags |= OTAR_STS_WIPE;
 #if CONFIG_POSITION
-	// Whether there is a fix and how old, never where: Allow locating is LOCATE's (49.3)
+	// Whether there is a fix and how old, never where: Allow locating is LOCATE's (57.3)
 	position_fix_t f;
 	uint8_t src = position_fix(&f, now);
 	if (src != POSITION_SRC_NONE) {
@@ -134,7 +134,7 @@ static int gs_slot(uint32_t src, uint32_t now)
 	return -1;
 }
 
-// STATUS_Q (49) from a net control on the roster, not revoked, its number fresh: STATUS back to it under the pair's
+// STATUS_Q (57) from a net control on the roster, not revoked, its number fresh: STATUS back to it under the pair's
 // keys, its body encrypted, echoing the question. Never under radio silence; Allow locating doesn't matter
 static __attribute__((noinline)) void gs_on_query(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 						   const otar_net_t *n, uint32_t now)

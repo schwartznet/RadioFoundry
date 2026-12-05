@@ -5,7 +5,7 @@
 #ifdef UI_MENUS_PART
 
 #if CONFIG_OTAR
-#include "support/utc_clock.h"	// UTC_SRC_*: Get status's clock row (otar.md 49)
+#include "support/utc_clock.h"	// UTC_SRC_*: Get status's clock row (otar.md 57)
 #include "position/position.h"	// POSITION_SRC_*: ... and its GPS row
 // ======================= Tools > Keys > Rekey, was Key updates and OTAR (docs/spec/otar.md 8, phase 1) =======================
 // The managed system's keysets: the key in use, the next one and when it takes over (at a UTC time by the radio's
@@ -1410,7 +1410,7 @@ static void members_select(uint16_t i, bool hold)
 // the text screen, so only with it. First, not last: the answers above the rows (its key, silence, location) pushed a
 // last row below the screen on the DM-32 (found on the bench, 2026-12-03: no Edit name to see, though 9 opened it).
 // Key expiry (46): its limit (net control 1), and Approve for a member held after a silence past it. Send a zone
-// last (otar.md 47.1); Get status after it (49), one Up from the first row, so the digits above keep their rows
+// last (otar.md 47.1); Get status after it (57), one Up from the first row, so the digits above keep their rows
 enum {
 #if CONFIG_CHANNEL_EDIT
        NM_NAME,
@@ -1498,7 +1498,7 @@ static uint16_t nm_row(uint16_t i)
 // ... and the place of row `row` (nm_row's inverse), for the focus coming back to it
 static uint16_t nm_at(uint16_t row) { return !CONFIG_ZONE_SHARE && row > NM_ZONE ? (uint16_t)(row - 1u) : row; }
 
-// Get status's answer (otar.md 49): "78% 8.04 V"
+// Get status's answer (otar.md 57): "78% 8.04 V"
 static void mst_pct(sbuf_t *b, const otar_status_t *s)
 {
 	sb_u32(b, s->bat_pct, 1);
@@ -2144,7 +2144,7 @@ static const ui_scr_def_t net_location_screen = {
 	.count = nl_count, .item = nl_item, .body = nl_body, .key = nl_key,
 };
 
-// Get status's answer (otar.md 49) on a screen of its own, as Get location's: the member and how old the answer is
+// Get status's answer (otar.md 57) on a screen of its own, as Get location's: the member and how old the answer is
 // above, a row per fact below. OK asks again. The charging row is a guess from the battery's trend (49.2): the
 // DM-32's charger is in its battery pack, and the radio sees only the voltage
 enum { MST_BATT, MST_CHG, MST_TREND, MST_PTT, MST_RX, MST_RSSI, MST_UP, MST_KEY, MST_NEXT, MST_CLOCK, MST_GPS,

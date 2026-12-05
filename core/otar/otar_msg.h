@@ -34,7 +34,7 @@ enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_I
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
        OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21, OTAR_TRACK = 22, OTAR_FENCE = 23, OTAR_EMERGENCY = 24, OTAR_LISTEN = 25, OTAR_KEYPAIR = 26,
        OTAR_STATUS_Q = 27, OTAR_STATUS = 28 };
-// STATUS_Q, STATUS (otar.md 49): a net control asks one member for its status (battery, last transmit and receive,
+// STATUS_Q, STATUS (otar.md 57): a net control asks one member for its status (battery, last transmit and receive,
 // uptime, build, key, clock, GPS); the member answers under the pair's keys, its body encrypted. As LOCATE and
 // POSITION: a build before them drops both types unread (otar_peek), so the net control sees "no answer"
 // LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
@@ -51,7 +51,7 @@ enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_I
 enum { OTAR_POS_OK = 0, OTAR_POS_NO_FIX = 1, OTAR_POS_REFUSED = 2, OTAR_POS_OUTSIDE = 3 };	// OUTSIDE: its fence (53.1)
 #define OTAR_ALT_NONE	INT16_MIN	// POSITION: altitude not known (0x8000)
 
-// STATUS (otar.md 49): the body after the echo, OTAR_STAT_BODY octets, as otar_status_pack lays it out. Flags: a bit a
+// STATUS (otar.md 57): the body after the echo, OTAR_STAT_BODY octets, as otar_status_pack lays it out. Flags: a bit a
 // build doesn't know is ignored, so a later one may add some
 #define OTAR_STAT_BODY		30u
 #define OTAR_STS_NEXT		0x01u	// a next keyset is held
@@ -67,7 +67,7 @@ typedef struct {
 	uint8_t flags;		// OTAR_STS_*
 	uint16_t bat_mv;	// the battery's average voltage, 0 not known
 	uint8_t bat_pct;	// 0-100, OTAR_STS_PCT_NONE
-	int8_t trend_10mv;	// the battery's change over the last 5 minutes, 10 mV steps (a charger's sign, 49.2)
+	int8_t trend_10mv;	// the battery's change over the last 5 minutes, 10 mV steps (a charger's sign, 57.2)
 	uint32_t ptt_s;		// seconds since the user last transmitted (PTT; not the radio's own data), OTAR_STS_NONE
 	uint32_t rx_s;		// ... since the last reception ended, OTAR_STS_NONE
 	int8_t rssi_dbm;	// the request as heard, dBm; 0 not known
@@ -249,7 +249,7 @@ int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 int otar_left_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // POSITION (otar.md 7.7): the member's answer to that net control, under the pair's keys, its body encrypted
 int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
-// STATUS_Q (otar.md 49): a net control asks one member for its status, under the pair's MAC key; no body. STATUS: the
+// STATUS_Q (otar.md 57): a net control asks one member for its status, under the pair's MAC key; no body. STATUS: the
 // member's answer, m->echo and m->stat, under the pair's keys, its body encrypted
 int otar_status_q_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 int otar_status_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);

@@ -89,7 +89,7 @@ static bool tp_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bo
 static bool tp_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
 static void tp_on_consent(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 			  uint32_t now);
-// Get status (otar.md 49): ui_svc_otar_status.c, included at the end of this file
+// Get status (otar.md 57): ui_svc_otar_status.c, included at the end of this file
 static void gs_track(const radio_view_t *v, uint32_t now);
 static void gs_on_query(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
 			uint32_t now);
@@ -5230,7 +5230,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		loc_send(v, &n, now);
 		changed = true;
 	}
-	changed = gs_step(v, &n, now, mn_ok && eng.out_len == 0 && !eng.sending && air) || changed;	// Get status (49)
+	changed = gs_step(v, &n, now, mn_ok && eng.out_len == 0 && !eng.sending && air) || changed;	// Get status (57)
 	// CHANGEOVER copies, then this radio
 	if (eng.co_left > 0 && eng.out_len == 0 && !eng.sending && (int32_t)(now - eng.co_next) >= 0) {
 		queue_out(eng.co_tg, true, eng.co_msg, eng.co_len);
@@ -6472,6 +6472,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_em.c"	// secure emergency and duress (otar.md 54)
 #include "ui_svc_otar_listen.c"	// remote listen (otar.md 55)
 #include "ui_svc_otar_kp.c"	// key pair rotation (otar.md 56)
-#include "ui_svc_otar_status.c"	// Get status (otar.md 49), the fork's
+#include "ui_svc_otar_status.c"	// Get status (otar.md 57), the fork's
 #undef UI_SVC_OTAR_PART
 #endif

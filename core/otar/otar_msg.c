@@ -311,7 +311,7 @@ int otar_status_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 	return seal(out, (int)(OTAR_STATUS_LEN - OTAR_MAC), a, k_mac);
 }
 
-// STATUS's body after the echo (otar.md 49.1)
+// STATUS's body after the echo (otar.md 57.1)
 void otar_status_pack(const otar_status_t *s, uint8_t out[OTAR_STAT_BODY])
 {
 	out[0] = s->flags;
