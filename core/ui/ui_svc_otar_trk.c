@@ -432,6 +432,23 @@ static __attribute__((noinline)) void on_track(const radio_view_t *v, const uint
 	(void)now;
 }
 
+// The net control: member src left its area, or is back (was_out): said at once, and logged. Its own frame: the
+// event stays off the POSITION's key derivation (the UI task's deepest path)
+static __attribute__((noinline)) void trk_said(uint32_t src, bool was_out)
+{
+	nl_add(was_out ? UI_NL_INSIDE : UI_NL_OUTSIDE, src, 0);
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_FENCE;
+	ev.id = src;
+	ev.index = was_out ? 2u : 1u;
+	ev.ok = true;	// a net control's own (the member's name in name)
+	char nm[UI_NET_NAME_MAX];
+	ui_svc_net_name(src, nm);
+	memcpy(ev.name, nm, sizeof nm < sizeof ev.name ? sizeof nm : sizeof ev.name - 1u);
+	(void)ui_notify(&ev);
+}
+
 // The net control: a POSITION not a LOCATE's: tracking's. Kept in the table
 static __attribute__((noinline)) void trk_position(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 						   const otar_net_t *n, uint32_t now)
@@ -473,21 +490,8 @@ static __attribute__((noinline)) void trk_position(const radio_view_t *v, const 
 		   m->result == OTAR_POS_OUTSIDE ? UI_LOC_OUTSIDE : UI_LOC_REFUSED;
 	p->lat = p->state == UI_LOC_GOT || p->state == UI_LOC_OUTSIDE ? m->lat : 0;
 	p->lon = p->state == UI_LOC_GOT || p->state == UI_LOC_OUTSIDE ? m->lon : 0;
-	if (was_out != (p->state == UI_LOC_OUTSIDE) && (was_out || p->state == UI_LOC_OUTSIDE)) {
-		// Left its area, or back in it (53.1): said at once, and logged
-		nl_add(was_out ? UI_NL_INSIDE : UI_NL_OUTSIDE, src, 0);
-		ui_event_t ev;
-		memset(&ev, 0, sizeof ev);
-		ev.kind = UI_EV_NET_FENCE;
-		ev.id = src;
-		ev.index = was_out ? 2u : 1u;
-		ev.ok = true;	// a net control's own (the member's name in name)
-		char nm[UI_NET_NAME_MAX];
-		ui_svc_net_name(src, nm);
-		memcpy(ev.name, nm, sizeof nm < sizeof ev.name ? sizeof nm : sizeof ev.name - 1u);
-		ev.why = TR_NONE;
-		(void)ui_notify(&ev);
-	}
+	if (was_out != (p->state == UI_LOC_OUTSIDE) && (was_out || p->state == UI_LOC_OUTSIDE))
+		trk_said(src, was_out);	// left its area, or back in it (53.1)
 	p->age_s = m->age_s;
 	p->got_at = now;
 	crypto_wipe(m, sizeof *m);

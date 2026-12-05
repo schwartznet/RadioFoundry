@@ -2459,10 +2459,8 @@ static __attribute__((noinline)) void loc_send(const radio_view_t *v, const otar
 static __attribute__((noinline)) void on_position(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 						   const otar_net_t *n, uint32_t now)
 {
-	if (!eng.loc.waiting || src != eng.loc.id) {
-		trk_position(v, msg, len, src, n, now);	// tracking's (53)
+	if (!eng.loc.waiting || src != eng.loc.id)
 		return;
-	}
 	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
 	if (!pair_keys(v->dmr.own_id, src, n->net_id, ukek, kmac))
 		return;
@@ -4950,8 +4948,10 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_left(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_SAYHELLO && !group && src != v->dmr.own_id && authority() != v->dmr.own_id)
 				on_sayhello(v, msg, len, src, &n, now);
-			else if (h.type == OTAR_POSITION && !group && n.rank != 0)
+			else if (h.type == OTAR_POSITION && !group && n.rank != 0 && eng.loc.waiting && src == eng.loc.id)
 				on_position(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_POSITION && !group && n.rank != 0)
+				trk_position(v, msg, len, src, &n, now);	// tracking's (53): from here, not on_position's frame
 			else if ((h.type == OTAR_NETCHAN || h.type == OTAR_MOVE) && !group && src != v->dmr.own_id)
 				on_netchan(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_WITHDRAW && !group && src != v->dmr.own_id && eng.rk == NULL)
