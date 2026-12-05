@@ -8422,7 +8422,7 @@ static void test_checkin(void)
 	rekey_msg(&m, 13, 101, 0x42, OTAR_RK_CLOCK);	// the run's key
 	m.changeover = c8 + 15u;
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
-	run_c(4000);	// within HOP_TUNE_MS of the way back: the UI here tunes only at ci_work_chan
+	run_c(6500);	// the settle counts from the end of the ACK (names, 45); within HOP_TUNE_MS of the way back
 	CHECK(v_now()->otar.has_next && back_n == b + 1 && ev_last.ok);
 	ci_work_chan();
 	run_c(30u * 60000u);
