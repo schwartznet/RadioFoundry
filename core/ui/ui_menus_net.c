@@ -2342,8 +2342,8 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_REKEY] = TRN(NL_REKEY, "Rekey sent"), [UI_NL_CHANGEOVER] = TRN(NL_CHANGEOVER, "Key "),
 		[UI_NL_REVOKE] = TRN(NL_REVOKE, "Revoked "), [UI_NL_SREVOKE] = TRN(NL_SREVOKE, "Silent revoke "),
 		[UI_NL_WIPE] = TRN(NL_WIPE, "Zeroize "), [UI_NL_WIPE_NET] = TRN(NL_WIPE_NET, "Sanitize the net"),
-		[UI_NL_WIPED] = TRN(NL_WIPED, "Zeroized by "), [UI_NL_SILENCE] = TRN(NL_SILENCE_OFF, "Silence off "),
-		[UI_NL_SILENCED] = TRN(NL_SILENCE_OFF, "Silence off "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
+		[UI_NL_WIPED] = TRN(NL_WIPED, "Zeroized by "), [UI_NL_SILENCE] = TRN(NL_SILENCE_OFF, "Unsilenced "),
+		[UI_NL_SILENCED] = TRN(NL_SILENCE_OFF, "Unsilenced "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
 		[UI_NL_TAKE_OVER] = TRN(NL_TAKE_OVER, "Took over from "), [UI_NL_APPROVE] = TRN(NL_APPROVE, "Approved "),
 		[UI_NL_EXPIRED] = TRN(NL_EXPIRED, "Keys expired"), [UI_NL_ALERT] = TRN(NL_ALERT, "Alert "),
 	};
@@ -2355,7 +2355,7 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 	bool whole = (e.arg & 1u) != 0;
 	const char *what = tr(kinds[e.kind < UI_NL_KINDS ? e.kind : 0]);
 	if ((e.kind == UI_NL_SILENCE || e.kind == UI_NL_SILENCED) && whole)
-		what = TR(NL_SILENCE_ON, "Silence on ");
+		what = TR(NL_SILENCE_ON, "Silenced ");
 	else if (e.kind == UI_NL_WIPE && whole)
 		what = TR(NL_SANITIZE, "Sanitize ");
 	else if (e.kind == UI_NL_WIPED && whole)

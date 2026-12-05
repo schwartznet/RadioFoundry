@@ -2730,3 +2730,38 @@ the net's channel encrypted: net control 4678512 heard it, nothing said. The sam
 TS1 TG 42001 with no key: "Clear call on net / AHT: not encrypted" in about 2 s; again a minute later: nothing (10
 minutes). A stranger and a revoked radio take the same path to the roster's answer; not tried on air (no radio off the
 roster on the bench).
+
+## 50. Net log (as built, 2026-12-04)
+
+A record of what this radio did in its net and what was done to it, as a commercial key management facility keeps an
+audit trail. Tools > Keys > 7 Net log, on every radio in a net or once in one: newest first, what happened and with
+whom (a member's name, else its DMR ID), and the time today (UTC, as the radio's other clock screens) or the date.
+
+| Entry | When |
+|---|---|
+| Net started, Joined the net, Left the net | Start, a join's key fill, Leave |
+| Rekey sent | A rekey run started (by hand or the schedule) |
+| Key N | The radio changed over to key N (every radio: the active key it holds moved) |
+| Revoked, Silent revoke, Zeroize, Sanitize, Sanitize the net, Silenced / Unsilenced, Rank set, Took over from, Approved | A net control's action, when it is taken (the screen's OK) |
+| Zeroized by, Sanitized by, Silenced / Unsilenced (": no" when refused) | A member: the command from that net control, after its MAC and number check |
+| Keys expired | Key expiry (46) erased the net's keys |
+| Alert | An intruder alert (49) |
+
+| What | As built |
+|---|---|
+| Kept | Fork codeplug record 0x7E01: 32 entries of 10 octets (UTC seconds, 0 without a clock; kind; DMR ID; argument), the oldest goes. Over a restart; Sanitize erases it with the codeplug |
+| Written | At once (a storage job), but for the hourly rekey's two entries (Rekey sent, Key N): those wait in RAM until six are waiting or 10 minutes, about one write an hour (36). On the bench a silence on and off kept for the 10 minutes was lost to a restart: every other entry is saved at once since |
+| Screen | The record copied to the heap on opening (322 B), freed 10 s after the screen last read it (and when an entry comes) |
+| Cost | Flash +1,980 B, RAM +88 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_log.c` (`nl_add` at each place above, `nl_tick`), the screen in `ui_menus_net.c`, Keys row 7 in `ui_menus_keys.c` |
+
+Not on the Net screen: any row added there moved the rows its flows (and a user's thumb) count on, as Leave or Accept;
+the Keys menu's rows are fixed and 7 is new.
+
+Tests: `test_net_log` (`otarEngineTest_watch.h`): a revoke saved at once; a silence saved at once; a rekey kept in RAM,
+shown, saved 10 minutes later; a changeover; 40 alerts keep the newest 32, newest first. uiSim's gallery `net_log`
+(every kind, the longest names) on every display: no layout problem.
+
+Bench, 2026-12-04, all four DM-32s: net control 4678512's alert for a clear call from 4674719 (49) still there after a
+restart; net control silenced 4674131 and lifted it: both on net control ("Silenced 4674131", "Unsilenced") and on
+4674131 ("... 4678512"), both still there after restarting the two radios at once.
