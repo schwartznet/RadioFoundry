@@ -2932,3 +2932,40 @@ Bench, 2026-12-05 23:28 UTC: the first build keyed with radio_req_ptt and 467471
 was set); keyed through the input task: net control 4678512 asked 30 s, received from 23:28:50 to 23:29:15 a private
 call 4674719 to 4678512, encrypted (`call.encrypted=1`, `last.to_us=1`); the row "on air"; 4674719's talk target back
 to TG 42001 after.
+
+## 56. Key pair rotation (as built, 2026-12-05)
+
+A member's X25519 key pair was made once, at its join. Every REKEY to it is wrapped under pair keys from that key pair,
+so whoever records the air for a year and then captures the radio could unwrap every hourly key it was sent, and with
+them every recorded call. P25 changes its key-encryption keys on a schedule ("change UKEK"); here each member changes
+its key pair, and erases the old private key, so a radio captured later opens only what was sent since its last change.
+
+| What | As built |
+|---|---|
+| When | Every 24 h of running (from the start), and Tools > Keys > 9 **New key pair** on a member. Without a full randomness pool it waits: the receiver's noise is gathered (as a rekey's key is), then it starts ("Gathering randomness first") |
+| Asked | The new key pair made in RAM; KEYPAIR (type 26: the new public key) to the authority under the old key pair's pair keys, 3 tries |
+| The authority | KEYPAIR from a member on the roster, not revoked, its MAC under the old pair keys, a fresh number, a key not the one it has: ACK STORED under the old keys, then the member's entry takes the new public key and goes to the net as a rank does (put_and_tell): the backup net controls work out their pair keys from it, and members' rosters show the new fingerprint. Busy (a rekey run, a roster write): no answer, the member tries again |
+| Changed over | On the ACK: the new private key into the settings, the old key pair's copies in the settings ring scrubbed (OTAR_NET_SCRUB, as at Leave), every key worked out from the old one forgotten (eng_scrub). No answer: the old key pair stays, tried again an hour later; "Net control didn't answer" when asked |
+| Not covered | A net control's own key pair: it changes at a new net (Start) as before. A capture of a net control still opens what it sent; a member's capture no longer opens the past |
+| Logged | "New key pair NAME" on both |
+| Cost | Flash +1,908 B, RAM +88 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_kp.c`, KEYPAIR in `otar_msg.c`, Keys row 9 |
+
+Tests: `test_keypair` (`otarEngineTest_watch.h`): an empty pool waits and starts when it fills; KEYPAIR under the old
+keys; the settings' private key changes only at the ACK, to the one whose public key was sent; the next message is
+under the new pair keys and not the old; unanswered, the key pair stays and it says so; the authority answers under
+the old keys, stores the new public key, and drops a replay.
+
+### 56.1 The fork's codeplug records and the names
+
+The names (45) take one fork record per roster slot, 0x7E00-0x7E3F. The net zones' owed list (47.4) was at 0x7E00, and
+the net log (50), tracking (53), the area (53.1) and the duress PIN (54) at 0x7E01-0x7E04: a name in those slots was
+overwritten (on the bench KR4KOS M, AHT and TAG 2 were lost from the net control's roster), and the slots stayed
+taken. They are at 0x7E40-0x7E44 since, and once after each start a storage job removes from 0x7E00-0x7E3F every
+record that isn't a name record (3-13 octets, a DMR ID, name characters: `otar_names_clean`). The three names were given
+again on the bench. Test: `test_names_clean`. The next fork record: 0x7E45.
+
+Bench, 2026-12-05, all four DM-32s: 4674131's fingerprint ABF693 on its Net screen and on the net control's roster.
+Keys > 9: the first build refused ("Randomness pool not full yet"); the next gathered randomness first, then within a
+minute 4674131 showed AEFE90, the net control's roster and member 4674719's roster AEFE90 too; the net control's
+Locate of 4674131 answered under the new pair keys ("4 m NW - 13s ago").
