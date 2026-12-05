@@ -539,6 +539,24 @@ bool ui_svc_net_log_item(uint8_t i, ui_nl_entry_t *e)
 	return true;
 }
 void ui_svc_net_log_close(void) {}
+// Two-person rule (otar.md 51): "nettp" (sim_token) puts a question to this radio
+static ui_tp_view_t tp_sim_q;
+static bool tp_sim_on;
+bool ui_svc_net_tp_question(ui_tp_view_t *q)
+{
+	*q = tp_sim_q;
+	return tp_sim_on;
+}
+uint8_t ui_svc_net_tp_answer(const radio_view_t *v, bool yes)
+{
+	(void)v;
+	(void)yes;
+	if (!tp_sim_on)
+		return UI_NET_NO_MEMBER;
+	tp_sim_on = false;
+	return UI_NET_OK;
+}
+void ui_svc_net_tp_view(ui_tp_view_t *s) { memset(s, 0, sizeof *s); }
 static bool rc_sim_token(const char *arg)
 {
 	for (uint8_t i = 0; i < rc_sim.n; i++) {

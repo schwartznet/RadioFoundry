@@ -53,6 +53,11 @@ static void nz_reap(void);
 static void iw_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now);	// intruder alert (otar.md 49)
 static void nl_add(uint8_t kind, uint32_t id, uint16_t arg);	// net log (otar.md 50)
 static void nl_tick(const radio_view_t *v, uint32_t now);
+static uint8_t tp_gate(const radio_view_t *v, uint8_t action, uint32_t target);	// two-person rule (otar.md 51)
+static bool tp_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);
+static bool tp_ack(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n, uint32_t now);
+static void tp_on_consent(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
+			  uint32_t now);
 
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 {
@@ -4897,6 +4902,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_zeroize(v, msg, len, src, &n, now, h.type == OTAR_WIPE);
 			else if (h.type == OTAR_SILENCE && !group && src != v->dmr.own_id)
 				on_silence(v, msg, len, src, &n, now);
+			else if (h.type == OTAR_CONSENT && !group && src != v->dmr.own_id && n.rank != 0)
+				tp_on_consent(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_ROSTER && !group)
 				on_roster(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_INVENTORY && !group && src != v->dmr.own_id)
@@ -4922,6 +4929,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 #if CONFIG_ZONE_SHARE
 				    && !(h.type == OTAR_ACK && nz_ack(v, msg, len, src, &n, now))	// a ZONE's (47.2)
 #endif
+				    && !(h.type == OTAR_ACK && tp_ack(v, msg, len, src, &n, now))	// a CONSENT's (51)
 				   )
 					on_member(v, msg, len, src, &n, now);
 			} else if (h.type == OTAR_ACK && !group && n.rank == 0)
@@ -5154,6 +5162,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	else if (n.rank == 0)
 		nz_stop();	// demoted mid-run: the run ends
 #endif
+	if (n.rank != 0 && mn_ok)
+		changed = tp_step(v, &n, now, air) || changed;	// two-person rule (51): the question to the other net control
 	if (n.rank != 0 && mn_ok) {
 		changed = rk_step(v, &n, now) || changed;
 		changed = untold_step() || changed;
@@ -5928,6 +5938,11 @@ uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
 		return UI_NET_NO_MEMBER;	// not a net control of this rank or above (7.5)
 	if (eng.zz.state == UI_ZZ_SENDING || eng.wn.on)
 		return UI_NET_BUSY;
+	if (whole) {	// the whole radio can't be undone: a second net control's yes first (51)
+		uint8_t g = tp_gate(v, OTAR_TP_SANITIZE, id);
+		if (g != UI_NET_OK)
+			return g;
+	}
 	memset(&eng.zz, 0, sizeof eng.zz);
 	eng.zz.id = id;
 	eng.zz.state = UI_ZZ_SENDING;
@@ -5953,6 +5968,9 @@ uint8_t ui_svc_net_wipe_net(const radio_view_t *v, bool whole)
 		return UI_NET_NOT_FIRST;
 	if (eng.zz.state == UI_ZZ_SENDING || eng.wn.on || eng.rk != NULL)
 		return UI_NET_BUSY;
+	uint8_t g = tp_gate(v, whole ? OTAR_TP_SANITIZE_NET : OTAR_TP_ZEROIZE_NET, 0);	// a second net control's yes (51)
+	if (g != UI_NET_OK)
+		return g;
 	memset(&eng.wn, 0, sizeof eng.wn);
 	uint16_t total = 0;
 	(void)otar_roster_window(0, &eng.ros_e, 1, &total);
@@ -6352,5 +6370,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_zone.c"	// zones over the air (otar.md 47), the fork's
 #include "ui_svc_otar_watch.c"	// intruder alert (otar.md 49)
 #include "ui_svc_otar_log.c"	// net log (otar.md 50)
+#include "ui_svc_otar_tp.c"	// two-person rule (otar.md 51)
 #undef UI_SVC_OTAR_PART
 #endif

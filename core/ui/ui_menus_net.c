@@ -387,7 +387,8 @@ static void nk_enter(void)
 // The fingerprint is the radio's public key's, which another radio's Members list shows for it
 enum { NET_START, NET_JOIN, NET_MEMBERS, NET_ADD, NET_REKEY, NET_RK_WHEN, NET_STATUS, NET_CHANGE_OVER, NET_ROSTER,
        NET_TAKE_OVER, NET_WIPE_OK, NET_ACCEPT, NET_REFUSE, NET_LEAVE, NET_SCHED, NET_TIME, NET_REQUEST, NET_SHARE_LOC,
-       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ZONE, NET_ROWS };
+       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ZONE, NET_TP_YES,
+       NET_TP_NO, NET_ROWS };
 static const uint8_t net_sched_days[] = { 0, OTAR_SCHED_HOURS | 1u, OTAR_SCHED_HOURS | 6u, OTAR_SCHED_HOURS | 12u, 1, 7,
 					   30 };	// Rekey every (otar.md 9)
 static uint8_t net_rk_when = 1;	// Key change: index into nk_mins, 5 min each time Net opens
@@ -410,7 +411,7 @@ static uint8_t net_ask_n;
 static bool net_ask_hard(void)
 {
 	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_SCHED &&
-	       net_ask != NET_GO && net_ask != NET_REFUSE;
+	       net_ask != NET_GO && net_ask != NET_REFUSE && net_ask != NET_TP_NO;
 }
 
 #if CONFIG_ZONE_SHARE
@@ -436,7 +437,10 @@ static void net_do_leave(void)
 static bool wn_whole;	// Sanitize the net: everything (the choice the question showed)
 static void net_do_wn(void)
 {
-	if (ui_svc_net_wipe_net(ui_view(), wn_whole) != UI_NET_OK)
+	uint8_t r = ui_svc_net_wipe_net(ui_view(), wn_whole);
+	if (r == UI_NET_ASKING)
+		ui_toast(TR(NET_TP_ASKING, "Asking the other NC to agree"));	// two-person rule (otar.md 51)
+	else if (r != UI_NET_OK)
 		ui_toast(TR(NET_WHY_BUSY, "Rekey in progress"));
 }
 static void net_do_wn_self(void)
@@ -502,6 +506,13 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		out[k++] = NET_ACCEPT;
 		out[k++] = NET_REFUSE;
 	}
+	// Another net control asks this one to agree to an action that can't be undone (two-person rule, otar.md 51):
+	// after the take over's rows, as they come and go by themselves
+	ui_tp_view_t q;
+	if (n.rank != 0 && ui_svc_net_tp_question(&q)) {
+		out[k++] = NET_TP_YES;
+		out[k++] = NET_TP_NO;
+	}
 	// A new key going out: its switch moved or the key cancelled (otar.md 7.9). The last rows of all: a run starts and
 	// ends by itself, and until 2026-11-29 these two came and went in the middle of the list, so every row after
 	// them moved by two under the selection (an OK meant for another row toggled Allow wiping). Each asks first
@@ -566,7 +577,8 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Move changeover"),
 					 TRN(NET_CANCEL, "Cancel rekey"), TRN(NET_CHECK, "Roll call"),
 					 TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_GO, "Move net"),
-					 TRN(NET_WIPE_NET, "Sanitize the net"), TRN(NET_ZONE, "Send a zone") };
+					 TRN(NET_WIPE_NET, "Sanitize the net"), TRN(NET_ZONE, "Send a zone"),
+					 TRN(NET_TP_YES, "Agree"), TRN(NET_TP_NO, "Refuse") };
 	uint8_t row = net_row(i);
 	if (row == NET_MOVE || row == NET_CANCEL) {	// listed while a new key goes out; dimmed in the moment the run ends
 		ui_rekey_view_t rk;
@@ -627,6 +639,7 @@ static void net_age(sbuf_t *b, uint32_t age_s)
 	sb_str(b, TR(NET_AGO_MIN, " min ago"));
 }
 
+static void net_name(sbuf_t *b, uint32_t id);
 static const char *net_body(void)
 {
 	ui_net_view_t n;
@@ -668,6 +681,23 @@ static const char *net_body(void)
 	if (net_ask == NET_REFUSE) {	// "Refuse the take over?"
 		sb_str(&b, TR(NET_REFUSE, "Refuse the take over"));
 		sb_str(&b, TR(NET_ASK_CO_END, "?"));
+		return id_body;
+	}
+	if (net_ask == NET_TP_YES || net_ask == NET_TP_NO) {
+		// "NC 4678512 asks: Sanitize 4674131. Can't be undone. Agree?"
+		ui_tp_view_t q;
+		if (ui_svc_net_tp_question(&q)) {
+			sb_str(&b, TR(NET_PEND_NC, "NC "));
+			net_name(&b, q.from);
+			sb_str(&b, TR(NET_TP_ASKS, " asks: "));
+			sb_str(&b, q.action == UI_TPA_SANITIZE_NET ? TR(NET_WIPE_NET, "Sanitize the net") :
+				   q.action == UI_TPA_ZEROIZE_NET ? TR(NET_TP_ZEROIZE_NET, "Zeroize the net") :
+				   TR(NL_SANITIZE, "Sanitize "));
+			if (q.action == UI_TPA_SANITIZE)
+				net_name(&b, q.target);
+			sb_str(&b, net_ask == NET_TP_YES ? TR(NET_TP_AGREE_Q, ". Can't be undone. Agree?") :
+				   TR(NET_TP_REFUSE_Q, ". Refuse?"));
+		}
 		return id_body;
 	}
 	if (net_ask == NET_TAKE_OVER || net_ask == NET_ACCEPT) {
@@ -941,6 +971,11 @@ static void net_confirmed(uint8_t row)
 			ui_toast(TR(NET_WHY_BUSY, "Rekey in progress"));
 		else
 			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
+	} else if (row == NET_TP_YES || row == NET_TP_NO) {
+		uint8_t r = ui_svc_net_tp_answer(v, row == NET_TP_YES);
+		ui_toast(r == UI_NET_OK ? (row == NET_TP_YES ? TR(NET_TP_AGREED, "Agreed") : TR(NET_TP_REFUSED, "Refused")) :
+			 r == UI_NET_BUSY ? TR(TOAST_BUSY_SAVING, "Busy saving: try again") :
+			 TR(NET_TP_GONE, "The question has gone"));
 	} else if (row == NET_ACCEPT) {
 		// Busy: a roster write is under way, nothing was done and the take over still waits
 		uint8_t r = ui_svc_net_accept(true);
@@ -1090,6 +1125,8 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	}
 	case NET_ACCEPT: net_ask = NET_ACCEPT; break;
+	case NET_TP_YES: net_ask = NET_TP_YES; break;	// two-person rule (otar.md 51): held OK agrees
+	case NET_TP_NO: net_ask = NET_TP_NO; break;
 	// Asked too, with a press: it is the last row, so Up from the first row and OK refused a take over unread
 	case NET_REFUSE: net_ask = NET_REFUSE; break;
 	case NET_SCHED: {
@@ -1778,6 +1815,7 @@ static void nm_do(uint16_t i)
 		res = ui_svc_net_wipe(v, id, i == NM_WIPE_ALL);
 		ui_toast(res == UI_NET_OK ? (i == NM_WIPE_ALL ? TR(NM_WIPE_ALL_SENT, "Sanitize sent") :
 					     TR(NM_WIPE_SENT, "Zeroize sent")) :
+			 res == UI_NET_ASKING ? TR(NET_TP_ASKING, "Asking the other NC to agree") :
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
@@ -2346,6 +2384,10 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		[UI_NL_SILENCED] = TRN(NL_SILENCE_OFF, "Unsilenced "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
 		[UI_NL_TAKE_OVER] = TRN(NL_TAKE_OVER, "Took over from "), [UI_NL_APPROVE] = TRN(NL_APPROVE, "Approved "),
 		[UI_NL_EXPIRED] = TRN(NL_EXPIRED, "Keys expired"), [UI_NL_ALERT] = TRN(NL_ALERT, "Alert "),
+		[UI_NL_TP_ASK] = TRN(NL_TP_ASK, "Asked "), [UI_NL_TP_YES] = TRN(NL_TP_YES, "Agreed by "),
+		[UI_NL_TP_NO] = TRN(NL_TP_NO, "Refused by "), [UI_NL_TP_NONE] = TRN(NL_TP_NONE, "No answer "),
+		[UI_NL_TP_ASKED] = TRN(NL_TP_ASKED, "Asked by "), [UI_NL_TP_AGREE] = TRN(NL_TP_AGREE, "I agreed "),
+		[UI_NL_TP_REFUSE] = TRN(NL_TP_REFUSE, "I refused "),
 	};
 	ui_nl_entry_t e;
 	if (!ui_svc_net_log_item((uint8_t)i, &e))

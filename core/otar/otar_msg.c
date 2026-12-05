@@ -199,6 +199,16 @@ int otar_silence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[O
 	return seal(out, (int)(OTAR_SILENCE_LEN - OTAR_MAC), a, k_mac);
 }
 
+int otar_consent_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_CONSENT, m);
+	out[OTAR_HDR] = m->on;
+	out[OTAR_HDR + 1] = (uint8_t)(m->target >> 16);
+	out[OTAR_HDR + 2] = (uint8_t)(m->target >> 8);
+	out[OTAR_HDR + 3] = (uint8_t)m->target;
+	return seal(out, (int)(OTAR_CONSENT_LEN - OTAR_MAC), a, k_mac);
+}
+
 int otar_inventory_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_INVENTORY, m);
@@ -291,6 +301,7 @@ static int len_of(uint8_t type)
 	case OTAR_MOVE: return (int)OTAR_MOVE_LEN;
 	case OTAR_WITHDRAW: return (int)OTAR_WITHDRAW_LEN;
 	case OTAR_SILENCE: return (int)OTAR_SILENCE_LEN;
+	case OTAR_CONSENT: return (int)OTAR_CONSENT_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
 	default: return -1;
 	}
@@ -409,6 +420,10 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_SILENCE:
 		m->on = p[0];
 		return p[0] <= 1u;
+	case OTAR_CONSENT:
+		m->on = p[0];
+		m->target = ((uint32_t)p[0 + 1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+		return p[0] != OTAR_TP_NONE && p[0] < OTAR_TP_ACTIONS;
 	case OTAR_INVENTORY:
 		return true;
 	case OTAR_TIME:

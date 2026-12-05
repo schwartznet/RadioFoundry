@@ -100,6 +100,56 @@ msgid " h out of touch. Ask your NC"
 msgstr " 小时后已擦除。请联系 NC"
 
 #: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_YES_BANNER"
+msgid "Agreed by "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_NO_BANNER"
+msgid "Refused by "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_NONE_BANNER"
+msgid "No answer from "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_AGAIN"
+msgid "Do it again within 2 min"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_NOT_DONE"
+msgid "Nothing was sent"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_ASK_BANNER"
+msgid "NC asks to agree"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
+msgctxt "NET_WIPE_NET"
+msgid "Sanitize the net"
+msgstr "清除全网"
+
+#: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
+msgctxt "NET_TP_ZEROIZE_NET"
+msgid "Zeroize the net"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h core/ui/ui_menus_net.c
+msgctxt "NL_SANITIZE"
+msgid "Sanitize "
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_TP_WHERE"
+msgid ": Net screen"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
 msgctxt "NET_IW_REVOKED"
 msgid "Revoked radio on net"
 msgstr ""
@@ -1075,6 +1125,11 @@ msgid "Left the net"
 msgstr "已退出网络"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_TP_ASKING"
+msgid "Asking the other NC to agree"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_WHY_BUSY"
 msgid "Rekey in progress"
 msgstr "正在更换密钥"
@@ -1230,14 +1285,19 @@ msgid "Move net"
 msgstr "网络迁移信道"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WIPE_NET"
-msgid "Sanitize the net"
-msgstr "清除全网"
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_ZONE"
 msgid "Send a zone"
 msgstr "发送区域"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_YES"
+msgid "Agree"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_NO"
+msgid "Refuse"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_WN_SELF"
@@ -1290,14 +1350,29 @@ msgid "Leave the net? Rejoining needs a key fill"
 msgstr "退出网络？重新加入需密钥注入"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_ASK_TAKE"
-msgid "Take over? "
-msgstr "接任主台？ "
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_PEND_NC"
 msgid "NC "
 msgstr "主台 "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_ASKS"
+msgid " asks: "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_AGREE_Q"
+msgid ". Can't be undone. Agree?"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_REFUSE_Q"
+msgid ". Refuse?"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_TAKE"
+msgid "Take over? "
+msgstr "接任主台？ "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_ASK_ACCEPT"
@@ -1608,6 +1683,21 @@ msgstr "接任已发送: 请更换密钥"
 msgctxt "NET_WHY_NO_LOST"
 msgid "No higher net control to take over from"
 msgstr "无更高的主台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_AGREED"
+msgid "Agreed"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_REFUSED"
+msgid "Refused"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TP_GONE"
+msgid "The question has gone"
+msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_ACCEPTED"
@@ -2371,7 +2461,7 @@ msgstr ""
 
 #: core/ui/ui_menus_net.c
 msgctxt "NL_SILENCE_OFF"
-msgid "Silence off "
+msgid "Unsilenced "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
@@ -2400,13 +2490,43 @@ msgid "Alert "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
-msgctxt "NL_SILENCE_ON"
-msgid "Silence on "
+msgctxt "NL_TP_ASK"
+msgid "Asked "
 msgstr ""
 
 #: core/ui/ui_menus_net.c
-msgctxt "NL_SANITIZE"
-msgid "Sanitize "
+msgctxt "NL_TP_YES"
+msgid "Agreed by "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_TP_NO"
+msgid "Refused by "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_TP_NONE"
+msgid "No answer "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_TP_ASKED"
+msgid "Asked by "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_TP_AGREE"
+msgid "I agreed "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_TP_REFUSE"
+msgid "I refused "
+msgstr ""
+
+#: core/ui/ui_menus_net.c
+msgctxt "NL_SILENCE_ON"
+msgid "Silenced "
 msgstr ""
 
 #: core/ui/ui_menus_net.c

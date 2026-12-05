@@ -90,6 +90,15 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "nettp") == 0) {	// net control 1 asks this one to agree to Sanitize 4674131 (otar.md 51)
+		tp_sim_q.from = 4678512u;
+		tp_sim_q.target = 4674131u;
+		tp_sim_q.action = UI_TPA_SANITIZE;
+		tp_sim_on = true;
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netpend") == 0) {	// net control 2 says net control 1 is lost: a take over to accept or refuse
 		net_sim.pend = true;
 		changed();

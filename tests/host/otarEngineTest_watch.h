@@ -166,3 +166,166 @@ static void test_net_log(void)
 	      e.id == IW_STRANGER + 139u && e.arg == UI_NET_IW_UNKNOWN && ui_svc_net_log_item(31, &e) &&
 	      e.kind == UI_NL_ALERT && e.id == IW_STRANGER + 108u);
 }
+
+// Two-person rule (otar.md 51), net control 1 with the test's radio as net control 2: Sanitize of a member asks it
+// first (CONSENT: the action, the member); its yes lets the same Sanitize go, once, within 2 minutes; its no and no
+// answer end with nothing sent; a net with no other net control goes at once; keys-only Zeroize never asks
+static bool tp_out(otar_msg_t *r)
+{
+	return last_out(r) && r->type == OTAR_CONSENT;
+}
+static void tp_answer(uint32_t echo, uint8_t result)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	memset(&m, 0, sizeof m);
+	m.rank = 2;
+	m.result = result;
+	m.echo = echo;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+}
+static void test_two_person(void)
+{
+	otar_msg_t r;
+	const uint32_t mem = 4688810u;
+	uint8_t pub[32];
+	memset(pub, 0x5A, sizeof pub);
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 2, peer_pub);
+	roster_add(mem, 0, pub);
+	run(1000);
+	out_n = 0;
+	// Zeroize (keys only): at once
+	CHECK(ui_svc_net_wipe(v_now(), mem, false) == UI_NET_OK);
+	run(65000);
+	// Sanitize: asks net control 2
+	out_n = 0;
+	ev_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);	// still asking: one question
+	run(3000);
+	CHECK(tp_out(&r) && r.on == OTAR_TP_SANITIZE && r.target == mem);
+	uint32_t num = r.msgnum;
+	tp_answer(num, OTAR_ACK_STORED);
+	CHECK(ev_last.kind == UI_EV_NET_TP && ev_last.ok && ev_last.index == UI_TP_AGREED && ev_last.id == PEER_ID);
+	ui_tp_view_t tv;
+	ui_svc_net_tp_view(&tv);
+	CHECK(tv.state == UI_TP_AGREED && tv.target == mem);
+	// ... for that member only: another one asks again
+	CHECK(ui_svc_net_wipe(v_now(), PEER_ID + 77u, true) == UI_NET_NO_MEMBER);
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_OK);	// the yes taken
+	run(65000);
+	// A yes is used once: the next Sanitize asks again, and a no ends it
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	run(3000);
+	CHECK(tp_out(&r));
+	tp_answer(r.msgnum, OTAR_ACK_REFUSED);
+	CHECK(ev_last.kind == UI_EV_NET_TP && !ev_last.ok && ev_last.index == UI_TP_REFUSED);
+	ui_svc_net_tp_view(&tv);
+	CHECK(tv.state == UI_TP_REFUSED);
+	// An answer to another question, or a forged echo: not taken
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	run(3000);
+	CHECK(tp_out(&r));
+	ev_n = 0;
+	tp_answer(num, OTAR_ACK_STORED);	// the first question's number
+	CHECK(ev_n == 0);
+	// No answer: three tries, then "No answer"
+	run(3u * 31000u);
+	CHECK(ev_last.kind == UI_EV_NET_TP && ev_last.index == UI_TP_NO_ANSWER);
+	// A yes not used within 2 minutes goes
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	run(3000);
+	CHECK(tp_out(&r));
+	tp_answer(r.msgnum, OTAR_ACK_STORED);
+	run(121000);
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);
+	run(3u * 31000u);
+	// Sanitize the net asks too
+	out_n = 0;
+	uint8_t wn_r = ui_svc_net_wipe_net(v_now(), true);
+	if (wn_r != UI_NET_ASKING)
+		printf("wipe_net -> %u\n", wn_r);
+	CHECK(wn_r == UI_NET_ASKING);
+	run(3000);
+	CHECK(tp_out(&r) && r.on == OTAR_TP_SANITIZE_NET && r.target == 0);
+	run(3u * 31000u);
+
+	// A net with one net control: at once
+	setup(1);
+	roster_add(mem, 0, pub);
+	run(1000);
+	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_OK);
+	run(65000);
+
+	// The other net control: the question from net control 1, answered by its user
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	setup(2);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(mem, 0, pub);
+	run(1000);
+	ui_tp_view_t q;
+	CHECK(!ui_svc_net_tp_question(&q));
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_TP_SANITIZE;
+	m.target = mem;
+	ev_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_CONSENT, &m, buf));
+	run(500);
+	uint32_t asked = peer_msgnum;
+	CHECK(ev_last.kind == UI_EV_NET_TP_ASK && ev_last.id == PEER_ID && ev_last.index == OTAR_TP_SANITIZE);
+	CHECK(ui_svc_net_tp_question(&q) && q.from == PEER_ID && q.target == mem && q.action == OTAR_TP_SANITIZE);
+	out_n = 0;
+	CHECK(ui_svc_net_tp_answer(v_now(), true) == UI_NET_OK);
+	run(500);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STORED && r.echo == asked);
+	CHECK(!ui_svc_net_tp_question(&q));
+	// ... the same CONSENT again (a replay): not asked again
+	ev_n = 0;
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_TP_SANITIZE;
+	m.target = mem;
+	m.msgnum = asked;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_CONSENT, &m, buf));
+	run(500);
+	CHECK(!ui_svc_net_tp_question(&q));
+	// ... refused
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_TP_SANITIZE_NET;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_CONSENT, &m, buf));
+	run(500);
+	asked = peer_msgnum;
+	out_n = 0;
+	CHECK(ui_svc_net_tp_question(&q) && q.action == OTAR_TP_SANITIZE_NET);
+	CHECK(ui_svc_net_tp_answer(v_now(), false) == UI_NET_OK);
+	run(500);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_REFUSED && r.echo == asked);
+	// ... a question left unanswered goes after 2 minutes
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_TP_ZEROIZE_NET;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_CONSENT, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_tp_question(&q));
+	run(121000);
+	CHECK(!ui_svc_net_tp_question(&q) && ui_svc_net_tp_answer(v_now(), true) == UI_NET_NO_MEMBER);
+	// A member radio, or a net control of a worse rank, isn't asked
+	setup(1);
+	roster_add(PEER_ID, 2, peer_pub);
+	run(1000);
+	memset(&m, 0, sizeof m);
+	m.rank = 2;
+	m.on = OTAR_TP_SANITIZE_NET;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_CONSENT, &m, buf));
+	run(500);
+	CHECK(!ui_svc_net_tp_question(&q));
+}

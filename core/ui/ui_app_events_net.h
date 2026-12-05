@@ -111,6 +111,36 @@
 		break;
 	}
 #endif
+	case UI_EV_NET_TP: {
+		// Two-person rule (otar.md 51), the asker: the other net control's answer. Agreed: the action taken again
+		// within 2 minutes goes
+		sb_str(&b, ev->index == UI_TP_AGREED ? TR(NET_TP_YES_BANNER, "Agreed by ") :
+			   ev->index == UI_TP_REFUSED ? TR(NET_TP_NO_BANNER, "Refused by ") :
+			   TR(NET_TP_NONE_BANNER, "No answer from "));
+		sb_str(&b, ev->name);
+		banner(UI_BANNER_INFO, ev->index != UI_TP_AGREED, 0, title,
+		       ev->index == UI_TP_AGREED ? TR(NET_TP_AGAIN, "Do it again within 2 min") :
+		       TR(NET_TP_NOT_DONE, "Nothing was sent"));
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_TP_ASK: {
+		// ... the other: held until Back; the Net screen's last rows answer
+		sb_str(&b, TR(NET_TP_ASK_BANNER, "NC asks to agree"));
+		char text[40];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, ev->index == UI_TPA_SANITIZE_NET ? TR(NET_WIPE_NET, "Sanitize the net") :
+			    ev->index == UI_TPA_ZEROIZE_NET ? TR(NET_TP_ZEROIZE_NET, "Zeroize the net") :
+			    TR(NL_SANITIZE, "Sanitize "));
+		if (ev->index == UI_TPA_SANITIZE)
+			sb_str(&tb, ev->name);
+		sb_str(&tb, TR(NET_TP_WHERE, ": Net screen"));
+		banner(UI_BANNER_INFO, true, 0, title, text);
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
 	case UI_EV_NET_INTRUDER: {
 		// Intruder alert (otar.md 49): a call on the net's talkgroup a net control should know of. Held until Back,
 		// amber: it may be a radio that has no business on the net. A stranger is named by its contact or the DMR ID

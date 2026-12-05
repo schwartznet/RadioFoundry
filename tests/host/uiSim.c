@@ -419,6 +419,8 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "net_mb_away", SIM_MB " nethello netaway" },
 	{ "net_mb_leave", SIM_MB " 7" },
 	{ "net_pend", SIM_MB " netpend up" },
+	{ "net_tp_ask", SIM_MB " netnc2 nettp up up" },	// two-person rule (otar.md 51): Agree asked
+	{ "net_tp_yes", SIM_MB " netnc2 nettp up up ok" },
 	{ "net_accept", SIM_MB " netpend 8" },
 	{ "net_refuse", SIM_MB " netpend 9" },
 	{ "net_take_over", SIM_MB " netnc2 9" },
