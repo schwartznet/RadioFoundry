@@ -2800,3 +2800,31 @@ Bench, 2026-12-05, all four DM-32s, member 4674719 made net control 2 for the te
 I refused after): HELD added. On the next build: Refuse gave "Refused by 4674719 / Nothing was sent"; asked again,
 Agree (Hold OK) gave "Agreed by 4674719 / Do it again within 2 min", left unused; 4675810 kept its keys and channel.
 4674719 was made a member again.
+
+## 52. Stun and revive (as built, 2026-12-05)
+
+A net control makes a missing radio unusable without erasing it, as commercial radios' stun (radio inhibit) does: the
+radio looks dead to whoever holds it, keeps its keys and settings, still hears its net, and is brought back by a
+revive when it is found. Zeroize and Sanitize stay the answer for a radio that won't be found.
+
+| What | As built |
+|---|---|
+| Message | SILENCE (7.11) with on 2: stun. Off (0) is the revive, and also ends a net control's silence. The answer STUNNED (ACK result 17) is the stun's; SPEAKING the revive's. A radio from before reads 2 as a bad message and drops it |
+| Taken | As SILENCE: from a net control on the roster ranked above, not revoked, fresh; Remote silence on (in a net always). STUNNED goes out first, then the radio is stunned (as silence waits for its SILENT). A radio already silent can't answer: stunned at once |
+| Stunned | Radio silence on; every transmission refused (the radio settings' `tx_inhibit`, from `otar_sil` bit 2 `SETTINGS_OSIL_STUN`: PTT, data, OTAR answers); the speaker closed (`stunned`, radio_sm's audio decision: the DM-32's knob volume can't be set by the firmware); the screen black and every key dead (ui_app). Kept over a restart (the settings' bit; the fork's record keeps its 232 bytes) |
+| Revive | SILENCE off: the bit cleared, the radio's settings reloaded, silence off, SPEAKING answered |
+| Net control | Member screen row 10 (0) **Stun**, its value On / Off / On? as Radio silence's. OK asks "Stun it? Dark and silent until revived. Up/Down: revive" or "Revive it? Its voice and screen back. Up/Down: stun", Hold OK sends: the net control may have restarted since its stun and not know it (found on the bench: it offered Stun to a stunned radio). Key expiry moved to row 11 |
+| Logged | Net log (50): "Stun", "Revive" on the net control; "Stunned by", "Stunned", "Revived" on the radio |
+| Cost | Flash +844 B, RAM 0 (a bool in the radio settings fills padding); UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_stun.c`, `on_silence` in `ui_svc_otar.c`, `radio_sm.c` (two lines), `ui_app.c` (two lines), the row in `ui_menus_net.c` |
+
+Tests: `test_stun` (`otarEngineTest_watch.h`): stun answered STUNNED, then stunned, silent and the radio's settings
+reloaded; revive answered SPEAKING and everything back; a worse rank's stun refused; the net control sends on 2, takes
+STUNNED as on and sends 0 to revive. uiFlowTest: the question, Down to revive, each sent.
+
+Bench, 2026-12-05, all four DM-32s: net control 4678512 stunned 4675810 (Stun: On): its screen black; reflashed and
+restarted, still black, `silence=1`, `set.tx_inhibit=1`, a 2 s PTT from the debug link sent nothing, OK did nothing.
+The first try, seconds after 4675810's own restart from a flash, went unanswered ("On?"); the next was taken. The
+first build muted with the volume override, which the DM-32 can't do (`volume.src=none`): the speaker is closed in the
+radio task since. Revived (Down, Hold OK): its screen back, `silence=0`, `tx_inhibit=0`, its keys answered, and a 1 s
+PTT was heard by the net control.
