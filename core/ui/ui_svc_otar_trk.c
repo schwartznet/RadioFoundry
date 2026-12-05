@@ -14,13 +14,13 @@
 // past the radius; back inside 90 % of it) says so with a POSITION OUTSIDE, erasing the net's keys first when told
 #ifdef UI_SVC_OTAR_PART
 
-#define TRK_KEY		0x7E42u		// the fork codeplug record: the net control's tracking minutes (1 octet)
+#define TRK_KEY		0x7E62u		// the fork codeplug record: the net control's tracking minutes (1 octet)
 #define TRK_MAX		12u		// members whose positions are kept
 #define TRK_TRIES	2u
 #define TRK_WAIT_MS	ACK_WAIT_MS
 #define TRK_HELLO_MS	20000u		// after a HELLO's answer, its TRACK
 #define TRK_REC		12u		// TRK_KEY: minutes, radius km (2), on (zeroize outside), center lat (4), lon (4)
-#define FEN_KEY		0x7E43u		// a member's area: its net control (4), lat (4), lon (4), radius km (2), on (1)
+#define FEN_KEY		0x7E63u		// a member's area: its net control (4), lat (4), lon (4), radius km (2), on (1)
 #define FEN_REC		15u
 #define FEN_LOOK_MS	30000u
 enum { TRK_TRACK = 1, TRK_FENCE = 2 };	// what a run or a HELLO's again sends

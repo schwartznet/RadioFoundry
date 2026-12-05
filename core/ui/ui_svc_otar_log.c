@@ -9,7 +9,7 @@
 //   the screen  Net > Net log: ui_svc_net_log_open loads the record (and what waits) into the heap, newest first
 #ifdef UI_SVC_OTAR_PART
 
-#define NL_KEY		0x7E41u		// the fork codeplug record, past the names' 0x7E00-0x7E3F (otar.md 45)
+#define NL_KEY		0x7E61u		// the fork codeplug record, past the member and key names (0x7E00-0x7E5F)
 #define NL_MAX		32u		// entries kept: the oldest goes
 #define NL_ENT		10u		// UTC seconds (4, 0: no clock), kind (1), DMR ID (3), argument (2)
 #define NL_HEAD		2u		// [0] entries, [1] the next one written

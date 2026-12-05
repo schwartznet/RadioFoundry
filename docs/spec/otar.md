@@ -2961,9 +2961,11 @@ the old keys, stores the new public key, and drops a replay.
 The names (45) take one fork record per roster slot, 0x7E00-0x7E3F. The net zones' owed list (47.4) was at 0x7E00, and
 the net log (50), tracking (53), the area (53.1) and the duress PIN (54) at 0x7E01-0x7E04: a name in those slots was
 overwritten (on the bench KR4KOS M, AHT and TAG 2 were lost from the net control's roster), and the slots stayed
-taken. They are at 0x7E40-0x7E44 since, and once after each start a storage job removes from 0x7E00-0x7E3F every
-record that isn't a name record (3-13 octets, a DMR ID, name characters: `otar_names_clean`). The three names were given
-again on the bench. Test: `test_names_clean`. The next fork record: 0x7E45.
+taken. Then key names (key-check.md 6) took 0x7E40-0x7E5F, where these had been moved first. They are at
+0x7E60-0x7E64 since, and once after each start a storage job removes from 0x7E00-0x7E3F every record that isn't a
+member name (3-13 octets, a DMR ID, name characters) and from 0x7E40-0x7E44 every record that isn't a key name (5-14
+octets, name characters after the 4-octet slot): `otar_names_clean`. The three names were given again on the bench.
+Test: `test_names_clean`. The next fork record: 0x7E65.
 
 Bench, 2026-12-05, all four DM-32s: 4674131's fingerprint ABF693 on its Net screen and on the net control's roster.
 Keys > 9: the first build refused ("Randomness pool not full yet"); the next gathered randomness first, then within a

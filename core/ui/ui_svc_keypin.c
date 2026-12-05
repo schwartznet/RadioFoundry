@@ -16,7 +16,7 @@
 
 // The duress PIN (otar.md 54): a fork codeplug record, salt (4), its hash as the key PIN's (16), flags (1: bit 0
 // zeroize the net's keys); all zero: none. Read once, written by a storage job
-#define DURESS_KEY	0x7E44u	// past the names' 0x7E00-0x7E3F (otar.md 45)
+#define DURESS_KEY	0x7E64u	// past the member and key names (0x7E00-0x7E5F)
 #define DURESS_LEN	21u
 static uint8_t duress_rec[DURESS_LEN];
 static int8_t duress_known = -1;	// -1 not read yet

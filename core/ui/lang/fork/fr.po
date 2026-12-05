@@ -633,24 +633,19 @@ msgid "?"
 msgstr "?"
 
 #: core/ui/ui_menus_keys.c
-msgctxt "HINT_OK_SEND_BACK"
-msgid "OK send  Back"
-msgstr "OK envoyer  Retour"
-
-#: core/ui/ui_menus_keys.c
 msgctxt "KEYS_ERASED"
 msgid "Key zeroized"
 msgstr "Clé remise à zéro"
 
 #: core/ui/ui_menus_keys.c
+msgctxt "HINT_OK_SEND_BACK"
+msgid "OK send  Back"
+msgstr "OK envoyer  Retour"
+
+#: core/ui/ui_menus_keys.c
 msgctxt "KF_WHY_KEY_TOO_LONG"
 msgid "This key is too long to send"
 msgstr "Cette clé est trop longue pour l'envoi"
-
-#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
-msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
-msgid "Radios that show the same check value hold the same key"
-msgstr "Les radios qui affichent la même valeur de contrôle ont la même clé"
 
 #: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_rows.h
 msgctxt "SET_LABEL_PRIVACY_KEYS"
@@ -661,6 +656,131 @@ msgstr "Clés stockées"
 msgctxt "KEYS_EMPTY"
 msgid "No keys stored"
 msgstr "Aucune clé"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_BP8"
+msgid "Basic privacy 8-bit"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_BP16"
+msgid "Basic privacy 16-bit"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_KW_SCR"
+msgid "Kenwood SCR"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_AES256"
+msgid "AES-256"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_AES128"
+msgid "AES-128"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_ARC4"
+msgid "ARC4"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_MOTO_BP"
+msgid "Motorola BP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_ANY_BP"
+msgid "Anytone BP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_ADP"
+msgid "ADP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_NXDN_SCR"
+msgid "Scrambler"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_NAME"
+msgid "Name"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_TYPE"
+msgid "Type"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_SYSTEM"
+msgid "System"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_KEY_ID"
+msgid "Key ID"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_CHECK"
+msgid "Check"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_ROW_SEND"
+msgid "Send key"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_ROW_ZEROIZE"
+msgid "Zeroize key"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_NAME_SAVED"
+msgid "Name saved"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_NAME_CLEARED"
+msgid "Name cleared"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "NM_NAME_BAD"
+msgid "Letters, digits, space only"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_NAME_FULL"
+msgid "No room for more names"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_WHY_NO_NAME"
+msgid "Only traffic keys take a name"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
+msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
+msgid "Radios that show the same check value hold the same key"
+msgstr "Les radios qui affichent la même valeur de contrôle ont la même clé"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TITLE"
+msgid "Key details"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_GONE"
+msgid "Key not found"
+msgstr ""
 
 #: core/ui/ui_menus_keys.c
 msgctxt "GK_LABEL_SEND_GROUP"
@@ -963,6 +1083,11 @@ msgid "No room for a new AES system"
 msgstr "Pas de place pour un système AES"
 
 #: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_NO_SYSTEM"
+msgid "No room for a new system"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
 msgctxt "GK_BODY_SENDING"
 msgid "Sending to group "
 msgstr "Envoi au groupe "
@@ -986,6 +1111,11 @@ msgstr "En attente d'une clé de groupe"
 msgctxt "GK_BODY_LEFT"
 msgid " left"
 msgstr " restantes"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_NEW_OF"
+msgid "New key: "
+msgstr ""
 
 #: core/ui/ui_menus_keys.c
 msgctxt "GK_BODY_NEW_CHANNEL"
@@ -1041,6 +1171,51 @@ msgstr "Transfert de groupe"
 msgctxt "GK_GEN_TITLE"
 msgid "Generate a key"
 msgstr "Générer une clé"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_DMR_AES256"
+msgid "DMR AES-256"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_DMR_AES128"
+msgid "DMR AES-128"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_DMR_ARC4"
+msgid "DMR ARC4"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_P25_AES256"
+msgid "P25 AES-256"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_P25_ADP"
+msgid "P25 ADP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_SYSTEM_N"
+msgid "System "
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_WHY_P25"
+msgid "Needs a P25 system: make one in the editor"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_BODY_SYSTEM"
+msgid "Which system?"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_TOAST_SAVED"
+msgid "Key saved"
+msgstr ""
 
 #: core/ui/ui_menus_msg.c
 msgctxt "MSG_ROW_CONTACT_OR_ID"
@@ -2373,11 +2548,6 @@ msgid "Name sent to the net"
 msgstr ""
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_NAME_BAD"
-msgid "Letters, digits, space only"
-msgstr ""
-
-#: core/ui/ui_menus_net.c
 msgctxt "NM_WHY_CHANGED"
 msgid "The roster changed: ask again"
 msgstr "La liste a changé : redemandez"
@@ -2876,6 +3046,11 @@ msgstr "Changer de clé"
 msgctxt "SET_LABEL_PRIVACY_KEY_CHECK"
 msgid "Key check"
 msgstr "Contrôle clé"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_PRIVACY_KEY_GEN"
+msgid "Generate a key"
+msgstr ""
 
 #: core/ui/ui_menus_privacy_rows.h
 msgctxt "SET_LABEL_WIPE_CODE"

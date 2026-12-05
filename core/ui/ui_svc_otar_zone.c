@@ -23,7 +23,7 @@
 #define NZ_SEEN		4u	// group ZONEs taken lately (sender, number): the same one again is dropped
 // The owed list (otar.md 47.4), a fork codeplug record: [0] entries, [1] the next name slot to reuse, [2..] NZ_ZONES
 // names of CODEPLUG_NAME_LEN octets (empty: free), then the entries: a member's DMR ID (3) and a bit per name slot
-#define NZ_KEY		0x7E40u		// past the names' 0x7E00-0x7E3F (otar.md 45): 0x7E00 was name slot 0
+#define NZ_KEY		0x7E60u		// past the member names (0x7E00-0x7E3F) and the key names (0x7E40-0x7E5F)
 #define NZ_ZONES	4u
 #define NZ_NAMES	2u
 #define NZ_ENT		(NZ_NAMES + NZ_ZONES * CODEPLUG_NAME_LEN)

@@ -204,6 +204,17 @@ unsigned otar_names_clean(void)
 		if (!ok && nbad < sizeof bad / sizeof bad[0])
 			bad[nbad++] = k;
 	}
+	// ... and the builds of 2026-12-05 that moved them to 0x7E40-0x7E44, now the key names' (key-check.md 6): a record
+	// there that isn't a key name (system, algorithm, key ID, then 1 to 10 name characters)
+	codeplug_kv_begin(&c, 0x7E40u, 0x7E44u);
+	uint8_t kr[16];
+	while ((n = codeplug_kv_next(&c, &k, kr, sizeof kr)) >= 0) {
+		bool ok = n >= 5 && n <= 14 && kr[4] != ' ' && kr[n - 1] != ' ';
+		for (int i = 4; ok && i < n; i++)
+			ok = otar_name_char(kr[i]);
+		if (!ok && nbad < sizeof bad / sizeof bad[0])
+			bad[nbad++] = k;
+	}
 	for (unsigned i = 0; i < nbad; i++)
 		removed += codeplug_kv_remove(bad[i]) ? 1u : 0u;
 	return removed;
