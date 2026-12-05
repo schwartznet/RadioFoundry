@@ -50,6 +50,7 @@ static void nz_left(void);
 static void nz_stop(void);
 static void nz_reap(void);
 #endif
+static void iw_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now);	// intruder alert (otar.md 49)
 
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 {
@@ -4998,6 +4999,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	changed = hop_tick(v, &n, now) || changed;
 	changed = xp_tick(v, &n, now) || changed;	// key expiry (46)
 	bool off_chan = away_tick(v, &n, now);
+	iw_tick(v, &n, now);	// a net control told of a stranger, a revoked radio or a clear call on the net (49)
 	changed = auto_req(v, &n, now) || changed;
 	// A backup net control asks the authority as a member does: until 2026-11-29 no net control said HELLO, and a
 	// backup that missed a key switch, was off through one, or took another backup's key stayed where it was with
@@ -6332,5 +6334,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 
 #define UI_SVC_OTAR_PART
 #include "ui_svc_otar_zone.c"	// zones over the air (otar.md 47), the fork's
+#include "ui_svc_otar_watch.c"	// intruder alert (otar.md 49)
 #undef UI_SVC_OTAR_PART
 #endif

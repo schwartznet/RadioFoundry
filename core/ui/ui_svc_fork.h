@@ -200,6 +200,8 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank);
 #define UI_NET_NAME_MAX		11u	// a name's 10 characters and its terminator; a DMR ID's 8 digits fit
 uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name);
 void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX]);
+// Intruder alert (otar.md 49): why a call on the net was said
+enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);
 // A net control: member id revoked on the roster and the net told; the next rekey leaves it out. HIGHER: a net control
 // of this radio's rank or higher (Take over is for that)
@@ -480,6 +482,6 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 //	members sent to, ms those owed it
 #define UI_EV_FORK \
 	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
-	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT,
+	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER,
 
 #endif

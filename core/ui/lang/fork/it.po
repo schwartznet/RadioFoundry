@@ -98,6 +98,36 @@ msgid " h out of touch. Ask your NC"
 msgstr " h senza contatto. Chiedi al NC"
 
 #: core/ui/ui_app_events_net.h
+msgctxt "NET_IW_REVOKED"
+msgid "Revoked radio on net"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_IW_CLEAR"
+msgid "Clear call on net"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_IW_UNKNOWN"
+msgid "Unknown radio on net"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_IW_CLEAR_END"
+msgid ": not encrypted"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_IW_REVOKED_END"
+msgid ": revoked"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
+msgctxt "NET_IW_NOT_ROSTER"
+msgid ": not on roster"
+msgstr ""
+
+#: core/ui/ui_app_events_net.h
 msgctxt "NET_AWAY_BANNER"
 msgid "Off the net channel"
 msgstr "Fuori dal canale della rete"

@@ -9226,6 +9226,7 @@ static void test_names_checkin(void)
 #if CONFIG_ZONE_SHARE
 #include "otarEngineTest_zone.h"	// zones over the air (otar.md 47)
 #endif
+#include "otarEngineTest_watch.h"	// intruder alert (otar.md 49)
 
 int main(void)
 {
@@ -9331,6 +9332,7 @@ int main(void)
 	test_net_zone_fuzz();
 	test_net_zone_review();
 #endif
+	test_intruder();
 	test_names();
 	test_names_owed_nc();
 	test_names_checkin();

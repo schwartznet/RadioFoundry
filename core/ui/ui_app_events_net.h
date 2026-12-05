@@ -111,6 +111,31 @@
 		break;
 	}
 #endif
+	case UI_EV_NET_INTRUDER: {
+		// Intruder alert (otar.md 49): a call on the net's talkgroup a net control should know of. Held until Back,
+		// amber: it may be a radio that has no business on the net. A stranger is named by its contact or the DMR ID
+		// database and its DMR ID; a member by its name
+		sb_str(&b, ev->index == UI_NET_IW_REVOKED ? TR(NET_IW_REVOKED, "Revoked radio on net") :
+			   ev->index == UI_NET_IW_CLEAR ? TR(NET_IW_CLEAR, "Clear call on net") :
+			   TR(NET_IW_UNKNOWN, "Unknown radio on net"));
+		char text[40], digits[12];
+		sbuf_t tb, db;
+		sb_init(&db, digits, sizeof digits);
+		sb_u32(&db, ev->id, 1);
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, ev->name);
+		if (ev->index == UI_NET_IW_UNKNOWN && strcmp(digits, ev->name) != 0) {
+			sb_chr(&tb, ' ');
+			sb_str(&tb, digits);
+		}
+		sb_str(&tb, ev->index == UI_NET_IW_CLEAR ? TR(NET_IW_CLEAR_END, ": not encrypted") :
+			    ev->index == UI_NET_IW_REVOKED ? TR(NET_IW_REVOKED_END, ": revoked") :
+			    TR(NET_IW_NOT_ROSTER, ": not on roster"));
+		banner(UI_BANNER_INFO, true, 0, title, text);
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
 	case UI_EV_NET_AWAY:
 		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
 		// the Net screen says where the net is all along
