@@ -2854,3 +2854,29 @@ Bench, 2026-12-05 22:15-22:22 UTC, all four DM-32s side by side: net control 467
 Positions showed 4675810 "4 m E 1m ago", 4674131 "6 m SE 58s ago", 4674719 "7 m SE 54s ago" (the two absent members:
 none). Six minutes later each showed "1m ago" with its new fix ("5 m SE", "4 m SE", "3 m S"): the updates by
 themselves came. Set Off afterwards: the table emptied and every member told.
+
+### 53.1 The area (geofence, as built 2026-12-05)
+
+A circle around the net control's position: a member outside it says so at once, and erases the net's keys first
+when the net control asked for that, as commercial geofencing alerts a dispatcher or locks a radio that left its
+area.
+
+| What | As built |
+|---|---|
+| Set | Positions, row 2 **Area**: OK steps Off, 1, 5, 25 km around this radio's position now (none without one: "No position here: GPS needed"); row 3 **Outside it**: Alert or Zeroize. Kept with tracking's minutes in 0x7E02 (12 octets) |
+| Told | FENCE (type 23: center lat, lon, radius km, 1 erase the keys) to each member in turn, through tracking's run; a POSITION answers. A member whose HELLO is answered gets it again, after its TRACK |
+| A member | Keeps the area in fork codeplug record 0x7E03 (15 octets: the net control, center, radius, erase), over a restart; Leave clears it. Every 30 s with a fix: past the radius twice in a row, it is outside: Zeroize erases the net's keys (as key expiry, 46), a POSITION OUTSIDE (result 3, with the fix) goes to that net control, and "Outside the area / Your net control is told" or "Net keys erased. Ask your NC" (held). Back inside 90 % of the radius: a POSITION OK, "Back in the area" |
+| The net control | A POSITION OUTSIDE (by itself or answering): the member shown "OUT 5.6 km N 1m" in Positions, "NAME left the area" (held); back: "NAME back in the area" |
+| Logged | Area set; Outside NAME; Back in NAME (both radios) |
+| Cost | Flash +2,324 B, RAM +72 B; UI stack unchanged (a POSITION for the table is taken from the dispatch, not inside the LOCATE handler's frame, and the banner has its own: the first build took the UI task's free stack from 220 to 172 B) |
+
+Tests: `test_fence` (`otarEngineTest_watch.h`): a member 5 km from the center of a 1 km area: one look not yet,
+the second erases the keys, says so (OUTSIDE, echo 0) and the banner; back inside: OK and its banner; the net control
+sends FENCE with its own position and shows the member OUTSIDE with its distance and the banner. otarCryptoTest:
+POSITION OUTSIDE with its fix; result 4 refused.
+
+Bench, 2026-12-05 22:40-22:46 UTC: net control 4678512 set Area 1 km, Outside it Alert; members answered. 4674131's
+position set to fixed 5.6 km north from the debug link (`aprs set pos_src fixed`): within 75 s "Outside the area /
+Your net control is told" on it, "4674131 left the area" on the net control, Positions "OUT 5.6 km N". Its own GPS
+again (Auto, no fixed position, as before): Positions "2 m N" and the logs' "Back in 4674131". Area set Off after.
+Zeroize outside is host-tested only.
