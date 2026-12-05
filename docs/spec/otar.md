@@ -2828,3 +2828,29 @@ The first try, seconds after 4675810's own restart from a flash, went unanswered
 first build muted with the volume override, which the DM-32 can't do (`volume.src=none`): the speaker is closed in the
 radio task since. Revived (Down, Hold OK): its screen back, `silence=0`, `tx_inhibit=0`, its keys answered, and a 1 s
 PTT was heard by the net control.
+
+## 53. Position tracking (as built, 2026-12-05)
+
+Every member's position on its net control's radio every few minutes, encrypted, as commercial location services
+(ETSI LIP, AVL) give a dispatcher; APRS sends positions in the clear for anyone to map.
+
+| What | As built |
+|---|---|
+| Set | Tools > Keys > 8 **Positions**, row 1 **Tracking**: OK steps Off, 5, 15, 60 minutes, on a net control; kept in fork codeplug record 0x7E02 (1 octet) |
+| Told | TRACK (type 22: the minutes, 0 stop) to each member in turn, under the pair's keys; each member's POSITION awaited (2 tries) before the next. A member whose HELLO the net control answers gets it again 20 s later: a member keeps it in RAM only and forgets it at a restart |
+| A member | TRACK from a net control on the roster, fresh: POSITION at once (echoing it), then every N minutes by itself (echo 0), to that net control, under the pair's keys: OK with the fix, "no fix", or "refused" (Share location off). None while radio silence is on: one goes as it ends. Stopped by TRACK 0 and Leave |
+| The net control | Each POSITION (a LOCATE's goes on to Locate as before) from a member on the roster, not revoked, with a fresh number: kept, the newest 12 members, 20 octets each (`trk_position`) |
+| Shown | Positions, below Tracking: each member, its distance and direction from this radio and the fix's age ("4 m E 1m ago"), "no fix" and the answer's age, or "refused" |
+| Air | One 35-octet POSITION per member per period (about 1 s on air each) |
+| Cost | Flash +2,464 B, RAM +288 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_trk.c` (`trk_step`, `on_track`, `trk_position`, `trk_hello`), TRACK in `otar_msg.c`, the screen in `ui_menus_net.c`, Keys row 8 |
+
+Tests: `test_track` (`otarEngineTest_watch.h`): a member answers TRACK at once with its echo, then every 5 minutes with
+echo 0, none under silence (one as it ends), none after TRACK 0; the net control sends TRACK, keeps the answer and a
+later one by itself, and empties the table at Off. uiSim's gallery `net_positions` (a fix with range, no fix,
+refused): no layout problem.
+
+Bench, 2026-12-05 22:15-22:22 UTC, all four DM-32s side by side: net control 4678512 set Tracking 5 min; within 90 s
+Positions showed 4675810 "4 m E 1m ago", 4674131 "6 m SE 58s ago", 4674719 "7 m SE 54s ago" (the two absent members:
+none). Six minutes later each showed "1m ago" with its new fix ("5 m SE", "4 m SE", "3 m S"): the updates by
+themselves came. Set Off afterwards: the table emptied and every member told.
