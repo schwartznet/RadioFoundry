@@ -26,7 +26,7 @@ group key, Generate a key) stay under **Tools > Keys**, just above it
 | Tools > Net | Rows |
 |---|---|
 | Not in a net | 1 Start a net, 2 Join a net, 3 This radio, 4 Net log |
-| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net, then Net log and Positions (press **Up** from the first row) |
+| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net, then Net log, Positions and Fleet status (press **Up** from the first row) |
 | Member | 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone, 7 Net log |
 
 **This radio** is the radio's own keys: the key in use, the next one and when it takes over, Turn on OTAR, Change over
@@ -130,6 +130,7 @@ On a net control:
 |---|---|
 | Roster | Add to roster, then the members. Pick one for its page (below) |
 | Roll call | Asks every member, in turn, which key it holds: OK, behind, other key, no keys, no answer, or must join again |
+| Fleet status | Asks every member, in turn, how it is: one row each with its battery and key ("78% key 161"), or "no answer". Above: how many answered, and how many run a different firmware build from this radio (a radio left on an old build). Pick a member for its page, where **Get status** shows the rest. Back leaves it asking; a member that doesn't answer is asked twice, so a whole fleet takes a few minutes. A radio on firmware from before Get status shows "no answer" |
 | Send > Send roster | Sends the roster to every member |
 | Send > Send a zone | Sends a zone to every member, encrypted |
 | Send > Send the time | Sets every member's clock from this one's GPS time now. Needs GPS: "No GPS time to send" without it. The screen then says how many radios took it: "Time: 2 delivered" |
