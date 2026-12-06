@@ -42,7 +42,7 @@ typedef struct {
 } flow_t;
 
 #define CALLER	"call:9991234,91,g wait:11000 "
-// Tools > Keys (the keys handled by hand): above Net, Tools' last row and 0, so Up twice (docs/spec/otar.md 57.1); 0
+// Tools > Keys (the keys handled by hand): above Net, Tools' last row and 0, so Up twice (docs/spec/otar.md 58.1); 0
 // itself in a build without the net
 #if CONFIG_OTAR
 #define KEYS_OPEN	"ok 6 up up ok"
@@ -368,7 +368,7 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	// Zones/Chs Received comes before Auto DMR ID, Keys and Net (Tools' last row, otar.md 57.1): Up from the first row
+	// Zones/Chs Received comes before Auto DMR ID, Keys and Net (Tools' last row, otar.md 58.1): Up from the first row
 #if CONFIG_AUTO_DMR_ID && CONFIG_OTAR
 	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up up ok",
 	  "banner=none shows=Import", 7, false },
@@ -951,7 +951,7 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Keys and Net (otar.md 57.1), so Up from
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Keys and Net (otar.md 58.1), so Up from
 	// the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the
 	// next candidate; OK saves it as the DMR ID
 #if CONFIG_OTAR

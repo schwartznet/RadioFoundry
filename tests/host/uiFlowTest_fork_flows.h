@@ -198,7 +198,7 @@
 	{ "G Privacy generate: the system picked", "kg2sys " KG_OPEN " ok", "down ok ok", "screen=key-detail gksaved=1", 3,
 	  false },
 #if CONFIG_OTAR
-	// This radio (otar.md 8, 57.1): Tools > Net (Tools' 0) > 3 in no net. The simulator's codeplug holds AES keys 1, 7,
+	// This radio (otar.md 8, 58.1): Tools > Net (Tools' 0) > 3 in no net. The simulator's codeplug holds AES keys 1, 7,
 	// 77 and 78; aeschan is a channel with key 1 (aes_ref 2)
 #define NET_OPEN	"ok 6 0"
 #define NK_OPEN_AT	NET_OPEN " 3"
@@ -269,7 +269,7 @@
 	{ "O stop managing", NK_ON, "6 ok", "toast=OTAR_off shows=OTAR_off", 2, false },
 	{ "O back keeps the keys managed", NK_ON, "6 back",
 	  "shows=In_use:_key_1,_keyset_1 hides=OTAR_off hides=Turn_off_OTAR?", 2, false },
-	// Net (otar.md 57.1): Tools > Net, Tools' 0. The simulator's Start a net counts random presses down and ends with
+	// Net (otar.md 58.1): Tools > Net, Tools' 0. The simulator's Start a net counts random presses down and ends with
 	// the net:full token, then asks for the net PIN, typed twice; its key's fingerprint is AB12CD; a join that ends
 	// Stored makes this radio (9996543) a member of net 1A2B under net control 9991234
 #define PIN8		"1 2 3 4 5 6 7 8"
@@ -283,7 +283,7 @@
 	{ "O start a net asks for random presses", NET_OPEN, "1", "screen=net shows=Press_keys_at_random:_12", 1, false },
 	{ "O start a net: random presses count down", NET_OPEN " 1", "1 2 3 4 5",
 	  "screen=net shows=Press_keys_at_random", 5, false },
-	// Then its PIN (otar.md 57.3): 8 digits, typed twice
+	// Then its PIN (otar.md 58.3): 8 digits, typed twice
 	{ "O start a net asks for its PIN", NET_OPEN " 1 1 2 3", "net:full", "screen=net-pin shows=New_PIN shows=8_digits",
 	  0, false },
 	{ "O start a net", NET_OPEN " 1 net:full", PIN_TWICE,
@@ -324,7 +324,7 @@
 	{ "O back keeps the net", NET_JOINED, "5 back", "toast=none shows=Net_1A2B:_member hides=Leave_the_net?", 2, false },
 	{ "O back after a press of OK keeps the net", NET_JOINED, "5 ok back",
 	  "shows=Net_1A2B:_member hides=Leave_the_net?", 3, false },
-	// A take over to answer (otar.md 10, 57.1): a screen of its own over whatever is open, when it comes. Accept revokes
+	// A take over to answer (otar.md 10, 58.1): a screen of its own over whatever is open, when it comes. Accept revokes
 	// a net control for good: a held OK. Back refuses. Keys in its first second answer nothing
 #define NET_PEND	NET_JOINED " netpend wait:1500"
 	{ "O a take over shows itself", NET_JOINED, "netpend",
@@ -371,7 +371,7 @@
 	{ "O ... and never its own rank", NET_NC2 " 8 long:ok 1 down ok 2", "up up",
 	  "toast=none shows=Rank:_member?", 2, false },
 	// The net's channel (otar.md 7.8): the one the radio joined on (the simulator's NET CH) until net control 1 sets
-	// another, in Policy (57.2); a member's Net policy shows it. Tuned away from it, the Net screen says where the net is
+	// another, in Policy (58.2); a member's Net policy shows it. Tuned away from it, the Net screen says where the net is
 	{ "O a member's net channel", NET_JOINED, "3", "screen=net-policy shows=Net_channel shows=NET_CH", 1, false },
 	{ "O a member doesn't set the net channel", NET_JOINED " 3", "1", "toast=Set_by_the_net_control", 1, false },
 	{ "O away from the net channel", NET_JOINED, "netaway", "shows=The_net_is_on_NET_CH", 0, false },
@@ -398,7 +398,7 @@
 	{ "O on the net channel: no mark", NET_JOINED, "long:back", "screen=home hides=OFF_NET", 1, false },
 	{ "O asking for keys on the net channel", NET_JOINED, "nethello",
 	  "shows=Requesting_rekey hides=The_net_is_on", 0, false },
-	// Policy (otar.md 57.2, 57.3): the net PIN first, once per visit
+	// Policy (otar.md 58.2, 58.3): the net PIN first, once per visit
 	{ "O policy asks for the net PIN", "aeschan " NET_STARTED " 6", "1", "screen=net-pin shows=Type_the_net_PIN", 1,
 	  false },
 	{ "O net channel asks first", "aeschan " NET_STARTED " 6", "1 " PIN8 " ok",
@@ -438,7 +438,7 @@
 	  "screen=net-pin shows=New_PIN", 1, false },
 	{ "O ... and Policy opens once it is set", NET_OPEN " 1 net:full back", "6 " PIN_TWICE,
 	  "screen=net-policy toast=Net_PIN_set", 19, false },
-	// A member's Net policy (57.2): the net's rules, read only
+	// A member's Net policy (58.2): the net's rules, read only
 	{ "O a member's net policy shows the net's rules", NET_JOINED " netpolicy:5", "3",
 	  "screen=net-policy shows=Remote_zeroize shows=Off shows=Remote_silence", 1, false },
 	// Move the net (otar.md 7.13): net control 1 picks an AES channel on the net's keys (the sim's chkind:n,aes ones),
@@ -464,7 +464,7 @@
 	{ "O back hides the net moved banner", NET_JOINED " netmoved:0", "back", "hides=Net_moved_to", 1, false },
 	// A member asks its net control for keys (HELLO, otar.md 9); the sim's net control answers at once
 	{ "O a member requests keys", NET_JOINED, "2", "screen=net shows=Key_up_to_date", 1, false },
-	// Add to roster, the roster's first row (57.1): the member's DMR ID typed there, then key fill
+	// Add to roster, the roster's first row (58.1): the member's DMR ID typed there, then key fill
 	{ "O add a member", NET_STARTED, "1 ok 4 6 7 5 8 1 0 ok", "screen=key-fill shows=Press_keys", 10, false },
 	{ "O the added member in the roster", NET_STARTED " 1 ok 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back", "",
 	  "screen=net-members shows=4675810", 0, false },
@@ -494,7 +494,7 @@
 	// A schedule that is due and held back by a next key not changed over (otar.md 32) says so, in place of the date
 	{ "O a due rekey that waits for the change over", NC_SCHED " ok back", "netheld",
 	  "shows=Rekey_due: hides=Next_rekey:", 0, false },
-	// Send (57.1): the roster, the time
+	// Send (58.1): the roster, the time
 	{ "O send is a net control's row 4", NET_STARTED, "4", "screen=net-send shows=Send_roster shows=Send_the_time", 1,
 	  false },
 	{ "O send the time needs GPS", "aeschan " NET_STARTED, "4 2", "toast=No_GPS_time_to_send", 2, false },
@@ -590,7 +590,7 @@
 	{ "O a finished check starts again", NET_ADDED " 2 rc:ok back", "2",
 	  "screen=net-rollcall shows=asking... shows=0_of_1_OK", 1, false },
 	{ "O roll call during a rekey", NET_ADDED " 3 1 back back", "2", "screen=net-rollcall shows=4675810", 1, false },
-	// A member's page (otar.md 57.1, 29): Roster > the member (row 3: Add to roster, this radio, then it)
+	// A member's page (otar.md 58.1, 29): Roster > the member (row 3: Add to roster, this radio, then it)
 #define NET_MEM		NET_ADDED " 1 down down ok"
 	{ "O a member's page", NET_ADDED " 1", "down down ok", "screen=net-member shows=Name shows=Role shows=member", 3,
 	  false },
@@ -684,7 +684,7 @@
 	  false },
 	{ "O back keeps the member from a silent revoke", NET_MEM, "9 back",
 	  "toast=none hides=Silent_revoke_for hides=revoked", 2, false },
-	// In a net the net decides (otar.md 40, 57.2): a member's three rows show the net's rules and say why
+	// In a net the net decides (otar.md 40, 58.2): a member's three rows show the net's rules and say why
 	{ "O remote silence is the net's", NET_JOINED " 3", "4", "screen=net-policy shows=Remote_silence toast=Set_by_the_net",
 	  1, false },
 	{ "O get a member's location", NET_MEM, "3", "toast=none screen=net-location shows=4675810 shows=Location:_asking", 1,
@@ -703,7 +703,7 @@
 	{ "O remote locate stays on", NET_JOINED " 3", "5 5", "screen=net-policy shows=Remote_locate shows=On", 2, false },
 	{ "O remote locate is the net's", NET_JOINED " 3", "5", "screen=net-policy toast=Set_by_the_net", 1, false },
 	{ "O remote zeroize is the net's", NET_JOINED " 3", "3", "screen=net-policy toast=Set_by_the_net", 1, false },
-	// Sanitize the net (otar.md 40, 57.2): Policy's last row, the authority's; the net PIN asked every time, then keys
+	// Sanitize the net (otar.md 40, 58.2): Policy's last row, the authority's; the net PIN asked every time, then keys
 	// only first, Up picks everything; a held OK
 #define NET_SAN		NET_STARTED " 6 9 " PIN8 " ok"
 	{ "O sanitize the net asks for the net PIN", NET_STARTED " 6", "9", "screen=net-pin", 1, false },

@@ -54,7 +54,7 @@ static struct {
 	bool held;		// netheld: the scheduled rekey is due and waits for a change over
 	char names[8][UI_NET_NAME_MAX];	// members' names (otar.md 45): "" its DMR ID
 } net_sim;
-// The net's policy and PIN (otar.md 57): set from the screens, or netpin:<8 digits> (a PIN set), netpolicy:<flags>
+// The net's policy and PIN (otar.md 58): set from the screens, or netpin:<8 digits> (a PIN set), netpolicy:<flags>
 static struct {
 	uint8_t flags, co;
 	bool pin_set;
@@ -98,7 +98,7 @@ void ui_svc_net_view(ui_net_view_t *v)
 		memcpy(v->fp, fp, 3);
 	v->starting = net_sim.starting;
 	v->presses = net_sim.starting ? net_sim.left : 0;
-	// In a net its policy decides (otar.md 57.2)
+	// In a net its policy decides (otar.md 58.2)
 	v->remote_wipe = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_ZEROIZE) : net_sim.wipe;
 	v->remote_silence = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_SILENCE) : !net_sim.sil_off;
 	v->share_location = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_LOCATE) : net_sim.share;
@@ -209,7 +209,7 @@ void ui_svc_net_start(uint32_t own)
 void ui_svc_net_cancel_start(void) { net_sim.starting = false; }
 void ui_svc_net_leave(const radio_view_t *v)
 {
-	memset(&pol_sim, 0, sizeof pol_sim);	// the policy and its PIN go with the net (otar.md 57.5)
+	memset(&pol_sim, 0, sizeof pol_sim);	// the policy and its PIN go with the net (otar.md 58.5)
 	net_sim.in = false;
 	net_sim.rank = 0;
 	net_sim.id = 0;

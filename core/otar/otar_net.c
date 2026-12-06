@@ -135,7 +135,7 @@ static bool clear_range(uint16_t lo, uint16_t hi)
 bool otar_roster_clear(void)
 {
 	// The names go with the roster they name (otar.md 45): a next net's member of the same DMR ID starts unnamed. The
-	// policy and its PIN too (57): a new net starts from the default, and a forgotten PIN ends with its net
+	// policy and its PIN too (58): a new net starts from the default, and a forgotten PIN ends with its net
 	return clear_range(ROSTER_LO, ROSTER_HI) && clear_range(NAME_LO, NAME_HI) &&
 	       clear_range(CODEPLUG_KEY_OTAR_POLICY, CODEPLUG_KEY_OTAR_POLICY);
 }

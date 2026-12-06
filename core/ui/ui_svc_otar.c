@@ -95,7 +95,7 @@ static struct {
 	bool chan_due;		// started or joined a net: the channel on view becomes the net's (otar.md 7.8)
 } net;
 
-// ---- The net's policy and its PIN (otar.md 57) ----
+// ---- The net's policy and its PIN (otar.md 58) ----
 // The codeplug record (otar_net.h) as of the codeplug's serial, read again when the codeplug changed and no change of
 // this radio's own waits to be written (a write of the roster changes the serial too, and the record read then would
 // be the one before the change)
@@ -144,7 +144,7 @@ static void pol_reset(void)
 	pol.last_wrong_ms = 0;
 }
 
-// In a net and not removed: the net decides this radio's three permissions, by its policy (otar.md 40.1, 57.2)
+// In a net and not removed: the net decides this radio's three permissions, by its policy (otar.md 40.1, 58.2)
 static bool in_net_decides(void)
 {
 	return (SETTINGS_FIELD(otar_net.flags) & (OTAR_NET_IN | OTAR_NET_REMOVED)) == OTAR_NET_IN;
@@ -258,7 +258,7 @@ void ui_svc_net_view(ui_net_view_t *v)
 	unsigned bits = entropy_bits();
 	v->presses = net.starting && bits < ENTROPY_FULL ?
 		(uint8_t)((ENTROPY_FULL - bits + ENTROPY_KEY_BITS - 1u) / ENTROPY_KEY_BITS) : 0;
-	v->remote_wipe = may_zeroize();		// in a net, its policy's (otar.md 57.2)
+	v->remote_wipe = may_zeroize();		// in a net, its policy's (otar.md 58.2)
 	v->share_location = may_locate();
 	v->remote_silence = may_silence();
 	v->silenced_by_nc = radio_silent() && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_BY_NC) != 0u;
@@ -309,7 +309,7 @@ void ui_svc_net_leave(const radio_view_t *v)
 	otar_seen_clear(st);
 	memset(&st->otar_chan, 0, sizeof st->otar_chan);	// the net's channel goes with the net (7.8)
 	settings_end(hal_millis());
-	pol_reset();	// ... and its policy and PIN (57)
+	pol_reset();	// ... and its policy and PIN (58)
 	// ... and its keys (39): key updates off, every key the keysets name and every key OTAR stored in the system
 	// erased. Until 2026-11-29 the keysets stayed, and a key a rejoin or restore stopped naming stayed for good
 	radio_req_otar(RADIO_OTAR_FORGET, 0);
@@ -344,7 +344,7 @@ static void net_job(void *ctx)
 		net.scrub_res = 1u;	// no scrub in this build (the scrub is the emergency wipe's)
 #endif
 	} else if (net.job == 4) {
-		pol.put_failed = !otar_policy_put(&pol.job);	// the policy (otar.md 57.5)
+		pol.put_failed = !otar_policy_put(&pol.job);	// the policy (otar.md 58.5)
 		crypto_wipe(&pol.job, sizeof pol.job);
 	}
 	net.job = 0;
@@ -369,7 +369,7 @@ static void start_now(uint32_t now)
 	otar_net_t n = st->otar_net;
 	settings_end(now);
 	crypto_wipe(rnd, sizeof rnd);
-	pol_reset();	// a new net: the default policy, its PIN set next (otar.md 57.3)
+	pol_reset();	// a new net: the default policy, its PIN set next (otar.md 58.3)
 	memset(&net.member, 0, sizeof net.member);
 	net.member.id = net.own;
 	net.member.rank = 1;
@@ -719,7 +719,7 @@ static struct {
 		bool on, done, waiting;
 		bool one, to_it;	// only's entry alone, to every member (and to only itself when to_it)
 		bool chan_only;		// the net's channel alone, to every member (7.8)
-		bool pol_only;		// the net's policy alone, to every radio (57.4)
+		bool pol_only;		// the net's policy alone, to every radio (58.4)
 		bool pol_to_it;		// ... in only's one-entry run, to only too (a rank changed: a net control gets the PIN)
 		bool move;		// ... as MOVE (7.13): the net goes there; this radio follows at the run's end
 		uint16_t move_num;	// the channel this radio goes to then
@@ -1098,7 +1098,7 @@ static bool pol_step(void);
 static void owed_note(uint32_t id, bool set);
 static void ros_fail(uint32_t dst);
 static uint8_t time_start(const radio_view_t *v);
-// The time sent by itself (a rekey by the clocks), unless the net's policy says none (otar.md 57.2)
+// The time sent by itself (a rekey by the clocks), unless the net's policy says none (otar.md 58.2)
 static void auto_time(const radio_view_t *v)
 {
 	if (!(pol_cur()->flags & OTAR_POL_NO_GPS_TIME))
@@ -2021,7 +2021,7 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
 }
 
-// The net's policy taken from its authority (otar.md 57.4): the rules, and the PIN on a net control (dropped on a
+// The net's policy taken from its authority (otar.md 58.4): the rules, and the PIN on a net control (dropped on a
 // member, and on a net control sent none). A radio silence a net control holds becomes the user's once remote silence
 // is off: the net control could no longer end it
 static void pol_take(const otar_msg_t *m, uint8_t own)
@@ -2057,7 +2057,7 @@ static void pol_take(const otar_msg_t *m, uint8_t own)
 	}
 }
 
-// A POLICY (57.4) from a net control: taken from the authority alone, as the net's channel is (7.8), and ACKed
+// A POLICY (58.4) from a net control: taken from the authority alone, as the net's channel is (7.8), and ACKed
 static __attribute__((noinline)) void on_policy(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
 						const otar_net_t *n, uint32_t now)
 {
@@ -2794,7 +2794,7 @@ static void run_proof(const radio_view_t *v, const otar_msg_t *m)
 #define ANS_TM2		0x10u	// ... a second time, at due
 #define ANS_CH		0x20u	// the net's channel
 #define ANS_HOLD	0x40u	// the time and the channel wait until due: the catch-up's ACK has the air first
-#define ANS_PO		0x80u	// the net's policy (otar.md 57.4), after the channel
+#define ANS_PO		0x80u	// the net's policy (otar.md 58.4), after the channel
 
 // One transmission and one awaited answer at a time (otar.md 35, 36): true while nothing this radio sent waits for
 // its answer. Every sender asks: the run's REKEYs, the roster's entries, wipe, silence, the silent removal, LOCATE,
@@ -2904,13 +2904,13 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 		// over by it, and a clock set wrong is set right. Only with an answer, so within the answers' limit
 		// (hello_slot)
 		if (!(m->flags & OTAR_HELLO_CLOCK) && gps_clock(v) && !(pol_cur()->flags & OTAR_POL_NO_GPS_TIME))
-			todo |= ANS_TM;	// ... unless the net's policy says the net control sends none by itself (57.2)
+			todo |= ANS_TM;	// ... unless the net's policy says the net control sends none by itself (58.2)
 		// ... then the net's channel (7.8), so a member that was off when it changed learns it at its next start
 		otar_chan_t c;
 		chan_get(&c);
 		if (c.rx_hz != 0)
 			todo |= ANS_CH;
-		// ... and the net's policy (57.4), from the authority, when the net has one (a net with no record, an older
+		// ... and the net's policy (58.4), from the authority, when the net has one (a net with no record, an older
 		// one, holds the default everywhere): a radio back from away learns a change it missed, a backup the PIN
 		if ((void)pol_cur(), pol.rec && authority() == v->dmr.own_id)
 			todo |= ANS_PO;
@@ -3562,7 +3562,7 @@ static bool ros_wanted(const otar_member_t *d, const otar_member_t *e, uint32_t 
 	return e->id != own && ((d->id == eng.ros.only) != (e->id == eng.ros.only));
 }
 
-// The net's policy (otar.md 57.4) to radio d under the pair's MAC key: the PIN's salt and hash with it when d is a net
+// The net's policy (otar.md 58.4) to radio d under the pair's MAC key: the PIN's salt and hash with it when d is a net
 // control. Its message number
 static uint32_t pol_out(const radio_view_t *v, const otar_net_t *n, const otar_member_t *d,
 			const uint8_t kmac[OTAR_KEY_LEN], uint32_t now)
@@ -3576,7 +3576,7 @@ static uint32_t pol_out(const radio_view_t *v, const otar_net_t *n, const otar_m
 	m->flags = p->flags;
 	m->pol.co_min = otar_policy_co_min(p->co);
 	m->pol.xp = p->xp;
-	m->has_pin = d->rank != 0 && p->pin_set;	// a member is never sent the PIN (57.3)
+	m->has_pin = d->rank != 0 && p->pin_set;	// a member is never sent the PIN (58.3)
 	if (m->has_pin) {
 		memcpy(m->pol.salt, p->salt, OTAR_PIN_SALT_LEN);
 		memcpy(m->pol.hash, p->hash, OTAR_PIN_HASH_LEN);
@@ -3588,7 +3588,7 @@ static uint32_t pol_out(const radio_view_t *v, const otar_net_t *n, const otar_m
 	return num;
 }
 
-// The net control's roster run: the net's policy wanted at radio d, after the net's channel (57.4): from the authority
+// The net control's roster run: the net's policy wanted at radio d, after the net's channel (58.4): from the authority
 // alone (a member takes it from no other) of a net that has a policy, on a policy run to every radio, on every run of
 // the whole roster and a join's, and to a radio whose rank changed
 static bool ros_pol_wanted(const otar_member_t *d, uint32_t own)
@@ -3679,7 +3679,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 			eng.ros.ent_i = total;		// the net's channel alone
 		if (eng.ros.pol_only && eng.ros.ent_i < total + 1u)
 			eng.ros.ent_i = (uint16_t)(total + 1u);	// the policy alone
-		// After the entries, the net's channel (7.8): entry position total; then the net's policy (57.4): total + 1.
+		// After the entries, the net's channel (7.8): entry position total; then the net's policy (58.4): total + 1.
 		// Each one's ACK, as an entry's, moves past it
 		bool chan = eng.ros.ent_i == total && ros_chan_wanted(d, v->dmr.own_id);
 		bool pol_now = eng.ros.ent_i == total + 1u && ros_pol_wanted(d, v->dmr.own_id);
@@ -3928,7 +3928,7 @@ static __attribute__((noinline)) void ch_send(const radio_view_t *v, const otar_
 	crypto_wipe(kmac, sizeof kmac);
 }
 
-// A net control: the net's policy to a radio whose HELLO it answered (57.4). Sent once, its ACK not waited for, as the
+// A net control: the net's policy to a radio whose HELLO it answered (58.4). Sent once, its ACK not waited for, as the
 // channel is
 static __attribute__((noinline)) void po_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint32_t now)
 {
@@ -3966,7 +3966,7 @@ static void join_state_reset(void)
 void ui_svc_net_joined(void)
 {
 	join_state_reset();
-	pol_reset();	// the net's policy comes from its senior net control (otar.md 57.4)
+	pol_reset();	// the net's policy comes from its senior net control (otar.md 58.4)
 	eng.manage_due = true;
 	uint32_t now = hal_millis();
 	eng.joined_at = now != 0 ? now : 1u;	// the authority's reset taken for a while (7.12)
@@ -5845,7 +5845,7 @@ static bool owed_step(void)
 	return true;
 }
 
-// The net's policy changed on the authority: a run of its own to every radio, once no other run goes (otar.md 57.4).
+// The net's policy changed on the authority: a run of its own to every radio, once no other run goes (otar.md 58.4).
 // It goes between an open rekey run's REKEYs, as a revoke's does (ros_step)
 static bool pol_step(void)
 {
@@ -5926,7 +5926,7 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank)
 		return UI_NET_NO_MEMBER;
 	m.rank = rank;
 	put_and_tell(&m, true);
-	eng.ros.pol_to_it = true;	// the policy after its entry: a net control gets the PIN, a member drops it (57.3)
+	eng.ros.pol_to_it = true;	// the policy after its entry: a net control gets the PIN, a member drops it (58.3)
 	return UI_NET_OK;
 }
 
@@ -6458,7 +6458,7 @@ void ui_svc_net_quick(ui_net_quick_t *q)
 	q->pend = eng.pend.on;
 }
 
-// ---- Policy and the net PIN (otar.md 57) ----
+// ---- Policy and the net PIN (otar.md 58) ----
 void ui_svc_net_policy_view(ui_pol_view_t *r)
 {
 	const otar_policy_t *p = pol_cur();
@@ -6472,7 +6472,7 @@ void ui_svc_net_policy_view(ui_pol_view_t *r)
 	r->sched = own_rank() != 0 ? sched_get(&at) : msched_get(&at);
 }
 
-// The senior net control alone sets the policy (57.2); its members take it from it alone
+// The senior net control alone sets the policy (58.2); its members take it from it alone
 static uint8_t pol_setter(const radio_view_t *v)
 {
 	if (own_rank() == 0)
@@ -6509,7 +6509,7 @@ uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len)
 	pol_store(&p);
 	crypto_wipe(&p, sizeof p);
 	pol.last_wrong_ms = 0;
-	pol.run_due = true;	// the backups get the new PIN's hash (57.3)
+	pol.run_due = true;	// the backups get the new PIN's hash (58.3)
 	return UI_NET_OK;
 }
 
@@ -6539,7 +6539,7 @@ uint8_t ui_svc_net_pin_try(const char *pin, uint8_t len, uint32_t *wait_ms)
 		crypto_wipe(&p, sizeof p);
 		return UI_NP_RIGHT;
 	}
-	// The count kept over a restart (57.3): the record written with it
+	// The count kept over a restart (58.3): the record written with it
 	p.wrong = right ? 0u : (uint8_t)(p.wrong < OTAR_PIN_WRONG_MAX ? p.wrong + 1u : OTAR_PIN_WRONG_MAX);
 	pol_store(&p);
 	crypto_wipe(&p, sizeof p);

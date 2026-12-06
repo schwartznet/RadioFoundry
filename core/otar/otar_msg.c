@@ -307,7 +307,7 @@ static int len_of(uint8_t type)
 }
 
 // NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44); TIME without its flags
-// (47); ROSTER also with the entry's name (45); POLICY also with the PIN (57.4)
+// (47); ROSTER also with the entry's name (45); POLICY also with the PIN (58.4)
 static bool len_ok(uint8_t type, int len)
 {
 	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN) ||
@@ -447,7 +447,7 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		return m->result != OTAR_POS_OK ||
 		       (m->lat >= -900000000 && m->lat <= 900000000 && m->lon >= -1800000000 && m->lon <= 1800000000);
 	case OTAR_POLICY:
-		// The flags it knows; a later build's others are left unread (57.4)
+		// The flags it knows; a later build's others are left unread (58.4)
 		m->flags = (uint8_t)(p[0] & OTAR_POL_FLAGS);
 		m->pol.co_min = (uint16_t)((p[1] << 8) | p[2]);
 		m->pol.xp = p[3];

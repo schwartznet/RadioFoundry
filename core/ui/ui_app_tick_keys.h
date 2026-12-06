@@ -25,7 +25,7 @@
 	}
 #endif
 #if CONFIG_OTAR
-	// A net just started asks for its PIN; a take over waiting is shown over the screen open (otar.md 57.1)
+	// A net just started asks for its PIN; a take over waiting is shown over the screen open (otar.md 58.1)
 	if (ui_net_poll(stack[sp].scr))
 		wake_req = true;
 #endif

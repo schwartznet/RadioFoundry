@@ -6524,7 +6524,7 @@ __attribute__((noinline)) void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-// Net (otar.md 57.1) is 0, the key after 9, and the last row: Up from the first tool reaches it (a list wraps). Keys
+// Net (otar.md 58.1) is 0, the key after 9, and the last row: Up from the first tool reaches it (a list wraps). Keys
 // (the keys handled by hand) is above it with no digit (Up twice), or 0 in a build without the net. The zone offer and
 // Auto DMR ID come before them, with no digit (its banner's # opens the zone offer too)
 enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_AUTO_ID,

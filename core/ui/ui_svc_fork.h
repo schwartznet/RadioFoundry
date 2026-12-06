@@ -71,7 +71,7 @@ void ui_svc_noise_want(uint32_t now);
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_keys.h"
-#include "otar/otar_net.h"	// OTAR_POL_*, the net policy (otar.md 57)
+#include "otar/otar_net.h"	// OTAR_POL_*, the net policy (otar.md 58)
 // Whether AES system `system` holds an AES-256 traffic key under key ID kid (Net keys, docs/spec/otar.md 8)
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid);
 // The Net screen (otar.md 5, 6): this radio's net, rank and key pair's fingerprint
@@ -177,7 +177,7 @@ uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num);
 typedef struct {
 	bool on, done;		// running; finished (until the next run)
 	bool chan_only;		// ... sending the net's channel alone (Net channel), not the roster
-	bool pol_only;		// ... sending the net's policy alone (Policy, otar.md 57.4)
+	bool pol_only;		// ... sending the net's policy alone (Policy, otar.md 58.4)
 	bool move;		// ... as a move (Move the net): no_chan members took it but have no channel there
 	uint16_t no_chan;
 	uint16_t sent, failed;	// entries a member took; entries that got no answer after the tries
@@ -292,7 +292,7 @@ void ui_svc_net_time_view(ui_time_view_t *r);
 // A net control: rekey every `days` days (0 by hand; otar.md 9), the first that many days from now by the clock.
 // UI_NET_OK, NOT_NC, NO_CLOCK
 uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days);
-// The net's policy (otar.md 57): its rules (otar_net.h OTAR_POL_*), the changeover delay (OTAR_POL_CO_*, and in minutes,
+// The net's policy (otar.md 58): its rules (otar_net.h OTAR_POL_*), the changeover delay (OTAR_POL_CO_*, and in minutes,
 // 0 by hand), whether a net PIN is set and the wait before the next try of it
 typedef struct {
 	uint8_t flags;

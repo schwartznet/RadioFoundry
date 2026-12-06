@@ -5,7 +5,7 @@
 #ifdef UI_MENUS_PART
 
 #if CONFIG_OTAR
-// ======================= Tools > Net > This radio, was Tools > Keys > Rekey (docs/spec/otar.md 8, 57.1; phase 1) ======
+// ======================= Tools > Net > This radio, was Tools > Keys > Rekey (docs/spec/otar.md 8, 58.1; phase 1) ======
 // The managed system's keysets: the key in use, the next one and when it takes over (at a UTC time by the radio's
 // clock, or by hand), the radio's clock. Off: one row, which manages the channel on view's system with its key. On:
 // the rows below. Digits are typed on this screen for a key ID or the clock (nk_entry)
@@ -379,7 +379,7 @@ static void nk_enter(void)
 	nk_when = 0;
 }
 
-// ======================= Tools > Net (docs/spec/otar.md 57.1; 5, 6) =======================
+// ======================= Tools > Net (docs/spec/otar.md 58.1; 5, 6) =======================
 // This radio's net. Not in a net: 1 Start a net (this radio net control 1, then its PIN), 2 Join a net (key fill with
 // the net control's radio), 3 This radio. A net control: 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy,
 // 7 This radio, 8 Take over, 9 Leave the net. A member: 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave
@@ -517,7 +517,7 @@ static void net_item(uint16_t i, ui_item_t *it)
 	if (row == NET_POLICY) {
 		ui_net_view_t n;
 		net_view_now(&n);
-		if (n.rank == 0)	// a member's is read only: what the net control may do to this radio (57.2)
+		if (n.rank == 0)	// a member's is read only: what the net control may do to this radio (58.2)
 			str_copy(it->label, sizeof it->label, TR(NET_POLICY_MEMBER, "Net policy"));
 	}
 	item_num(it, (uint16_t)(i + 1u));
@@ -743,7 +743,7 @@ static const char *net_body(void)
 	}
 	bool nc = n.in_net && n.rank != 0;
 	// A net control: what waits or goes wrong first (a small screen shows two lines), then what is going out, then its
-	// header's key in use and next rekey (otar.md 57.1)
+	// header's key in use and next rekey (otar.md 58.1)
 	if (nc && n.run_wait != 0) {
 		// A new key was going out when this radio restarted, and it can't go on (otar.md 35): not left unsaid
 		sb_chr(&b, '\n');
@@ -941,7 +941,7 @@ static void net_select(uint16_t i, bool hold)
 			break;
 		}
 		ui_svc_net_start(own);
-		np_after_start = true;	// its PIN once it is made (otar.md 57.3, ui_net_poll)
+		np_after_start = true;	// its PIN once it is made (otar.md 58.3, ui_net_poll)
 		break;
 	case NET_JOIN: ui_kf_open(UI_KF_JOIN, 0); break;
 	case NET_THIS: ui_push(SCR_NET_KEYS, 0); break;
@@ -1002,7 +1002,7 @@ static void net_enter(void)
 	net_ask = ASK_NONE;
 }
 
-// ======================= Net > Rekey (otar.md 57.1, 9, 7.9) =======================
+// ======================= Net > Rekey (otar.md 58.1, 9, 7.9) =======================
 // 1 Rekey now (its changeover the policy's delay), 2 Rekey status, 3 Change over now; while a rekey runs 4 Move
 // changeover and 5 Cancel rekey, the last rows, so nothing above them moves when a run starts or ends by itself
 enum { RK_NOW, RK_STATUS, RK_CO, RK_MOVE, RK_CANCEL };
@@ -1092,7 +1092,7 @@ static void rk_select(uint16_t i, bool hold)
 	ui_dirty();
 }
 
-// ======================= Net > Send (otar.md 57.1) =======================
+// ======================= Net > Send (otar.md 58.1) =======================
 enum { SND_ROSTER, SND_TIME, SND_ROWS };
 
 static uint16_t snd_count(void) { return SND_ROWS; }
@@ -1131,7 +1131,7 @@ static void snd_select(uint16_t i, bool hold)
 	ui_dirty();
 }
 
-// ======================= The net PIN (otar.md 57.3) =======================
+// ======================= The net PIN (otar.md 58.3) =======================
 // arg NP_ASK: typed to change Policy or to Sanitize the net, then np_then. NP_NEW: a new PIN typed twice (at Start a
 // net, on a net with none, after the old one for Change PIN). NP_OLD: Change PIN's old PIN first, then NP_NEW in this
 // screen's place. 8 digits shown as stars; Back takes the last one back, and with none typed leaves
@@ -1327,7 +1327,7 @@ static const ui_scr_def_t net_pin_screen = {
 	.enter = np_enter,
 };
 
-// ======================= Net > Policy (otar.md 57.2) =======================
+// ======================= Net > Policy (otar.md 58.2) =======================
 // The net's standing rules. On the senior net control each row asks for the net PIN first, once per visit (pol_open:
 // back on the Net screen it locks again); Sanitize the net asks it again every time. A backup net control's rows show
 // the rules, and OK says who sets them. A member's (Net policy) is read only: the net's channel, its schedule and what
@@ -1382,7 +1382,7 @@ static void po_item(uint16_t i, ui_item_t *it)
 		bool on = row == PO_ZEROIZE ? n.remote_wipe : row == PO_SILENCE ? n.remote_silence : n.share_location;
 		sb_str(&b, on ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 		if (n.rank == 0 && ui_svc_net_decides())
-			it->flags |= UI_ITEM_DIM;	// set by the net (otar.md 57.2): OK says so
+			it->flags |= UI_ITEM_DIM;	// set by the net (otar.md 58.2): OK says so
 		break;
 	}
 	case PO_GPS: sb_str(&b, (p.flags & OTAR_POL_NO_GPS_TIME) ? TR(NET_OFF, "Off") : TR(NET_ON, "On")); break;
@@ -1514,7 +1514,7 @@ static void po_select(uint16_t i, bool hold)
 		return;
 	}
 	if (row == PO_WIPE_NET) {
-		np_open(NP_ASK, po_wn_after_pin);	// asked again, open or not (57.3)
+		np_open(NP_ASK, po_wn_after_pin);	// asked again, open or not (58.3)
 		return;
 	}
 	if (row == PO_PIN) {
@@ -1537,7 +1537,7 @@ static bool po_key(const input_event_t *ev)
 static void po_enter(void)
 {
 	net_ask = ASK_NONE;
-	po_open = false;	// once per visit (57.3)
+	po_open = false;	// once per visit (58.3)
 }
 
 // Policy from the Net screen. The senior net control of a net without a PIN (one an older build started) sets one
@@ -1583,7 +1583,7 @@ static const ui_scr_def_t net_send_screen = {
 	.count = snd_count, .item = snd_item, .select = snd_select, .body = snd_body,
 };
 
-// ======================= A take over to answer (otar.md 10, 57.1) =======================
+// ======================= A take over to answer (otar.md 10, 58.1) =======================
 // Shown when one arrives, over whatever screen is open (ui_net_poll): OK held accepts, Back refuses. Keys in its first
 // TO_GUARD_MS do nothing: a press meant for the screen under it answers nothing
 #define TO_GUARD_MS	1000u
@@ -1786,7 +1786,7 @@ static void net_member_open(uint32_t id)
 }
 
 // The roster: each member's name (its DMR ID until it is given one), net control rank, and fingerprint. On a net
-// control Add to roster comes first (otar.md 57.1): the member's DMR ID typed here, then key fill
+// control Add to roster comes first (otar.md 58.1): the member's DMR ID typed here, then key fill
 static uint32_t net_typed;	// Add to roster: the ID typed
 static uint8_t net_typed_n;	// its digits
 static bool net_typing;
@@ -1900,7 +1900,7 @@ static void members_enter(void)
 	net_typing = false;
 }
 
-// A member's page (otar.md 57.1; 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio.
+// A member's page (otar.md 58.1; 9, 10, 7.5, 7.7, 7.10-7.12; the net control): everything the net does to one radio.
 // 1 Name, 2 Role (its rank, net control 1 only), 3 Locate (LOCATE), 4 Silence (SILENCE), 5 Zeroize (ZEROIZE), 6 Remove
 // from roster (a revoke), 7 Key inventory (INVENTORY), 8 Sanitize (WIPE), 9 Silent revoke: the body shows the answers.
 // Name (Edit name, otar.md 45) first: the senior net control names a member, this radio too (its own page's only row);

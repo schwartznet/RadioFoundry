@@ -491,7 +491,7 @@ static const ui_scr_def_t key_send_screen = {
 // setup (Key type, Key, Key check, Stored keys) stays in Settings > Privacy. The keys handled by hand: 1 waits for a
 // key, 2 lists the stored keys, where OK on one sends it (to a radio, or with group key fill to the channel's
 // talkgroup); 3 waits for a group key (group-key-fill.md 7); 4 makes a new key from the randomness pool
-// (group-key-fill.md 8). The net and its keysets are Tools > Net (otar.md 57.1)
+// (group-key-fill.md 8). The net and its keysets are Tools > Net (otar.md 58.1)
 enum { KFM_RECEIVE, KFM_SEND, KFM_GROUP, KFM_GENERATE, KFM_COUNT };
 
 static uint16_t kfm_count(void) { return CONFIG_GROUP_KEY_FILL ? KFM_COUNT : KFM_GROUP; }

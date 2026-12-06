@@ -32,9 +32,9 @@
 enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_INVENTORY = 5, OTAR_ROSTER = 6,
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
-       OTAR_LEFT = 18, OTAR_POLICY = 27 };
-// POLICY (otar.md 57.4): the senior net control's standing rules (otar_net.h OTAR_POL_*) to one radio, and to a net
-// control the net PIN's salt and hash. 19-26 are taken on other branches (zones, the secure net's messages). A build
+       OTAR_LEFT = 18, OTAR_POLICY = 29 };
+// POLICY (otar.md 58.4): the senior net control's standing rules (otar_net.h OTAR_POL_*) to one radio, and to a net
+// control the net PIN's salt and hash. 19-28 are the zones', the secure net's and Get status's. A build
 // before it drops the type unread
 // LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
 // goes: it left. The net control takes it as a revoke. A build before it drops the type unread
@@ -125,7 +125,7 @@ typedef struct {
 		uint8_t tek[OTAR_KEY_LEN];	// REKEY: unwrapped (wipe it)
 		uint8_t rec[OTAR_ROSTER_REC];	// ROSTER: the entry, as the roster stores it
 		otar_chan_t chan;		// NETCHAN: the net's channel (rx_hz 0: none)
-		// POLICY (otar.md 57.4; its flags in flags): the changeover delay in minutes (0 by hand), key expiry's
+		// POLICY (otar.md 58.4; its flags in flags): the changeover delay in minutes (0 by hand), key expiry's
 		// default, and with has_pin the net PIN's salt and hash
 		struct {
 			uint16_t co_min;
@@ -197,7 +197,7 @@ int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 int otar_netchan_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // MOVE (7.13): NETCHAN's body under type 16; m->chan is where the net goes (never none)
 int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
-// POLICY (otar.md 57.4): the net's policy to one radio, under the pair's keys, its body encrypted; with m->has_pin
+// POLICY (otar.md 58.4): the net's policy to one radio, under the pair's keys, its body encrypted; with m->has_pin
 // (to a net control) the PIN's salt and hash too
 int otar_policy_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // WITHDRAW (otar.md 7.9): a net control tells one member to drop the next keyset it sent (keyset, kid) before the

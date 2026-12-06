@@ -16,5 +16,5 @@
 	case T_KEYS: ui_push(SCR_KEY_FILL_MENU, 0); break;
 #endif
 #if CONFIG_OTAR
-	case T_NET: ui_push(SCR_NET, 0); break;	// Tools > Net (otar.md 57.1)
+	case T_NET: ui_push(SCR_NET, 0); break;	// Tools > Net (otar.md 58.1)
 #endif

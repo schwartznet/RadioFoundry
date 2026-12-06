@@ -79,7 +79,7 @@ int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1]);
 // name isn't one (otar_name_ok), the names are full or the write fails. Housekeeping task (a storage job)
 bool otar_name_put(uint32_t id, const char *name);
 
-// The net's policy and its PIN (otar.md 57): the senior net control's standing rules for every radio of the net, and
+// The net's policy and its PIN (otar.md 58): the senior net control's standing rules for every radio of the net, and
 // the salted hash of the 8-digit PIN that guards them. One codeplug record on every radio (CODEPLUG_KEY_OTAR_POLICY):
 // format (1), flags (1), changeover delay index (1), key expiry's default (1), PIN flags (1: OTAR_PIN_SET, bits 4-7
 // the wrong tries), salt (4), hash (16). No record: the default policy (all allowed, 5 min, GPS time sent), no PIN

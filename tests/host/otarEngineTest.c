@@ -139,7 +139,7 @@ static void job_release(void)
 static struct { uint16_t key; uint16_t len; uint8_t v[64]; } kv[KV_MAX];
 static int kv_n;
 static uint8_t kv_ser;
-static void pol_flags(uint8_t flags);	// the net's policy record with these rules (otar.md 57)
+static void pol_flags(uint8_t flags);	// the net's policy record with these rules (otar.md 58)
 uint8_t codeplug_kv_serial(void) { return kv_ser; }
 static int kv_walks;	// walks of the area begun (each reads it whole on a radio)
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
@@ -1372,7 +1372,7 @@ static void test_zeroize_member(void)
 
 	// Remote wipe off: REFUSED, under the pair's keys, echoing the ZEROIZE; nothing wiped. (Off in a net only as a
 	// build before 2026-11-29 left it, until the next start: otar.md 40)
-	pol_flags(OTAR_POL_NO_ZEROIZE);	// in a net its policy decides (otar.md 57.2)
+	pol_flags(OTAR_POL_NO_ZEROIZE);	// in a net its policy decides (otar.md 58.2)
 	wipes = 0;
 	memset(&m, 0, sizeof m);
 	m.rank = 1;
@@ -1685,7 +1685,7 @@ static void test_silence_remote_member(void)
 	run(1000);
 	CHECK(radio_silence_flag);
 	radio_silence_flag = false;
-	// The user's switch counts for nothing in a net (otar.md 40.1): its policy decides (57.2). Remote silence off by the
+	// The user's switch counts for nothing in a net (otar.md 40.1): its policy decides (58.2). Remote silence off by the
 	// net's policy: REFUSED, nothing changes
 	ui_svc_net_set_remote_silence(false);
 	live.otar_sil |= SETTINGS_OSIL_OFF;
@@ -2648,7 +2648,7 @@ static void test_locate_member(void)
 	CHECK(out_n == before);
 
 	// Share location off: refused, and no position in it
-	pol_flags(OTAR_POL_NO_LOCATE);	// in a net its policy decides (otar.md 57.2)
+	pol_flags(OTAR_POL_NO_LOCATE);	// in a net its policy decides (otar.md 58.2)
 	ui_net_view_t nv;
 	ui_svc_net_view(&nv);
 	CHECK(!nv.share_location);
@@ -8825,7 +8825,7 @@ static void test_names_checkin(void)
 }
 
 
-// ===================== The net PIN (otar.md 57.3): the engine the senior net control
+// ===================== The net PIN (otar.md 58.3): the engine the senior net control
 static bool kv_has(const uint8_t *b, int n)
 {
 	for (int i = 0; i < kv_n; i++)
@@ -8917,7 +8917,7 @@ static void test_net_pin(void)
 	CHECK(ui_svc_net_pin_set(v_now(), "12345678", 8) == UI_NET_NOT_NC);
 }
 
-// ===================== Net policy sent (otar.md 57.4): the engine the senior net control, the test a member, then a
+// ===================== Net policy sent (otar.md 58.4): the engine the senior net control, the test a member, then a
 // backup
 static void ack_last(uint8_t result)
 {
