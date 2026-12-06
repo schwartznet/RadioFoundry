@@ -69,8 +69,17 @@ long xTaskResumeAll(void) { suspended--; return 0; }
 // --- settings: the live copy, and what a save has written. auto_save off: nothing reaches the "flash"
 static settings_t live, saved;
 static bool auto_save = true;
+static unsigned xp_save_n;	// saves that changed key expiry's bytes: each a flash write on the radio (settings.c)
 settings_t *settings_begin(void) { return &live; }
-void settings_end(uint32_t ms) { (void)ms; if (auto_save) saved = live; }
+void settings_end(uint32_t ms)
+{
+	(void)ms;
+	if (auto_save) {
+		xp_save_n += memcmp(live.otar_xp_bits, saved.otar_xp_bits, sizeof live.otar_xp_bits) != 0 ||
+			     memcmp(live.otar_xp_touch, saved.otar_xp_touch, sizeof live.otar_xp_touch) != 0;
+		saved = live;
+	}
+}
 void settings_end_soon(uint32_t ms) { settings_end(ms); }
 bool settings_u32_is_saved(size_t off, uint32_t v)
 {
@@ -8735,6 +8744,21 @@ static void test_xp_nc(void)
 	CHECK(!ui_svc_net_held(PEER_ID));
 	run_long(60u * 60000u);
 	CHECK(!ui_svc_net_held(PEER_ID));
+	ui_svc_net_member_added(PEER_ID);
+	// Idle with GPS and nobody heard: nothing saved (the minute was moved every 10 minutes, 8 writes an hour on the
+	// bench, 2026-12-05). Heard once: the minute saved once, at the next tick, then nothing until a quarter changes
+	run(3000);
+	unsigned n0 = xp_save_n;
+	run_long(29u * 60000u);
+	CHECK(xp_save_n == n0);
+	xp_hello(5200, buf);
+	run(2500);
+	CHECK(xp_save_n == n0 + 1u && ((uint32_t)saved.otar_xp_touch[0] << 16 | (uint32_t)saved.otar_xp_touch[1] << 8 |
+	      saved.otar_xp_touch[2]) + 1u >= v_now()->otar.now_min);
+	run_long(29u * 60000u);
+	CHECK(xp_save_n == n0 + 1u);
+	run_long(2u * 60000u);
+	CHECK(xp_save_n == n0 + 2u);	// its first quarter (30 minutes) gone silent
 	ui_svc_net_member_added(PEER_ID);
 	// Silent 1 h 40 min (three quarters saved, 90 minutes, with a minute up to 10 older), then this radio off 5
 	// minutes: it starts 95 to 105 minutes in, never more than the 105 there were. Not held 10 minutes on, held by 26:
