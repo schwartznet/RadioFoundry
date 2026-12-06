@@ -26,6 +26,7 @@
 #include "hotspot/hotspot.h"
 #include "hotspot/mmdvm.h"
 #include "settings/settings.h"
+#include "settings/settings_fork.h"	// the fork's pages (the factory reset's flash cut)
 #include "radio/ref_trim.h"
 #include "dmr/dmr_data_api.h"
 #include "dmr/dmr_emergency.h"
@@ -6853,7 +6854,11 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(704);	// the settings records (the fork's three pages, 704 bytes) go in, the native erase fails at the next unit
+	// The settings records go in (each its header, payload, CRC and commit word; the fork's pages carry 4 bytes of
+	// their own), the native erase fails at the next unit. Worked out, not a number bumped by hand each time
+	// settings_t grows (704 until 2026-12-05's net policy fields made it 708)
+	sim_flash_cut_after((uint32_t)(SETTINGS_SAVE_RECS * (STORAGE_SLOT_HDR + 8u) + sizeof(settings_t) +
+				       4u * SETTINGS_FORK_PAGES));
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);
