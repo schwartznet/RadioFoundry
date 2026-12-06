@@ -55,6 +55,16 @@ bool otar_roster_find(uint32_t id, otar_member_t *m)
 	*m = xp_own;
 	return true;
 }
+// The net policy's otar.pol_* lines (otar.md 58): a net control holding a PIN, one wrong try
+bool otar_policy_get(otar_policy_t *p)
+{
+	memset(p, 0, sizeof(*p));
+	p->flags = OTAR_POL_NO_LOCATE;
+	p->co = OTAR_POL_CO_1H;
+	p->pin_set = true;
+	p->wrong = 1;
+	return true;
+}
 const settings_t *settings_peek(void) { return &xp_set; }
 void settings_peek_end(void) {}
 #endif
@@ -333,6 +343,9 @@ static void test_xp_keys(void)
 	dl_text_init(&t, buf, sizeof buf);
 	debuglink_view_dmr_data(1, &t);
 	CHECK(has_line(buf, "otar.xp_code=0") && has_line(buf, "otar.xp_expired=0") && has_line(buf, "otar.xp_held=0"));
+	// The net policy (otar.md 58): its rules, the changeover, a PIN held and its wrong tries, never the PIN
+	CHECK(has_line(buf, "otar.pol_rec=1") && has_line(buf, "otar.pol_flags=4") && has_line(buf, "otar.pol_co=1") &&
+	      has_line(buf, "otar.pin_set=1") && has_line(buf, "otar.pin_wrong=1"));
 
 	xp_own.id = 4675810;
 	xp_own.flags = (uint8_t)(1u << OTAR_M_XP_SHIFT);

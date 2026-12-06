@@ -68,8 +68,8 @@ its KID, still talks to the net.
 | Succession | Any NC can act. If NC 1 is lost, NC 2 takes over, revokes NC 1 and rekeys (10) |
 | Roster changes | NC adds, ranks and revokes members over the air; a new member joins in person (6) |
 | Time | NC broadcasts UTC for radios without a clock |
-| Zeroize | On by default in a net, and each radio's user may turn it off: NC tells one member to wipe its keys ([zeroize.md](zeroize.md)) |
-| Get location | On by default in a net, and each radio's user may turn it off: NC asks one member where it is, and the member answers with its position, encrypted and authenticated under their pair keys (7.7) |
+| Zeroize | Allowed by the net's policy (58.2), on by default: NC tells one member to wipe its keys ([zeroize.md](zeroize.md)) |
+| Get location | Allowed by the net's policy (58.2), on by default: NC asks one member where it is, and the member answers with its position, encrypted and authenticated under their pair keys (7.7) |
 
 ## 4. Switches, files and size
 
@@ -79,7 +79,7 @@ its KID, still talks to the net.
 | Protocol | `core/otar/otar.{h,c}`: building, checking and opening messages; AES-KW and AES-CMAC over the AES-256 in `dmrAes.c`, which gains AES decryption for unwrapping (about 1 KB; it only encrypts today). Pure: no RTOS, no allocation |
 | Service | `core/otar/otar_svc.c`: UDP port 4103, NC's rekey run, member answers, the changeover timer |
 | Keys in use | `core/radio/radio_aes.c`: the active, next and previous keysets for an OTAR system; `DMR_AES_KEY_SLOTS` 1 to 3 |
-| UI | Tools > Keys > Rekey and Net (12), Settings > Privacy rows |
+| UI | Tools > Net and its screens (12, 58.1), Settings > Privacy rows |
 | Tests | `tests/host/otarCryptoTest.c` with the RFC 3394 and NIST SP 800-38B AES-256 test vectors, `otarEngineTest.c` (the engine's rules), `uiFlowTest` flows `O ...` |
 
 **Other modes later.** DMR only for now, but the code is split so P25 (or NXDN) can join without a rewrite:
@@ -117,7 +117,7 @@ changes all its UKEKs (the professional "change UKEK"); NC sends the new public 
 
 ## 6. Setup and joining (the key loader's job)
 
-1. NC 1: Tools > Keys > Net > **Start a net**. The radio makes its key pair if it has none, a net ID, and the first
+1. NC 1: Tools > Net > **Start a net**, then the net PIN (58.3). The radio makes its key pair if it has none, a net ID, and the first
    keyset (Generate a key, [group-key-fill.md](group-key-fill.md) 8), and becomes rank 1 of a roster of one.
 2. Each new member, in person with any NC: member **Join a net**, NC **Add a member** with its DMR ID. They run key
    fill's exchange ([key-fill.md](key-fill.md) 2-4, the six-digit code on both screens) with a new payload class 3:
@@ -174,6 +174,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 16 | MOVE | NC to a member | Individual, confirmed | NETCHAN's body: where the net goes, the member going too (7.13) | the pair's K_mac |
 | 19 | ZSEG | any radio of the net to a radio or the talkgroup | Individual, confirmed; or group | one segment of a sealed zone (47): not authenticated itself, longer than 72 octets | none: the ZONE it carries |
 | 20 | ZONE | NC to a member; any radio of the net to a radio or the talkgroup | carried in ZSEG segments | a zone-share record, sealed (47) | the pair's K_mac (NC to a member), else from the active keyset (7.3, label "zs") |
+| 29 | POLICY | NC to a radio | Individual, confirmed | the net's policy: flags (1), changeover in minutes (2), key expiry's default (1); to a net control the PIN's salt (4) and hash (16) (58.4) | the pair's K_mac |
 
 Types 17 (SAYHELLO) and 18 (LEFT) are in 43.3 and 43.4. ZONE is the one message longer than 72 octets: it never goes
 alone, only reassembled from its ZSEG segments (47.2).
@@ -290,6 +291,9 @@ before every REKEY and every WITHDRAW of a run, and drops a revoked radio's HELL
 are taken during a rekey run: the radio leaves the run at once (Key status counts the others, "1 of 1 have it"), and
 its revoked entry goes to the net between the run's REKEYs. A key the radio took before it was revoked stays with it:
 Cancel new key (7.9) while the run is open, or a rekey after the changeover, is the answer to that.
+
+Since 58 the net's policy decides it while the radio is in a net and not removed (Remote zeroize, 58.2): what follows
+about Allow wiping is the radio's own switch, which counts only out of a net or revoked.
 
 ZEROIZE is taken only when the member's Net > **Allow wiping** is On. It is On by default, and set On again whenever
 the radio joins or starts a net, so a radio updated from an older build gets it at its next join; the radio's user can
@@ -705,7 +709,7 @@ un-revokes over the air (a radio revoked joins again). So a backup NC can't make
 the real one without the question below, bring back a revoked radio, add radios of its own, or swap a member's key so
 the authority's REKEYs go to someone else.
 
-**Take over:** NC 2 (or 3, 4), Tools > Keys > Net > Take over, names the lost NC. It sends TAKEOVER, sends each member a
+**Take over:** NC 2 (or 3, 4), Tools > Net > Take over, names the lost NC. It sends TAKEOVER, sends each member a
 ROSTER revoking that NC, then rekeys without it. A member asked to revoke an NC of higher rank than the sender shows
 "NC 2 says NC 1 is lost. Accept?" and acts only on the user's yes, so a captured low-rank NC can't quietly take over a
 net. Confirm on voice. As built ([ui.md](ui.md) 2.6), both ends ask and take OK held, not a press: Take over on the
@@ -738,9 +742,9 @@ the take over still waits.
 
 | Where | Rows |
 |---|---|
-| Net (member) | Roster, Request rekey (HELLO, 9; the status line under it), Remote zeroize, Remote locate (7.7), Remote silence (7.11), Net channel (7.8), Send a zone (47.1), Leave the net |
-| Tools > Keys > Net (a net control adds) | Add to roster, Rekey, Changeover, Rekey status, Change over now, Send roster, Roll call, Take over (net control 2-4), Rekey every, Send the time, Sanitize the net (the senior net control), Move net, Send a zone (47.1: before Leave the net, with "Sending zone OPS: 1 of 3" in the body while it goes); while a rekey is in progress, last of all, Move changeover and Cancel rekey (35: no other row moves when a run starts or ends). A member's Revoke, Zeroize, Sanitize and the rest are on its own screen (29), Send a zone its last row (47.1) |
-| Net | Remote zeroize, Remote locate, Remote silence: On, fixed while in a net (40.1) |
+| Tools > Net (58.1) | Not in a net: Start a net, Join a net, This radio. A member: Roster, Request rekey (HELLO, 9; the status line under it), Net policy (Net channel, Rekey every, Remote zeroize, Remote silence, Remote locate: read only, 58.2), This radio, Leave the net, Send a zone (47.1), Net log (50) |
+| Tools > Net (a net control, 58.1) | Roster (Add to roster first, then each member's page), Roll call, Rekey (Rekey now, Rekey status, Change over now; while a rekey is in progress, last of all, Move changeover and Cancel rekey: 35), Send (Send roster, Send the time, Send a zone: 47.1), Move net, Policy (Net channel, Rekey every, Changeover, Remote zeroize, Remote silence, Remote locate, Send GPS time, Change PIN, Sanitize the net: behind the net PIN, 58.2), This radio, Take over, Leave the net; with no digit Net log (50), Positions (53) and, while another net control asks, Agree and Refuse (51). A member's Remove from roster, Zeroize, Sanitize and the rest are on its own page (29, 58.1) |
+| Net policy | Remote zeroize, Remote locate, Remote silence: the net's policy, fixed while in a net (40.1, 58.2) |
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line; `OFF NET` on the status strip while a member is off its net's channel (below) |
 
@@ -812,6 +816,7 @@ revoke, as 零, 彻 and 吊 have no glyph): they need a native speaker's review.
 | Keysets | Traffic key records of the OTAR system, plus a record with keyset numbers, changeover time and state | 32 B per TEK + 16 B |
 | Message numbers | Settings record: own, and the last taken from each NC | 20 B |
 | The net's channel (7.8) | Settings record | 28 B |
+| The net's policy and the net PIN's salted hash (58) | Codeplug record 0x7E66 (the fork's keys), emptied with the roster | 25 B |
 
 ## 14. Phases
 
@@ -1845,7 +1850,8 @@ everything) on every radio of the net at once.
 
 While a radio is in a net and not removed, its three permissions (Remote zeroize 7.5, Remote locate 7.7, Remote
 silence 7.11) are on and stay on: the rows read "On", dimmed, and OK says "Set by the net"
-(`ui_svc_net_decides`); the setters keep them on. A radio that turned one off under an earlier build has it on again
+(`ui_svc_net_decides`); the setters keep them on. Since 58 the net decides them by its policy (58.2): all on by default,
+and the senior net control may turn each off for the whole net. A radio that turned one off under an earlier build has it on again
 when its net opens at the next start (`engine_tick`, saved). Radio silence a net control turned on
 (`SETTINGS_OSIL_BY_NC`) can't be ended by the user while in the net (side key and Settings: "Set by the net"); the
 net control's SILENCE off ends it, and so does leaving the net. The user's own radio silence stays the user's. Leave
@@ -3092,3 +3098,157 @@ and wiping On, build 52a6e5d2, Last PTT "not since on" (no PTT in 8 hours). Sign
 are a few feet apart; idle noise reads about -100 dBm). Found: "Last heard 0s ago" on all three, the question itself;
 fixed as above, not yet on air. Not seen on air: "no answer" from an older build (all four run this one; host test),
 the rise of a battery on a charger from below full, the 10 s limit.
+
+## 58. The Net menu, Net policy and the net PIN (as built, 2026-12-05)
+
+The Net screen had grown into one flat list of 20 rows on a net control, standing settings beside one-off actions.
+The owner's layout (2026-12-05) splits it by what a row is: actions one press away, standing net-wide rules behind a
+PIN.
+
+### 58.1 Where things are
+
+**Tools.** Net is its own tool, the last row, digit 0. Keys sits above it without a digit (with no Net in the build,
+Keys keeps 0) and keeps the key handling done by hand: 1 Receive a key, 2 Send a key, 3 Receive group key, 4 Generate a
+key. Rekey, Net, Net log (50), Positions (53) and New key pair (56) left it (the owner's decision 2026-12-05 for the
+last three, which came while this was built).
+
+**Tools > Net, not in a net:** 1 Start a net, 2 Join a net, 3 This radio, 4 Net log. Start a net makes the key pair
+and the net ID as before (6), then asks for the net PIN (58.3), typed twice. This radio keeps OTAR on a radio in no
+net (phase 1: keys loaded by hand, a changeover by the clock).
+
+**Tools > Net, a net control** (the body: the net, this radio's rank, the key in use, the next rekey):
+
+| Row | What |
+|---|---|
+| 1 Roster ▸ | Add to roster first, then every member (name, NC rank, revoked; its fingerprint). OK on a member opens its page |
+| 2 Roll call | Every member's keys, in turn (30.2) |
+| 3 Rekey ▸ | 1 Rekey now, 2 Rekey status, 3 Change over now; while a rekey runs, 4 Move changeover and 5 Cancel rekey |
+| 4 Send ▸ | 1 Send roster, 2 Send the time, 3 Send a zone (47.1) |
+| 5 Move net | The AES channels on the net's keys (7.13) |
+| 6 Policy ▸ | The net's standing rules (58.2) |
+| 7 This radio ▸ | This radio's keysets: key in use, next key, Change over now, Set the clock (UTC) (8; was Tools > Keys > Rekey) |
+| 8 Take over | On a backup net control (10). On the senior net control it says "No higher net control to take over from". Hand over (the senior net control giving its seniority to a backup on purpose) is a later task |
+| 9 Leave the net | As before |
+| Net log, Positions | With no digit, after Leave: Up from the first row reaches them (50, 53) |
+| Agree, Refuse | While another net control asks this one to agree to an action that can't be undone (51): the last rows, as they come and go by themselves |
+
+**A member's page** (Roster ▸ a member, net controls only): 1 Name, 2 Role (member, NC 2-4), 3 Key expiry, 4 Approve
+keys (46), 5 Locate, 6 Silence, 7 Zeroize, 8 Remove from roster, 9 Key inventory, 0 Sanitize, then with no digit
+Silent revoke, Stun (52), Listen (55), Send a zone (47.1) and Get status (57, the last row: one Up from the first). A
+build without key expiry (`CONFIG_OTAR_EXPIRY` off) has no rows 3 and 4, and the rows from Locate move up two. Name is
+Edit name (45), Role is Rank, Remove from roster is Revoke; the questions and answers are those of 29. This radio's own
+page has Name alone, on the senior net control.
+
+**Tools > Net, a member:** 1 Roster (view only), 2 Request rekey, 3 Net policy (view only: 58.2), 4 This radio ▸,
+5 Leave the net, 6 Send a zone (47.1), 7 Net log. The rows Remote zeroize, Remote locate, Remote silence and Net
+channel left the Net screen for Net policy. A member's This radio has New key pair (56) after Set the clock.
+
+**A take over** (10) is no longer two rows. When one arrives the radio shows it at once on a screen of its own
+(`net-takeover`): "NC 2 says NC 1 is lost. Take over? NC 1 is revoked for good". OK held accepts, Back refuses. Keys
+pressed in its first second do nothing, so a press meant for the screen under it answers nothing. It stays until
+answered; a radio busy in key fill, a wipe or a PIN screen shows it after.
+
+**The rule.** Policy holds standing rules for the whole net. What is urgent stays one press away without the PIN, even
+when it reaches every radio: Move net, Rekey now, Change over now, Send, and Locate, Silence and Zeroize of one radio
+(the owner's decision 2026-12-05: a lost radio's zeroize is not slowed by a PIN).
+
+### 58.2 Policy
+
+| Row | Rule | Reaches the members |
+|---|---|---|
+| 1 Net channel | The channel on view becomes the net's (7.8) | NETCHAN, as before |
+| 2 Rekey every | The schedule (9, 44) | NETCHAN, as before |
+| 3 Changeover | When a rekey started by hand changes over, and where Move changeover moves it: in 5 min (the default), in 1 h, 6 h, 24 h, or by hand. Was Net's Changeover delay, set back to 5 min each time Net opened | POLICY (below): for a backup that takes over |
+| 4 Remote zeroize | Whether a net control may zeroize or sanitize one radio (7.5, 7.10). Off, Sanitize the net is refused too: its messages are the same (40.2) | POLICY |
+| 5 Remote silence | Whether a net control may turn one radio's radio silence on and off (7.11) | POLICY |
+| 6 Remote locate | Whether a net control may ask where one radio is (7.7) or track it (53); Get status says it (57) | POLICY |
+| 7 Send GPS time | Whether the net control sends its GPS time by itself: after a HELLO it answers and at a rekey by the clocks (48). Send ▸ Send the time sends it either way | POLICY |
+| 8 Change PIN | The old PIN, then the new one twice | the new PIN's hash, to the backup net controls (58.3) |
+| 9 Sanitize the net | As 40.2, after the PIN asked again | |
+
+Key expiry's default for a new member (46) is not a Policy row yet: POLICY carries its octet, sent 0 (off) and not
+read.
+
+The senior net control (the authority, 10) alone sets Policy, as it alone sets the net's channel: a member takes POLICY
+from it only. A backup net control's Policy shows the rules and answers OK with "Only the senior net control". Any row
+asks for the PIN first (58.3), once per visit to Policy: back on the Net screen, Policy locks again. Each choice is
+asked with Up/Down and OK, as Rekey every is; a switch flips with OK.
+
+**Remote zeroize, silence and locate.** Until now they were on in every net and fixed (40.1). Now the net decides them
+through its policy: all on by default, and a net made by an older build is all on too (its radios hold no policy).
+While a radio is in a net and not removed, its own switches are not used; the net's policy is, whether that is on or
+off. A member's Net policy page shows the three as the net set them, dimmed, and OK says "Set by the net". Remote
+silence turned off while a net control holds a radio silent makes that silence the user's: the net control could no
+longer end it, so the user can.
+
+**A member sees** Net policy: 1 Net channel, 2 Rekey every, 3 Remote zeroize, 4 Remote silence, 5 Remote locate. No
+message is shown when the policy changes (the owner's decision 2026-12-05): a member looks there.
+
+### 58.3 The net PIN
+
+| What | As built |
+|---|---|
+| Digits | 8, exactly. Typed twice when set |
+| Set | At Start a net (58.1); on a net started by an older build, the first time its senior net control opens Policy |
+| Asked | To change any Policy row (once per visit), for Change PIN (the old PIN first) and for Sanitize the net (again, even when Policy is open) |
+| Never asked | Zeroizing this radio (Settings > Privacy, the emergency wipe), Leave the net, every row outside Policy |
+| Stored | Never the digits: a salt (4 random octets from the pool) and the first 16 octets of SHA-256("RFNP1" \| salt \| the 8 digits). No chip ID in it, unlike the key PIN's: the same hash serves the backups |
+| Wrong | 5 tries free, then a wait before the next: 30 s, doubled at each wrong try, at most 15 minutes. The count is kept over a restart; the wait counts from the start then |
+| Backups | Get the salt and the hash in POLICY, under their pair keys (the owner's decision 2026-12-05): a backup that takes over opens Policy with the same PIN. A member is never sent them, and a radio made a member drops its copy |
+| Forgotten | Not recoverable. The net runs on (rekeys, roster, moves, every action outside Policy), but Policy and Sanitize the net stay locked until a new net is started |
+
+The hash is not a defense against someone who reads the radio's flash: 10^8 PINs are tried in seconds. It keeps the
+digits out of the flash and off the air. The guard is the wait between wrong tries on the radio.
+
+### 58.4 POLICY (type 29)
+
+The senior net control to one radio, individual, confirmed, under the pair's keys, the body encrypted (7.6). A build
+before it drops type 29 unread: its net control counts "no answer", nothing else changes. The version stays 4.
+
+| Octets of the body | Field |
+|---|---|
+| 0 | Flags: bit 0 no remote zeroize, bit 1 no remote silence, bit 2 no remote locate, bit 3 no GPS time sent; bits 4-7 sent 0 and not read |
+| 1-2 | Changeover delay in minutes, 0 by hand |
+| 3 | Key expiry's default (46): 0 off; sent 0 and not read until key expiry is merged |
+| 4-7 | To a net control only: the PIN's salt |
+| 8-23 | ... the PIN's hash |
+
+22 octets to a member, or to a net control while the net has no PIN; 42 to a net control with the PIN. The receiver
+answers an ACK, CKR 0: STORED, or REFUSED from any sender but the authority. A changeover delay it doesn't know keeps
+the one it has. A net control sent the 22-octet form drops its copy of the PIN; a member drops a PIN sent to it.
+
+**When it is sent**, as the net's channel is (7.8, 44):
+
+- to every radio at once when the senior net control changes a rule or the PIN: a run of its own, one radio at a
+  time, each tried 3 times (taken between an open rekey run's REKEYs, as a revoke's run is: on an hourly net one is
+  open most of the time);
+- after the net's channel in every run of the whole roster (Send roster, a join's run);
+- to a radio made a net control (Role), after its entry;
+- after every HELLO the senior net control answers, once, its ACK not waited for: a member off the net's channel gets
+  it at its next key check-in (44).
+
+The Net screen counts it as it counts the channel: "Policy: sending, 2 sent, no answer 1".
+
+### 58.5 Storage
+
+One codeplug record, key 0x7E66 (the fork's keys, 45; 0x7E60-0x7E65 are taken on other branches), on every radio of
+the net: format (1, now 1), flags (1), the changeover delay as an index (1: 0 5 min, 1 1 h, 2 6 h, 3 24 h, 4 by hand),
+key expiry's default (1), PIN flags (1: bit 0 set, bits 4-7 the wrong tries), salt (4), hash (16): 25 octets. No record
+is the default policy and no PIN. Not in the settings: the fork's settings record is full once key expiry is merged,
+and a second page would cost every settings save. Written as a storage job, as the roster is; the wrong count is held
+in RAM at once and saved after, so a power cut within the second after a wrong try may lose that try. Emptied with the
+roster (`otar_roster_clear`: Leave, Start a net, Join a net, the keys-only wipe and ZEROIZE). A cable that reads the
+codeplug reads it, as it reads the traffic keys when no key PIN locks them.
+
+Seen on the debug link: `otar.pol_rec` (1 when the record is there), `otar.pol_flags`, `otar.pol_co`, `otar.pin_set`,
+`otar.pin_wrong`; never the PIN or its hash.
+
+Tests: `otarCryptoTest` (POLICY both lengths, a flag it doesn't know, any other length refused), `otarEngineTest`
+`test_net_pin` (the hash, 8 digits only, right and wrong, the wait after 5 and its doubling, the count kept over a
+restart, a net without a PIN, a new net and Leave clearing it), `test_policy` (a rule changed on net control 1 sent to
+each member and the backup, the PIN to the backup alone, a member taking it from the authority only, the three
+permissions following it, Send GPS time off sending no time after a HELLO, the policy after a HELLO's answer and in
+Send roster, a backup made member dropping the PIN), `uiFlowTest` (every new screen by its name: `net-rekey`,
+`net-send`, `net-policy`, `net-pin`, `net-takeover`; the PIN set at Start a net, asked once per visit, wrong and the
+wait, Change PIN, Sanitize asking it again, an old net asked to set one, a backup's Policy read only, a member's Net
+policy, the take over pop-up).

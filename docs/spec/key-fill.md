@@ -352,7 +352,7 @@ keys).
 
 | Screen | Shows | Keys |
 |---|---|---|
-| Tools > Keys (0) | 1 Receive a key, 2 Send a key (with group key fill 3 Receive group key, 4 Generate a key; with OTAR 5 Rekey, 6 Net) | Digits or OK, Back |
+| Tools > Keys (above Tools > Net, the last tool and 0, so Up twice from the first tool; 0 itself in a build without OTAR: [otar.md](otar.md) 58.1) | 1 Receive a key, 2 Send a key (with group key fill 3 Receive group key, 4 Generate a key) | Digits or OK, Back |
 | Receive a key | "Ready. This radio: 9991234", then the steps | Back cancels |
 | Send a key (Stored keys; also Settings > Privacy > Stored keys) | Each key and its check value | OK on a key: Send this key |
 | Send this key | The key and its check value, "To ID:" and the digits typed | Digits, OK starts, Back |

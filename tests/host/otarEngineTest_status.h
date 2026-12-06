@@ -154,14 +154,14 @@ static void test_status_member(void)
 	run(2000);
 	CHECK(out_n == before);
 
-	// Allow locating off: answered all the same (it carries no position)
-	live.otar_loc_off = 1;
+	// Remote locate off (in a net, by the net's policy: otar.md 58.2): answered all the same (it carries no position)
+	pol_flags(OTAR_POL_NO_LOCATE);
 	run(10000);
 	deliver(PEER_ID, ENGINE_ID, false, buf, status_q_msg(&m, buf));
 	run(1000);
 	CHECK(last_out(&r) && r.type == OTAR_STATUS && r.echo == m.msgnum && otar_status_unpack(r.stat, &s) &&
 	      !(s.flags & OTAR_STS_LOC));
-	live.otar_loc_off = 0;
+	pol_flags(0);
 
 	// Radio silence: nothing at all. Not even worked on: once silence is off, the next question is answered at once
 	// (its 10 s since the last answer isn't taken by one never sent)

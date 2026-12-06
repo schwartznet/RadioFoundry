@@ -51,6 +51,10 @@ bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 	case SCR_NET_MSTAT:
 	case SCR_NET_ROLLCALL:
 	case SCR_NET_GO:
+	case SCR_NET_REKEY:
+	case SCR_NET_SEND:
+	case SCR_NET_POLICY:
+	case SCR_NET_PIN:
 	case SCR_KEY_FILL_MENU:
 		return true;
 	default:

@@ -306,7 +306,7 @@ static __attribute__((noinline)) bool trk_step(const radio_view_t *v, const otar
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->echo = trk.m_now ? trk.m_echo : 0u;	// the first answers the TRACK; the rest come by themselves
-	m->result = SETTINGS_FIELD(otar_loc_off) != 0u ? OTAR_POS_REFUSED : own_fix(m, now) ? OTAR_POS_OK :
+	m->result = !may_locate() ? OTAR_POS_REFUSED : own_fix(m, now) ? OTAR_POS_OK :	// the net's policy (58.2)
 		    OTAR_POS_NO_FIX;
 	if (m->result == OTAR_POS_OK && fen.out)
 		m->result = OTAR_POS_OUTSIDE;	// outside its area: said whatever else asked (53.1)

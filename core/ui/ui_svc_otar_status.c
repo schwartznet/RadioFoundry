@@ -109,9 +109,9 @@ static __attribute__((noinline)) void gs_fill(const radio_view_t *v, otar_msg_t 
 		s.flags |= OTAR_STS_CLOCK;
 		s.clock_src = v->otar.clock_src;
 	}
-	if (SETTINGS_FIELD(otar_loc_off) == 0u)
+	if (may_locate())	// in a net, its policy's (otar.md 58.2)
 		s.flags |= OTAR_STS_LOC;
-	if (SETTINGS_FIELD(otar_wipe) == 1u)
+	if (may_zeroize())
 		s.flags |= OTAR_STS_WIPE;
 #if CONFIG_POSITION
 	// Whether there is a fix and how old, never where: Allow locating is LOCATE's (57.3)

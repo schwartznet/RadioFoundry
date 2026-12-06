@@ -440,8 +440,9 @@ reused, so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported until a 
 
 ### 2.6 Questions on the Net screens
 
-Tools > Keys > Net (`net`), a member's actions (`net-member`) and OTAR (`net-keys`) are numbered menus
-(`CONFIG_OTAR`, [otar.md](otar.md) 12), so a digit picks a row at once. A row that changes the net or a key asks
+Tools > Net (`net`) and its Rekey (`net-rekey`), Send (`net-send`) and Policy (`net-policy`), a member's page
+(`net-member`) and This radio (`net-keys`) are numbered menus (`CONFIG_OTAR`, [otar.md](otar.md) 12, 58), so a digit
+picks a row at once. A row that changes the net or a key asks
 first, on the screen that asked: the body gives the question in place of its other lines, the hint row says how to
 answer, and the rows stay where they were. These screens are often the deepest frame of the stack (2), so the question
 is not a screen of its own as Delete Zone's is.
@@ -458,22 +459,28 @@ Privacy > Zeroize all ("Hold OK zeroizes  Others cancel"; the emergency wipe's o
 stays a press) and Key PIN > Turn off. Factory reset asks for the key PIN first when one is set
 ([key-pin.md](key-pin.md) 5). Move net is a press: it is put right by moving back.
 
-Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Accept and Refuse
-the take over, and after them Move changeover and Cancel rekey while a new key goes out (until 2026-11-29 these
-two sat in the middle of the list, and every row after them moved by two when a run started or ended). A member
+Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Agree and Refuse
+(the two-person rule, otar.md 51); on Rekey, Move changeover and Cancel rekey while a new key goes out (until
+2026-11-29 these two sat in the middle of the Net list, and every row after them moved by two when a run started or
+ended). A take over to answer is not a row: it is a screen of its own (`net-takeover`) over whatever is open when it
+comes, OK held accepts, Back refuses, and keys in its first second do nothing (otar.md 58.1). A member
 question (Remove, Wipe, a rank) is answered for the member it named: its DMR ID is kept when the question opens, and
 a member list rewritten meanwhile gets "The member list changed: ask again".
 
 Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
-first row of Net is its last row: Leave the net, or Refuse the take over while one waits, or Cancel rekey while a
-new key goes out. Each asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
+first row of Net is its last row: Positions on a net control, Net log on a member, or Refuse while another net
+control asks; Leave the net is a few rows up. Each that changes anything asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
 net: a second OK no longer does; until 2026-11-29 Refuse the take over acted on the first OK). A long press of OK from
 the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Move changeover, Cancel rekey, Net channel, Rekey every, Move net, Refuse the take over | Leave the net, Change over now, Take over, Accept the take over | Roster, Add to roster, Rekey, Changeover, Rekey status, Send roster, Roll call, Send the time, Request rekey, Send a zone, and the radio's own switches Remote zeroize, Remote locate, Remote silence |
-| A member | Rank | Revoke, Zeroize, Sanitize, Silent revoke | Key inventory, Locate, Radio silence, Send a zone |
+| Net | Move net, Refuse (51) | Leave the net, Take over, Agree (51) | Roster, Roll call, Rekey, Send, Policy, This radio, Request rekey, Send a zone, Net log, Positions |
+| Rekey | Move changeover, Cancel rekey | Change over now | Rekey now, Rekey status |
+| Send | | | Send roster, Send the time, Send a zone |
+| Policy (after the net PIN, otar.md 58.3) | Net channel, Rekey every, Changeover | Sanitize the net (the PIN again first) | Remote zeroize, Remote silence, Remote locate, Send GPS time (each flips), Change PIN (the old PIN, then the new one twice) |
+| Take over (`net-takeover`) | | Accept | Back refuses |
+| A member | Role, Key expiry | Remove from roster, Zeroize, Sanitize, Silent revoke, Approve keys, Stun, Listen | Name, Key inventory, Locate, Silence, Send a zone, Get status |
 | OTAR | Change over now, Drop the next key, Turn off OTAR | | Turn on OTAR, Next key, Changeover, Set the clock |
 
 OTAR > Change over now asks for this radio alone ("Change this radio over to key 77?"); Net > Change over now

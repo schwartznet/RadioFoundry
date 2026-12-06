@@ -65,6 +65,9 @@ typedef enum {
 	SCR_NET_POS,			// Positions (CONFIG_OTAR, otar.md 53)
 	SCR_NET_ZONE_TO, SCR_NET_ZONE_PICK,	// Share zone to... in a net (CONFIG_OTAR, otar.md 47): to whom; one member
 	SCR_NET_ZONE_ZONES,		// ... Send a zone from the Net screen or a member: which zone
+	SCR_NET_REKEY, SCR_NET_SEND,	// Net > Rekey, Net > Send (CONFIG_OTAR, net control; otar.md 58.1)
+	SCR_NET_POLICY, SCR_NET_PIN,	// Net > Policy and the net PIN (CONFIG_OTAR; otar.md 58.2, 58.3)
+	SCR_NET_TAKEOVER,		// a take over to answer, shown when it comes (CONFIG_OTAR; otar.md 10, 58.1)
 	SCR_WIPE_CODE, SCR_WIPE,	// the emergency wipe (CONFIG_ZEROIZE): its code; the confirmation and the wipe
 	SCR_KEY_FILL_MENU,		// Tools > Keys: key fill, rekey, the net (CONFIG_KEY_FILL)
 	SCR_MSG_NEW, SCR_MSG_TO,	// Messages > New message: whom to (CONFIG_DMR_SMS); a contact or a typed ID
@@ -255,6 +258,11 @@ void ui_menus_save_failed(void);	// a codeplug write failed: what waited for it 
 void ui_kf_open(int32_t key, uint32_t dst);
 // Group key fill (docs/spec/group-key-fill.md 7): receive (key < 0) or send stored key `key` on the channel on view
 void ui_gk_open(int32_t key);
+#endif
+#if CONFIG_OTAR
+// Every UI pass (ui_app_tick, ui_menus_net.c): a net just started asks for its PIN; a take over waiting is shown over
+// screen top (otar.md 58.1). True: the backlight wanted
+bool ui_net_poll(uint8_t top);
 #endif
 #if CONFIG_GROUP_KEY_FILL
 // Privacy > Generate a key (group-key-fill.md 8.2): a key saved opens its details (app_tick, on the Generate screen)

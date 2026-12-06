@@ -48,9 +48,9 @@ static const struct { const char *name, *script; } gallery[] = {
 #endif
 #if CONFIG_OTAR
 	// A member off its net's channel: OFF NET on the status strip (otar.md 35), alone and with radio silence
-	{ "home_off_net", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000" },
+	{ "home_off_net", "ok 6 0 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000" },
 #if CONFIG_RADIO_SILENCE
-	{ "home_off_net_silence", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
+	{ "home_off_net_silence", "ok 6 0 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
 		"silencekey wait:2500" },
 #endif
 #endif
@@ -205,18 +205,18 @@ static const struct { const char *name, *script; } gallery[] = {
 #if CONFIG_KEY_FILL
 	// Key fill (key-fill.md 9): Tools > Keys, the receiver ready, the codes to compare, the key stored; the sender's
 	// ID entry
-	{ "key_fill_menu", "ok 6 0" },
-	{ "key_fill_ready", "ok 6 0 1 kf:full" },
-	{ "key_fill_compare", "ok 6 0 1 kf:full kf:peer" },
-	{ "key_fill_done", "ok 6 0 1 kf:full kf:peer ok kf:peer" },
-	{ "key_send", "ok 6 0 2 ok 9 9 9 1 2 3 4" },
-	{ "group_key_listen", "gk:aes ok 6 0 3" },	// Receive group key (group-key-fill.md 7)
-	{ "group_key_got", "gk:aes ok 6 0 3 gk:got" },
-	{ "group_key_sent", "gk:aes ok 6 0 2 ok down ok gk:copy gk:copy gk:copy gk:copy" },
-	{ "key_gen", "gk:aes ok 6 0 4" },	// Generate a key: the new key's check value (group-key-fill.md 8)
+	{ "key_fill_menu", "ok 6 up up ok" },
+	{ "key_fill_ready", "ok 6 up up ok 1 kf:full" },
+	{ "key_fill_compare", "ok 6 up up ok 1 kf:full kf:peer" },
+	{ "key_fill_done", "ok 6 up up ok 1 kf:full kf:peer ok kf:peer" },
+	{ "key_send", "ok 6 up up ok 2 ok 9 9 9 1 2 3 4" },
+	{ "group_key_listen", "gk:aes ok 6 up up ok 3" },	// Receive group key (group-key-fill.md 7)
+	{ "group_key_got", "gk:aes ok 6 up up ok 3 gk:got" },
+	{ "group_key_sent", "gk:aes ok 6 up up ok 2 ok down ok gk:copy gk:copy gk:copy gk:copy" },
+	{ "key_gen", "gk:aes ok 6 up up ok 4" },	// Generate a key: the new key's check value (group-key-fill.md 8)
 #if CONFIG_OTAR
 	// Net keys (otar.md 8): keyset 1 with key 1, key 77 next at 15:05 by the clock
-	{ "net_keys", "utc:2611231405 aeschan ok 6 0 5 ok 1 7 7 ok 2 2" },
+	{ "net_keys", "utc:2611231405 aeschan ok 6 0 3 ok 1 7 7 ok 2 2" },
 #endif
 #endif
 	{ "settings_privacy_wipe", "wipecode:2468 ok 7 4 down down down down down down down down" },	// the wipe rows (zeroize.md 3.1)
@@ -339,7 +339,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 		"battery:5 long:quick" },
 	{ "w_fm_marks", "down quick 5 7 1 back battery:100" },
 #if CONFIG_OTAR
-	{ "w_status_marks_off_net", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
+	{ "w_status_marks_off_net", "ok 6 0 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
 		"msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 gps:fix power:3 battery:100 long:quick" },
 #endif
 	{ "w_tx", "power:3 pttdown" },
@@ -403,85 +403,93 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_settings_range", "ok 7 7 down down ok 9 9 ok" },
 	{ "w_hotspot", "hotspot:on" },
 #if CONFIG_OTAR
-	// A net control's member screen with every line it can show: a wipe's answer, two keysets, a location (otar.md 7.7)
-	{ "w_net_member_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 4 long:ok 5 6 loc:pos back" },
-	{ "w_net_location", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 6 loc:pos" },
-	{ "w_net_member_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok 6" },
+	// Tools > Net (otar.md 58.1). SIM_NC: net control 1 of net 1A2B managing the AES channel's keys, its PIN 12345678,
+	// 4675810 added; SIM_MB: a member; SIM_MEM: SIM_NC on the added member's page (key expiry's rows 3 and 4 in)
+#define SIM_PIN	"1 2 3 4 5 6 7 8 ok"
+#define SIM_NC	"aeschan ok 6 0 3 ok back 1 net:full " SIM_PIN " " SIM_PIN " 1 ok 4 6 7 5 8 1 0 ok kf:full kf:peer ok " \
+		"kf:peer back back"
+#define SIM_MB	"ok 6 0 2 kf:full kf:peer ok kf:peer back"
+#define SIM_MEM	SIM_NC " 1 down down ok"
+	// A net control's member page with every line it can show: a wipe's answer, two keysets, a location (otar.md 7.7)
+	{ "w_net_member_location", SIM_MEM " 7 long:ok 9 5 loc:pos back" },
+	{ "w_net_location", SIM_MEM " 5 loc:pos" },
+	{ "w_net_member_asking", SIM_MEM " 5" },
 	// Get status's answer (otar.md 57): its first rows, its last rows, and asking
-	{ "w_net_mstat", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok up ok gs:charging" },
-	{ "w_net_mstat_end", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok up ok gs:got up" },
-	{ "w_net_mstat_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 1 down ok up ok" },
-	// A member's Net screen: Share location under Remote wipe
-	{ "w_net_member_rows", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back" },
+	{ "w_net_mstat", SIM_MEM " up ok gs:charging" },
+	{ "w_net_mstat_end", SIM_MEM " up ok gs:got up" },
+	{ "w_net_mstat_asking", SIM_MEM " up ok" },
+	// A member's Net screen
+	{ "w_net_member_rows", SIM_MB },
 	// Roll call (otar.md 30.2): asking, then the longest answers (another key, behind, OK with the next keyset)
-	{ "w_net_rollcall_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 8" },
-	{ "w_net_rollcall_other", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 8 rc:other" },
-	{ "w_net_rollcall_behind", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 8 rc:behind" },
-	{ "w_net_rollcall_next", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
-		"kf:peer back 8 rc:next" },
-	// Every key, net and key PIN screen, its rows scrolled to the end and each question open: a label or a body cut
-	// short shows here (otar.md 12, key-pin.md 7)
-#define SIM_NC	"aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok kf:peer back"
-#define SIM_MB	"ok 6 0 6 2 kf:full kf:peer ok kf:peer back"
-	{ "key_fill_menu_end", "ok 6 0" DOWN12 },
-	{ "net_none", "ok 6 0 6" },
-	{ "net_log", "ok 6 0 7" },
-	{ "net_positions", "ok 6 0 8" },	// Positions (otar.md 53)	// Net log (otar.md 50): the sim's twelve entries, every kind
-	{ "net_starting", "ok 6 0 6 1" },
+	{ "w_net_rollcall_asking", SIM_NC " 2" },
+	{ "w_net_rollcall_other", SIM_NC " 2 rc:other" },
+	{ "w_net_rollcall_behind", SIM_NC " 2 rc:behind" },
+	{ "w_net_rollcall_next", SIM_NC " 2 rc:next" },
+	// Every key, net and PIN screen, its rows scrolled to the end and each question open: a label or a body cut short
+	// shows here (otar.md 12, 58; key-pin.md 7)
+	{ "key_fill_menu_end", "ok 6 up up ok" DOWN12 },
+	{ "net_none", "ok 6 0" },
+	{ "net_log", "ok 6 0 4" },	// Net log (otar.md 50): the sim's twelve entries, every kind
+	{ "net_positions", SIM_NC " up ok" },	// Positions (otar.md 53)
+	{ "net_starting", "ok 6 0 1" },
+	{ "net_pin_new", "ok 6 0 1 net:full 1 2 3" },	// the net PIN (otar.md 58.3)
+	{ "net_pin_again", "ok 6 0 1 net:full " SIM_PIN " 1 2" },
+	{ "net_pin_ask", SIM_NC " 6 1 1 2 3" },
+	{ "net_pin_wait", SIM_NC " 6 1 8 7 6 5 4 3 2 1 ok 8 7 6 5 4 3 2 1 ok 8 7 6 5 4 3 2 1 ok 8 7 6 5 4 3 2 1 ok "
+		"8 7 6 5 4 3 2 1 ok wait:6000" },
+	{ "net_pin_old", SIM_NC " 6 8" },
 	{ "net_mb_end", SIM_MB DOWN12 },
 	{ "net_mb_away", SIM_MB " nethello netaway" },
-	{ "net_mb_leave", SIM_MB " 7" },
-	{ "net_pend", SIM_MB " netpend up" },
-	{ "net_tp_ask", SIM_MB " netnc2 nettp up up" },	// two-person rule (otar.md 51): Agree asked
+	{ "net_mb_leave", SIM_MB " 5" },
+	{ "net_mb_policy", SIM_MB " 3" DOWN12 },	// a member's Net policy (otar.md 58.2)
+	{ "net_pend", SIM_MB " netpend" },	// a take over to answer, over the screen open (otar.md 58.1)
+	{ "net_tp_ask", SIM_MB " netnc2 nettp up" },	// two-person rule (otar.md 51): Agree asked
 	{ "net_tp_yes", SIM_MB " netnc2 nettp up up ok" },
-	{ "net_accept", SIM_MB " netpend 8" },
-	{ "net_refuse", SIM_MB " netpend 9" },
-	{ "net_take_over", SIM_MB " netnc2 9" },
+	{ "net_take_over", SIM_MB " netnc2 8" },
 	{ "net_nc", SIM_NC },
 	{ "net_nc_mid", SIM_NC " down down down down down down down" },
 	{ "net_nc_end", SIM_NC DOWN12 },
-	{ "net_nc_last", SIM_NC " 1 back up" },
-	{ "net_nc_run", "utc:2611231405 " SIM_NC " 3 rk:ack back 1 back up" },
+	{ "net_nc_last", SIM_NC " up" },
+	{ "net_nc_run", "utc:2611231405 " SIM_NC " 3 1 rk:ack back back" },
 	{ "net_nc_held", SIM_NC " netheld" },
-	{ "net_ask_switch", SIM_NC " 3 rk:ack back 6" },
-	{ "net_ask_switch_few", SIM_NC " 3 back 6" },
-	{ "net_ask_move", "utc:2611231405 " SIM_NC " 3 rk:ack back 1 back up up ok" },
-	{ "net_ask_cancel", "utc:2611231405 " SIM_NC " 3 rk:ack back 1 back up ok" },
-	{ "net_ask_every", "utc:2611231405 " SIM_NC " 9" },
-	{ "net_ask_chan", SIM_NC " 1 back up up ok" },
-	{ "net_go", SIM_NC " 1 back up up up ok" },
-	{ "net_status", SIM_NC " 3" },
-	{ "net_status_ack", SIM_NC " 3 rk:ack" },
-	{ "net_status_refused", SIM_NC " 3 rk:refuse" },
-	{ "net_status_none", SIM_NC " 5" },
+	{ "net_rekey", SIM_NC " 3" },
+	{ "net_rekey_run", "utc:2611231405 " SIM_NC " 3 1 rk:ack back" DOWN12 },
+	{ "net_send", SIM_NC " 4" DOWN12 },
+	{ "net_policy", SIM_NC " 6" },
+	{ "net_policy_end", SIM_NC " 6" DOWN12 },
+	{ "net_policy_sent", SIM_NC " 6 4 " SIM_PIN },
+	{ "net_ask_switch", SIM_NC " 3 1 rk:ack back 3" },
+	{ "net_ask_switch_few", SIM_NC " 3 1 back 3" },
+	{ "net_ask_move", "utc:2611231405 " SIM_NC " 3 1 rk:ack back 4" },
+	{ "net_ask_cancel", "utc:2611231405 " SIM_NC " 3 1 rk:ack back 5" },
+	{ "net_ask_every", "utc:2611231405 " SIM_NC " 6 2 " SIM_PIN },
+	{ "net_ask_changeover", SIM_NC " 6 3 " SIM_PIN " up up up" },
+	{ "net_ask_chan", SIM_NC " 6 1 " SIM_PIN },
+	{ "net_ask_sanitize", SIM_NC " 6 9 " SIM_PIN },
+	{ "net_go", SIM_NC " 5" },
+	{ "net_status", SIM_NC " 3 1" },
+	{ "net_status_ack", SIM_NC " 3 1 rk:ack" },
+	{ "net_status_refused", SIM_NC " 3 1 rk:refuse" },
+	{ "net_status_none", SIM_NC " 3 2" },
 	{ "net_members", SIM_NC " 1" },
-	{ "net_member_end", SIM_NC " 1 down ok" DOWN12 },
-	{ "net_member_rank", SIM_NC " 1 down ok 2" },
-	{ "net_member_remove", SIM_NC " 1 down ok 3" },
-	{ "net_member_removed", SIM_NC " 1 down ok 3 long:ok wait:6000" DOWN12 },
-	{ "net_member_wipe", SIM_NC " 1 down ok 4" },
-	{ "net_member_wiped", SIM_NC " 1 down ok 4 long:ok wait:6000" },
-	{ "net_member_check", SIM_NC " 1 down ok 5 wait:6000" },
-	{ "net_member_wipe_all", SIM_NC " 1 down ok 7" },
-	{ "net_member_silence", SIM_NC " 1 down ok 8 wait:6000" },
-	{ "net_member_sremove", SIM_NC " 1 down ok 9" },
-	{ "net_member_sremoved", SIM_NC " 1 down ok 9 long:ok wait:6000" DOWN12 },
-	{ "net_keys_off", "aeschan ok 6 0 5" },
-	{ "net_keys_on", "aeschan ok 6 0 5 ok" DOWN12 },
-	{ "net_keys_ask_now", "aeschan ok 6 0 5 ok 1 7 7 ok 3" },
-	{ "net_keys_ask_drop", "aeschan ok 6 0 5 ok 1 7 7 ok 4" },
-	{ "net_keys_ask_off", "aeschan ok 6 0 5 ok 1 7 7 ok up ok" },
-	{ "net_keys_entry", "aeschan ok 6 0 5 ok 1 7" },
-	{ "net_keys_clock", "aeschan ok 6 0 5 ok 1 7 7 ok 5 2 6" },
+	{ "net_member_end", SIM_MEM DOWN12 },
+	{ "net_member_rank", SIM_MEM " 2" },
+	{ "net_member_remove", SIM_MEM " 8" },
+	{ "net_member_removed", SIM_MEM " 8 long:ok wait:6000" DOWN12 },
+	{ "net_member_wipe", SIM_MEM " 7" },
+	{ "net_member_wiped", SIM_MEM " 7 long:ok wait:6000" },
+	{ "net_member_check", SIM_MEM " 9 wait:6000" },
+	{ "net_member_wipe_all", SIM_MEM " 0" },
+	{ "net_member_silence", SIM_MEM " 6 wait:6000" },
+	{ "net_member_sremove", SIM_MEM " up up up up up ok" },
+	{ "net_member_sremoved", SIM_MEM " up up up up up ok long:ok wait:6000" DOWN12 },
+	{ "net_keys_off", "aeschan ok 6 0 3" },
+	{ "net_keys_on", "aeschan ok 6 0 3 ok" DOWN12 },
+	{ "net_keys_ask_now", "aeschan ok 6 0 3 ok 1 7 7 ok 3" },
+	{ "net_keys_ask_drop", "aeschan ok 6 0 3 ok 1 7 7 ok 4" },
+	{ "net_keys_ask_off", "aeschan ok 6 0 3 ok 1 7 7 ok up ok" },
+	{ "net_keys_entry", "aeschan ok 6 0 3 ok 1 7" },
+	{ "net_keys_clock", "aeschan ok 6 0 3 ok 1 7 7 ok 5 2 6" },
 	{ "banner_net_away", SIM_MB " long:back netawaysaid" },
 	{ "banner_net_moved", SIM_MB " long:back netmoved:5" },
 	{ "banner_net_moved_none", SIM_MB " long:back netmoved:0" },

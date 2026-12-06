@@ -33,10 +33,12 @@ enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_I
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
        OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21, OTAR_TRACK = 22, OTAR_FENCE = 23, OTAR_EMERGENCY = 24, OTAR_LISTEN = 25, OTAR_KEYPAIR = 26,
-       OTAR_STATUS_Q = 27, OTAR_STATUS = 28 };
+       OTAR_STATUS_Q = 27, OTAR_STATUS = 28, OTAR_POLICY = 29 };
 // STATUS_Q, STATUS (otar.md 57): a net control asks one member for its status (battery, last transmit and receive,
 // uptime, build, key, clock, GPS); the member answers under the pair's keys, its body encrypted. As LOCATE and
 // POSITION: a build before them drops both types unread (otar_peek), so the net control sees "no answer"
+// POLICY (otar.md 58.4): the senior net control's standing rules (otar_net.h OTAR_POL_*) to one radio, and to a net
+// control the net PIN's salt and hash. A build before it drops the type unread
 // LEFT (43.4): a member to its net control as it leaves the net, under the pair's MAC key, sealed before its key pair
 // goes: it left. The net control takes it as a revoke. A build before it drops the type unread
 // SAYHELLO (43.3): a net control to one member, under the pair's MAC key: send your HELLO now. A net control that
@@ -150,6 +152,8 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_KEYPAIR_LEN	(OTAR_HDR + 32u + OTAR_MAC)				// 50
 #define OTAR_WIPE_LEN		OTAR_ZEROIZE_LEN
 #define OTAR_MOVE_LEN		OTAR_NETCHAN_LEN
+#define OTAR_POLICY_LEN		(OTAR_HDR + 1u + 2u + 1u + OTAR_MAC)			// 22
+#define OTAR_POLICY_PIN_LEN	(OTAR_POLICY_LEN + OTAR_PIN_SALT_LEN + OTAR_PIN_HASH_LEN)	// 42: to a net control
 
 typedef struct {
 	uint8_t type;
@@ -161,13 +165,22 @@ typedef struct {
 	uint8_t ckr;
 	uint8_t kid;		// REKEY, CHANGEOVER, WITHDRAW
 	uint32_t changeover;	// REKEY: UTC minutes since 2026-01-01, 0 by hand
-	uint8_t flags;		// REKEY: OTAR_RK_*; HELLO: OTAR_HELLO_*; TIME: OTAR_TIME_*
+	uint8_t flags;		// REKEY: OTAR_RK_*; HELLO: OTAR_HELLO_*; TIME: OTAR_TIME_*; POLICY: OTAR_POL_*
 	union {
 		uint8_t tek[OTAR_KEY_LEN];	// REKEY: unwrapped (wipe it)
 		uint8_t rec[OTAR_ROSTER_REC];	// ROSTER: the entry, as the roster stores it
 		otar_chan_t chan;		// NETCHAN: the net's channel (rx_hz 0: none)
+		// POLICY (otar.md 58.4; its flags in flags): the changeover delay in minutes (0 by hand), key expiry's
+		// default, and with has_pin the net PIN's salt and hash
+		struct {
+			uint16_t co_min;
+			uint8_t xp;
+			uint8_t salt[OTAR_PIN_SALT_LEN];
+			uint8_t hash[OTAR_PIN_HASH_LEN];
+		} pol;
 		uint8_t stat[OTAR_STAT_BODY];	// STATUS: the body after the echo (otar_status_unpack)
 	};
+	bool has_pin;		// POLICY: the 42-octet form
 	// NETCHAN, MOVE: the net's rekey schedule (otar.md 44): settings_t.otar_sched's coding (0 none) and the next rekey
 	// due, UTC minutes (24 bits). has_sched false: an older net control's 43 octets, which carry none
 	bool has_sched;
@@ -258,6 +271,9 @@ int otar_status_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 int otar_netchan_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // MOVE (7.13): NETCHAN's body under type 16; m->chan is where the net goes (never none)
 int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+// POLICY (otar.md 58.4): the net's policy to one radio, under the pair's keys, its body encrypted; with m->has_pin
+// (to a net control) the PIN's salt and hash too
+int otar_policy_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // WITHDRAW (otar.md 7.9): a net control tells one member to drop the next keyset it sent (keyset, kid) before the
 // changeover, under the pair's keys, its body encrypted
 int otar_withdraw_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
