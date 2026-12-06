@@ -12,6 +12,7 @@ settings say.
 | At low battery | On when the battery reads at or below Settings > Power > Low battery warning (5-30%), off again once it reads 15 points above that (a charger). Never with no battery reading |
 | The screen | At most 20% brightness, and dark 10 s after the last key or the last radio activity (the setting's own dim and off times still apply when shorter). Asked by `ui.c` (`ui_surv_backlight`), so the stored brightness and timers never change |
 | The GPS | Off for now (`ui_svc_apply(UI_SET_GPS, 0)`, never stored) unless the net needs this radio's position: its net control tracks it, or it keeps an area (otar.md 53). Watched on every pass: tracking turned on later brings the GPS back, its end turns it off. Back as its setting says when survival mode ends |
+| APRS beacons | Automatic ones a quarter as often (the interval, SmartBeaconing's rates, the distance and the minimum gap x4) and none after PTT, through `aprs_set_slow` in the beacon scheduler, never the stored settings. Back as set when it ends. A beacon sent by hand still goes |
 | Scan, dual watch | Stopped once as it starts (they keep the receiver busy). Not blocked: the user can start them again |
 | Shown | SAVE on the status strip (in the warning color, after SIL; in the mode word's place where it doesn't fit after it, as SIL does); "Survival mode on: screen dim, GPS off" and "Survival mode off" |
 
@@ -21,13 +22,13 @@ settings say.
 - **Receiver battery saving (Settings > Power > Battery saver).** On a board whose receiver sleeps only on FM
   channels (`save_allowed`, radio_sm.c), a DMR net gains nothing from it; and its setting is stored in the radio
   core's settings, which a temporary change could get saved over.
-- **APRS beacons.** Left for later (6).
 - **The emergency alarm, lone worker, the net's traffic.** Unchanged: survival mode must never make the radio
   less able to call for help.
 
 ## 3. Cost
 
-DM-32 standard image: flash +728 B (893,692 -> 894,420 B of 880 KB, 6,700 B left), RAM +8 B, 0 warnings. Off-grid
+DM-32 standard image: flash +728 B (893,692 -> 894,420 B of 880 KB, 6,700 B left), RAM +8 B, 0 warnings. The APRS part
+added 144 B more (895,724 -> 895,868 B on feat/otar). Off-grid
 bench image: 799,248 B flash, 176,784 B RAM; the UI task's least free stack unchanged (212 B).
 
 ## 4. Code
@@ -42,11 +43,11 @@ in `ui_app_tick_keys.h`, `CONFIG_SURVIVAL` in `config/fork.mk`.
 uiFlowTest (`uiFlowTest_fork_flows.h`, "V survival"): the Power row, off by default; on shows SAVE and turns the GPS off
 for now; off brings it back; the GPS the net needs stays on, and goes off when that need ends; At low battery turns on
 at the warning, not above it, stays on just above it, and turns off once charged; a scan stops. Simulator tokens
-`surv:<0|1|2>`, `netgps:on|off`, `gpsset:<0|1>` and the `gpspower=` expectation.
+`surv:<0|1|2>`, `netgps:on|off`, `gpsset:<0|1>` and the `gpspower=` expectation. aprsRadioTest's `test_slow`: a
+60 s interval beacons every 240 s while slow, the stored interval still 60 s, and every 60 s again after.
 
 ## 6. Later, maybe
 
-- **APRS beacons less often** while it is on.
 - **"About N h left".** From the battery's fall over time, marked as an estimate (the radio measures voltage only).
 - **Set by the net.** A net control putting its members in survival mode for a long operation.
 

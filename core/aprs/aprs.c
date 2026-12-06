@@ -124,6 +124,8 @@ void aprs_cfg_store_defaults(settings_t *s)
 	cfg_to_settings(&c, s);
 }
 
+static bool aprs_slow;	// the fork's survival mode (aprs_set_slow)
+
 // The trigger settings from the configuration (lock held)
 static void apply_cfg(void)
 {
@@ -145,6 +147,25 @@ static void apply_cfg(void)
 	b->ptt_gap_s = PTT_GAP_S;
 	b->boot = c->boot;
 	b->min_s = AUTO_MIN_S;
+	if (aprs_slow) {	// the fork's survival mode: a quarter as often, nothing after PTT
+		b->interval_s = (uint16_t)(b->interval_s > 0x3FFFu ? 0xFFFFu : b->interval_s * 4u);
+		b->fast_s = (uint16_t)(b->fast_s * 4u);
+		b->slow_s = (uint16_t)(b->slow_s * 4u);
+		b->turn_s = (uint8_t)(b->turn_s > 63u ? 255u : b->turn_s * 4u);
+		b->distance_m = (uint16_t)(b->distance_m > 0x3FFFu ? 0xFFFFu : b->distance_m * 4u);
+		b->min_s = (uint16_t)(b->min_s * 4u);
+		b->after_ptt = false;
+	}
+}
+
+void aprs_set_slow(bool on)
+{
+	LOCK();
+	if (aprs_slow != on) {
+		aprs_slow = on;
+		apply_cfg();
+	}
+	UNLOCK();
 }
 
 // noinline: inlined, its settings copy stays in reload_cfg's frame under aprs_ax25_identity's own copy and codeplug

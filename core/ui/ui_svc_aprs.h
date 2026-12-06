@@ -12,6 +12,8 @@
 // False when APRS isn't in this build
 bool ui_svc_aprs_view(aprs_view_t *v);
 void ui_svc_aprs_cfg(aprs_cfg_t *c);
+// The fork's survival mode (survival-mode.md): automatic beacons a quarter as often while on, for now (aprs_set_slow)
+void ui_svc_aprs_slow(bool on);
 void ui_svc_aprs_set_cfg(const aprs_cfg_t *c);
 bool ui_svc_aprs_send_now(void);
 bool ui_svc_aprs_send_message(const char *to, const char *text, uint8_t flags);

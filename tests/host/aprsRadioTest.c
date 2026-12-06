@@ -593,6 +593,25 @@ static void test_min_interval(void)
 	CHECK(hw.starts >= 18 && hw.starts <= 21);
 }
 
+// The fork's survival mode (survival-mode.md): automatic beacons a quarter as often while slow (aprs_set_slow), as
+// set again after; the settings themselves untouched
+static void test_slow(void)
+{
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(60, false);
+	aprs_set_slow(true);
+	run(10u * 60u * 1000u);
+	CHECK(hw.starts >= 2 && hw.starts <= 3);	// every 240 s, not every 60 s
+	aprs_cfg_t c;
+	aprs_get_cfg(&c);
+	CHECK(c.interval_s == 60);
+	aprs_set_slow(false);
+	int was = hw.starts;
+	run(5u * 60u * 1000u);
+	CHECK(hw.starts >= was + 4 && hw.starts <= was + 6);
+}
+
 static void test_busy_channel(void)
 {
 	reset();
@@ -2485,6 +2504,7 @@ int main(void)
 	test_tx_limit();
 	test_silence();
 	test_min_interval();
+	test_slow();
 	test_busy_channel();
 	test_bcast_channel();
 	test_ptt_cuts();
