@@ -71,6 +71,7 @@ void ui_svc_noise_want(uint32_t now);
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_keys.h"
+#include "otar/otar_net.h"	// OTAR_POL_*, the net policy (otar.md 57)
 // Whether AES system `system` holds an AES-256 traffic key under key ID kid (Net keys, docs/spec/otar.md 8)
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid);
 // The Net screen (otar.md 5, 6): this radio's net, rank and key pair's fingerprint
@@ -101,6 +102,12 @@ typedef struct {
 // Asking (no answer yet), up to date (the net control's ACK), keys received (its REKEY)
 enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_REJOIN };	// REJOIN: too far behind (36)
 void ui_svc_net_view(ui_net_view_t *v);
+// What the UI looks at on every pass (ui_net_poll): cheap, no roster walk. A take over waiting, a start under way
+typedef struct {
+	bool in_net, starting, pend;
+	uint8_t rank;
+} ui_net_quick_t;
+void ui_svc_net_quick(ui_net_quick_t *q);
 // Whether v is on the net's channel (otar.md 7.8): its frequencies, color code and timeslot; true when there is none
 bool ui_svc_net_on_chan(const radio_view_t *v);
 // Key check-in (otar.md 44): the UI's answer to UI_EV_NET_HOP (ok: it went to the net's channel; false: it couldn't,
@@ -130,7 +137,7 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_BAD_NAME };	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
+       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_BAD_NAME, UI_NET_BAD_PIN };	// BAD_PIN: not 8 digits	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
 								// control on the roster: only a join helps	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
 					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
@@ -170,6 +177,7 @@ uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num);
 typedef struct {
 	bool on, done;		// running; finished (until the next run)
 	bool chan_only;		// ... sending the net's channel alone (Net channel), not the roster
+	bool pol_only;		// ... sending the net's policy alone (Policy, otar.md 57.4)
 	bool move;		// ... as a move (Move the net): no_chan members took it but have no channel there
 	uint16_t no_chan;
 	uint16_t sent, failed;	// entries a member took; entries that got no answer after the tries
@@ -284,6 +292,26 @@ void ui_svc_net_time_view(ui_time_view_t *r);
 // A net control: rekey every `days` days (0 by hand; otar.md 9), the first that many days from now by the clock.
 // UI_NET_OK, NOT_NC, NO_CLOCK
 uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days);
+// The net's policy (otar.md 57): its rules (otar_net.h OTAR_POL_*), the changeover delay (OTAR_POL_CO_*, and in minutes,
+// 0 by hand), whether a net PIN is set and the wait before the next try of it
+typedef struct {
+	uint8_t flags;
+	uint8_t co;
+	uint16_t co_min;
+	bool pin_set;
+	uint32_t pin_wait_ms;
+	uint8_t sched;		// the net's rekey schedule (otar_sched's coding): a net control's own, a member's copy (44)
+} ui_pol_view_t;
+void ui_svc_net_policy_view(ui_pol_view_t *p);
+// The senior net control: the rules and the changeover delay stored and sent to every radio of the net; the PIN (8
+// digits) set, its salted hash sent to the backup net controls. UI_NET_OK, NOT_NC, NOT_FIRST, BAD_PIN
+uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co);
+uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len);
+// A try of the net PIN: RIGHT, WRONG (counted; *wait_ms the wait now before the next), WAIT (not tried: *wait_ms
+// left), NONE (no PIN set)
+enum { UI_NP_RIGHT, UI_NP_WRONG, UI_NP_WAIT, UI_NP_NONE };
+uint8_t ui_svc_net_pin_try(const char *pin, uint8_t len, uint32_t *wait_ms);
+uint32_t ui_svc_net_pin_wait_ms(void);
 // A net control: INVENTORY to member id (otar.md 9): what it holds, never a key. UI_NET_OK, NOT_NC, NO_MEMBER, BUSY
 uint8_t ui_svc_net_inventory(const radio_view_t *v, uint32_t id);
 // Its answer as the member screen shows it: the keysets the member holds (up to 2), each matching this radio's key of

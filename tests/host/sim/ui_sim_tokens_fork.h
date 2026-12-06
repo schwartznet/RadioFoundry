@@ -105,6 +105,19 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "netpin") == 0 && arg != NULL && otar_pin_valid(arg, (uint8_t)strlen(arg))) {	// a net PIN set
+		memcpy(pol_sim.pin, arg, OTAR_PIN_LEN);
+		pol_sim.pin_set = true;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netpolicy") == 0 && arg != NULL) {	// netpolicy:<flags>: the net's rules (OTAR_POL_*)
+		pol_sim.flags = (uint8_t)(atoi(arg) & OTAR_POL_FLAGS);
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netheld") == 0) {	// the scheduled rekey due, held back by a next key not changed over
 		net_sim.held = true;
 		changed();

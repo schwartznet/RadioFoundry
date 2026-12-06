@@ -7,6 +7,8 @@
 #include "otar/otar_net.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "support/hkdf.h"	// crypto_equal, crypto_wipe
+#include "support/sha256.h"
 
 #define ROSTER_LO	CODEPLUG_KEY_OTAR_ROSTER
 #define ROSTER_HI	((uint16_t)(CODEPLUG_KEY_OTAR_ROSTER + OTAR_ROSTER_MAX - 1u))
@@ -132,8 +134,87 @@ static bool clear_range(uint16_t lo, uint16_t hi)
 
 bool otar_roster_clear(void)
 {
-	// The names go with the roster they name (otar.md 45): a next net's member of the same DMR ID starts unnamed
-	return clear_range(ROSTER_LO, ROSTER_HI) && clear_range(NAME_LO, NAME_HI);
+	// The names go with the roster they name (otar.md 45): a next net's member of the same DMR ID starts unnamed. The
+	// policy and its PIN too (57): a new net starts from the default, and a forgotten PIN ends with its net
+	return clear_range(ROSTER_LO, ROSTER_HI) && clear_range(NAME_LO, NAME_HI) &&
+	       clear_range(CODEPLUG_KEY_OTAR_POLICY, CODEPLUG_KEY_OTAR_POLICY);
+}
+
+void otar_policy_default(otar_policy_t *p)
+{
+	memset(p, 0, sizeof *p);
+}
+
+void otar_policy_pack(const otar_policy_t *p, uint8_t rec[OTAR_POLICY_REC])
+{
+	uint8_t w = p->wrong > OTAR_PIN_WRONG_MAX ? OTAR_PIN_WRONG_MAX : p->wrong;
+	rec[0] = OTAR_POLICY_FORMAT;
+	rec[1] = (uint8_t)(p->flags & OTAR_POL_FLAGS);
+	rec[2] = p->co < OTAR_POL_CO_N ? p->co : 0u;
+	rec[3] = p->xp;
+	rec[4] = (uint8_t)((p->pin_set ? OTAR_PIN_SET : 0u) | (w << OTAR_PIN_WRONG_SHIFT));
+	memcpy(&rec[5], p->salt, OTAR_PIN_SALT_LEN);
+	memcpy(&rec[5 + OTAR_PIN_SALT_LEN], p->hash, OTAR_PIN_HASH_LEN);
+}
+
+bool otar_policy_unpack(const uint8_t *rec, int len, otar_policy_t *p)
+{
+	otar_policy_default(p);
+	if (len != (int)OTAR_POLICY_REC || rec[0] != OTAR_POLICY_FORMAT)
+		return false;
+	p->flags = (uint8_t)(rec[1] & OTAR_POL_FLAGS);
+	p->co = rec[2] < OTAR_POL_CO_N ? rec[2] : 0u;
+	p->xp = rec[3];
+	p->pin_set = (rec[4] & OTAR_PIN_SET) != 0;
+	p->wrong = (uint8_t)(rec[4] >> OTAR_PIN_WRONG_SHIFT);
+	memcpy(p->salt, &rec[5], OTAR_PIN_SALT_LEN);
+	memcpy(p->hash, &rec[5 + OTAR_PIN_SALT_LEN], OTAR_PIN_HASH_LEN);
+	return true;
+}
+
+bool otar_policy_get(otar_policy_t *p)
+{
+	uint8_t rec[OTAR_POLICY_REC + 1];
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_OTAR_POLICY, CODEPLUG_KEY_OTAR_POLICY);
+	int n = codeplug_kv_next(&c, &k, rec, sizeof rec);
+	return otar_policy_unpack(rec, n, p);	// none, or a record this build can't read: the default
+}
+
+bool otar_policy_put(const otar_policy_t *p)
+{
+	uint8_t rec[OTAR_POLICY_REC];
+	otar_policy_pack(p, rec);
+	return codeplug_kv_set(CODEPLUG_KEY_OTAR_POLICY, rec, sizeof rec);
+}
+
+// noinline: the SHA-256 state stays out of its callers' frames on the UI task
+__attribute__((noinline)) void otar_pin_hash(const uint8_t salt[OTAR_PIN_SALT_LEN], const char *pin,
+					     uint8_t out[OTAR_PIN_HASH_LEN])
+{
+	static const char label[5] = { 'R', 'F', 'N', 'P', '1' };
+	sha256_t h;
+	uint8_t d[SHA256_LEN];
+	sha256_init(&h);
+	sha256_update(&h, label, sizeof label);
+	sha256_update(&h, salt, OTAR_PIN_SALT_LEN);
+	sha256_update(&h, pin, OTAR_PIN_LEN);
+	sha256_final(&h, d);
+	memcpy(out, d, OTAR_PIN_HASH_LEN);
+	crypto_wipe(&h, sizeof h);	// the PIN was in its block
+	crypto_wipe(d, sizeof d);
+}
+
+bool otar_pin_check(const otar_policy_t *p, const char *pin, uint8_t len)
+{
+	if (!p->pin_set || !otar_pin_valid(pin, len))
+		return false;
+	uint8_t h[OTAR_PIN_HASH_LEN];
+	otar_pin_hash(p->salt, pin, h);
+	bool ok = crypto_equal(h, p->hash, OTAR_PIN_HASH_LEN);
+	crypto_wipe(h, sizeof h);
+	return ok;
 }
 
 bool otar_name_ok(const char *name)

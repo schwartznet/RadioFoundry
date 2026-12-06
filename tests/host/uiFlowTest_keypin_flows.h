@@ -41,25 +41,25 @@
 	{ "K a right PIN after a wrong one resets the count", "keypin:1234 ok 7 4 1 1 1 1 ok", "1 2 3 4 ok",
 	  "screen=group kpwrong=0", 5, false },
 	// Tools > Keys, and Find opening a Privacy setting: the same PIN, then where the user was going
-	{ "K Tools > Keys asks for the PIN", "keypin:1234", "ok 6 0", "screen=key-pin", 4, false },
-	{ "K Key fill opens after the PIN", "keypin:1234 ok 6 0", "1 2 3 4 ok", "screen=key-fill-menu kpopen=1", 5,
+	{ "K Tools > Keys asks for the PIN", "keypin:1234", KEYS_OPEN, "screen=key-pin", 6, false },
+	{ "K Key fill opens after the PIN", "keypin:1234 " KEYS_OPEN, "1 2 3 4 ok", "screen=key-fill-menu kpopen=1", 5,
 	  false },
-	{ "K no PIN set: Key fill opens at once", "", "ok 6 0", "screen=key-fill-menu", 4, false },
+	{ "K no PIN set: Key fill opens at once", "", KEYS_OPEN, "screen=key-fill-menu", 6, false },
 	{ "K Find into a Privacy setting asks for the PIN", "keypin:1234 9 4 7 3", "ok", "screen=key-pin", 1, false },
 	{ "K Find opens the setting after the PIN", "keypin:1234 9 4 7 3 ok", "1 2 3 4 ok",
 	  "screen=group focus=Zeroize_code kpopen=1", 5, false },
 	// Unlocked until Home, the key lock or 5 minutes without a key; inside a key screen then, any key but Back asks
 	{ "K unlocked: Privacy again without asking", KP_IN " back", "4", "screen=group", 1, false },
-	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 0", "screen=key-fill-menu", 2, false },
+	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 up up ok", "screen=key-fill-menu", 4, false },
 	{ "K Home locks it again", KP_IN " long:back", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
 	// 5 minutes without a key: locked, and the key screen left open goes (Home), so nothing of it stays on the display
 	{ "K 5 minutes without a key lock it again", KP_IN, "wait:301000", "screen=home kpopen=0", 0, false },
 #if CONFIG_KEY_FILL
 	// A key fill waiting for the other radio counts as use (key-pin.md 3): the lock doesn't end it. Not while the
 	// randomness pool still wants key presses, which waits for nobody but the user
-	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 ok 6 0 1 2 3 4 ok 1 kf:full",
+	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 " KEYS_OPEN " 1 2 3 4 ok 1 kf:full",
 	  "wait:301000", "screen=key-fill kpopen=1 shows=Ready._This_radio:", 0, false },
-	{ "K ... a key fill still asking for key presses is", "keypin:1234 ok 6 0 1 2 3 4 ok 1", "wait:301000",
+	{ "K ... a key fill still asking for key presses is", "keypin:1234 " KEYS_OPEN " 1 2 3 4 ok 1", "wait:301000",
 	  "screen=home kpopen=0", 0, false },
 #endif
 	{ "K locked again: Privacy asks for the PIN", KP_IN " wait:301000", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
@@ -106,7 +106,7 @@
 	// PIN opens them, and OK held there wipes the keys (a press doesn't)
 	{ "K settings lost: Privacy asks and says why", "kplost", "ok 7 4",
 	  "screen=key-pin shows=Settings_lost: shows=zeroize kpopen=0", 3, false },
-	{ "K settings lost: Key fill is shut too", "kplost", "ok 6 0", "screen=key-pin shows=Settings_lost:", 4,
+	{ "K settings lost: Key fill is shut too", "kplost", KEYS_OPEN, "screen=key-pin shows=Settings_lost:", 6,
 	  false },
 	{ "K settings lost: no PIN opens it, a press wipes nothing", "kplost ok 7 4", "1 2 3 4 ok",
 	  "screen=key-pin toast=Hold_OK_to_zeroize kpopen=0 keyclears=0", 5, false },

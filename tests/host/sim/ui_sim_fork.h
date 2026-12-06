@@ -54,6 +54,14 @@ static struct {
 	bool held;		// netheld: the scheduled rekey is due and waits for a change over
 	char names[8][UI_NET_NAME_MAX];	// members' names (otar.md 45): "" its DMR ID
 } net_sim;
+// The net's policy and PIN (otar.md 57): set from the screens, or netpin:<8 digits> (a PIN set), netpolicy:<flags>
+static struct {
+	uint8_t flags, co;
+	bool pin_set;
+	char pin[OTAR_PIN_LEN];
+	uint8_t wrong;
+	uint32_t last_wrong;
+} pol_sim;
 
 // The net's channel a start or a join leaves: "NET CH" on 464.5 MHz
 static void net_sim_chan(void)
@@ -90,9 +98,10 @@ void ui_svc_net_view(ui_net_view_t *v)
 		memcpy(v->fp, fp, 3);
 	v->starting = net_sim.starting;
 	v->presses = net_sim.starting ? net_sim.left : 0;
-	v->remote_wipe = net_sim.wipe;
-	v->remote_silence = !net_sim.sil_off;
-	v->share_location = net_sim.share;
+	// In a net its policy decides (otar.md 57.2)
+	v->remote_wipe = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_ZEROIZE) : net_sim.wipe;
+	v->remote_silence = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_SILENCE) : !net_sim.sil_off;
+	v->share_location = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_LOCATE) : net_sim.share;
 	v->sched_days = net_sim.sched;
 	v->sched_at = net_sim.sched_at;
 	v->sched_held = net_sim.held;
@@ -103,6 +112,72 @@ void ui_svc_net_view(ui_net_view_t *v)
 	v->senior = net_sim.in && net_sim.rank == 1;
 	if (net_sim.in)
 		v->chan = net_sim.chan;
+}
+void ui_svc_net_quick(ui_net_quick_t *q)
+{
+	q->in_net = net_sim.in;
+	q->rank = net_sim.in ? net_sim.rank : 0u;
+	q->starting = net_sim.starting;
+	q->pend = net_sim.in && net_sim.pend;
+}
+static ui_roster_view_t ros_sim;
+void ui_svc_net_policy_view(ui_pol_view_t *p)
+{
+	memset(p, 0, sizeof *p);
+	p->flags = pol_sim.flags;
+	p->co = pol_sim.co;
+	p->co_min = otar_policy_co_min(pol_sim.co);
+	p->pin_set = pol_sim.pin_set;
+	p->pin_wait_ms = ui_svc_net_pin_wait_ms();
+	p->sched = net_sim.sched;
+}
+uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	pol_sim.flags = (uint8_t)(flags & OTAR_POL_FLAGS);
+	pol_sim.co = co < OTAR_POL_CO_N ? co : pol_sim.co;
+	ros_sim = (ui_roster_view_t){ .on = true, .pol_only = true };
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	if (!otar_pin_valid(pin, len))
+		return UI_NET_BAD_PIN;
+	memcpy(pol_sim.pin, pin, OTAR_PIN_LEN);
+	pol_sim.pin_set = true;
+	pol_sim.wrong = 0;
+	return UI_NET_OK;
+}
+uint32_t ui_svc_net_pin_wait_ms(void)
+{
+	uint32_t d = otar_pin_delay_ms(pol_sim.wrong), gone = hal_millis() - pol_sim.last_wrong;
+	return !pol_sim.pin_set || gone >= d ? 0u : d - gone;
+}
+uint8_t ui_svc_net_pin_try(const char *pin, uint8_t len, uint32_t *wait_ms)
+{
+	*wait_ms = 0;
+	if (!pol_sim.pin_set)
+		return UI_NP_NONE;
+	if ((*wait_ms = ui_svc_net_pin_wait_ms()) != 0)
+		return UI_NP_WAIT;
+	if (otar_pin_valid(pin, len) && memcmp(pin, pol_sim.pin, OTAR_PIN_LEN) == 0) {
+		pol_sim.wrong = 0;
+		return UI_NP_RIGHT;
+	}
+	if (pol_sim.wrong < OTAR_PIN_WRONG_MAX)
+		pol_sim.wrong++;
+	pol_sim.last_wrong = hal_millis();
+	*wait_ms = ui_svc_net_pin_wait_ms();
+	return UI_NP_WRONG;
 }
 bool ui_svc_net_on_chan(const radio_view_t *v)
 {
@@ -134,6 +209,7 @@ void ui_svc_net_start(uint32_t own)
 void ui_svc_net_cancel_start(void) { net_sim.starting = false; }
 void ui_svc_net_leave(const radio_view_t *v)
 {
+	memset(&pol_sim, 0, sizeof pol_sim);	// the policy and its PIN go with the net (otar.md 57.5)
 	net_sim.in = false;
 	net_sim.rank = 0;
 	net_sim.id = 0;
@@ -584,7 +660,6 @@ bool ui_svc_net_rekey_member(uint16_t i, uint32_t *id, uint8_t *state, uint8_t *
 	return true;
 }
 // Send the roster: on at once, nothing sent (the simulator has no air)
-static ui_roster_view_t ros_sim;
 void ui_svc_net_member_added(uint32_t id) { (void)id; }
 uint8_t ui_svc_net_roster_send(uint32_t only)
 {

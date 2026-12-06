@@ -29,6 +29,11 @@ msgctxt "SHARE_BANNER_SYSTEM_MISSING"
 msgid " trunked: no system"
 msgstr " 个集群信道：系统未设置"
 
+#: core/ui/ui_app.c
+msgctxt "SET_TOAST_TX_PAST_BANDS"
+msgid "FM, low power. Not rated: check power first"
+msgstr ""
+
 #: core/ui/ui_app_events_net.h
 msgctxt "NET_MOVED_TO"
 msgid "Net moved to "
@@ -144,15 +149,20 @@ msgctxt "CHAN_LABEL_ENCRYPTED_ONLY"
 msgid "Encrypted only"
 msgstr "仅加密"
 
+#: core/ui/ui_menus.c core/ui/ui_menus_autoid.c
+msgctxt "AUTOID_TITLE"
+msgid "Auto DMR ID"
+msgstr "自动 DMR ID"
+
 #: core/ui/ui_menus.c core/ui/ui_menus_keys.c
 msgctxt "KEYS_TITLE"
 msgid "Keys"
 msgstr "密钥"
 
-#: core/ui/ui_menus.c core/ui/ui_menus_autoid.c
-msgctxt "AUTOID_TITLE"
-msgid "Auto DMR ID"
-msgstr "自动 DMR ID"
+#: core/ui/ui_menus.c
+msgctxt "NET_ROW"
+msgid "Net"
+msgstr "网络"
 
 #: core/ui/ui_menus.c core/ui/ui_menus_privacy_rows.h
 msgctxt "SET_LABEL_RADIO_SILENCE"
@@ -163,6 +173,11 @@ msgstr "无线电静默"
 msgctxt "SET_VALUE_KEY_TYPE_KW_SCR"
 msgid "{KW-SCR (1-32767)|KW-SCR}"
 msgstr "{KW-SCR (1-32767)|KW-SCR}"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TX_PAST_BANDS"
+msgid "TX past bands"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_NEEDS_NUMBER_KEYS"
@@ -209,17 +224,17 @@ msgctxt "AUTOID_HINT"
 msgid "OK set  # next  Back"
 msgstr "OK 设置  # 下一个  返回"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_UNIT_S"
 msgid " s"
 msgstr " 秒"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_UNIT_MIN"
 msgid " min"
 msgstr " 分"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_ROW_CHANGE"
 msgid "Change PIN"
 msgstr "修改密码"
@@ -229,17 +244,17 @@ msgctxt "KP_ROW_OFF"
 msgid "Turn off"
 msgstr "关闭"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_LABEL_PIN"
 msgid "PIN"
 msgstr "密码"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_LABEL_NEW"
 msgid "New PIN"
 msgstr "新密码"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_LABEL_AGAIN"
 msgid "Again"
 msgstr "再输入"
@@ -249,7 +264,7 @@ msgctxt "KP_BODY_LOST"
 msgid "Settings lost: hold OK to zeroize"
 msgstr "设置已失效。长按 OK 清除密钥"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_BODY_WAIT"
 msgid "Too many wrong PINs. Wait "
 msgstr "密码不对次数过多。请等 "
@@ -264,7 +279,7 @@ msgctxt "KP_BODY_NEW"
 msgid "4 to 8 digits, then OK. Asked before the key screens open"
 msgstr "4 到 8 位数字，然后 OK。打开密钥页前输入"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_BODY_AGAIN"
 msgid "Type the PIN again, then OK"
 msgstr "再输入一次密码，然后 OK"
@@ -274,7 +289,7 @@ msgctxt "KP_BODY_MANAGE"
 msgid "Asked before the key screens open"
 msgstr "打开密钥页前输入"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_HINT_TYPE"
 msgid "0-9 type  OK  Back"
 msgstr "0-9 输入  OK  返回"
@@ -294,22 +309,22 @@ msgctxt "KP_TOAST_WIPED"
 msgid "Too many wrong PINs: zeroizing"
 msgstr "密码失败过多：正在清除密钥"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_TOAST_WAIT"
 msgid "Wait "
 msgstr "请等 "
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_TOAST_WRONG"
 msgid "Wrong PIN"
 msgstr "密码不对"
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_TOAST_WRONG_WAIT"
 msgid ". Wait "
 msgstr "。请等 "
 
-#: core/ui/ui_menus_keypin.c
+#: core/ui/ui_menus_keypin.c core/ui/ui_menus_net.c
 msgctxt "KP_TOAST_DIFFER"
 msgid "Not the same: type the PIN again"
 msgstr "不一致：请重新输入"
@@ -370,24 +385,19 @@ msgid "?"
 msgstr "？"
 
 #: core/ui/ui_menus_keys.c
-msgctxt "HINT_OK_SEND_BACK"
-msgid "OK send  Back"
-msgstr "OK 发送  返回"
-
-#: core/ui/ui_menus_keys.c
 msgctxt "KEYS_ERASED"
 msgid "Key zeroized"
 msgstr "密钥已清除"
 
 #: core/ui/ui_menus_keys.c
+msgctxt "HINT_OK_SEND_BACK"
+msgid "OK send  Back"
+msgstr "OK 发送  返回"
+
+#: core/ui/ui_menus_keys.c
 msgctxt "KF_WHY_KEY_TOO_LONG"
 msgid "This key is too long to send"
 msgstr "此密钥过长，无法发送"
-
-#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
-msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
-msgid "Radios that show the same check value hold the same key"
-msgstr "检查值同的电台，密钥同"
 
 #: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_rows.h
 msgctxt "SET_LABEL_PRIVACY_KEYS"
@@ -398,6 +408,131 @@ msgstr "已存密钥"
 msgctxt "KEYS_EMPTY"
 msgid "No keys stored"
 msgstr "无密钥"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_BP8"
+msgid "Basic privacy 8-bit"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_BP16"
+msgid "Basic privacy 16-bit"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_KW_SCR"
+msgid "Kenwood SCR"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_AES256"
+msgid "AES-256"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_AES128"
+msgid "AES-128"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_ARC4"
+msgid "ARC4"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_MOTO_BP"
+msgid "Motorola BP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_ANY_BP"
+msgid "Anytone BP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_ADP"
+msgid "ADP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TYPE_NXDN_SCR"
+msgid "Scrambler"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_NAME"
+msgid "Name"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_TYPE"
+msgid "Type"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_SYSTEM"
+msgid "System"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_KEY_ID"
+msgid "Key ID"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_LABEL_CHECK"
+msgid "Check"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_ROW_SEND"
+msgid "Send key"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_ROW_ZEROIZE"
+msgid "Zeroize key"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_NAME_SAVED"
+msgid "Name saved"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_NAME_CLEARED"
+msgid "Name cleared"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_net.c
+msgctxt "NM_NAME_BAD"
+msgid "Letters, digits, space only"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_NAME_FULL"
+msgid "No room for more names"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_WHY_NO_NAME"
+msgid "Only traffic keys take a name"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c core/ui/ui_menus_privacy_cases.h
+msgctxt "SET_TOAST_KEY_CHECK_COMPARE"
+msgid "Radios that show the same check value hold the same key"
+msgstr "检查值同的电台，密钥同"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_TITLE"
+msgid "Key details"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KD_GONE"
+msgid "Key not found"
+msgstr ""
 
 #: core/ui/ui_menus_keys.c
 msgctxt "GK_LABEL_SEND_GROUP"
@@ -448,16 +583,6 @@ msgstr "接收群组密钥"
 msgctxt "GK_ROW_GENERATE"
 msgid "Generate a key"
 msgstr "新建密钥"
-
-#: core/ui/ui_menus_keys.c
-msgctxt "NK_ROW"
-msgid "Rekey"
-msgstr "更新密钥"
-
-#: core/ui/ui_menus_keys.c
-msgctxt "NET_ROW"
-msgid "Net"
-msgstr "网络"
 
 #: core/ui/ui_menus_keys.c
 msgctxt "KF_WHY_DMR_ONLY"
@@ -665,6 +790,11 @@ msgid "No room for a new AES system"
 msgstr "无法再添加 AES 系统"
 
 #: core/ui/ui_menus_keys.c
+msgctxt "GK_WHY_NO_SYSTEM"
+msgid "No room for a new system"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
 msgctxt "GK_BODY_SENDING"
 msgid "Sending to group "
 msgstr "正在发往群组 "
@@ -688,6 +818,11 @@ msgstr "正在等待群组密钥"
 msgctxt "GK_BODY_LEFT"
 msgid " left"
 msgstr " 后关闭"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "GK_BODY_NEW_OF"
+msgid "New key: "
+msgstr ""
 
 #: core/ui/ui_menus_keys.c
 msgctxt "GK_BODY_NEW_CHANNEL"
@@ -743,6 +878,51 @@ msgstr "群组密钥注入"
 msgctxt "GK_GEN_TITLE"
 msgid "Generate a key"
 msgstr "新建密钥"
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_DMR_AES256"
+msgid "DMR AES-256"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_DMR_AES128"
+msgid "DMR AES-128"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_DMR_ARC4"
+msgid "DMR ARC4"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_P25_AES256"
+msgid "P25 AES-256"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_P25_ADP"
+msgid "P25 ADP"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_SYSTEM_N"
+msgid "System "
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_WHY_P25"
+msgid "Needs a P25 system: make one in the editor"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_BODY_SYSTEM"
+msgid "Which system?"
+msgstr ""
+
+#: core/ui/ui_menus_keys.c
+msgctxt "KG_TOAST_SAVED"
+msgid "Key saved"
+msgstr ""
 
 #: core/ui/ui_menus_msg.c
 msgctxt "MSG_ROW_CONTACT_OR_ID"
@@ -1015,99 +1195,14 @@ msgid "Join a net"
 msgstr "加入网络"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_THIS_ROW"
+msgid "This radio"
+msgstr "本机"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_MEMBERS"
 msgid "Roster"
 msgstr "名单"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_ADD"
-msgid "Add to roster"
-msgstr "加入名单"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REKEY"
-msgid "Rekey"
-msgstr "更换密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_KEY_CHANGE"
-msgid "Changeover delay"
-msgstr "切换延时"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_STATUS"
-msgid "Rekey status"
-msgstr "更换状态"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_CHANGE_OVER"
-msgid "Change over now"
-msgstr "立即切换"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_ROSTER"
-msgid "Send roster"
-msgstr "发送名单"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_TAKE_OVER"
-msgid "Take over"
-msgstr "接任主台"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REMOTE_WIPE"
-msgid "Remote zeroize"
-msgstr "主台清除密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_ACCEPT"
-msgid "Accept the take over"
-msgstr "接受接任"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REFUSE"
-msgid "Refuse the take over"
-msgstr "拒绝接任"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_LEAVE"
-msgid "Leave the net"
-msgstr "退出网络"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_SCHED"
-msgid "Rekey every"
-msgstr "定期更换密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_TIME"
-msgid "Send the time"
-msgstr "发送时间"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REQUEST"
-msgid "Request rekey"
-msgstr "请求更换密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_SHARE_LOC"
-msgid "Remote locate"
-msgstr "主台定位"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_CHAN"
-msgid "Net channel"
-msgstr "网络信道"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_MOVE"
-msgid "Move changeover"
-msgstr "更改切换时间"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_CANCEL"
-msgid "Cancel rekey"
-msgstr "取消更换密钥"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_CHECK"
@@ -1115,9 +1210,14 @@ msgid "Roll call"
 msgstr "点名"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_REMOTE_SILENCE"
-msgid "Remote silence"
-msgstr "主台静默"
+msgctxt "NET_REKEY"
+msgid "Rekey"
+msgstr "更换密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SEND_ROW"
+msgid "Send"
+msgstr "发送"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_GO"
@@ -1125,24 +1225,29 @@ msgid "Move net"
 msgstr "网络迁移信道"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WIPE_NET"
-msgid "Sanitize the net"
-msgstr "清除全网"
+msgctxt "NET_POLICY_ROW"
+msgid "Policy"
+msgstr "设定"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WN_SELF"
-msgid "Sanitize this radio"
-msgstr "本机全机擦除"
+msgctxt "NET_TAKE_OVER"
+msgid "Take over"
+msgstr "接任主台"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WN_SELF_KEYS"
-msgid "Zeroize this radio"
-msgstr "本机清除密钥"
+msgctxt "NET_LEAVE"
+msgid "Leave the net"
+msgstr "退出网络"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_ON"
-msgid "On"
-msgstr "开"
+msgctxt "NET_REQUEST"
+msgid "Request rekey"
+msgstr "请求更换密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_POLICY_MEMBER"
+msgid "Net policy"
+msgstr "网络设定"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_AGO_SEP"
@@ -1195,11 +1300,6 @@ msgid "NC "
 msgstr "主台 "
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_ASK_ACCEPT"
-msgid " takes over? "
-msgstr " 接任？ "
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_ASK_REVOKED"
 msgid " is revoked for good"
 msgstr " 撤销后无法恢复"
@@ -1230,9 +1330,19 @@ msgid " (Up/Down)"
 msgstr " (上/下)"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_SCHED"
+msgid "Rekey every"
+msgstr "定期更换密钥"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_ASK_RANK_END"
 msgid "? Up/Down changes it"
 msgstr "？上/下键更改"
+
+#: core/ui/ui_menus_net.c
+msgctxt "PO_CHANGEOVER"
+msgid "Changeover"
+msgstr "切换"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_REKEY_TO"
@@ -1275,126 +1385,6 @@ msgid " the net's channel? Every member is told"
 msgstr " 设为网络信道？发给全部电台"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_TYPE_ID"
-msgid "Member's DMR ID: "
-msgstr "电台 DMR ID: "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_PEND_SAYS"
-msgid " says NC "
-msgstr " 说主台 "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_PEND_LOST"
-msgid " is lost: see the last rows"
-msgstr " 失联: 见列表末尾"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_NET"
-msgid "Net "
-msgstr "网络 "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_AS_NC"
-msgid ": net control "
-msgstr ": 主台 "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_AS_MEMBER"
-msgid ": member"
-msgstr ": 电台"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REMOVED"
-msgid "Revoked"
-msgstr "已撤销"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REJOIN"
-msgid "Join the net again"
-msgstr "请重新加入网络"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_NO_TRAFFIC_KEY"
-msgid "No key: request rekey"
-msgstr "无密钥：请求更换密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_HELLO_ASKING"
-msgid "Requesting rekey"
-msgstr "正在请求密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_HELLO_CURRENT"
-msgid "Key up to date"
-msgstr "密钥已是最新"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_HELLO_GOT"
-msgid "Key received"
-msgstr "已收到密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_NOT_IN"
-msgid "Not in a net"
-msgstr "未加入网络"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_WN_DONE"
-msgid "Sanitizing: "
-msgstr "正在清除： "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_WN_OF_DONE"
-msgid " done"
-msgstr " 台完成"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_WN_UNCONFIRMED"
-msgid ", unconfirmed "
-msgstr "，未确认 "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_THIS_RADIO"
-msgid "This radio: "
-msgstr "本机: "
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_NO_KEY"
-msgid "No key pair yet"
-msgstr "尚无密钥对"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_RUN_WAIT"
-msgid "Rekey waits: go to the net channel"
-msgstr "更换等待中：请回到网络信道"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_RUN_LOST"
-msgid "Rekey lost: rekey again"
-msgstr "更换未完成：请重新更换密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_WN_NO_ANSWER"
-msgid ": unconfirmed"
-msgstr "：未确认"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_WAIT_CLOCK"
-msgid "Waiting for a clock"
-msgstr "等待时钟"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_SCHED_HELD"
-msgid "Rekey due: change over first"
-msgstr "更换已到期: 请先切换"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_SCHED_NEXT"
-msgid "Next rekey: "
-msgstr "下次更换: "
-
-#: core/ui/ui_menus_net.c
 msgctxt "NET_GO_ON"
 msgid "Move: telling, "
 msgstr "迁移：发送中， "
@@ -1413,6 +1403,16 @@ msgstr "信道: 发送中, "
 msgctxt "NET_CHAN_DONE"
 msgid "Channel: "
 msgstr "信道: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_POL_ON"
+msgid "Policy: sending, "
+msgstr "设定: 发送中, "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_POL_DONE"
+msgid "Policy: "
+msgstr "设定: "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_ROSTER_ON"
@@ -1470,6 +1470,111 @@ msgid ", not delivered "
 msgstr "，未送达 "
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_NET"
+msgid "Net "
+msgstr "网络 "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AS_NC"
+msgid ": net control "
+msgstr ": 主台 "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_AS_MEMBER"
+msgid ": member"
+msgstr ": 电台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REMOVED"
+msgid "Revoked"
+msgstr "已撤销"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REJOIN"
+msgid "Join the net again"
+msgstr "请重新加入网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_TRAFFIC_KEY"
+msgid "No key: request rekey"
+msgstr "无密钥：请求更换密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELLO_ASKING"
+msgid "Requesting rekey"
+msgstr "正在请求密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELLO_CURRENT"
+msgid "Key up to date"
+msgstr "密钥已是最新"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_HELLO_GOT"
+msgid "Key received"
+msgstr "已收到密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NOT_IN"
+msgid "Not in a net"
+msgstr "未加入网络"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RUN_WAIT"
+msgid "Rekey waits: go to the net channel"
+msgstr "更换等待中：请回到网络信道"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_RUN_LOST"
+msgid "Rekey lost: rekey again"
+msgstr "更换未完成：请重新更换密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WAIT_CLOCK"
+msgid "Waiting for a clock"
+msgstr "等待时钟"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_DONE"
+msgid "Sanitizing: "
+msgstr "正在清除： "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_OF_DONE"
+msgid " done"
+msgstr " 台完成"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_UNCONFIRMED"
+msgid ", unconfirmed "
+msgstr "，未确认 "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_NO_ANSWER"
+msgid ": unconfirmed"
+msgstr "：未确认"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SCHED_HELD"
+msgid "Rekey due: change over first"
+msgstr "更换已到期: 请先切换"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SCHED_NEXT"
+msgid "Next rekey: "
+msgstr "下次更换: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_THIS_RADIO"
+msgid "This radio: "
+msgstr "本机: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_NO_KEY"
+msgid "No key pair yet"
+msgstr "尚无密钥对"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_CHANGING"
 msgid "Changing over"
 msgstr "正在全网切换"
@@ -1498,16 +1603,6 @@ msgstr "接任已发送: 请更换密钥"
 msgctxt "NET_WHY_NO_LOST"
 msgid "No higher net control to take over from"
 msgstr "无更高的主台"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_ACCEPTED"
-msgid "Take over accepted"
-msgstr "已接受接任"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REFUSED"
-msgid "Take over refused"
-msgstr "已拒绝接任"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_CHAN_SENDING"
@@ -1565,14 +1660,59 @@ msgid "Not for this radio"
 msgstr "本机不可用"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_WN_ON"
-msgid "Sanitizing the net"
-msgstr "正在清除全网"
+msgctxt "NET_NO_MEMBERS"
+msgid "No members"
+msgstr "无电台"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_NOW"
+msgid "Rekey now"
+msgstr "立即更换密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_STATUS"
+msgid "Rekey status"
+msgstr "更换状态"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHANGE_OVER"
+msgid "Change over now"
+msgstr "立即切换"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_MOVE"
+msgid "Move changeover"
+msgstr "更改切换时间"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CANCEL"
+msgid "Cancel rekey"
+msgstr "取消更换密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REKEY_HAVE"
+msgid ": "
+msgstr ": "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_WHY_NO_KID"
 msgid "No free key ID"
 msgstr "无空闲密钥 ID"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER"
+msgid "Send roster"
+msgstr "发送名单"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_TIME"
+msgid "Send the time"
+msgstr "发送时间"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ROSTER_SENDING"
+msgid "Sending the roster"
+msgstr "正在发送名单"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_TIME_SENT"
@@ -1590,19 +1730,139 @@ msgid "No GPS time to send"
 msgstr "无GPS时间可发送"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_ROSTER_SENDING"
-msgid "Sending the roster"
-msgstr "正在发送名单"
+msgctxt "NP_LABEL_OLD"
+msgid "Old PIN"
+msgstr "旧密码"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NET_NO_MEMBERS"
-msgid "No members"
-msgstr "无电台"
+msgctxt "NP_BODY_ASK"
+msgid "Type the net PIN, then OK"
+msgstr "输入网络密码，然后 OK"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NP_BODY_OLD"
+msgid "Type the old net PIN, then OK"
+msgstr "输入旧网络密码，然后 OK"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NP_BODY_NEW"
+msgid "New net PIN: 8 digits, then OK. Asked to change the net's policy"
+msgstr "新网络密码: 8 位数字，然后 OK。修改网络设定前输入"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NP_TITLE"
+msgid "Net PIN"
+msgstr "网络密码"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NP_TOAST_DIGITS"
+msgid "The net PIN has 8 digits"
+msgstr "网络密码为 8 位数字"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NP_TOAST_SET"
+msgid "Net PIN set"
+msgstr "网络密码已设"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_CHAN"
+msgid "Net channel"
+msgstr "网络信道"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REMOTE_WIPE"
+msgid "Remote zeroize"
+msgstr "主台清除密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REMOTE_SILENCE"
+msgid "Remote silence"
+msgstr "主台静默"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_SHARE_LOC"
+msgid "Remote locate"
+msgstr "主台定位"
+
+#: core/ui/ui_menus_net.c
+msgctxt "PO_GPS_TIME"
+msgid "Send GPS time"
+msgstr "发送 GPS 时间"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WIPE_NET"
+msgid "Sanitize the net"
+msgstr "清除全网"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ON"
+msgid "On"
+msgstr "开"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_SELF"
+msgid "Sanitize this radio"
+msgstr "本机全机擦除"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_SELF_KEYS"
+msgid "Zeroize this radio"
+msgstr "本机清除密钥"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_CHAN_BY_NC"
 msgid "Set by the net control"
 msgstr "由主台设定"
+
+#: core/ui/ui_menus_net.c
+msgctxt "PO_BODY_NO_PIN"
+msgid "No net PIN: set one"
+msgstr "无网络密码: 请设定"
+
+#: core/ui/ui_menus_net.c
+msgctxt "PO_BODY_OPEN"
+msgid "Every member is told"
+msgstr "全部电台都会收到"
+
+#: core/ui/ui_menus_net.c
+msgctxt "PO_BODY_LOCKED"
+msgid "The net PIN is asked first"
+msgstr "先输入网络密码"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_WN_ON"
+msgid "Sanitizing the net"
+msgstr "正在清除全网"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_PEND_SAYS"
+msgid " says NC "
+msgstr " 说主台 "
+
+#: core/ui/ui_menus_net.c
+msgctxt "TO_LOST"
+msgid " is lost."
+msgstr " 失联。"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ASK_ACCEPT"
+msgid " takes over? "
+msgstr " 接任？ "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_ACCEPTED"
+msgid "Take over accepted"
+msgstr "已接受接任"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NET_REFUSED"
+msgid "Take over refused"
+msgstr "已拒绝接任"
+
+#: core/ui/ui_menus_net.c
+msgctxt "TO_HINT"
+msgid "Hold OK accept  Back refuse"
+msgstr "长按 OK 接受  返回 拒绝"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_GO_TITLE"
@@ -1620,6 +1880,11 @@ msgid "Net"
 msgstr "网络"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NET_ADD"
+msgid "Add to roster"
+msgstr "加入名单"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NET_NC_SHORT"
 msgid " NC"
 msgstr " 主台"
@@ -1630,24 +1895,14 @@ msgid " revoked"
 msgstr " 已撤销"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_RANK"
-msgid "Rank"
+msgctxt "NET_TYPE_ID"
+msgid "Member's DMR ID: "
+msgstr "电台 DMR ID: "
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_ROLE"
+msgid "Role"
 msgstr "级别"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_REVOKE"
-msgid "Revoke"
-msgstr "撤销"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_WIPE"
-msgid "Zeroize"
-msgstr "清除密钥"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_INV"
-msgid "Key inventory"
-msgstr "密钥清点"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_LOC"
@@ -1655,14 +1910,29 @@ msgid "Locate"
 msgstr "定位"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_SILENCE_ROW"
+msgid "Silence"
+msgstr "静默"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_WIPE"
+msgid "Zeroize"
+msgstr "清除密钥"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_REMOVE"
+msgid "Remove from roster"
+msgstr "撤销"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_INV"
+msgid "Key inventory"
+msgstr "密钥清点"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_WIPE_ALL"
 msgid "Sanitize"
 msgstr "全机擦除"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NM_SILENCE"
-msgid "Radio silence"
-msgstr "无线电静默"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_SREVOKE"
@@ -1905,6 +2175,11 @@ msgid "Zeroize sent"
 msgstr "清除密钥已发送"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_NAME_SENT"
+msgid "Name sent to the net"
+msgstr ""
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_WHY_CHANGED"
 msgid "The roster changed: ask again"
 msgstr "名单已变：请重新确认"
@@ -1963,11 +2238,6 @@ msgstr " 已取消： "
 msgctxt "NET_DROPPED_IT"
 msgid " dropped it"
 msgstr " 已删除"
-
-#: core/ui/ui_menus_net.c
-msgctxt "NET_REKEY_HAVE"
-msgid ": "
-msgstr ": "
 
 #: core/ui/ui_menus_net.c
 msgctxt "NET_REKEY_AT"
@@ -2044,15 +2314,15 @@ msgctxt "NET_MEMBERS_TITLE"
 msgid "Roster"
 msgstr "名单"
 
-#: core/ui/ui_menus_net.c
-msgctxt "NK_TITLE"
-msgid "Rekey"
-msgstr "更新密钥"
-
 #: core/ui/ui_menus_privacy_rows.h
 msgctxt "SET_LABEL_PRIVACY_KEY_CHECK"
 msgid "Key check"
 msgstr "密钥检查"
+
+#: core/ui/ui_menus_privacy_rows.h
+msgctxt "SET_LABEL_PRIVACY_KEY_GEN"
+msgid "Generate a key"
+msgstr ""
 
 #: core/ui/ui_menus_privacy_rows.h
 msgctxt "SET_LABEL_WIPE_CODE"

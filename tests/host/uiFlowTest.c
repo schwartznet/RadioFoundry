@@ -42,6 +42,13 @@ typedef struct {
 } flow_t;
 
 #define CALLER	"call:9991234,91,g wait:11000 "
+// Tools > Keys (the keys handled by hand): above Net, Tools' last row and 0, so Up twice (docs/spec/otar.md 57.1); 0
+// itself in a build without the net
+#if CONFIG_OTAR
+#define KEYS_OPEN	"ok 6 up up ok"
+#else
+#define KEYS_OPEN	"ok 6 0"
+#endif
 // 143 characters (UI_MSG_TEXT_MAX), the last word LAST
 #define LONG_TEXT	"Your_Special_Configuration_is:_Active_SMS:_LONG_SMS_Delay:_2.5_s_Retries:_3_Language:_English_" \
 	"Time_zone:_UTC_Units:_metric_Echo:_off_End_LAST"
@@ -361,13 +368,16 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	// Zones/Chs Received is Tools' last row, or the one before Auto DMR ID (since e97aed2bb its digit, 0, is Keys')
-#if CONFIG_AUTO_DMR_ID
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import", 5,
-	  false },
-#else
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up ok", "banner=none shows=Import", 4,
-	  false },
+	// Zones/Chs Received comes before Auto DMR ID, Keys and Net (Tools' last row, otar.md 57.1): Up from the first row
+#if CONFIG_AUTO_DMR_ID && CONFIG_OTAR
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up up ok",
+	  "banner=none shows=Import", 7, false },
+#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up ok",
+	  "banner=none shows=Import", 6, false },
+#else	// Keys alone after it
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import",
+	  5, false },
 #endif
 	// Trunked channels whose system isn't set up here: dimmed in the preview, said after the import (and in the offer's
 	// text, where the screen has room for it)
@@ -941,16 +951,23 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool, so Up from the first; the
-	// ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the next candidate; OK saves it as the DMR ID
-	{ "A auto DMR ID is the last tool", "", "ok 6 up", "screen=tools shows=Auto_DMR_ID", 3, false },
-	{ "A auto DMR ID needs a chip ID", "", "ok 6 up ok", "screen=tools toast=This_radio_has_no_chip_ID", 5, false },
-	{ "A auto DMR ID shows the ID", "chipuid", "ok 6 up ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 5,
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Keys and Net (otar.md 57.1), so Up from
+	// the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the
+	// next candidate; OK saves it as the DMR ID
+#if CONFIG_OTAR
+#define AUTOID_AT	"ok 6 up up up"
+#else
+#define AUTOID_AT	"ok 6 up"
+#endif
+	{ "A auto DMR ID is the last tool before Keys", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
+	{ "A auto DMR ID needs a chip ID", "", AUTOID_AT " ok", "screen=tools toast=This_radio_has_no_chip_ID", 7, false },
+	{ "A auto DMR ID shows the ID", "chipuid", AUTOID_AT " ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 7,
 	  false },
-	{ "A auto DMR ID: # the next candidate", "chipuid ok 6 up ok", "ctx", "shows=4676328 shows=Candidate_1", 1, false },
-	{ "A auto DMR ID saved", "chipuid ok 6 up ok", "ok", "set76=4678512 toast=DMR_ID_saved", 1, true },
-	{ "A auto DMR ID: a candidate saved", "chipuid ok 6 up ok ctx", "ok", "set76=4676328", 1, true },
-	{ "A auto DMR ID: Back leaves it", "chipuid ok 6 up ok", "back", "screen=tools", 1, false },
+	{ "A auto DMR ID: # the next candidate", "chipuid " AUTOID_AT " ok", "ctx", "shows=4676328 shows=Candidate_1", 1,
+	  false },
+	{ "A auto DMR ID saved", "chipuid " AUTOID_AT " ok", "ok", "set76=4678512 toast=DMR_ID_saved", 1, true },
+	{ "A auto DMR ID: a candidate saved", "chipuid " AUTOID_AT " ok ctx", "ok", "set76=4676328", 1, true },
+	{ "A auto DMR ID: Back leaves it", "chipuid " AUTOID_AT " ok", "back", "screen=tools", 1, false },
 #endif
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
 	{ "S DMR ID: BACK takes a digit back", "ok 7 0 ok", "3 1 back ok", "set76=3 toast=DMR_ID_saved", 4, false },
@@ -1450,7 +1467,7 @@ static const flow_t flows_mono[] = {
 	// box, then the next line's first word). A member's question whole in the two lines under its ID
 	{ "O a body cut at a line break ends the line", NET_JOINED " nethello netaway", "",
 	  "screen=net shows=Requesting_rekey hides=This", 0, false },
-	{ "O remove silently asks in two lines", NET_ADDED " 1 down ok", "9", "shows=Silent_revoke_for shows=It_isn't_told",
+	{ "O remove silently asks in two lines", NET_MEM, "9", "shows=Silent_revoke_for shows=It_isn't_told",
 	  1, false },
 #endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },

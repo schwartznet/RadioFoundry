@@ -6524,11 +6524,11 @@ __attribute__((noinline)) void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-// Keys (key fill, rekey and the net) is 0, the key after 9. The zone offer and Auto DMR ID come after it, so they
-// have no digit: Up from the first tool reaches Auto DMR ID (the last; a list wraps), and the zone offer while one
-// waits is Up twice (its banner's # opens it too)
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_KEYS, T_ZONE_OFFER,
-       T_AUTO_ID, T_COUNT };
+// Net (otar.md 57.1) is 0, the key after 9, and the last row: Up from the first tool reaches it (a list wraps). Keys
+// (the keys handled by hand) is above it with no digit (Up twice), or 0 in a build without the net. The zone offer and
+// Auto DMR ID come before them, with no digit (its banner's # opens the zone offer too)
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_AUTO_ID,
+       T_KEYS, T_NET, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6539,7 +6539,7 @@ static bool tool_shown(uint16_t i)
 #endif
 	return (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
 	       (i != T_AUTO_ID || (CONFIG_AUTO_DMR_ID && CONFIG_DMR)) &&
-	       (i != T_KEYS || CONFIG_KEY_FILL);
+	       (i != T_KEYS || CONFIG_KEY_FILL) && (i != T_NET || CONFIG_OTAR);
 }
 
 static uint16_t tools_last;	// the highest tool's number, found on each count (the list counts before the hint)
@@ -6564,7 +6564,7 @@ static const char *tools_hint(void)
 	uint16_t last = tools_last;
 	sbuf_t b;
 	sb_init(&b, hint, sizeof hint);
-	sb_str(&b, tool_shown(T_KEYS) ? "0-" : "1-");	// Keys is 0: "0-9"
+	sb_str(&b, tool_shown(T_NET) || tool_shown(T_KEYS) ? "0-" : "1-");	// Net (or Keys) is 0: "0-9"
 	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));
 	sb_str(&b, TR(TOOLS_HINT_OPEN_BACK, " open  Back"));
 	return hint;
@@ -6585,13 +6585,21 @@ static void tools_item(uint16_t row, ui_item_t *it)
 	static const tr_id_t names[] = { TRN(WORD_SCAN, "Scan"), TRN(TITLE_POSITION, "Position"), TRN(TITLE_HOTSPOT, "Hotspot"),
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
-					 TRN(SATELLITE_2, "Satellite"), TRN(KEYS_TITLE, "Keys"),
-					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID") };
+					 TRN(SATELLITE_2, "Satellite"),
+					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID"),
+					 TRN(KEYS_TITLE, "Keys"),
+#if CONFIG_OTAR	// (its text stays out of a build without it: tools/i18n.py --used)
+					 TRN(NET_ROW, "Net"),
+#else
+					 TR_NONE,
+#endif
+	};
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
-	item_num(it, (uint16_t)(i + 1u));	// the tool's own number, not its row (see the enum)
+	// The tool's own number, not its row (see the enum): 1-9, then 0 for Net (Keys without it); the others none
+	item_num(it, i < T_ZONE_OFFER ? (uint16_t)(i + 1u) : i == T_NET || (i == T_KEYS && !tool_shown(T_NET)) ? 10u : 0u);
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	switch (i) {
@@ -8492,6 +8500,8 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
 	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
+	[SCR_NET_REKEY] = &net_rekey_screen, [SCR_NET_SEND] = &net_send_screen, [SCR_NET_POLICY] = &net_policy_screen,
+	[SCR_NET_PIN] = &net_pin_screen, [SCR_NET_TAKEOVER] = &net_takeover_screen,
 #endif
 #if CONFIG_ZEROIZE
 	[SCR_WIPE_CODE] = &wipe_code_screen, [SCR_WIPE] = &wipe_screen,

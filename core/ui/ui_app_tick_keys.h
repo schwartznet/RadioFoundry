@@ -24,6 +24,11 @@
 		}
 	}
 #endif
+#if CONFIG_OTAR
+	// A net just started asks for its PIN; a take over waiting is shown over the screen open (otar.md 57.1)
+	if (ui_net_poll(stack[sp].scr))
+		wake_req = true;
+#endif
 #if CONFIG_KEY_FILL
 	// The key fill session runs in svc_tick; its screen keeps the backlight on (key-fill.md 9)
 	if (stack[sp].scr == SCR_KEY_FILL)

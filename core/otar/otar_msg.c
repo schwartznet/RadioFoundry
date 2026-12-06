@@ -266,6 +266,21 @@ int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 	return chan_build(OTAR_MOVE, out, a, k_mac, m);
 }
 
+int otar_policy_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_POLICY, m);
+	uint8_t *p = &out[OTAR_HDR];
+	p[0] = (uint8_t)(m->flags & OTAR_POL_FLAGS);
+	p[1] = (uint8_t)(m->pol.co_min >> 8);
+	p[2] = (uint8_t)m->pol.co_min;
+	p[3] = m->pol.xp;
+	if (!m->has_pin)
+		return seal(out, (int)(OTAR_POLICY_LEN - OTAR_MAC), a, k_mac);
+	memcpy(&p[4], m->pol.salt, OTAR_PIN_SALT_LEN);
+	memcpy(&p[4 + OTAR_PIN_SALT_LEN], m->pol.hash, OTAR_PIN_HASH_LEN);
+	return seal(out, (int)(OTAR_POLICY_PIN_LEN - OTAR_MAC), a, k_mac);
+}
+
 static int len_of(uint8_t type)
 {
 	switch (type) {
@@ -286,17 +301,19 @@ static int len_of(uint8_t type)
 	case OTAR_WITHDRAW: return (int)OTAR_WITHDRAW_LEN;
 	case OTAR_SILENCE: return (int)OTAR_SILENCE_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
+	case OTAR_POLICY: return (int)OTAR_POLICY_LEN;
 	default: return -1;
 	}
 }
 
 // NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44); TIME without its flags
-// (47); ROSTER also with the entry's name (45)
+// (47); ROSTER also with the entry's name (45); POLICY also with the PIN (57.4)
 static bool len_ok(uint8_t type, int len)
 {
 	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN) ||
 	       (type == OTAR_TIME && len == (int)OTAR_TIME_V1_LEN) ||
-	       (type == OTAR_ROSTER && len == (int)OTAR_ROSTER_N_LEN);
+	       (type == OTAR_ROSTER && len == (int)OTAR_ROSTER_N_LEN) ||
+	       (type == OTAR_POLICY && len == (int)OTAR_POLICY_PIN_LEN);
 }
 
 bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
@@ -336,6 +353,11 @@ bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t 
 		m->sched_at = ((uint32_t)p[26] << 16) | ((uint32_t)p[27] << 8) | p[28];
 		ok = m->sched == 0 ? m->sched_at == 0 : (m->sched & 0x7Fu) != 0 && m->sched_at != 0;
 		m->has_sched = ok;
+	}
+	if (ok && m->type == OTAR_POLICY && len == (int)OTAR_POLICY_PIN_LEN) {
+		memcpy(m->pol.salt, &p[4], OTAR_PIN_SALT_LEN);
+		memcpy(m->pol.hash, &p[4 + OTAR_PIN_SALT_LEN], OTAR_PIN_HASH_LEN);
+		m->has_pin = true;
 	}
 	if (ok && m->type == OTAR_TIME && len == (int)OTAR_TIME_LEN)
 		m->flags = p[4];	// bits it doesn't know are left for later builds: only OTAR_TIME_GPS is read
@@ -424,6 +446,12 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 			return false;
 		return m->result != OTAR_POS_OK ||
 		       (m->lat >= -900000000 && m->lat <= 900000000 && m->lon >= -1800000000 && m->lon <= 1800000000);
+	case OTAR_POLICY:
+		// The flags it knows; a later build's others are left unread (57.4)
+		m->flags = (uint8_t)(p[0] & OTAR_POL_FLAGS);
+		m->pol.co_min = (uint16_t)((p[1] << 8) | p[2]);
+		m->pol.xp = p[3];
+		return true;
 	case OTAR_NETCHAN:
 	case OTAR_MOVE:
 		m->chan.rx_hz = get32(p);

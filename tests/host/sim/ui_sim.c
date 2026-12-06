@@ -2955,6 +2955,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #endif
 #if CONFIG_OTAR
 	memset(&net_sim, 0, sizeof net_sim);
+	memset(&pol_sim, 0, sizeof pol_sim);
 	sim_key_otar = false;
 	memset(&wn_sim, 0, sizeof wn_sim);
 	wn_self = 0;
