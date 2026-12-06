@@ -1318,7 +1318,7 @@ static bool take_msgnum_at(uint32_t src, uint32_t msgnum, uint32_t now, int *slo
 // used only once the reservation holding it is in the flash (settings_u32_is_saved), as the voice MI's (dmr-voice.md
 // 5.1). After a restart numbering goes on past the saved end, so a number, and with it a body's counter block, never
 // repeats, whatever was unsaved when the power went
-#define MSGNUM_BLOCK	64u
+#define MSGNUM_BLOCK	1024u	// one save per 512 numbers used: a net control trying an absent member spends one a try (7.6)
 static struct {
 	uint32_t next, end, pending;	// next to use; the last usable (saved); a reservation waiting to be saved
 } mn;

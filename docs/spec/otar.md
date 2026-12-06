@@ -330,7 +330,7 @@ header and the ciphertext; a receiver checks the MAC first and decrypts only a m
 |---|---|
 | Key | K_enc = HKDF-Expand(the message's MAC key as the PRK, "RFOTAR2 enc", 32) (RFC 5869 2.3). Between two radios: from the pair's K_mac (5). A group message: from its group MAC key (7.3), so CHANGEOVER's comes from the next TEK and TIME's from the active one |
 | Counter block | The sender's DMR ID (3), the receiver's (3; the talkgroup for a group message), the type (1), the message number (4), the sender's rank (1), then a 32-bit block counter from 0 |
-| Uniqueness | A sender's message numbers only go up, so no counter block repeats under one key. They are reserved 64 at a time: `settings_t.otar_msgnum` holds the end of the reservation, saved at once (`settings_end_soon`), and a number is used only once the flash holds a reservation above it (`settings_u32_is_saved`), as the voice MI's. After a restart numbering goes on past the saved end, whatever was unsaved when the power went. Until a reservation is saved nothing is sent; a reply built meanwhile carries number 0, which every receiver refuses, and is tried again |
+| Uniqueness | A sender's message numbers only go up, so no counter block repeats under one key. They are reserved 1024 at a time, a new reservation once fewer than 512 are left: `settings_t.otar_msgnum` holds the end of the reservation, saved at once (`settings_end_soon`), and a number is used only once the flash holds a reservation above it (`settings_u32_is_saved`), as the voice MI's. After a restart numbering goes on past the saved end, whatever was unsaved when the power went. Until a reservation is saved nothing is sent; a reply built meanwhile carries number 0, which every receiver refuses, and is tried again. Every try of a message is a new number, so a net control trying a member that never answers spends one a try; reserved 64 at a time that was a settings save every 32 tries, about every 44 minutes at the old one-minute retries (2026-12-05). At 1024 it is a save every 512 numbers, and a restart skips at most 1024 of the 2^32 |
 | Length | Unchanged: counter mode adds nothing, and the header carries the counter block's parts |
 | In the clear | The header: type, net ID, message number, the sender's rank. The data header shows the DMR IDs anyway |
 
@@ -945,7 +945,7 @@ HELLO under key 77 (`data.privacy_rx_dropped`). A member switched off through a 
 | Version 2 | The body encrypted under K_enc (7.6), encrypt then MAC. Version 1 messages are refused (all radios of a net run the same build) |
 | In the clear at the data layer | Port 4103, like key fill's 4101 (`dmrDataUdpClear`, [dmr-data.md](dmr-data.md) 13.5): no privacy header, not refused on an AES channel, taken by any radio |
 | Catching up | A HELLO outside a rekey run whose active key isn't the net control's gets its active key as a REKEY flagged "now" (7.1, 9) |
-| Message numbers | Reserved 64 at a time and used only once the reservation is in the flash (7.6) |
+| Message numbers | Reserved 1024 at a time (64 until 2026-12-05) and used only once the reservation is in the flash (7.6) |
 | Joining unmanaged | A radio that joins without managing keys starts managing the AES channel it is on (6). Found on air: a fresh radio joined, answered Check its key with "Keys: none", and said no HELLO, so it never caught up |
 
 **Compared with P25 OTAR.** A P25 key management message has three protections: the TEKs inside wrapped under the

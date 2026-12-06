@@ -70,11 +70,13 @@ long xTaskResumeAll(void) { suspended--; return 0; }
 static settings_t live, saved;
 static bool auto_save = true;
 static unsigned xp_save_n;	// saves that changed key expiry's bytes: each a flash write on the radio (settings.c)
+static unsigned mn_save_n;	// ... that changed the message numbers' reservation (otar_msgnum)
 settings_t *settings_begin(void) { return &live; }
 void settings_end(uint32_t ms)
 {
 	(void)ms;
 	if (auto_save) {
+		mn_save_n += live.otar_msgnum != saved.otar_msgnum;
 		xp_save_n += memcmp(live.otar_xp_bits, saved.otar_xp_bits, sizeof live.otar_xp_bits) != 0 ||
 			     memcmp(live.otar_xp_touch, saved.otar_xp_touch, sizeof live.otar_xp_touch) != 0;
 		saved = live;
@@ -8997,6 +8999,48 @@ static int xp_rekeys_over(uint32_t min)
 // ends it ("key sent"). Unanswered, tried again 1, 2, 4 and 8 minutes on, then "no answer". Approved while it is off,
 // it is let in when it comes back past its limit, without a second approval. Found on air 2026-12-05: the hold was
 // cleared and nothing sent, the member waiting up to 15 minutes for its own next HELLO
+// Message numbers' reservation (otar.md 7.6): a net control left trying a member that never answers spends a number
+// a try. Reserved 64 at a time, that was a settings save every 32 tries: about every 44 minutes at the old minute
+// retries (2026-12-05), every few hours at the rekey run's backoff, all year. Reserved 1024 at a time: none in 12 hours
+// of tries. And numbers still never go back after a power cut: the first after a restart is past every one sent
+static uint32_t out_num(int i)
+{
+	const uint8_t *b = outbox[i].m;
+	return (uint32_t)b[5] << 24 | (uint32_t)b[6] << 16 | (uint32_t)b[7] << 8 | b[8];
+}
+static void test_msgnum_idle(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK);
+	run(3000);
+	unsigned n0 = mn_save_n, sent = 0;
+	uint32_t top = 0;
+	for (int h = 0; h < 12 * 60; h++) {
+		out_n = 0;
+		run(60000u);
+		for (int i = 0; i < out_n; i++, sent++)
+			top = out_num(i) > top ? out_num(i) : top;
+	}
+	CHECK(sent >= 40u && top != 0);		// tried all along: numbers spent
+	CHECK(mn_save_n == n0);			// ... and no save for them
+	// A power cut: numbering goes on past all that was sent
+	restart();
+	out_n = 0;
+	run(3000);
+	CHECK(mn_save_n == n0 + 1u);		// the restart's reservation, once
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK || out_n > 0);
+	for (int k = 0; k < 600 && out_n == 0; k++)
+		run(100);
+	CHECK(out_n > 0 && out_num(0) > top);
+}
+
 static void test_xp_approve(void)
 {
 	uint8_t buf[OTAR_MSG_MAX];
@@ -9951,6 +9995,7 @@ int main(void)
 	test_checkin_nc();
 	test_xp_member();
 	test_xp_nc();
+	test_msgnum_idle();
 	test_xp_approve();
 	test_xp_order();
 	test_scrub_owed();
