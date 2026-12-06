@@ -2132,6 +2132,11 @@ static bool ptt_blocked;	// ui_svc_ptt_block: the input layer keeps PTT presses 
 void ui_svc_ptt_block(bool blocked) { ptt_blocked = blocked; }
 void ui_svc_volume_hold(bool hold) { vol_held = hold; }
 static bool sim_gps_power = true;	// the GPS module's power as ui_svc_apply left it (the fork's survival mode)
+static bool sim_net_gps;		// ... the net needing this radio's position (netgps:on|off, the fork's ui_sim_fork.h)
+// The fork's lone worker: key-only idle time, from the last key the script pressed, or the reset. Here, not in
+// ui_sim_fork.h, so builds without OTAR (uiFlowTestNoColor) have it too
+static uint32_t sim_key_ms;
+uint32_t input_key_idle_ms(void) { return now_ms - sim_key_ms; }
 void ui_svc_apply(uint8_t id, int32_t value)
 {
 	if (id == UI_SET_LONG_PRESS_MS)
