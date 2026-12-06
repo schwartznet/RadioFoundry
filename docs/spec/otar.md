@@ -2385,6 +2385,12 @@ The member's screen shows "Approved, sending key", then "Approved, key sent", "A
 answer: key when it asks" (`ui_svc_net_approve_state`). The state and the "not held until heard" mark are kept in RAM:
 after a net control restart a member approved and not heard since counts its silence again as any other.
 
+**On air (2026-12-06).** A member with a 2 h limit in local radio silence (it hears the net, never sends): held at
+the pre-send 2 h after its last ACK, left out of that key, and still on the old key after the changeover. Roster
+showed " held". Approve keys (OK asks, a held OK sends) got the net's active key to it within 30 s, without it asking.
+The next hourly run sent it the next key with everyone else, though it still wasn't heard. Its unanswered ACKs only add
+to the net control's failed sends.
+
 **A net control's restart.** It saves, per member with a limit, at its rank by DMR ID among them: held (1 bit) and
 the quarters of its limit gone silent, rounded down (2 bits); with them a 4-bit check of those members' IDs and the
 minute by a trusted clock. They are saved when a hold or a quarter changes, and the minute at most every 10 minutes
