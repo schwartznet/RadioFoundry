@@ -3300,3 +3300,9 @@ the rows Up reaches moved by one), `uiSim --layout` (the screen at every display
 question at a time (Get status by hand busy meanwhile), a member's answer kept, a silent member asked 6 times (two runs
 of Get status's three) and then no answer, the run done with its answers kept, a hand-asked question answered before a
 new run asks, a member refused.
+
+Bench, 2026-12-06 12:08-12:12 CST: net control COM60 (4678512) on the merged feat/otar build (2495c534), four members on
+the air. Fleet status: TAG 2 (COM56, older build 52a6e5d2) "100% key 162", 4674131 (COM68) "57% key 162", AHT
+(COM64) "100% key 162", KR4KOS M (COM65 4679701, a build from outside this tree, ae6e5fd8, without Get status) "no
+answer" after its tries; above, "3 of 4 answered" and "1 on another build" (TAG 2). About 4 minutes in all, most of it
+the silent member's six tries.
