@@ -1744,6 +1744,10 @@ static uint16_t share_zone, share_pos;	// the zone and the channel position CONT
 static bool share_one;			// send only that channel
 static char share_name[CODEPLUG_NAME_LEN + 1];
 
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE
+static bool net_zone_to(void);	// the fork's: in a net, Send to the net first (ui_menus_net.c, otar.md 47.1)
+#endif
+
 // Share To for the zone, or (one) only its channel at pos; from a menu one level above the zone's list, which
 // share_to_select leaves with it. Zone UI_ZONE_NONE: pos is a channel's number (the channel editor, which stays)
 static void share_send_to(uint16_t zone, uint16_t pos, bool one, const char *name)
@@ -1764,6 +1768,10 @@ static void share_send_to(uint16_t zone, uint16_t pos, bool one, const char *nam
 	share_one = one;
 	if (name != share_name)
 		strcpy(share_name, name);	// the Share menu passes its own
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE
+	if (!one && zone != UI_ZONE_NONE && net_zone_to())
+		return;
+#endif
 	ui_push(SCR_SHARE_TO, 0);
 }
 
@@ -6709,7 +6717,7 @@ enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LA
 // then that going (keys only, whatever Wipe what says)
 enum { WIPE_ASK, WIPE_RUN, WIPE_ASK_KEYS_ONLY, WIPE_RUN_KEYS_ONLY };
 // The key PIN screen's arg (key-pin.md 5, 7): typed to open the key screens; a new PIN, typed twice; Change or Turn off
-enum { KP_ASK, KP_NEW, KP_MANAGE };
+enum { KP_ASK, KP_NEW, KP_MANAGE, KP_DURESS };	// DURESS: the duress PIN typed twice (otar.md 54)
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -8498,8 +8506,13 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
+	[SCR_NET_LOG] = &net_log_screen, [SCR_NET_POS] = &net_pos_screen,
+#if CONFIG_ZONE_SHARE
+	[SCR_NET_ZONE_TO] = &net_zone_to_screen, [SCR_NET_ZONE_PICK] = &net_zone_pick_screen,
+	[SCR_NET_ZONE_ZONES] = &net_zone_zones_screen,
+#endif
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
-	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
+	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_MSTAT] = &net_mstat_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
 	[SCR_NET_REKEY] = &net_rekey_screen, [SCR_NET_SEND] = &net_send_screen, [SCR_NET_POLICY] = &net_policy_screen,
 	[SCR_NET_PIN] = &net_pin_screen, [SCR_NET_TAKEOVER] = &net_takeover_screen,
 #endif

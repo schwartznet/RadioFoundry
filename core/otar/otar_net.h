@@ -22,6 +22,11 @@
 // ... a named entry this member didn't take (off the net's channel at a rename): its named entries go to it at its
 // next HELLO (otar.md 45). Never sent
 #define OTAR_M_OWED		0x08u
+// Bits 4-6: a member's key expiry limit (otar.md 46), sent in its entry with OTAR_M_REVOKED: 0 off, else
+// the hours of otar_xp_hours (ui_svc_otar_xp.h) by index. Bit 3 is OTAR_M_OWED
+#define OTAR_M_XP_SHIFT		4u
+#define OTAR_M_XP_MASK		0x70u
+#define OTAR_XP_CODES		8u
 
 #define KF_CLASS_NET		3u	// key fill payload class 3 (key-fill.md 4.3): joining a net
 #define OTAR_JOIN_LEN		5u	// class, net ID (2), the sender's rank, flags (0)
@@ -67,6 +72,8 @@ bool otar_roster_join(const otar_member_t *nc);
 // Whether name (NUL-terminated) is one a member may have: at most OTAR_NAME_LEN letters (A-Z, a-z), digits and spaces,
 // neither starting nor ending with a space. "" is one (no name)
 bool otar_name_ok(const char *name);
+// Records in the names' keys that aren't name records removed (otar.md 56.1): how many. Housekeeping task
+unsigned otar_names_clean(void);
 // A character a name may have
 static inline bool otar_name_char(uint8_t c)
 {

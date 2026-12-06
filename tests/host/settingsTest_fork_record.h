@@ -22,7 +22,8 @@ static void fork_sample(settings_t *s, uint8_t seed)
 	s->otar_msched_at[2] = 0x77;
 	// Appended after the old layout's 224 bytes: no set of that layout held them (its migration reads them as 0)
 	s->tx_ext = 0;
-	memset(s->tx_ext_reserved, 0, sizeof s->tx_ext_reserved);
+	memset(s->otar_xp_bits, 0, sizeof s->otar_xp_bits);
+	memset(s->otar_xp_touch, 0, sizeof s->otar_xp_touch);
 }
 
 // The newest record of the ring in force: page field and payload length of slot (sector, slot)
@@ -37,10 +38,10 @@ static void test_settings_fork_record(void)
 	settings_t old, s, d;
 	settings_stats_t st;
 
-	CHECK(SETTINGS_UP_BYTES == 412 && SETTINGS_FORK_BYTES == 228);
+	CHECK(SETTINGS_UP_BYTES == 412 && SETTINGS_FORK_BYTES == 232);
 	CHECK(SETTINGS_UP_PAGES == 2 && SETTINGS_FORK_PAGES == 1);
 
-	// 1. A save: the fork's record first (page 8, its set's page 0 number then the fork's 228 bytes), then upstream's
+	// 1. A save: the fork's record first (page 8, its set's page 0 number then the fork's 232 bytes), then upstream's
 	// two pages as upstream writes them (236 and 176 bytes), page 0 last
 	sim_flash_create(FLASH_SIZE, &map);
 	boot();
@@ -52,7 +53,7 @@ static void test_settings_fork_record(void)
 	settings_get_stats(&st);
 	unsigned at = st.slot;	// page 0
 	CHECK((slot_field(st.sector, at - 2u) >> SETTINGS_PAGE_SHIFT) == SETTINGS_FORK_PAGE0 &&
-	      slot_n(st.sector, at - 2u) == 4u + 228u);
+	      slot_n(st.sector, at - 2u) == 4u + 232u);
 	CHECK((slot_field(st.sector, at - 1u) >> SETTINGS_PAGE_SHIFT) == 1 && slot_n(st.sector, at - 1u) == 176);
 	CHECK((slot_field(st.sector, at) >> SETTINGS_PAGE_SHIFT) == 0 && slot_n(st.sector, at) == 236);
 	const uint8_t *fr = &sim_flash_data[map.settings_addr + st.sector * STORAGE_SECTOR + (at - 2u) * 256u];
@@ -171,4 +172,33 @@ static void test_settings_fork_record(void)
 	}
 	CHECK(olds > 0 && news > 0);
 	CHECK(sim_flash_violations() == 0);
+
+	// 7. A fork record from before key expiry (228 bytes: tx_ext's reserved bytes its last, 0): read, key expiry's
+	// byte and minute past it the defaults, and the set says it wasn't whole
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	fork_sample(&old, 17);
+	old.otar_xp_bits[3] = 0x42;
+	old.otar_xp_touch[0] = 0x31;
+	*settings_begin() = old;
+	settings_end(0);
+	CHECK(settings_flush());
+	settings_get_stats(&st);
+	uint8_t *rec = &sim_flash_data[map.settings_addr + st.sector * STORAGE_SECTOR + (st.slot - 2u) * 256u];
+	uint8_t pay[4u + 228u];
+	uint32_t rseq;
+	uint16_t rfield;
+	memcpy(&rseq, &rec[4], 4);
+	memcpy(&rfield, &rec[8], 2);
+	memcpy(pay, &rec[12], sizeof pay);
+	memset(rec, 0xFF, 256);
+	put_record(&map, st.sector, st.slot - 2u, rseq, rfield, (uint16_t)sizeof pay, pay, true, true);
+	boot();
+	settings_read(&s);
+	settings_get_stats(&st);
+	settings_defaults(&d);
+	const size_t was = SETTINGS_UP_BYTES + 228u;
+	CHECK(st.load == SETTINGS_UPGRADED && settings_fork_migrated() == 0);
+	CHECK(memcmp(&s, &old, was) == 0 && memcmp((uint8_t *)&s + was, (uint8_t *)&d + was, sizeof s - was) == 0);
+	CHECK(s.otar_net.net_id == 0x0E95 && s.otar_xp_bits[3] == 0 && s.otar_xp_touch[0] == 0);
 }

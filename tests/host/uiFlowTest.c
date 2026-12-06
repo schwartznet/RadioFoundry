@@ -1467,8 +1467,8 @@ static const flow_t flows_mono[] = {
 	// box, then the next line's first word). A member's question whole in the two lines under its ID
 	{ "O a body cut at a line break ends the line", NET_JOINED " nethello netaway", "",
 	  "screen=net shows=Requesting_rekey hides=This", 0, false },
-	{ "O remove silently asks in two lines", NET_MEM, "9", "shows=Silent_revoke_for shows=It_isn't_told",
-	  1, false },
+	{ "O remove silently asks in two lines", NET_MEM, NM_SREV_D, "shows=Silent_revoke_for shows=It_isn't_told",
+	  6, false },
 #endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },
 	{ "2 Left steps back a zone", "right", "left", "zone=0 screen=home", 1, false },

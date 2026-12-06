@@ -41,6 +41,23 @@ static struct {
 void otar_get_stats(otar_svc_stats_t *out) { memset(out, 0, sizeof *out); }	// the view's otar.* lines
 #include "hostlink/hostlink_view.h"
 radio_view_t hostlink_view;	// ... and the keysets they show: the host link task's copy of the radio view (hostlink_view.c)
+#if CONFIG_OTAR_EXPIRY
+#include "otar/otar_net.h"
+#include "settings/settings.h"
+// Key expiry's otar.xp_* lines: this radio's roster entry (its limit) and the settings they read
+static otar_member_t xp_own;
+static settings_t xp_set;
+bool otar_roster_find(uint32_t id, otar_member_t *m)
+{
+	if (id == 0 || id != xp_own.id) {
+		return false;
+	}
+	*m = xp_own;
+	return true;
+}
+const settings_t *settings_peek(void) { return &xp_set; }
+void settings_peek_end(void) {}
+#endif
 #endif
 
 void dmr_data_get_settings(dmrDataSettings_t *out) { *out = settings; }
@@ -291,8 +308,63 @@ static void test_inbox_format(void)
 	inboxFormat = -1;
 }
 
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+static bool has_line(const char *text, const char *line)
+{
+	size_t n = strlen(line);
+	for (const char *p = strstr(text, line); p != NULL; p = strstr(p + 1, line)) {
+		if ((p == text || p[-1] == '\n') && p[n] == '\n') {
+			return true;
+		}
+	}
+	return false;
+}
+
+// otar.xp_*: the own limit from the roster entry (none for a revoked or net control entry), the member's contact and
+// erase from the settings, the net control's tracked and held members
+static void test_xp_keys(void)
+{
+	static char buf[8192];
+	dl_text_t t;
+
+	memset(&xp_own, 0, sizeof xp_own);
+	memset(&xp_set, 0, sizeof xp_set);
+	hostlink_view.dmr.own_id = 4675810;
+	dl_text_init(&t, buf, sizeof buf);
+	debuglink_view_dmr_data(1, &t);
+	CHECK(has_line(buf, "otar.xp_code=0") && has_line(buf, "otar.xp_expired=0") && has_line(buf, "otar.xp_held=0"));
+
+	xp_own.id = 4675810;
+	xp_own.flags = (uint8_t)(1u << OTAR_M_XP_SHIFT);
+	xp_set.otar_xp_touch[0] = 0x07;
+	xp_set.otar_xp_touch[1] = 0x68;
+	xp_set.otar_xp_touch[2] = 0x7A;
+	xp_set.otar_xp_bits[0] = 0x80 | 0x28;	// erased; a check
+	xp_set.otar_xp_bits[1] = 0x55;		// quarters
+	xp_set.otar_xp_bits[2] = 0x01;		// slot 8 held ...
+	xp_set.otar_xp_bits[3] = 0x05;		// ... and slots 0 and 2
+	dl_text_init(&t, buf, sizeof buf);
+	debuglink_view_dmr_data(1, &t);
+	CHECK(has_line(buf, "otar.xp_code=1") && has_line(buf, "otar.xp_touch=485498") && has_line(buf, "otar.xp_expired=1"));
+	CHECK(has_line(buf, "otar.xp_held=3") && has_line(buf, "otar.xp_held_mask=261"));
+
+	xp_own.flags |= OTAR_M_REVOKED;
+	dl_text_init(&t, buf, sizeof buf);
+	debuglink_view_dmr_data(1, &t);
+	CHECK(has_line(buf, "otar.xp_code=0"));
+	xp_own.flags &= (uint8_t)~OTAR_M_REVOKED;
+	xp_own.rank = 1;
+	dl_text_init(&t, buf, sizeof buf);
+	debuglink_view_dmr_data(1, &t);
+	CHECK(has_line(buf, "otar.xp_code=0"));
+}
+#endif
+
 int main(void)
 {
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+	test_xp_keys();
+#endif
 	test_inbox_format();
 	test_ip_confirmed_rate();
 	test_ip_settings();

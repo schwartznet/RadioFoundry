@@ -25,12 +25,12 @@ group key, Generate a key) stay under **Tools > Keys**, just above it
 
 | Tools > Net | Rows |
 |---|---|
-| Not in a net | 1 Start a net, 2 Join a net, 3 This radio |
-| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net |
-| Member | 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave the net |
+| Not in a net | 1 Start a net, 2 Join a net, 3 This radio, 4 Net log |
+| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net, then Net log and Positions (press **Up** from the first row) |
+| Member | 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone, 7 Net log |
 
 **This radio** is the radio's own keys: the key in use, the next one and when it takes over, Turn on OTAR, Change over
-now, Set the clock (UTC).
+now, Set the clock (UTC), and on a member New key pair.
 
 The rule: **Policy** holds the net's standing rules and is guarded by an 8-digit **net PIN**. Anything urgent stays one
 press away without the PIN: Move net, Rekey now, Change over now, Send, and Locate, Silence and Zeroize of one radio.
@@ -131,6 +131,7 @@ On a net control:
 | Roster | Add to roster, then the members. Pick one for its page (below) |
 | Roll call | Asks every member, in turn, which key it holds: OK, behind, other key, no keys, no answer, or must join again |
 | Send > Send roster | Sends the roster to every member |
+| Send > Send a zone | Sends a zone to every member, encrypted |
 | Send > Send the time | Sets every member's clock from this one's GPS time now. Needs GPS: "No GPS time to send" without it. The screen then says how many radios took it: "Time: 2 delivered" |
 | Move net | Moves the whole net to another channel (below) |
 
@@ -182,6 +183,10 @@ hour, with its age ("5 sent, 12 min ago").
 | Key inventory | Asks which key it holds: "Its key: keyset 2 OK" |
 | Sanitize | Erases everything on it: keys, channels, contacts, settings. Hold **OK** |
 | Silent revoke | Takes it out without telling it: it gets a throwaway key and is dropped from the net. Hold **OK** |
+
+With key expiry built in, **Key expiry** and **Approve keys** come right after Role, and the rows from Locate move down
+two. Sanitize is then **0**; Silent revoke, Stun, Listen, Send a zone and Get status follow without a number (press
+**Up** from the first row for the last ones).
 
 Locate, Silence and Zeroize need no PIN: they are urgent. Whether a member allows them is the net's Policy (Remote
 zeroize, Remote silence, Remote locate: all on unless the senior net control turns one off). A member's own switches

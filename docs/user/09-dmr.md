@@ -437,8 +437,9 @@ see that no third radio got in between. Status: untested on a radio.
 
 1. Put both radios on the same DMR channel: side by side on a direct mode channel, or through a repeater when they
    are apart.
-2. On the radio that gets the key: **Tools > Keys > Receive a key**. Keys is **0** in Tools: open Tools and
-   press **0**. It shows its DMR ID and waits.
+2. On the radio that gets the key: **Tools > Keys > Receive a key**. Keys is just above **Net**, the last row of
+   Tools: open Tools and press **Up** twice, then **OK** (in a build without encrypted nets, Keys is **0**). It shows
+   its DMR ID and waits.
 3. On the radio that has the key: **Tools > Keys > Send a key**, pick the key, press **OK** (Send this key),
    type the other radio's DMR ID and press **OK**.
 4. When a radio asks for random key presses, press keys at random until the count reaches zero. Both radios may ask.

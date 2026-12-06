@@ -2242,6 +2242,9 @@ static bool emergency_key(const input_event_t *ev)
 	if (ev->action != ACT_EMERGENCY || ev->gesture != GESTURE_LONG)
 		return false;
 	bool on = ui_svc_emergency_active();	// the radio core's state: a cancel over the debug link counts too
+#if CONFIG_OTAR
+	(void)ui_svc_net_emergency(!on);	// in a net, its net control told too, encrypted (otar.md 54)
+#endif
 	if (!(ui_svc_features() & UI_FEAT_EMERGENCY)) {
 		ui_toast(TR(WHY_EMERGENCY_NOT_IN_BUILD, "Emergency: not in this build"));
 	} else if (!ui_svc_emergency(!on)) {
@@ -2283,6 +2286,10 @@ static void call_back_key(void)
 
 void ui_app_key(const input_event_t *ev)
 {
+#if CONFIG_OTAR
+	if (ui_svc_net_stunned())
+		return;		// stunned by a net control (otar.md 52): every key dead, until it revives the radio
+#endif
 #if CONFIG_DUAL_WATCH
 	// The UI task refreshes the radio's view before a key, in place: where the last tick left the view on it (the
 	// receiver was on the selected channel), the receiver may be on the other one now. The selected channel's
@@ -3020,6 +3027,12 @@ static void draw_screen(void)
 	}
 	if (in_hotspot()) {
 		ui_diag_draw();
+		return;
+	}
+#endif
+#if CONFIG_OTAR
+	if (ui_svc_net_stunned()) {	// stunned by a net control (otar.md 52): nothing shown
+		gfx_fill(0, 0, gfx_width(), gfx_height(), 0);
 		return;
 	}
 #endif

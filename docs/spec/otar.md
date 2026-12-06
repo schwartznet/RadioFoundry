@@ -29,7 +29,7 @@ built from a small set of parts. This design keeps each of them and changes only
 | Key management messages (KMM): P25 defines several dozen (rekey, acknowledgement, hello, inventory, changeover, zeroize, and many more) | A small set of our own with the same jobs for the parts used here (7), plus roster, time and takeover for the serverless parts. Not P25's formats, and not all of its messages (23) |
 | The KMM encrypted as a whole (the outer layer, under a key the radio holds), the TEKs in it wrapped again under the KEK | The same two layers: each message body encrypted with AES-256-CTR ([NIST SP 800-38A](https://csrc.nist.gov/pubs/sp/800/38/a/final)) under a key from that message's MAC key (7.6), the TEK inside wrapped under the UKEK. The outer key is the pair's (or, for a group message, the keyset's), never only the channel's, so a radio behind on keys can still be reached (23) |
 | Message authentication and message numbers against replay | AES-256-CMAC (NIST SP 800-38B; [RFC 4493](https://www.rfc-editor.org/rfc/rfc4493) is the same mode for AES-128) under keys from the UKEK; message numbers per sender (7) |
-| The KMF queues updates for radios that are off | NC retries every minute until the changeover; a radio coming back asks for keys with HELLO (a rekey request) until NC answers, and NC answers at once: its key, or "up to date" (9) |
+| The KMF queues updates for radios that are off | NC retries 1, 2, 4, then every 8 minutes until the changeover; a radio coming back asks for keys with HELLO (a rekey request) until NC answers, and NC answers at once: its key, or "up to date" (9) |
 | Crypto period: TEKs changed daily, weekly or monthly | NC's rekey schedule: by hand, or every 1, 7 or 30 days (9) |
 
 It does not speak TIA-102.AACA's message formats: no P25 KMF can reach a DMR radio, and MOTOTRBO's OTAR is
@@ -172,7 +172,12 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 14 | SILENCE | NC to a member | Individual, confirmed | on (1): 1 radio silence on, 0 off (7.11) | the pair's K_mac |
 | 15 | WIPE | NC to a member | Individual, confirmed | the member's DMR ID (3): wipe the whole radio (7.10) | the pair's K_mac |
 | 16 | MOVE | NC to a member | Individual, confirmed | NETCHAN's body: where the net goes, the member going too (7.13) | the pair's K_mac |
+| 19 | ZSEG | any radio of the net to a radio or the talkgroup | Individual, confirmed; or group | one segment of a sealed zone (47): not authenticated itself, longer than 72 octets | none: the ZONE it carries |
+| 20 | ZONE | NC to a member; any radio of the net to a radio or the talkgroup | carried in ZSEG segments | a zone-share record, sealed (47) | the pair's K_mac (NC to a member), else from the active keyset (7.3, label "zs") |
 | 29 | POLICY | NC to a radio | Individual, confirmed | the net's policy: flags (1), changeover in minutes (2), key expiry's default (1); to a net control the PIN's salt (4) and hash (16) (58.4) | the pair's K_mac |
+
+Types 17 (SAYHELLO) and 18 (LEFT) are in 43.3 and 43.4. ZONE is the one message longer than 72 octets: it never goes
+alone, only reassembled from its ZSEG segments (47.2).
 
 A receiver drops and counts, and doesn't show, a message of another length, version or net, from a sender not on the
 roster or revoked, with a message number not above the last one taken from that sender, or whose MAC doesn't check
@@ -257,7 +262,7 @@ CHANGEOVER; a member can, but all it can do with that is bring the changeover fo
 
 ### 7.4 Clocks and TIME
 
-A member's clock, in order: GPS; TIME from the net control's GPS (47); the RTC where the board keeps it through
+A member's clock, in order: GPS; TIME from the net control's GPS (48); the RTC where the board keeps it through
 power-off (`board.toml` `clock` = "backed", [feature-matrix.md](../feature-matrix.md)); a time set by hand. A radio with
 no clock waits for CHANGEOVER.
 
@@ -265,7 +270,7 @@ A net control sends TIME only while its own clock is from GPS, and marks it so (
 by hand, its board's clock or a net time of its own. A member without its own GPS time takes a GPS-marked TIME over any
 other clock, however far off, and keeps it in its board's clock where it has a backed one; its clock source is then
 "net". A member with GPS time keeps its own. TIME goes after every HELLO the net control answers whose clock flag
-(bit 3) is clear, at the start of every rekey by the clocks, and by Net > Send the time (47).
+(bit 3) is clear, at the start of every rekey by the clocks, and by Net > Send the time (48).
 
 An older net control's TIME (22 octets, no flags) only sets a clock that has none of the others, or the net's, and
 moves it at most 48 hours.
@@ -408,6 +413,8 @@ distance and compass point from this radio's own position when it has one ("850 
 ("40s ago", counting on while shown), or the age alone.
 
 A radio from before LOCATE drops type 10 unread (an unknown type, `otar_peek`), so asking it ends in "no answer".
+Get status (57) asks the same way for the rest: battery, last transmit and receive, key, clock, and whether there
+is a fix, never where.
 The protocol version stays 4, as for the ACK results of 7.2.
 
 ### 7.8 The net's channel (NETCHAN)
@@ -637,7 +644,7 @@ that answered each REKEY showed "no answer", and nothing told the two apart.
 
 **Rekey:** by hand (Send new key) or on a schedule (every 1, 7 or 30 days). NC fills the pool, generates the TEKs, takes
 the changeover time (in 5 min, 1 h, 6 h, 24 h, at a time, or on command), then sends REKEY to every member one at a time. It
-retries unanswered members every 60 s until the changeover, in the background while NC stays on the net's
+retries unanswered members 1, 2, 4, then every 8 min until the changeover, in the background while NC stays on the net's
 channel. A HELLO from a member that hasn't the run's key gets its REKEY at once. At the changeover time NC sends
 CHANGEOVER.
 A restart of NC during a run doesn't end it (31): NC remembers that its next keyset is one it made (settings
@@ -735,8 +742,8 @@ the take over still waits.
 
 | Where | Rows |
 |---|---|
-| Tools > Net (58.1) | Not in a net: Start a net, Join a net, This radio. A member: Roster, Request rekey (HELLO, 9; the status line under it), Net policy (Net channel, Rekey every, Remote zeroize, Remote silence, Remote locate: read only, 58.2), This radio, Leave the net |
-| Tools > Net (a net control, 58.1) | Roster (Add to roster first, then each member's page), Roll call, Rekey (Rekey now, Rekey status, Change over now; while a rekey is in progress, last of all, Move changeover and Cancel rekey: 35), Send (Send roster, Send the time), Move net, Policy (Net channel, Rekey every, Changeover, Remote zeroize, Remote silence, Remote locate, Send GPS time, Change PIN, Sanitize the net: behind the net PIN, 58.2), This radio, Take over, Leave the net. A member's Remove from roster, Zeroize, Sanitize and the rest are on its own page (29, 58.1) |
+| Tools > Net (58.1) | Not in a net: Start a net, Join a net, This radio. A member: Roster, Request rekey (HELLO, 9; the status line under it), Net policy (Net channel, Rekey every, Remote zeroize, Remote silence, Remote locate: read only, 58.2), This radio, Leave the net, Send a zone (47.1), Net log (50) |
+| Tools > Net (a net control, 58.1) | Roster (Add to roster first, then each member's page), Roll call, Rekey (Rekey now, Rekey status, Change over now; while a rekey is in progress, last of all, Move changeover and Cancel rekey: 35), Send (Send roster, Send the time, Send a zone: 47.1), Move net, Policy (Net channel, Rekey every, Changeover, Remote zeroize, Remote silence, Remote locate, Send GPS time, Change PIN, Sanitize the net: behind the net PIN, 58.2), This radio, Take over, Leave the net; with no digit Net log (50), Positions (53) and, while another net control asks, Agree and Refuse (51). A member's Remove from roster, Zeroize, Sanitize and the rest are on its own page (29, 58.1) |
 | Net policy | Remote zeroize, Remote locate, Remote silence: the net's policy, fixed while in a net (40.1, 58.2) |
 | Settings > Privacy | Clock source |
 | Home | The AES256 badge as today; the KID on the chips line; `OFF NET` on the status strip while a member is off its net's channel (below) |
@@ -877,7 +884,7 @@ air (phase 3); revoking, succession and remote zeroize (phase 4).
 |---|---|
 | Messages | `core/otar/otar_msg.c`: REKEY, ACK, HELLO and CHANGEOVER as in 7, header 10 octets, MAC the first 8 octets of AES-256-CMAC over both DMR IDs and the message. REKEY's TEK wrapped with AES key wrap under the pair's UKEK. HELLO goes to the net control alone (under the pair's MAC key), not the talkgroup. INVENTORY, TIME, ROSTER and TAKEOVER are not built |
 | Transport | `core/otar/otar_svc.c`: UDP port 4103 through the air queue (owner `AIRQ_OWNER_OTAR`); REKEY, ACK and HELLO individual and confirmed, CHANGEOVER to the channel's talkgroup unconfirmed, 3 copies 2 s apart. Up to 4 received messages held for the UI task while the radio is in a net. On an AES channel the data layer encrypts each packet under the active TEK as well |
-| Net control | Net > Send new key: random key presses, then a new TEK under the first free key ID after the one in use, stored in the managed system and made this radio's next keyset; the changeover by Net > Key change (in 5 min, 1 h, 6 h, 24 h, or by hand; 5 min first), by hand when the radio has no clock. A member's Net menu is Members and Leave the net. Then REKEY to each roster member in turn: an ACK within 20 s, else "no answer" and again after 60 s; a member's HELLO brings its REKEY at once. Key status lists each member (waiting, sent, OK, no answer, refused) and "Key 34: 1 of 2 have it". Net > Switch to new key: CHANGEOVER to the talkgroup, then this radio's own changeover. The run ends when this radio has changed over |
+| Net control | Net > Send new key: random key presses, then a new TEK under the first free key ID after the one in use, stored in the managed system and made this radio's next keyset; the changeover by Net > Key change (in 5 min, 1 h, 6 h, 24 h, or by hand; 5 min first), by hand when the radio has no clock. A member's Net menu is Members and Leave the net. Then REKEY to each roster member in turn: an ACK within 20 s, else "no answer" and again after 1, 2, 4, then every 8 minutes; a member's HELLO brings its REKEY at once. Key status lists each member (waiting, sent, OK, no answer, refused) and "Key 34: 1 of 2 have it". Net > Switch to new key: CHANGEOVER to the talkgroup, then this radio's own changeover. The run ends when this radio has changed over |
 | Member | A REKEY from a net control on its roster, checked (MAC, unwrap, a message number above the last one taken), stores the TEK in the managed system (a storage job), makes it the next keyset with the REKEY's changeover time, and ACKs with its check value; a resend of a key it holds is ACKed "held". A member not managing keys answers "not managed". A CHANGEOVER checked under the next TEK changes over at once. 20 s after start (and after joining) a member says HELLO to its net control |
 | Message numbers | `settings_t.otar_msgnum` (this radio's, one up per message) and `otar_seen` (the last taken from net control 1); 20 adds net controls 2-4 |
 | Not yet | ACK and HELLO replay checks at the net control (their worst effect is a resend), several net controls, revocation, INVENTORY, TIME (radios use GPS or a hand-set clock) |
@@ -917,7 +924,7 @@ the revoked radio out ("Key 38: 1 of 1 have it"), and changed the net over: both
 |---|---|
 | Rekey schedule | Net > New key every: Off (default), 1 day, 7 days, 30 days, on each net control (`settings_t.otar_sched` and `otar_sched_at`, [settings-store.md](settings-store.md)); it needs a clock. The Net screen shows "Next rekey: 2026-11-30 14:05". When it is due and no rekey, roster run or next key is under way, the net control starts a rekey whose changeover is 60 minutes later by the clocks, and sets the next one. Its key is made when the pool is full: the radio's own key presses fill it, as for Send new key |
 | CHANGEOVER at the changeover | A rekey run that changes over by the clocks ends with the net control's own changeover; it then sends CHANGEOVER (3 copies) for members without a clock. Not after Switch to new key, which sent its own |
-| TIME | Type 7 (23 octets: UTC seconds since 2026-01-01, flags: bit 0 from GPS) to each member in turn, under the pair's keys (7.4; it went to the talkgroup under a group key before 23.1). Net > Send the time, at the start of every rekey that changes over by the clocks, and after every answered HELLO whose clock flag is clear. Sent only from GPS (47; until 2026-12-04 also from the board's clock or a time set by hand). A member takes it from a net control on its roster, not revoked, with a fresh message number. Marked from GPS, the radio task takes it over any clock but the radio's own GPS, with no limit to the move, and writes it to the board's backed clock (47). An older net control's 22-octet TIME, unmarked, is kept only when the radio has no clock or only the net's, moving that one at most 48 hours |
+| TIME | Type 7 (23 octets: UTC seconds since 2026-01-01, flags: bit 0 from GPS) to each member in turn, under the pair's keys (7.4; it went to the talkgroup under a group key before 23.1). Net > Send the time, at the start of every rekey that changes over by the clocks, and after every answered HELLO whose clock flag is clear. Sent only from GPS (48; until 2026-12-04 also from the board's clock or a time set by hand). A member takes it from a net control on its roster, not revoked, with a fresh message number. Marked from GPS, the radio task takes it over any clock but the radio's own GPS, with no limit to the move, and writes it to the board's backed clock (48). An older net control's 22-octet TIME, unmarked, is kept only when the radio has no clock or only the net's, moving that one at most 48 hours |
 | INVENTORY | Type 5 (18 octets, no body) from a net control: Net > Members > OK on a radio > 4 Check its key. The member answers an ACK (result 1, CKR 1) for its active keyset and one for its next, each with that key's check value; never a key. The member screen shows "Keys: keyset 7 OK, keyset 8 OK" (the key matches this radio's of that keyset), "differs", "asking" or "no answer" |
 | Removed from the net | Remove now tells the revoked radio too: its own entry, revoked. It takes it from a net control above its own rank (any net control, for a member), stores it, ACKs, and its Net screen shows "Removed from the net"; it says no HELLO after that. Leave the net clears it. A take over still doesn't tell the lost net control |
 | Joining after a rekey | Key fill goes in the clear on the AES channel ([dmr-data.md](dmr-data.md) 13.5), so a radio whose codeplug holds only an older key can still join. Found on air: before, the joining radio dropped the net control's key fill under the new key and the join failed. The join itself carries no key: on air the joined radio stayed on its old key, its HELLO and the net control's REKEYs each dropped under the other's channel key. Section 23 fixes that |
@@ -1389,7 +1396,7 @@ Three findings of an independent review of the engine, each confirmed in the cod
 | A run started after 24.8 days without a restart sent nothing: each member's "due" was 0, which the wrapping millisecond clock reads as far ahead | Each member is due from the moment the run is made (`rk_fill`), in a rekey, a cancel run taken up and a rekey taken up |
 
 A resumed run costs one REKEY and one ACK per member, once, paced as any run; a member that doesn't answer is tried
-every minute as before.
+again as in any run: 1, 2, 4, then every 8 minutes.
 
 Tests: `otarEngineTest` (825 checks, with a run and both kinds of run taken up at 28 days of uptime) gains a second member and a restart (the engine's RAM state gone, the settings,
 key store and roster kept): Remove taken during a run, the radio out of the run and its entry sent while the run is
@@ -2293,7 +2300,397 @@ dropped, the net control naming itself, a backup told first, edited from Rekey s
 first row and on screen under a member's answers (it fails with Edit name last again); a backup's
 own row still has nothing). Each check fails with its line taken out or changed (36 changes tried).
 
-## 47. GPS net time: a member's wrong clock set right (as built, 2026-12-04)
+## 46. Key expiry: a member out of touch loses the net's keys (as built, 2026-12-03)
+
+The user's case: a radio in a riskier place. If it goes off the net, it should not be rekeyed by itself when it comes
+back, and what it holds should go. Professional systems tie a radio's keys to a key management facility that has to
+hear from it; this net has no server, so the member and the net control each keep the rule.
+
+**The limit.** Net control 1 sets it per member: Net > Roster > a member > Key expiry (row 9). Off (the default),
+2 h, 4 h, 6 h, 12 h, 24 h, 2 days, 7 days. The question works as Rank's: OK on the row shows the next value, Up and
+Down step it, OK sends it. Net control 1 only (as ranks: members take entry changes from the authority, 10); never a
+net control's entry. At most 9 members have a limit (`UI_NET_FULL`: "9 members have one already"): a net control
+saves 3 bits for each (below).
+
+**On the air.** The limit is bits 4-6 of the member's roster entry flags (`OTAR_M_XP_MASK`, `otar_net.h`); a ROSTER
+now carries those bits with `OTAR_M_REVOKED` (`XP_M_SENT`), and a member keeps them. Setting it is a one-entry run
+(as a rank): the entry to every member and to the member itself. A run to every member (Send roster, a join's run)
+sends a member its own entry when that entry has a limit; until now a member was never sent its own entry. An older
+build masks the bits off and answers the entry as held: nothing breaks, but it never learns its limit. Bit 3 is left
+free.
+
+**In touch.** A member is in touch when it takes a net control's message whose MAC checks and whose message number is
+new (`take_msgnum_at`): an answered HELLO, a REKEY, the time, the roster, the net's channel, a CHANGEOVER. A recording
+played back is never new. A net control hears a member when a message from it checks under its entry and its number
+is above the last one heard (`xp_heard`).
+
+**Counting the silence.** Time is counted on the millisecond clock, which never jumps: since the last contact when
+there was one since the start; otherwise since the start, plus the time off before it. That part needs a trusted clock
+now and the minute of the last contact saved by one:
+
+| Clock now | Time off before the start |
+|---|---|
+| GPS, a net control's TIME | counted |
+| The backed clock, seen counting (`radio_aes_otar.c`) | counted up to 31 days; more is taken for a clock gone wrong (found on air 2026-12-01: three years ahead) and left out |
+| Set by hand, or none | not counted: the limit runs from the start |
+
+A member saves the minute of its last contact (`settings_t.otar_xp_touch`) once it moved 10 minutes, forward by any
+trusted clock and back only by GPS or TIME. So a restart may count up to 10 minutes more than there was, never less.
+A clock behind the saved minute counts no time off. A net control saves less (below).
+
+**The member.** With a limit and half of it silent, on the net's channel, key updates on, no HELLO of its own going and
+no check-in under way, it says HELLO by itself (at most every 5 minutes); the answer is a contact. A net without a
+schedule stays in touch that way. Off the net's channel the key check-in (44) is its contact. Past the limit:
+
+1. The net's keys are erased with `RADIO_OTAR_FORGET`, the erase Leave uses (39): key updates off, the active and next
+   keysets' keys and every key OTAR stored erased. The radio stays in the net: its key pair and roster are kept.
+2. The RAM secrets go (`eng_scrub`).
+3. A banner held until Back: "Net keys expired / Erased after 6 h out of touch. Ask your NC".
+4. `SETTINGS_XP_EXPIRED` is set in `otar_xp_bits`: no second erase and no second banner, also after a restart. The
+   next contact clears it.
+
+To get the key back the user asks the net control to approve, then Request rekey on the net's AES channel (39).
+
+**The net control.** It keeps up to 9 members with a limit in RAM (slots: the DMR ID, when heard, the last message
+number, held), made from the roster by one walk whenever the codeplug changes: a new limit counts from then, a member
+without one any more is forgotten. A member missed for want of a free slot (the slots full of members leaving) gets
+one at the next tick's walk. A backup net control has the limits in its roster and keeps them too once it answers. A member silent past
+its limit is held:
+
+| What | Held member |
+|---|---|
+| Its HELLO, a check-in's included | not answered at all: no REKEY, no catch-up, no "up to date" (`hello_answer`'s first lines) |
+| The rekey run | not sent the key; Rekey status shows "held: approve" (`UI_RK_HELD`); the run ends without it |
+| A cancel's WITHDRAW | still sent: it takes a key away |
+| Roster, time, net's channel, wipes | as before |
+
+The HELLO that ends a long silence is held first, then heard: the hold doesn't wait for the next tick. Shown on Roster
+(" held"), on the member's screen ("Held: needs approval"), and with no rekey running on Rekey status ("1 held for
+approval"). Net > Roster > the member > Approve keys (row 10), a held OK: it is heard as of now, and the net's
+active key goes to it at once (Approve keys, below). Revoke stays the other answer. A member joined again in person is
+approved by that. Approving on one net control approves there only.
+
+**Approve keys.** Until 2026-12-05 approving only cleared the hold: the member got the key at its own next HELLO, up
+to 15 minutes later (its tries back off to that), or when someone pressed Request rekey on it (found on air). Now:
+
+| Step | What happens |
+|---|---|
+| OK | The net's active key, a REKEY flagged now (the HELLO catch-up's message, `act_send`), as soon as the air is free |
+| Its ACK (stored, or held already) | Done. In an open rekey run, the run's REKEY next (approve puts it off by up to two ACK waits, so the active key goes first) |
+| No ACK in 20 s | Tried again 1, 2, 4 and 8 minutes later: 5 tries in about 17 minutes, then "no answer" |
+| Off meanwhile | Not held again until it is heard, however long it stays away: its next HELLO gets the key with no second approval |
+
+The member's screen shows "Approved, sending key", then "Approved, key sent", "Approved, key refused" or "Approved, no
+answer: key when it asks" (`ui_svc_net_approve_state`). The state and the "not held until heard" mark are kept in RAM:
+after a net control restart a member approved and not heard since counts its silence again as any other.
+
+**A net control's restart.** It saves, per member with a limit, at its rank by DMR ID among them: held (1 bit) and
+the quarters of its limit gone silent, rounded down (2 bits); with them a 4-bit check of those members' IDs and the
+minute by a trusted clock. They are saved when a hold or a quarter changes, and the minute at most every 10 minutes
+after a member is heard. With nobody heard since the minute saved, a restart counts at most the true silence from it,
+so an idle net control writes nothing between rekeys (it saved every 10 minutes before, 2026-12-05). After a
+restart a member not held starts that many quarters in, plus the time off since the minute saved: late by under a
+quarter of its limit (30 minutes for 2 h), never early. The exact times stay in RAM: 7 bytes of settings, not the 68
+of the first build. A member heard before the first tick builds the slots first, so its message counts.
+
+| After a restart | Holds and quarters |
+|---|---|
+| The members with a limit are those saved (the check matches) | taken: each at its rank |
+| They changed before the bits were saved (a power cut within a second or so of a limit set or removed, or a codeplug written from outside), and a hold was saved | can't be told whose: every member with a limit held |
+| They changed, no hold saved | quarters dropped: each starts at the time off alone |
+
+**Settings.** `otar_xp_bits` and `otar_xp_touch` ([settings-fork.md](settings-fork.md) 4), cleared when the radio
+joins, starts or leaves a net. `otar_xp_bits` took tx_ext's three reserved bytes (0 in every record before) and one
+more, so the fork's record stays one page: a save writes three records.
+
+**Switch.** `CONFIG_OTAR_EXPIRY` (`config/fork.mk`), on with `CONFIG_OTAR`. Off: no rows, no hooks, and a ROSTER
+carries `OTAR_M_REVOKED` alone. The code is `core/ui/ui_svc_otar_xp.h`, included by the engine; the engine has one-line
+hooks.
+
+**Not covered.** A held member's HELLO gets no answer, so its screen says it is still asking; it isn't told why. A
+member that missed its own entry learns its limit at the next Send roster; until then only the net control's hold
+applies. A member whose key updates were off before its limit passed still has the erase (FORGET erases marked keys
+either way). A net control's restart rounds a member's silence down to a quarter of its limit (above).
+
+Tests: `otarEngineTest`: `test_xp_member` (the own entry kept with its limit; the HELLO at half the limit, answered,
+nothing erased; unanswered, the erase at 2 h, said once; a contact clears the mark; 3 hours off by GPS, erased at the
+start; a backed clock three years ahead counts no time off, GPS then right; no clock, the 2 h counted from the start;
+Off, nothing), `test_xp_nc` (refusals; the entry with its limit to the member, and its own entry on a run to every
+member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO unanswered, held in the rekey run and
+sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start, and its HELLO in the
+first tick held first; joined again, released; heard every 20 minutes for 3 hours, then off 10: not held; 1 h 40 min
+silent then off 5 minutes: not held 10 minutes on, held by 26; 29 minutes idle by GPS: no save; heard once: the minute
+saved once, within 10 minutes; a hold saved for an empty rank: nobody held; the check
+changed with a hold saved: held, before the first tick too; heard just after a restart: not held for the time off;
+Off: its bits freed; set again: counted from then; no trusted clock: held, saved with no minute, held after a
+restart), `test_xp_approve` (approved: the active key flagged now within seconds, "sent" on its ACK; unanswered, 5
+tries in 17 minutes then "no answer"; back 3 hours later, past its limit, not held again and its HELLO answered; held
+2 h after that) and `test_xp_order` (three members with a limit set out of ID order: each hold stays its member's across a
+restart, also after the lowest ID's limit is removed). Of 22 changes to the net control's code, the tests catch 18.
+Not caught: the minute saved without a trusted clock (the simulator has no minute then), slots taken again after
+leaving and starting a net, the check never 0, and the next tick's walk for a member missed with all 9 slots full.
+`uiFlowTest`: Key expiry's question, stepping and value, a held member on Roster, its screen and Rekey status, Approve
+held and not held, and the member's banner. `settingsTest`: the offsets; a fork record from before (228 bytes) reads
+key expiry's bytes as none.
+
+The debug link's `dmr_data_stats` section shows it, since a member's screen doesn't (the `dmr_data` section is full):
+
+| Key | Value |
+| --- | --- |
+| `otar.xp_code` | this radio's limit code from its own roster entry (0 Off; 1-7 are 2, 4, 6, 12, 24, 48, 168 h). 0 for a net control or a revoked entry |
+| `otar.xp_touch` | `otar_xp_touch`: a member's last contact, a net control's last save (UTC minutes since 2026-01-01, 0 none) |
+| `otar.xp_expired` | 1 once a member's keys were erased for the silence, until its next contact |
+| `otar.xp_held` / `otar.xp_held_mask` | a net control: members held for approval as saved, and the mask by rank (bit r: the member with the r-th lowest ID among those with a limit) |
+
+`debuglinkDmrDataTest` checks each.
+
+**Cost** (an `hrc7000` board's Off Grid build: `csky-elf-size`, `nm -S`, `make stack-check`):
+
+| | feat/otar 89620362a | First build 9d6f84a68 | Now | Now, switch off |
+|---|---|---|---|---|
+| Flash (FLASH line) | 747,516 B | 751,404 B (+3,888) | 751,560 B (+4,044) | 747,612 B (+96) |
+| Static RAM (RAM line) | 174,552 B | 174,960 B (+408) | 174,728 B (+176) | 174,568 B (+16) |
+| `settings_t` (held 4 times: live, saved, save_copy, st_copy) | 640 B | 708 B | 644 B | 644 B |
+| `xp` | | 196 B | 156 B | |
+| `nm_xp` | | 1 B | 1 B | |
+| ui task stack, deepest / free | 1524 / 344 B | 1592 / 276 B | 1528 / 340 B | 1528 / 340 B |
+| Records a settings save writes | 3 | 4 | 3 | 3 |
+
+The ui task's deepest path copies a whole `settings_t` onto its stack (`ui_svc_satellite_selected` > `settings_read`),
+so each settings byte costs five. Of the flash, about 300 bytes are the debug link keys (9d6f84a68 has them; ab2eaec32
+before them was 751,100 B). Choices: the slots' state bytes sit in their own 9-byte array, not a 24-bit bit field
+(104 bytes of flash for 8 of RAM); 16-byte slots would save 164 bytes of flash more for 24 bytes of RAM. Ordering the
+slots by roster position cost 580 bytes of flash and was dropped for the rank by ID.
+
+Cycles (from the code, not measured): a net control's tick, once a second, steps its 9 slots (two divisions each);
+every 10 minutes and on a change it works out the bits (81 comparisons for the ranks, the check) under the settings
+lock; on a codeplug change it walks the roster once. The first build took the settings lock and stepped 9 saved
+entries every second. A member's tick is as before.
+
+## 47. Zones over the air (over-the-air programming, as built)
+
+Commercial nets push channels and zones to their radios over the air (over-the-air programming). Here a net control
+sends one of its zones to one member or to every member, encrypted and authenticated, and the members take it without
+asking: the net decides (40). Any radio of the net may also send a zone to one radio or the whole net, encrypted under
+the net's key; the receiver is then asked, as with a zone share. Nothing new is invented for the zone itself: the
+record is zone sharing's ([zone-share.md](zone-share.md) 4, with its modes part), sealed the OTAR way (7.6) and carried
+in segments, since one zone is up to 1 KB and an OTAR message 72 octets.
+
+### 47.1 Who sends what
+
+| From | To | Sealed under | The receiver |
+|---|---|---|---|
+| The authority (10) | one member, or every member not revoked (one at a time) | the pair's K_mac | imports at once, without asking (47.5), and answers ACK |
+| A backup net control | one member, or every member | the pair's K_mac | is asked (47.6), and answers ACK 7 (asked) |
+| Any radio of the net (a member, or a net control choosing the talkgroup) | one radio of the roster, or the talkgroup | a key from the active TEK, label "zs" (7.3) | is asked (47.6); no answer |
+
+The screens, every way in (`uiFlowTest` flows `O send a zone ...`):
+
+| Where | What |
+|---|---|
+| A zone's **Share zone to...** (Zone options, or Share), on a radio in a net and not removed | **Send to the net** first: 1 Every member, 2 One member (the roster: DMR ID and rank), 3 Any radio (clear), which goes on to zone sharing's Share To as before |
+| Tools > Keys > Net > **Send a zone** (every radio in a net, before Leave the net) | the zones, then Send to the net |
+| Net > Roster > a member > **Send a zone** (a net control; the member's last row, 9) | the zones; OK sends to that member alone |
+| The Net screen's body, while a net control's run goes | "Sending zone OPS: 1 of 3" (members done of those it goes to) |
+
+The row never comes and goes by itself (it is there whenever the radio is in a net), so no row moves under the
+selection (ui.md 2.6); Leave the net is still last of the fixed rows. A net control's toast says "Sending to every member" (or "to the
+member"), and the run's end a banner: "Zone OPS" with "2 of 3 have it, 1 owed". A member's toast says "Sent to the
+net, encrypted"; its Every member goes to the talkgroup of the channel it is on, as CHANGEOVER does (7.3). A second
+send while one goes says "Still sending a zone".
+
+### 47.2 The messages
+
+**ZONE** (type 20), at most 1024 octets, the length of zone sharing's reassembly buffer:
+
+| Octets | Field |
+|---|---|
+| 0-9 | the OTAR header (7): 0x4F, version 4, type 20, net ID, message number, the sender's rank |
+| 10 | flags, encrypted: bit 0 sealed under the pair's keys (clear: under the group key); the other bits 0 |
+| 11 | net system, encrypted: the 1-based index of the record's system (zone-share.md 4.2) that is the sender's OTAR system, 0 none |
+| 12 .. n-9 | the zone-share record, encrypted (up to 1004 octets) |
+| n-8 .. n-1 | MAC, as every OTAR message (7): AES-CMAC over the sender's and the receiver's DMR IDs (the talkgroup's for a group send) and octets 0 .. n-9, its first 8 octets |
+
+The body (octets 10 .. n-9) is AES-256-CTR under K_enc from the MAC key (7.6), counter block as 7.6's with type 20. A
+sender's record holds what fits 1004 octets (zone_export_zone's limit), so a large zone may go shorter than in the clear
+by a channel or two; the toast says how many go, as zone sharing's does.
+
+**ZSEG** (type 19): 0x4F, version 4, type 19, then zone sharing's fragment message as it is (zone-share.md 3.1:
+version 1, type 1, transfer number, index and count, offset (2), the chunk), so the fragment rules and the reassembly
+are zone sharing's own code: chunks of 322 octets, at most 4 segments sent and 8 taken, the same reassembly rules
+(3.2), on port 4103 like every OTAR message. A segment is not authenticated: the ZONE it builds is, as a whole,
+before anything is acted on. Segments go confirmed to a radio and unconfirmed to a talkgroup, in the clear at the data
+layer (dmr-data.md 13.5), as every OTAR message: so a member a key behind still takes a zone from its net control.
+
+Why on port 4103 and not zone sharing's 4100: a channel that encrypts data drops clear packets but for key fill's and
+OTAR's ports (13.5). Port 4100 in the clear there would let anyone's zone share through. A radio from before 47 drops a
+segment of more than 72 octets (`dmrDataServiceOtarRx`) and a shorter one as an unknown type (`otar_peek`).
+
+**The answer**: the ACK (type 2) under the pair's keys, CKR 0, echoing the ZONE's number. Results: 0 stored (keyset
+field: the channels written; check value octet 0 the channels not in this radio's bands, octet 1 bit 0 an update), 3
+couldn't store (keyset field: the zone import's status, `zone_import_status_t`), 6 refused (not in a net, the net's
+key not held for a group share), 7 asked (a backup net control's: offered to the user), 10 old message number (7.6).
+
+### 47.3 Checks
+
+A receiver takes a ZONE only:
+
+- in a net, with the net's ID, from a radio on its roster and not revoked, whose MAC checks;
+- under the pair's keys: from a net control, its number fresh (`take_msgnum`, the counter the other individual messages
+  use: a ZONE is one of them);
+- under the group key: from the active, the next or the previous keyset's TEK (tried in turn, as a sender that changed
+  over a little earlier uses another). Group messages never move an individual counter (7.6, design rule). A group
+  ZONE becomes an offer, so its replay is bounded by the offers' rules (one at a time, 6 an hour, zone-share.md 5.2) and
+  imports nothing by itself. The last 4 (sender, number) taken are kept in RAM: the same ZONE again is dropped.
+
+An authority's ZONE that is the same record as the last one this radio imported from it (FNV-1a of the record, kept
+in RAM) is answered 0 again without writing: a retry whose ACK was lost costs no flash.
+
+### 47.4 Delivery from the net control
+
+**Every member** is a run over the roster (not revoked, not this radio), one member at a time, as the roster's: the
+ZONE is exported from the codeplug and sealed per member, its segments put in the air queue at once, and its ACK
+awaited 30 s from the last segment sent (`NZ_ACK_MS`: four confirmed segments take about 6 s on air). Up to 3 tries per
+member (`NZ_TRIES`). A member not answering, or answering 3 (couldn't store), is **owed** the zone. **One member** is
+the same run with one member.
+
+Owed zones are kept over a restart in the codeplug (key 0x7E65, `NZ_KEY`; it was 0x7E00, member names' slot 0 (45): a
+radio in its net moves a list found there and removes it, `nz_migrate_job`): up to 4 zones by name (the oldest dropped
+first) and, for each member owed one, its DMR ID and a bit per zone. A member owed a zone gets it once its HELLO is
+answered (9), `NZ_CATCH_MS` (15 s) after the answer so the answer's own messages (the key, the time, the net's
+channel) go first, and the next zone it is owed right after it has the first. So a radio that was off or away (and its
+key check-in, 44) catches up by itself. Sending a zone again (the same name) makes it owed to the members the new run
+doesn't reach; reaching one clears its bit. A zone the net control deleted or renamed is no longer owed to anyone.
+A revoked member is never sent one (its HELLO isn't answered, and a run passes it over); Leave and Start clear the
+list. A zone owed while the list is full (64 members) isn't remembered: that member gets it at the next run. The list
+is read again only after its last change is written (`owe_saving`), so a catch-up never works from a stale copy.
+
+The zone is looked for by its name before each try: one the user deletes during a run ends it (the banner counts the
+members reached), and one moved in the list is still the one sent, never what took its place. A net control demoted
+during a run (another took over) ends it. Leaving the net ends it too; a member that leaves while the net control's
+zone is being imported lets zone sharing's buffer go only once the import is done (the storage task reads it
+meanwhile), and sends no answer for it.
+
+The run waits its turn with the rest (one transmission and one awaited answer at a time, `quiet`): between a rekey
+run's REKEYs, never during a ZEROIZE's or a LOCATE's wait. A run under radio silence sends nothing. One run at a time:
+a second Send says "Still sending a zone".
+
+### 47.5 Import on a member: the net's zone
+
+The authority's ZONE is imported at once, as a storage job, while the user is told nothing but a banner after it:
+"Net zone OPS" with "Updated, 12 channels" or "Added, 12 channels". The rules differ from a zone share's
+(zone-share.md 5.3, 5.4) in four ways, the user's decision (2026-12-04):
+
+| Rule | A share (5.3) | The net's zone |
+|---|---|---|
+| Which zone it updates | the same sender's same zone ID | the zone **of the same name** (whoever made it), else a new zone of that name |
+| What becomes of the zone | the import's own channels replaced, the user's kept after them | **the net's copy wins**: the zone becomes exactly the record's channels. The earlier copy's channels no zone holds any more are deleted (5.4 says which they are: the zone still starting with them unchanged, else those identical to a channel of the new copy). Every other channel that was in it (the user's own, and a channel of the net's the user changed) is taken out of the zone, never deleted |
+| Transmit | every channel receive only | **as sent**: a channel the net control can transmit on can transmit here, unless its transmit frequency is outside this radio's bands (then receive only) |
+| Key PIN locked | channels of a kind left out (5.6) | **imported whole**: the net control is trusted with this radio's keys already, and its message is authenticated |
+
+AES channels: a channel of the record on the sender's OTAR system (the net system octet, 47.2) comes in on this radio's
+own OTAR system, its CKR as sent, so it uses the net's keys here. The sender carries that system as its identity alone
+whatever its sharing level (no key, no secret ever goes: zone-share.md 4.1). A channel on any other system follows 5.5.
+
+Bands, contacts, zones full, the undo on failure: as zone sharing's. The import list (`zs_import`, 5.4) remembers the
+net's zone under a key of its own (`zone_import_key(0xFF000000 | net ID, FNV-1a of the name)`), so the next copy knows
+which channels were its earlier copy's.
+
+### 47.6 A zone the user is asked about
+
+A group ZONE, or a backup net control's, opened and checked, becomes zone sharing's offer: its record is moved to the
+start of the reassembly buffer and offered exactly as a share received in the clear (zone-share.md 5.2-5.6), "Zone from
+<name>". So it imports receive only, as a share, and asks for the key PIN as a share does. With Accept zone shares Off
+it is dropped. Only who could read it changes: a listener without the net's key can't.
+
+### 47.7 Size and buffers
+
+No second 1 KB buffer. Received segments are reassembled into zone sharing's buffer (`zone_share_borrow`), which a
+ZONE holds until the engine has checked it and the import has run (an offer pending, or a plain transfer under way,
+makes segments wait, `zs.rx_busy`). The record the net control sends is made on the RTOS heap for the moment it is
+sealed and queued, as zone sharing's own sends are (zone-share.md 8). The owed list is read from the codeplug when
+a HELLO is answered, never kept in RAM.
+
+### 47.8 Mixed builds
+
+A radio from before 47 drops every segment (47.2): its net control sees "owed" for it. The protocol version stays 4.
+
+### 47.9 Tests and the bench
+
+Host:
+
+- `otarEngineTest` `test_net_zone_msg`: seal and open, another key, receiver or direction refused, a flipped bit
+  anywhere and a length off by one refused with the buffer untouched, a reserved flag, the largest record; the
+  segments reassembled by zone sharing's code in order, out of order, with a duplicate, one lost (never whole, the
+  next transfer taken 30 s later), and what an older build makes of them.
+- `test_net_zone_member`: the authority's zone imported and answered with the channels, the same zone again answered
+  without a write, an import that fails answered "couldn't store", the storage busy; a tampered zone, a replay, a
+  stranger, a member claiming the pair flag under the group key, another net, a removed radio: nothing; a backup net
+  control's offered and answered ASKED; a member's group zone to the talkgroup and to one radio offered, its replay
+  dropped, Accept zone shares Off, a key from outside the net, the next keyset's key.
+- `test_net_zone_nc`: every member one at a time under each pair's keys (the revoked passed over), nothing else sent
+  while an ACK is awaited, no answer tried 3 times then owed, the banner's counts, the owed list over a restart, the
+  catch-up after a HELLO and the second zone owed right after, one member alone, the transport failing, a deleted zone
+  owed no more, a refusal, Leave clearing the list. `test_net_zone_review` (what the code review found): two
+  members owed the same zone and the first reached (the list saved, the zone not sent again), the list's save held by
+  a busy storage (nothing read or sent until it is written), a zone moved then deleted during a run, a net control
+  demoted during a run, a member leaving while an import runs. `test_net_zone_member_send`: the group key to the talkgroup and to
+  one radio, busy, no talkgroup, no key, out of the net.
+- `zoneImportNetTest` and `zoneImportNetModesTest` (zoneImportTest's own checks first): the zone by name, transmit as
+  sent within the bands, the net's copy in place with the user's channel kept out of it, a channel the user changed
+  kept, the earlier copy's deleted, nothing in band refused; the sender's OTAR system carried as its identity alone
+  and put on the receiver's own, transmit kept.
+- Fuzz (fuzz.h, seeded; `RFOUNDRY_FUZZ_ITERS` for longer runs, `make SANITIZE=1` for the memory checks):
+  `test_net_zone_fuzz` sends the engine 600 mutated ZONEs (cut short, grown, bits flipped, noise), from net control 1
+  under the pair keys and from a member under the group key, to this radio and to the talkgroup: none is imported or
+  offered, zone sharing's buffer always comes back, and the real ones are taken after. `zoneImportNetTest`'s
+  `test_net_fuzz` imports 400 mutated records (a sender holding the net's keys): a refusal writes nothing, a zone taken
+  lists only channels that exist. Run clean under ASan and UBSan with 8,000 and 20,000 iterations.
+- `zoneShareSvcNetTest` (zoneShareSvcTest's own first): the buffer held for a ZONE, plain shares and other ZONEs kept
+  out meanwhile and let in after, each kept out by the other's transfer only until it is stale, a ZONE made the offer
+  within the offers' rules.
+
+Each check that guards a rule was tried with that rule's line taken out (mutation check, 47.10). Bench: 47.10.
+
+### 47.10 Size and the bench
+
+DM-32, Off Grid image, against feat/otar 73f98fd2c:
+
+| | Before | After | Change |
+|---|---|---|---|
+| Flash | 747,616 | 756,076 | +8,460 |
+| RAM (`.data` + `.bss`) | 173,872 | 174,084 | +212 |
+| UI task stack free | 344 | 344 | 0 |
+| Radio task stack free | 896 | 896 | 0 |
+
+The RAM: the engine's state (`nz`, 132 B), the import's result (28 B), the transport's segment state (17 B), a few
+flags. No buffer: the ZONE uses zone sharing's reassembly buffer, the record sent the RTOS heap (1 KB while sealed and
+queued), the owed list the heap (at most 322 B while a run goes). Cycles: sealing or opening a full ZONE is about 130
+AES-256 blocks (counter mode and the MAC) and two SHA-256 compressions, a few milliseconds on the UI task once per
+member; a member's X25519 is the pair keys' as for any other message. Idle, the engine's two calls a tick are a few
+compares.
+
+Mutation check: 20 rules, each line taken out in turn; every one is caught by a test. The five review fixes (47.4)
+were each taken out in turn as well, and each is caught by `test_net_zone_review`; a ZONE accepted without its MAC is
+caught by the fuzz test too.
+
+Bench, 2026-12-04, four DM-32 handhelds on net 0E95 (net control 1 4678512; members 4674719, 4674131, 4675810;
+a fourth roster member off the bench), all on `rfoundry_dm32_codec_all_netzone_d8b85600b.bin` (all of feat/otar to
+c4f7a39ac and this, local branch bench/net-zone-xp), keyset 40 / key 116 at the start:
+
+- **Every member.** A new zone of 3 channels, sent from the net control: "3 of 4" in about 20 s; each member showed
+  it with the same 3 channels, nothing asked. The member off the bench was tried three times and the run ended.
+- **Changed and sent again** (a channel added, then sent while the hourly rekey's changeover was pending): each
+  member's zone of that name went to 4 channels, no second copy. Then a channel taken out: the members took the
+  3-channel zone (the whole zone replaces theirs).
+- **Catch-up.** One member moved off the net channel ("Off the net channel" shown) missed the 3-channel send; back
+  on the channel and restarted, it had the 3-channel zone within a minute of its HELLO, nothing pressed.
+- **A member's send.** A member's 1-channel zone to the net: the net control and both other members were offered it
+  ("Zone from 4674719"), nothing taken until a user chose; Import took it (with zone sharing's own note that its P25
+  trunked channel has no system there), Reject left nothing.
+- The rekey's changeover to keyset 41 / key 117 went through on all four during the test.
+
+## 48. GPS net time: a member's wrong clock set right (as built, 2026-12-04)
 
 The user's goal: a radio whose clock is wrong is put right by itself from the net control's GPS, and never from a time
 someone typed in. It matters most for radios without GPS. Before, a member took the net's TIME only when it had no
@@ -2331,6 +2728,377 @@ time). `radioCoreTest`: a hand-set clock an hour slow and a year fast, and a boa
 and written to the board's clock; the same time again not written; the older TIME still held to 48 hours; a radio
 with GPS time keeps it; a board without a backed clock takes the time all the same.
 
+## 49. Intruder alert (as built, 2026-12-04)
+
+Commercial systems tell a dispatcher when a radio that has no business on a secure talkgroup is heard there. A net
+control now does the same on its own radio: a call to the net's talkgroup, on the net's channel, is looked at once it
+is 1.5 s in (a late entry's privacy option and PI come in later), and the net control is told when it is
+
+| Why | Banner (amber, held until Back) |
+|---|---|
+| From a DMR ID not on the roster | "Unknown radio on net", its contact or DMR ID database name and its DMR ID: "... not on roster" |
+| From a member the roster marks revoked | "Revoked radio on net", its name: "... revoked" |
+| From a member, in the clear (no privacy option, no PI) | "Clear call on net", its name: "... not encrypted" |
+
+| What | As built |
+|---|---|
+| Who | A net control (rank 1-4) in the net and not removed. A member isn't told |
+| Where | The net's talkgroup is the channel's group contact (`target_id`) while the radio is on the net's channel (`ui_svc_net_on_chan`; a net with no channel set: anywhere). Another talkgroup, a private call, this radio's own: nothing |
+| How often | Once per call; the same radio for the same reason not again for 10 minutes (4 radios remembered) |
+| Cost | `iw_tick` once per UI tick: a few compares; a roster walk (flash reads) once per call heard. RAM 40 B. Flash +632 B. UI stack: none on the deepest path (`iw_tick` and `iw_judge` not inlined) |
+| Code | `core/ui/ui_svc_otar_watch.c` (part of `ui_svc_otar.c`), `UI_EV_NET_INTRUDER`, the banner in `ui_app_events_net.h` |
+
+Tests: `test_intruder` in `otarEngineTest` (`otarEngineTest_watch.h`): a stranger said once it is 1.5 s in, once per
+call, not again within 10 minutes and again after; a member's encrypted call not said, its clear call said; a revoked
+member said; another talkgroup, a private call, this radio's own call, a private channel contact and a member radio:
+nothing.
+
+Bench, 2026-12-04, image `rfoundry_dm32_codec_all_secnet_iw1.bin` on all four DM-32s: member 4674719 (named AHT) on
+the net's channel encrypted: net control 4678512 heard it, nothing said. The same member from its VFO on 464.500 CC1
+TS1 TG 42001 with no key: "Clear call on net / AHT: not encrypted" in about 2 s; again a minute later: nothing (10
+minutes). A stranger and a revoked radio take the same path to the roster's answer; not tried on air (no radio off the
+roster on the bench).
+
+## 50. Net log (as built, 2026-12-04)
+
+A record of what this radio did in its net and what was done to it, as a commercial key management facility keeps an
+audit trail. Tools > Keys > 7 Net log, on every radio in a net or once in one: newest first, what happened and with
+whom (a member's name, else its DMR ID), and the time today (UTC, as the radio's other clock screens) or the date.
+
+| Entry | When |
+|---|---|
+| Net started, Joined the net, Left the net | Start, a join's key fill, Leave |
+| Rekey sent | A rekey run started (by hand or the schedule) |
+| Key N | The radio changed over to key N (every radio: the active key it holds moved) |
+| Revoked, Silent revoke, Zeroize, Sanitize, Sanitize the net, Silenced / Unsilenced, Rank set, Took over from, Approved | A net control's action, when it is taken (the screen's OK) |
+| Zeroized by, Sanitized by, Silenced / Unsilenced (": no" when refused) | A member: the command from that net control, after its MAC and number check |
+| Keys expired | Key expiry (46) erased the net's keys |
+| Alert | An intruder alert (49) |
+
+| What | As built |
+|---|---|
+| Kept | Fork codeplug record 0x7E01: 32 entries of 10 octets (UTC seconds, 0 without a clock; kind; DMR ID; argument), the oldest goes. Over a restart; Sanitize erases it with the codeplug |
+| Written | At once (a storage job), but for the hourly rekey's two entries (Rekey sent, Key N): those wait in RAM until six are waiting or 10 minutes, about one write an hour (36). On the bench a silence on and off kept for the 10 minutes was lost to a restart: every other entry is saved at once since |
+| Screen | The record copied to the heap on opening (322 B), freed 10 s after the screen last read it (and when an entry comes) |
+| Cost | Flash +1,980 B, RAM +88 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_log.c` (`nl_add` at each place above, `nl_tick`), the screen in `ui_menus_net.c`, Keys row 7 in `ui_menus_keys.c` |
+
+Not on the Net screen: any row added there moved the rows its flows (and a user's thumb) count on, as Leave or Accept;
+the Keys menu's rows are fixed and 7 is new.
+
+Tests: `test_net_log` (`otarEngineTest_watch.h`): a revoke saved at once; a silence saved at once; a rekey kept in RAM,
+shown, saved 10 minutes later; a changeover; 40 alerts keep the newest 32, newest first. uiSim's gallery `net_log`
+(every kind, the longest names) on every display: no layout problem.
+
+Bench, 2026-12-04, all four DM-32s: net control 4678512's alert for a clear call from 4674719 (49) still there after a
+restart; net control silenced 4674131 and lifted it: both on net control ("Silenced 4674131", "Unsilenced") and on
+4674131 ("... 4678512"), both still there after restarting the two radios at once.
+
+## 51. Two-person rule (as built, 2026-12-05)
+
+The actions that can't be undone need a second net control's yes, as commercial key management asks two people for
+its most destructive operations: **Sanitize** of one radio (its keys, channels and settings), **Sanitize the net** and
+**Zeroize the net**. Zeroize of one radio (its keys) stays one person's: a lost radio is zeroized at once, and a key
+fill brings it back.
+
+| Step | As built |
+|---|---|
+| Asked | The action taken (its Hold OK) while the roster lists another net control, not revoked: nothing is sent to the radio(s); CONSENT (type 21: the action, the radio's DMR ID or 0 for the net) goes to the best-ranked other net control under the pair's keys. "Asking the other NC to agree" |
+| Held | The other net control answers ACK HELD at once (it has the question); the asker stops trying (3 tries, 30 s each, until then) and waits 2 minutes for its user. The same question again (a try whose HELD was lost) is HELD again, not asked twice |
+| Asked there | Banner "NC asks to agree / Sanitize NAME: Net screen" (held); the Net screen's last rows Agree and Refuse (after a take over's, before a rekey run's). Agree: "NC N asks: Sanitize NAME. Can't be undone. Agree?" and Hold OK; Refuse: OK |
+| Answer | ACK STORED (yes) or REFUSED, echoing the question's number. "Agreed by N / Do it again within 2 min", "Refused by N / Nothing was sent", or after the 2 minutes "No answer from N / Nothing was sent", each held until Back |
+| Yes | Kept 2 minutes, for that action on that radio, used once: the same action taken again goes as before this rule (its own Hold OK) |
+| One net control | A net with no other net control: the rule can't apply, the action goes as before |
+| Who may ask | A net control of a better rank than the one asked (a backup asks nobody: it can't sanitize the net, and only a better rank wipes a net control) |
+| Logged | Net log (50): Asked, Agreed by, Refused by, No answer; on the other: Asked by, I agreed, I refused |
+| Cost | Flash +2,608 B, RAM +48 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_tp.c` (`tp_gate` in `ui_svc_net_wipe` and `ui_svc_net_wipe_net`, `tp_step`, `tp_ack`, `tp_on_consent`), CONSENT in `otar_msg.c`, the rows in `ui_menus_net.c`, the banners in `ui_app_events_net.h` |
+
+Tests: `test_two_person` (`otarEngineTest_watch.h`): keys-only Zeroize at once; Sanitize asks (action, member), one
+question at a time; a yes lets the same Sanitize go once, not another member's; a no; an answer to an older question
+not taken; three tries then no answer; HELD stops the tries and an answer 100 s later is taken, none within 2 minutes
+is no answer; a yes unused for 2 minutes goes; Sanitize the net asks; one net control goes at once; the other: asked,
+HELD at once, a second try HELD again and not asked twice, Agree and Refuse echo the latest try, a replay isn't asked,
+a question unanswered for 2 minutes goes, a worse-ranked net control's question isn't taken. uiSim's gallery
+`net_tp_ask`, `net_tp_yes`: no layout problem.
+
+Bench, 2026-12-05, all four DM-32s, member 4674719 made net control 2 for the test: net control 4678512 Sanitize of
+4675810: "NC asks to agree" on 4674719 within seconds, nothing sent to 4675810. The first build tried three times in
+90 s and gave up while the question was being read (its net log: Asked, No answer; the other's: Asked by three times,
+I refused after): HELD added. On the next build: Refuse gave "Refused by 4674719 / Nothing was sent"; asked again,
+Agree (Hold OK) gave "Agreed by 4674719 / Do it again within 2 min", left unused; 4675810 kept its keys and channel.
+4674719 was made a member again.
+
+## 52. Stun and revive (as built, 2026-12-05)
+
+A net control makes a missing radio unusable without erasing it, as commercial radios' stun (radio inhibit) does: the
+radio looks dead to whoever holds it, keeps its keys and settings, still hears its net, and is brought back by a
+revive when it is found. Zeroize and Sanitize stay the answer for a radio that won't be found.
+
+| What | As built |
+|---|---|
+| Message | SILENCE (7.11) with on 2: stun. Off (0) is the revive, and also ends a net control's silence. The answer STUNNED (ACK result 17) is the stun's; SPEAKING the revive's. A radio from before reads 2 as a bad message and drops it |
+| Taken | As SILENCE: from a net control on the roster ranked above, not revoked, fresh; Remote silence on (in a net always). STUNNED goes out first, then the radio is stunned (as silence waits for its SILENT). A radio already silent can't answer: stunned at once |
+| Stunned | Radio silence on; every transmission refused (the radio settings' `tx_inhibit`, from `otar_sil` bit 2 `SETTINGS_OSIL_STUN`: PTT, data, OTAR answers); the speaker closed (`stunned`, radio_sm's audio decision: the DM-32's knob volume can't be set by the firmware); the screen black and every key dead (ui_app). Kept over a restart (the settings' bit; the fork's record keeps its 232 bytes) |
+| Revive | SILENCE off: the bit cleared, the radio's settings reloaded, silence off, SPEAKING answered |
+| Net control | Member screen row 10 (0) **Stun**, its value On / Off / On? as Radio silence's. OK asks "Stun it? Dark and silent until revived. Up/Down: revive" or "Revive it? Its voice and screen back. Up/Down: stun", Hold OK sends: the net control may have restarted since its stun and not know it (found on the bench: it offered Stun to a stunned radio). Key expiry moved to row 11 |
+| Logged | Net log (50): "Stun", "Revive" on the net control; "Stunned by", "Stunned", "Revived" on the radio |
+| Cost | Flash +844 B, RAM 0 (a bool in the radio settings fills padding); UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_stun.c`, `on_silence` in `ui_svc_otar.c`, `radio_sm.c` (two lines), `ui_app.c` (two lines), the row in `ui_menus_net.c` |
+
+Tests: `test_stun` (`otarEngineTest_watch.h`): stun answered STUNNED, then stunned, silent and the radio's settings
+reloaded; revive answered SPEAKING and everything back; a worse rank's stun refused; the net control sends on 2, takes
+STUNNED as on and sends 0 to revive. uiFlowTest: the question, Down to revive, each sent.
+
+Bench, 2026-12-05, all four DM-32s: net control 4678512 stunned 4675810 (Stun: On): its screen black; reflashed and
+restarted, still black, `silence=1`, `set.tx_inhibit=1`, a 2 s PTT from the debug link sent nothing, OK did nothing.
+The first try, seconds after 4675810's own restart from a flash, went unanswered ("On?"); the next was taken. The
+first build muted with the volume override, which the DM-32 can't do (`volume.src=none`): the speaker is closed in the
+radio task since. Revived (Down, Hold OK): its screen back, `silence=0`, `tx_inhibit=0`, its keys answered, and a 1 s
+PTT was heard by the net control.
+
+## 53. Position tracking (as built, 2026-12-05)
+
+Every member's position on its net control's radio every few minutes, encrypted, as commercial location services
+(ETSI LIP, AVL) give a dispatcher; APRS sends positions in the clear for anyone to map.
+
+| What | As built |
+|---|---|
+| Set | Tools > Keys > 8 **Positions**, row 1 **Tracking**: OK steps Off, 5, 15, 60 minutes, on a net control; kept in fork codeplug record 0x7E02 (1 octet) |
+| Told | TRACK (type 22: the minutes, 0 stop) to each member in turn, under the pair's keys; each member's POSITION awaited (2 tries) before the next. A member whose HELLO the net control answers gets it again 20 s later: a member keeps it in RAM only and forgets it at a restart |
+| A member | TRACK from a net control on the roster, fresh: POSITION at once (echoing it), then every N minutes by itself (echo 0), to that net control, under the pair's keys: OK with the fix, "no fix", or "refused" (Share location off). None while radio silence is on: one goes as it ends. Stopped by TRACK 0 and Leave |
+| The net control | Each POSITION (a LOCATE's goes on to Locate as before) from a member on the roster, not revoked, with a fresh number: kept, the newest 12 members, 20 octets each (`trk_position`) |
+| Shown | Positions, below Tracking: each member, its distance and direction from this radio and the fix's age ("4 m E 1m ago"), "no fix" and the answer's age, or "refused" |
+| Air | One 35-octet POSITION per member per period (about 1 s on air each) |
+| Cost | Flash +2,464 B, RAM +288 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_trk.c` (`trk_step`, `on_track`, `trk_position`, `trk_hello`), TRACK in `otar_msg.c`, the screen in `ui_menus_net.c`, Keys row 8 |
+
+Tests: `test_track` (`otarEngineTest_watch.h`): a member answers TRACK at once with its echo, then every 5 minutes with
+echo 0, none under silence (one as it ends), none after TRACK 0; the net control sends TRACK, keeps the answer and a
+later one by itself, and empties the table at Off. uiSim's gallery `net_positions` (a fix with range, no fix,
+refused): no layout problem.
+
+Bench, 2026-12-05 22:15-22:22 UTC, all four DM-32s side by side: net control 4678512 set Tracking 5 min; within 90 s
+Positions showed 4675810 "4 m E 1m ago", 4674131 "6 m SE 58s ago", 4674719 "7 m SE 54s ago" (the two absent members:
+none). Six minutes later each showed "1m ago" with its new fix ("5 m SE", "4 m SE", "3 m S"): the updates by
+themselves came. Set Off afterwards: the table emptied and every member told.
+
+### 53.1 The area (geofence, as built 2026-12-05)
+
+A circle around the net control's position: a member outside it says so at once, and erases the net's keys first
+when the net control asked for that, as commercial geofencing alerts a dispatcher or locks a radio that left its
+area.
+
+| What | As built |
+|---|---|
+| Set | Positions, row 2 **Area**: OK steps Off, 1, 5, 25 km around this radio's position now (none without one: "No position here: GPS needed"); row 3 **Outside it**: Alert or Zeroize. Kept with tracking's minutes in 0x7E02 (12 octets) |
+| Told | FENCE (type 23: center lat, lon, radius km, 1 erase the keys) to each member in turn, through tracking's run; a POSITION answers. A member whose HELLO is answered gets it again, after its TRACK |
+| A member | Keeps the area in fork codeplug record 0x7E03 (15 octets: the net control, center, radius, erase), over a restart; Leave clears it. Every 30 s with a fix: past the radius twice in a row, it is outside: Zeroize erases the net's keys (as key expiry, 46), a POSITION OUTSIDE (result 3, with the fix) goes to that net control, and "Outside the area / Your net control is told" or "Net keys erased. Ask your NC" (held). Back inside 90 % of the radius: a POSITION OK, "Back in the area" |
+| The net control | A POSITION OUTSIDE (by itself or answering): the member shown "OUT 5.6 km N 1m" in Positions, "NAME left the area" (held); back: "NAME back in the area" |
+| Logged | Area set; Outside NAME; Back in NAME (both radios) |
+| Cost | Flash +2,324 B, RAM +72 B; UI stack unchanged (a POSITION for the table is taken from the dispatch, not inside the LOCATE handler's frame, and the banner has its own: the first build took the UI task's free stack from 220 to 172 B) |
+
+Tests: `test_fence` (`otarEngineTest_watch.h`): a member 5 km from the center of a 1 km area: one look not yet,
+the second erases the keys, says so (OUTSIDE, echo 0) and the banner; back inside: OK and its banner; the net control
+sends FENCE with its own position and shows the member OUTSIDE with its distance and the banner. otarCryptoTest:
+POSITION OUTSIDE with its fix; result 4 refused.
+
+Bench, 2026-12-05 22:40-22:46 UTC: net control 4678512 set Area 1 km, Outside it Alert; members answered. 4674131's
+position set to fixed 5.6 km north from the debug link (`aprs set pos_src fixed`): within 75 s "Outside the area /
+Your net control is told" on it, "4674131 left the area" on the net control, Positions "OUT 5.6 km N". Its own GPS
+again (Auto, no fixed position, as before): Positions "2 m N" and the logs' "Back in 4674131". Area set Off after.
+Zeroize outside is host-tested only.
+
+## 54. Secure emergency and the duress PIN (as built, 2026-12-05)
+
+The DMR emergency alarm is a CSBK in the clear: anyone hears who is in trouble, and anyone can send one. In a net
+the emergency key now also tells the net control under the pair's keys, with where the radio is, and keeps telling
+it until it answers; and a duress PIN raises a silent alarm, as commercial radios' covert emergency does.
+
+| What | As built |
+|---|---|
+| Sent | The emergency key held (on, or its cancel) in a net, beside the clear alarm (which still goes): EMERGENCY (type 24: flags silent 1, cancel 2, fix 4; lat, lon) to the authority, every 10 s until its ACK, at most 30 tries (5 minutes); under radio silence too (its user started it) |
+| Answered | The member: "Net control has your emergency" (not for a silent alarm or a cancel) |
+| The net control | EMERGENCY from a member on the roster, not revoked, with a fresh number: ACK STORED; "EMERGENCY NAME" with where it is from here ("2 m W"), held, beep and vibrate; "SILENT ALARM NAME" for the duress PIN's; "Emergency over: NAME" for the cancel. The same member's same alarm within 2 minutes (its next tries, an ACK lost) is answered, not said again; a replay neither |
+| Duress PIN | Settings > Privacy > Key PIN (once one is set): **Duress PIN** (Off; OK sets one, typed twice, never the key PIN itself; held OK removes it) and **On duress** Alert or Zeroize. Typed at the key PIN's prompt it opens as the PIN does, counts no wrong try, and sends the silent alarm; Zeroize also erases the net's keys quietly (as key expiry, 46), not a wipe that would restart the radio. Nothing on that radio shows it, and its net log gets nothing. Kept in fork codeplug record 0x7E04 (salt, its hash as the key PIN's, flags) |
+| Logged | The net control: "EMERGENCY NAME", "Silent alarm NAME", "Emerg. over NAME" |
+| Cost | Flash +2,632 B, RAM +56 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_em.c`, EMERGENCY in `otar_msg.c`, the key's hook in `ui_app.c`, the duress PIN in `ui_svc_keypin.c` and `ui_menus_keypin.c` |
+
+Tests: `test_emergency` (`otarEngineTest_watch.h`): the member sends with its fix, again 10 s later, stops at the
+ACK and says so; its cancel; the duress PIN's silent one erases the keys and says nothing; the net control answers,
+says it once with the distance, answers a next try without saying it, ignores a replay, says the cancel and the silent
+alarm. uiSim's gallery `key_pin_duress`, `key_pin_duress_new`: no layout problem.
+
+Bench, 2026-12-05 23:00-23:10 UTC, all four DM-32s: 4674719's emergency key held (debug link `key emergency --long`):
+net control 4678512 showed the radio's own red EMERGENCY screen (the clear alarm, which covers a banner) and its net log
+"EMERGENCY 4674719" (the encrypted one taken); held again: "Emerg. over 4674719". On 4674131, key PIN 1234 and duress
+PIN 5678 set; Tools > Keys asked the PIN, 5678 opened the Keys menu with nothing shown, and the net control said
+"SILENT ALARM 4674131 / 2 m W". The duress PIN and the key PIN were removed afterwards. Zeroize on duress is
+host-tested only.
+
+## 55. Remote listen (as built, 2026-12-05)
+
+A net control hears what is around a member for a few seconds, as commercial radios' remote monitor (ambience
+listening) does, for an operator who can't talk: hurt, held, or hiding. As locating and remote zeroize, it is the
+net's to decide (40): a member doesn't turn it off.
+
+| What | As built |
+|---|---|
+| Asked | Member screen row 11 **Listen** (after Stun; the rows counted from the end stay where they were): "Listen 30 s? It transmits to you. Up/Down" (10, 30, 60 s), Hold OK. LISTEN (type 25: the seconds) under the pair's keys, 2 tries, its ACK awaited; the row says asking, on air, refused, no answer |
+| A member | LISTEN from a net control on the roster (a net control: one ranked above it), fresh: ACK STORED, then a private call to that net control on the net's channel, encrypted as the channel is, for those seconds: the talk target set to the net control and PTT through the input task as the debug link keys it (radio_req_ptt alone never keyed the radio on the bench), in overs of at most 10 s, 0.3 s apart; then the talk target cleared. Refused under radio silence (no answer goes) and while stunned |
+| Seen | The transmission shows on the member's radio as any other: the DM-32's TX light and the strip's TX can't be hidden, so this is not covert |
+| Logged | The net control: "Listened to NAME" |
+| Cost | Flash +1,704 B, RAM +40 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_listen.c`, LISTEN in `otar_msg.c`, the row in `ui_menus_net.c` |
+
+Tests: `test_listen` (`otarEngineTest_watch.h`): a member answers, keys a private call to its net control and lets it
+go after the time; under radio silence nothing; from a member nothing; the net control sends LISTEN, takes the ACK as
+on air, refuses a second while asking and 61 s. uiFlowTest: the question (30 s), Up to 60 s, sent.
+
+Bench, 2026-12-05 23:28 UTC: the first build keyed with radio_req_ptt and 4674719 never transmitted (its talk target
+was set); keyed through the input task: net control 4678512 asked 30 s, received from 23:28:50 to 23:29:15 a private
+call 4674719 to 4678512, encrypted (`call.encrypted=1`, `last.to_us=1`); the row "on air"; 4674719's talk target back
+to TG 42001 after.
+
+## 56. Key pair rotation (as built, 2026-12-05)
+
+A member's X25519 key pair was made once, at its join. Every REKEY to it is wrapped under pair keys from that key pair,
+so whoever records the air for a year and then captures the radio could unwrap every hourly key it was sent, and with
+them every recorded call. P25 changes its key-encryption keys on a schedule ("change UKEK"); here each member changes
+its key pair, and erases the old private key, so a radio captured later opens only what was sent since its last change.
+
+| What | As built |
+|---|---|
+| When | Every 24 h of running (from the start), and Tools > Keys > 9 **New key pair** on a member. Without a full randomness pool it waits: the receiver's noise is gathered (as a rekey's key is), then it starts ("Gathering randomness first") |
+| Asked | The new key pair made in RAM; KEYPAIR (type 26: the new public key) to the authority under the old key pair's pair keys, 3 tries |
+| The authority | KEYPAIR from a member on the roster, not revoked, its MAC under the old pair keys, a fresh number, a key not the one it has: ACK STORED under the old keys, then the member's entry takes the new public key and goes to the net as a rank does (put_and_tell): the backup net controls work out their pair keys from it, and members' rosters show the new fingerprint. Busy (a rekey run, a roster write): no answer, the member tries again |
+| Changed over | On the ACK: the new private key into the settings, the old key pair's copies in the settings ring scrubbed (OTAR_NET_SCRUB, as at Leave), every key worked out from the old one forgotten (eng_scrub). No answer: the old key pair stays, tried again an hour later; "Net control didn't answer" when asked |
+| Not covered | A net control's own key pair: it changes at a new net (Start) as before. A capture of a net control still opens what it sent; a member's capture no longer opens the past |
+| Logged | "New key pair NAME" on both |
+| Cost | Flash +1,908 B, RAM +88 B; UI stack unchanged |
+| Code | `core/ui/ui_svc_otar_kp.c`, KEYPAIR in `otar_msg.c`, Keys row 9 |
+
+Tests: `test_keypair` (`otarEngineTest_watch.h`): an empty pool waits and starts when it fills; KEYPAIR under the old
+keys; the settings' private key changes only at the ACK, to the one whose public key was sent; the next message is
+under the new pair keys and not the old; unanswered, the key pair stays and it says so; the authority answers under
+the old keys, stores the new public key, and drops a replay.
+
+### 56.1 The fork's codeplug records and the names
+
+The names (45) take one fork record per roster slot, 0x7E00-0x7E3F. The net zones' owed list (47.4) was at 0x7E00, and
+the net log (50), tracking (53), the area (53.1) and the duress PIN (54) at 0x7E01-0x7E04: a name in those slots was
+overwritten (on the bench KR4KOS M, AHT and TAG 2 were lost from the net control's roster), and the slots stayed
+taken. Then key names (key-check.md 6) took 0x7E40-0x7E5F, where these had been moved first. They are at
+0x7E60-0x7E64 since, and once after each start a storage job removes from 0x7E00-0x7E3F every record that isn't a
+member name (3-13 octets, a DMR ID, name characters) and from 0x7E40-0x7E44 every record that isn't a key name (5-14
+octets, name characters after the 4-octet slot): `otar_names_clean`. The three names were given again on the bench.
+Test: `test_names_clean`. The next fork record: 0x7E65.
+
+Bench, 2026-12-05, all four DM-32s: 4674131's fingerprint ABF693 on its Net screen and on the net control's roster.
+Keys > 9: the first build refused ("Randomness pool not full yet"); the next gathered randomness first, then within a
+minute 4674131 showed AEFE90, the net control's roster and member 4674719's roster AEFE90 too; the net control's
+Locate of 4674131 answered under the new pair keys ("4 m NW - 13s ago").
+## 57. Get status: a member's battery and state, asked by the net control (as built, 2026-12-04)
+
+A net control asks one roster member how it is: Net > Members > OK on a radio > **Get status**, the last row (one Up
+from the first, so the digits of the rows above stay where they were). It works as Get location (7.7): one question
+at a time, under the pair's keys, the answer encrypted, the result on a screen of its own.
+
+### 57.1 The messages
+
+STATUS_Q (type 27, 18 octets, no body) goes under the pair's MAC key. The member answers STATUS (type 28, 52 octets):
+the question's message number (echo, 4 octets), then 30 octets, all encrypted (7.6):
+
+| Octets | Field | Meaning |
+|---|---|---|
+| 0 | flags | 0x01 a next keyset is held; 0x02 Allow locating On; 0x04 Allow wiping On; 0x08 a position now (octets 27-29 hold); 0x10 the clock is set (octet 27 holds); 0x20 the battery trend holds (octet 4); 0x40 the build had local changes. A bit a build doesn't know is ignored |
+| 1-2 | battery | its average voltage, mV; 0 not known |
+| 3 | percent | 0-100, 0xFF not known. Over 100 otherwise: the STATUS is refused whole |
+| 4 | trend | the battery's change over the last 5 minutes, signed, 10 mV steps (57.2) |
+| 5-8 | last PTT | seconds since the user last transmitted; 0xFFFFFFFF not since the radio was switched on. The radio's own data (an ACK, a beacon, this answer) doesn't count |
+| 9-12 | last heard | seconds since the radio last received (squelch open or a call played). The question is a reception too: one that ended under 5 s ago is taken for it, and the reception before it is said (found on the bench, 2026-12-05) |
+| 13 | signal | the question as heard, dBm (signed); 0 not known |
+| 14-17 | on for | seconds since the radio was switched on |
+| 18-21 | build | the commit's first 8 hex digits as a number; 0 not known |
+| 22-25 | keyset | the active keyset, 0 none |
+| 26 | key | its key ID |
+| 27 | sources | low 4 bits the clock's (`UTC_SRC_*`), high 4 bits the position's (`POSITION_SRC_*`: GPS, host, fixed) |
+| 28-29 | fix age | seconds, at most 65535 |
+
+The position itself is never in it: only whether there is one and how old (Get location says where). So a member's
+**Allow locating** doesn't cover Get status, and the member answers with it Off (the user's decision, 2026-12-04; in a
+net the net decides, 40). The STATUS carries the switch's state.
+
+### 57.2 Charging: a guess from the voltage
+
+The DM-32UV can't see a charger. Its USB-C socket and its charging cradle are the battery pack's, and the pack charges
+itself through its own circuit (hardware-dm32.md 3.11). The radio body has no charge pin or charger signal: it sees
+only the battery's voltage (ADC channel C, 3.7). So the member sends the voltage's trend and the net control guesses,
+and says it guesses ("Charging?"):
+
+| Trend over 5 minutes | Shown |
+|---|---|
+| not known (the radio has watched for less than 5 minutes, or transmitted all that time) | not yet |
+| +30 mV or more | likely |
+| -30 mV or less | no |
+| between, the battery at 95% or more | can't tell (a charger may hold a full pack there) |
+| between | no sign |
+
+The member samples its battery once a minute, never while it transmits nor in the 30 s after a transmission ends
+(the load pulls the voltage down: a sample then would read as a fall). The trend is the newest sample less the
+oldest of the last six; with the newest older than 3 minutes (transmitting all the time) there is none. The "Last 5
+min" row shows the number ("+60 mV").
+
+### 57.3 Checks and limits
+
+As LOCATE (7.7): the member answers only a net control on its roster, not revoked, under the pair's keys, of its net,
+with a fresh message number (7.6); a question played back gets at most the rate-limited "old message number". It
+answers one net control at most once every 10 s (4 net controls kept, apart from LOCATE's, so a Get location just
+before doesn't hold up a Get status). Under radio silence it doesn't answer at all, and doesn't spend the 10 s on a
+question it didn't answer. The net control takes a STATUS only from the member it asked, echoing its last try; it
+tries 3 times 20 s apart, then shows "no answer". A radio from before Get status drops types 27 and 28 unread
+(`otar_peek`), so asking it ends in "no answer". The protocol version stays 4.
+
+### 57.4 On the net control
+
+The member screen's last row, "Get status", shows the battery percent of the last answer, "asking" or "no answer".
+The result screen: the member's name and "answered 40s ago", then a row per fact: Battery ("78% 8.04 V"), Charging?,
+Last 5 min, Last PTT ("5m ago", "not since on"), Last heard, Signal ("-87 dBm"), On for ("2h 14m"), Keyset/key
+("41 / 117"), Next key (held, none), Clock (GPS, net control, its own (RTC), set by hand, not set), GPS ("fix 12s
+ago", "host fix", "fixed position", "no fix"), Allow locating, Allow wiping, Build ("2eb59142", "+" with local
+changes). OK on that screen asks again; Back returns to the Get status row. Not built: Status all over the roster
+(the user's choice, 2026-12-04), and the channel the member is on.
+
+### 57.5 Code and tests
+
+`core/otar/otar_msg.c` (the two types, `otar_status_pack`/`unpack`, `otar_build_id`), `core/ui/ui_svc_otar_status.c`
+(the engine's half, included at the end of `ui_svc_otar.c` with one-line hooks: dispatch, quiet, the "old message
+number", a failed send, the join's reset, a member added again, the tick), `core/ui/ui_menus_net.c` (the row and the
+screen `net-mstat`).
+
+Tests: `otarEngineTest` (`otarEngineTest_status.h`): the message round trip, a percent over 100 refused, the body
+encrypted; the member answers its net control with every field; a replay, a second question within 10 s, a member
+saying it is a net control, a radio off the roster, a bad MAC, another net, a revoked net control and radio silence get
+nothing; Allow locating Off still answered; the radio's own transmissions aren't PTT; the trend rising, falling, not
+sampled in a transmission's dip, none without a battery reading; the net control's 3 tries, its "no answer", a STATUS
+from another radio or echoing another number or under the wrong keys not taken, a replay changing nothing, the "old
+message number" path, revoked not asked. Mutation-checked: 12 of 13 changes to the checks fail a test; the one that
+doesn't, the member's net number check, can't be told apart (the dispatch drops another net's message first).
+`uiFlowTest`: the row, asking, the answer, each row, a rising and a falling battery, no answer, Still asking, OK asks
+again, Back. `uiSim --layout`: the screen answered, scrolled to its end, and asking, on every display.
+
+### 57.6 Bench (2026-12-05, 4:17-4:20 PM CST)
+
+All four bench radios on bench/status-securenet 52a6e5d2f (secure-net plus this). Net control COM60 (4678512) asked
+AHT (COM64, 4674719), 4674131 (COM68) and TAG 2 (COM56, 4675810): each answered in about 4 s on the first try.
+Battery 8.31, 8.39 and 8.44 V at 100% (the radios' own debug link read 8,309, 8,399 and 8,452 mV), "Charging?" can't
+tell (all on chargers, full), keyset 59 / key 136 on all as the debug link said, clock GPS, GPS fix now, Allow locating
+and wiping On, build 52a6e5d2, Last PTT "not since on" (no PTT in 8 hours). Signal -41 dBm on all three (the radios
+are a few feet apart; idle noise reads about -100 dBm). Found: "Last heard 0s ago" on all three, the question itself;
+fixed as above, not yet on air. Not seen on air: "no answer" from an older build (all four run this one; host test),
+the rise of a battery on a charger from below full, the 10 s limit.
+
 ## 58. The Net menu, Net policy and the net PIN (as built, 2026-12-05)
 
 The Net screen had grown into one flat list of 20 rows on a net control, standing settings beside one-off actions.
@@ -2341,11 +3109,12 @@ PIN.
 
 **Tools.** Net is its own tool, the last row, digit 0. Keys sits above it without a digit (with no Net in the build,
 Keys keeps 0) and keeps the key handling done by hand: 1 Receive a key, 2 Send a key, 3 Receive group key, 4 Generate a
-key. Rekey and Net left it.
+key. Rekey, Net, Net log (50), Positions (53) and New key pair (56) left it (the owner's decision 2026-12-05 for the
+last three, which came while this was built).
 
-**Tools > Net, not in a net:** 1 Start a net, 2 Join a net, 3 This radio. Start a net makes the key pair and the net
-ID as before (6), then asks for the net PIN (58.3), typed twice. This radio keeps OTAR on a radio in no net (phase 1:
-keys loaded by hand, a changeover by the clock).
+**Tools > Net, not in a net:** 1 Start a net, 2 Join a net, 3 This radio, 4 Net log. Start a net makes the key pair
+and the net ID as before (6), then asks for the net PIN (58.3), typed twice. This radio keeps OTAR on a radio in no
+net (phase 1: keys loaded by hand, a changeover by the clock).
 
 **Tools > Net, a net control** (the body: the net, this radio's rank, the key in use, the next rekey):
 
@@ -2354,21 +3123,25 @@ keys loaded by hand, a changeover by the clock).
 | 1 Roster ▸ | Add to roster first, then every member (name, NC rank, revoked; its fingerprint). OK on a member opens its page |
 | 2 Roll call | Every member's keys, in turn (30.2) |
 | 3 Rekey ▸ | 1 Rekey now, 2 Rekey status, 3 Change over now; while a rekey runs, 4 Move changeover and 5 Cancel rekey |
-| 4 Send ▸ | 1 Send roster, 2 Send the time |
+| 4 Send ▸ | 1 Send roster, 2 Send the time, 3 Send a zone (47.1) |
 | 5 Move net | The AES channels on the net's keys (7.13) |
 | 6 Policy ▸ | The net's standing rules (58.2) |
 | 7 This radio ▸ | This radio's keysets: key in use, next key, Change over now, Set the clock (UTC) (8; was Tools > Keys > Rekey) |
 | 8 Take over | On a backup net control (10). On the senior net control it says "No higher net control to take over from". Hand over (the senior net control giving its seniority to a backup on purpose) is a later task |
 | 9 Leave the net | As before |
+| Net log, Positions | With no digit, after Leave: Up from the first row reaches them (50, 53) |
+| Agree, Refuse | While another net control asks this one to agree to an action that can't be undone (51): the last rows, as they come and go by themselves |
 
-**A member's page** (Roster ▸ a member, net controls only): 1 Name, 2 Role (member, NC 2-4), 3 Locate, 4 Silence,
-5 Zeroize, 6 Remove from roster, 7 Key inventory, 8 Sanitize, 9 Silent revoke. Name is Edit name (45), Role is Rank,
-Remove from roster is Revoke; the questions and answers are those of 29. With key expiry (46, on its own branch) Key
-expiry limit and Approve keys follow Role. This radio's own page has Name alone, on the senior net control.
+**A member's page** (Roster ▸ a member, net controls only): 1 Name, 2 Role (member, NC 2-4), 3 Key expiry, 4 Approve
+keys (46), 5 Locate, 6 Silence, 7 Zeroize, 8 Remove from roster, 9 Key inventory, 0 Sanitize, then with no digit
+Silent revoke, Stun (52), Listen (55), Send a zone (47.1) and Get status (57, the last row: one Up from the first). A
+build without key expiry (`CONFIG_OTAR_EXPIRY` off) has no rows 3 and 4, and the rows from Locate move up two. Name is
+Edit name (45), Role is Rank, Remove from roster is Revoke; the questions and answers are those of 29. This radio's own
+page has Name alone, on the senior net control.
 
 **Tools > Net, a member:** 1 Roster (view only), 2 Request rekey, 3 Net policy (view only: 58.2), 4 This radio ▸,
-5 Leave the net. The rows Remote zeroize, Remote locate, Remote silence and Net channel left the Net screen for Net
-policy.
+5 Leave the net, 6 Send a zone (47.1), 7 Net log. The rows Remote zeroize, Remote locate, Remote silence and Net
+channel left the Net screen for Net policy. A member's This radio has New key pair (56) after Set the clock.
 
 **A take over** (10) is no longer two rows. When one arrives the radio shows it at once on a screen of its own
 (`net-takeover`): "NC 2 says NC 1 is lost. Take over? NC 1 is revoked for good". OK held accepts, Back refuses. Keys
@@ -2386,15 +3159,15 @@ when it reaches every radio: Move net, Rekey now, Change over now, Send, and Loc
 | 1 Net channel | The channel on view becomes the net's (7.8) | NETCHAN, as before |
 | 2 Rekey every | The schedule (9, 44) | NETCHAN, as before |
 | 3 Changeover | When a rekey started by hand changes over, and where Move changeover moves it: in 5 min (the default), in 1 h, 6 h, 24 h, or by hand. Was Net's Changeover delay, set back to 5 min each time Net opened | POLICY (below): for a backup that takes over |
-| 4 Remote zeroize | Whether a net control may zeroize or sanitize one radio (7.5, 7.10) | POLICY |
+| 4 Remote zeroize | Whether a net control may zeroize or sanitize one radio (7.5, 7.10). Off, Sanitize the net is refused too: its messages are the same (40.2) | POLICY |
 | 5 Remote silence | Whether a net control may turn one radio's radio silence on and off (7.11) | POLICY |
-| 6 Remote locate | Whether a net control may ask where one radio is (7.7) | POLICY |
-| 7 Send GPS time | Whether the net control sends its GPS time by itself: after a HELLO it answers and at a rekey by the clocks (47). Send ▸ Send the time sends it either way | POLICY |
+| 6 Remote locate | Whether a net control may ask where one radio is (7.7) or track it (53); Get status says it (57) | POLICY |
+| 7 Send GPS time | Whether the net control sends its GPS time by itself: after a HELLO it answers and at a rekey by the clocks (48). Send ▸ Send the time sends it either way | POLICY |
 | 8 Change PIN | The old PIN, then the new one twice | the new PIN's hash, to the backup net controls (58.3) |
 | 9 Sanitize the net | As 40.2, after the PIN asked again | |
 
-With key expiry (46) merged, Key expiry (the default limit of a new member) joins them; POLICY carries its octet
-already, sent 0 (off).
+Key expiry's default for a new member (46) is not a Policy row yet: POLICY carries its octet, sent 0 (off) and not
+read.
 
 The senior net control (the authority, 10) alone sets Policy, as it alone sets the net's channel: a member takes POLICY
 from it only. A backup net control's Policy shows the rules and answers OK with "Only the senior net control". Any row

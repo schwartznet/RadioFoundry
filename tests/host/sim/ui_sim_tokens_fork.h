@@ -26,6 +26,14 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "gs") == 0 && arg != NULL) {	// gs:got, gs:charging, gs:none: Get status's answer
+		if (!sim_gs_token(arg)) {
+			snprintf(err, len, "gs:%s: not now", arg);
+			return false;
+		}
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "wn") == 0 && arg != NULL && wn_sim.on) {	// wn:all, wn:done: Sanitize the net asked everyone
 		wn_sim.on = false;
 		wn_sim.tried = true;
@@ -94,6 +102,15 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "nettp") == 0) {	// net control 1 asks this one to agree to Sanitize 4674131 (otar.md 51)
+		tp_sim_q.from = 4678512u;
+		tp_sim_q.target = 4674131u;
+		tp_sim_q.action = UI_TPA_SANITIZE;
+		tp_sim_on = true;
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netpend") == 0) {	// net control 2 says net control 1 is lost: a take over to accept or refuse
 		net_sim.pend = true;
 		changed();
@@ -121,6 +138,23 @@
 	if (strcmp(t, "netheld") == 0) {	// the scheduled rekey due, held back by a next key not changed over
 		net_sim.held = true;
 		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netxpheld") == 0) {	// key expiry (otar.md 46): every member but this radio silent past its limit
+		for (uint8_t i = 0; i < net_sim.n; i++)
+			if (net_sim.ranks[i] == 0)
+				net_sim.flags[i] |= (uint8_t)(UI_NET_M_HELD | (3u << UI_NET_M_XP_SHIFT));
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netexpired") == 0) {	// ... a member's own limit passed: the engine erased the keys and says so
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_EXPIRED;
+		ev.index = 6;
+		(void)ui_notify(&ev);
 		advance(200);
 		return true;
 	}

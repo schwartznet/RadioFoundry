@@ -178,6 +178,9 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Talk target picker | `picker` | long CONTEXT on a DMR channel (else "Talk target: DMR channels only"), TALK_TARGET (a side key set to it), Quick 8. Its last rows: "Type a number..." (Find) and "Select contact..." (Contacts, whose keys are the picker's) |
 | Diagnostics | `diag` | Tools 7, Settings > Advanced |
 | Share | `zone_share` | without `CONFIG_ZONE_EDIT`: CONTEXT in a zone's channels (`zone`): Share zone to..., Share channel to... ([zone-share.md](zone-share.md) 7). With the zone editor these are rows of Zone options and Channel actions (2.2) |
+| Send to the net | `net-zone-to` | Share zone to... on a radio in a net (CONFIG_OTAR, [otar.md](otar.md) 47.1), and Net > Send a zone after its zone: 1 Every member, 2 One member, 3 Any radio (clear), which goes on to Share To in its place. The title names the zone |
+| Roster (one member) | `net-zone-pick` | One member in Send to the net: the roster; OK sends to that radio (this radio and a revoked one: "Not for this radio") |
+| Send a zone | `net-zone-zones` | Net > Send a zone, and a member's Send a zone (net control): the zones; OK goes on to Send to the net, or from a member sends to it at once |
 | Share To | `zone_share_to` | a pick in Share, Channel actions, Zone options or the channel editor: the contacts, T9 filtered. Digits that make an ID add "Private ID 9991234" and "TG 9991234" after the contacts ("Not saved"), so a station that isn't a contact can be sent to. OK sends and returns to the zone's list (to the channel editor from there) |
 | Zone Share Received | `zone_offer` | CONTEXT on the offer's banner, or Tools > Zones/Chs Received while one waits; titled Channel Share Received (shorter where it doesn't fit) for one channel: the offer's text, then Import, Preview, Reject ([zone-share.md](zone-share.md) 5.2) |
 | Offer preview | `zone_offer_preview` | Preview in Zone Share Received: the offered channels, "Not in band" dimmed |
@@ -316,7 +319,7 @@ they show the change within a fraction of a second.
 | | 6 Remove from zone (5 without zone sharing) | takes it out of this zone at once, "Removed from <zone>". The channel stays in Channels and any other zone |
 | Zone options | 1 Rename | text entry on the zone's name (2.1); OK writes it, an empty name is refused |
 | | 2 Copy as new zone | a new zone with the same channels, named with " 2" appended, then back to Zones |
-| | 3 Share zone to... | with `CONFIG_ZONE_SHARE`: Share To (`zone_share_to`) for the whole zone (zone-share.md 7) |
+| | 3 Share zone to... | with `CONFIG_ZONE_SHARE`: Share To (`zone_share_to`) for the whole zone (zone-share.md 7); on a radio in a net, Send to the net first (`net-zone-to`, [otar.md](otar.md) 47.1) |
 | | 4 Delete zone (3 without zone sharing) | asks first (`zonedel`): "Delete <name>? Channels stay." with "No, keep it" focused (P7). Yes deletes it and returns to Zones |
 
 - Channel actions and Edit channel replace their menu on the stack, so the deepest path (Home, Hub, Zones, the zone,
@@ -437,8 +440,9 @@ reused, so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported until a 
 
 ### 2.6 Questions on the Net screens
 
-Tools > Keys > Net (`net`), a member's actions (`net-member`) and OTAR (`net-keys`) are numbered menus
-(`CONFIG_OTAR`, [otar.md](otar.md) 12), so a digit picks a row at once. A row that changes the net or a key asks
+Tools > Net (`net`) and its Rekey (`net-rekey`), Send (`net-send`) and Policy (`net-policy`), a member's page
+(`net-member`) and This radio (`net-keys`) are numbered menus (`CONFIG_OTAR`, [otar.md](otar.md) 12, 58), so a digit
+picks a row at once. A row that changes the net or a key asks
 first, on the screen that asked: the body gives the question in place of its other lines, the hint row says how to
 answer, and the rows stay where they were. These screens are often the deepest frame of the stack (2), so the question
 is not a screen of its own as Delete Zone's is.
@@ -455,22 +459,28 @@ Privacy > Zeroize all ("Hold OK zeroizes  Others cancel"; the emergency wipe's o
 stays a press) and Key PIN > Turn off. Factory reset asks for the key PIN first when one is set
 ([key-pin.md](key-pin.md) 5). Move net is a press: it is put right by moving back.
 
-Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Accept and Refuse
-the take over, and after them Move changeover and Cancel rekey while a new key goes out (until 2026-11-29 these
-two sat in the middle of the list, and every row after them moved by two when a run started or ended). A member
+Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Agree and Refuse
+(the two-person rule, otar.md 51); on Rekey, Move changeover and Cancel rekey while a new key goes out (until
+2026-11-29 these two sat in the middle of the Net list, and every row after them moved by two when a run started or
+ended). A take over to answer is not a row: it is a screen of its own (`net-takeover`) over whatever is open when it
+comes, OK held accepts, Back refuses, and keys in its first second do nothing (otar.md 58.1). A member
 question (Remove, Wipe, a rank) is answered for the member it named: its DMR ID is kept when the question opens, and
 a member list rewritten meanwhile gets "The member list changed: ask again".
 
 Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
-first row of Net is its last row: Leave the net, or Refuse the take over while one waits, or Cancel rekey while a
-new key goes out. Each asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
+first row of Net is its last row: Positions on a net control, Net log on a member, or Refuse while another net
+control asks; Leave the net is a few rows up. Each that changes anything asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
 net: a second OK no longer does; until 2026-11-29 Refuse the take over acted on the first OK). A long press of OK from
 the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Move changeover, Cancel rekey, Net channel, Rekey every, Move net, Refuse the take over | Leave the net, Change over now, Take over, Accept the take over | Roster, Add to roster, Rekey, Changeover, Rekey status, Send roster, Roll call, Send the time, Request rekey, and the radio's own switches Remote zeroize, Remote locate, Remote silence |
-| A member | Rank | Revoke, Zeroize, Sanitize, Silent revoke | Key inventory, Locate, Radio silence |
+| Net | Move net, Refuse (51) | Leave the net, Take over, Agree (51) | Roster, Roll call, Rekey, Send, Policy, This radio, Request rekey, Send a zone, Net log, Positions |
+| Rekey | Move changeover, Cancel rekey | Change over now | Rekey now, Rekey status |
+| Send | | | Send roster, Send the time, Send a zone |
+| Policy (after the net PIN, otar.md 58.3) | Net channel, Rekey every, Changeover | Sanitize the net (the PIN again first) | Remote zeroize, Remote silence, Remote locate, Send GPS time (each flips), Change PIN (the old PIN, then the new one twice) |
+| Take over (`net-takeover`) | | Accept | Back refuses |
+| A member | Role, Key expiry | Remove from roster, Zeroize, Sanitize, Silent revoke, Approve keys, Stun, Listen | Name, Key inventory, Locate, Silence, Send a zone, Get status |
 | OTAR | Change over now, Drop the next key, Turn off OTAR | | Turn on OTAR, Next key, Changeover, Set the clock |
 
 OTAR > Change over now asks for this radio alone ("Change this radio over to key 77?"); Net > Change over now

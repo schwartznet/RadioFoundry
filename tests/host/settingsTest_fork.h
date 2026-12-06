@@ -75,7 +75,8 @@ static void test_settings_owner(void)
 	CHECK(memcmp(&s, &old, sizeof(s)) == 0);
 	settings_poll(0);
 	settings_get_stats(&st);
-	CHECK(st.saves == 1 && st.seq == 9u + 2u * SETTINGS_PAGES && st.slot == 2u * SETTINGS_PAGES - 1u);
+	CHECK(st.saves == 1 && st.seq == 9u + SETTINGS_PAGES + SETTINGS_SAVE_RECS &&
+	      st.slot == SETTINGS_PAGES + SETTINGS_SAVE_RECS - 1u);
 	CHECK((slot_field(0, st.slot) & 0x0FFFu) == SETTINGS_LAYOUT_TAGGED && SETTINGS_LAYOUT_TAGGED != SETTINGS_LAYOUT);
 	uint32_t u0 = sim_flash_units();
 	settings_poll(100);	// once
@@ -92,7 +93,7 @@ static void test_settings_owner(void)
 	// comes back to its own set, the other firmware's records stay as they are, and the next save goes past them
 	memset(&other, 0x5A, sizeof(other));
 	other.squelch = 9;
-	put_set(0, 2u * SETTINGS_PAGES, 100, SETTINGS_LAYOUT, &other, 528);
+	put_set(0, SETTINGS_PAGES + SETTINGS_SAVE_RECS, 100, SETTINGS_LAYOUT, &other, 528);
 	uint8_t *snap = malloc(FLASH_SIZE);
 	memcpy(snap, sim_flash_data, FLASH_SIZE);
 	u0 = sim_flash_units();
@@ -107,8 +108,9 @@ static void test_settings_owner(void)
 	settings_end(1);
 	CHECK(settings_flush());
 	settings_get_stats(&st);
-	CHECK(st.seq == 102u + SETTINGS_PAGES && st.sector == 0 && st.slot == 4u * SETTINGS_PAGES - 1u);
-	CHECK(memcmp(snap + map.settings_addr, sim_flash_data + map.settings_addr, 3u * SETTINGS_PAGES * 256u) == 0);
+	CHECK(st.seq == 102u + SETTINGS_SAVE_RECS && st.sector == 0 &&
+	      st.slot == 2u * SETTINGS_PAGES + 2u * SETTINGS_SAVE_RECS - 1u);
+	CHECK(memcmp(snap + map.settings_addr, sim_flash_data + map.settings_addr, (2u * SETTINGS_PAGES + SETTINGS_SAVE_RECS) * 256u) == 0);
 	boot();
 	settings_read(&s);
 	CHECK(s.squelch == 5 && s.vfo2_rx_hz == 433500000u && s.kp_salt == 0x11223344u);
@@ -233,11 +235,11 @@ static void test_settings_stale(void)
 	settings_get_stats(&st);
 	CHECK(st.load == SETTINGS_LOADED && !st.stale && !st.dirty && memcmp(&s, &mine, sizeof(s)) == 0);
 	// ... and newer: the other firmware ran and saved since. The set is kept, its net is not
-	put_set(0, 2u * SETTINGS_PAGES, 100, SETTINGS_LAYOUT, &other, 528);
+	put_set(0, SETTINGS_PAGES + SETTINGS_SAVE_RECS, 100, SETTINGS_LAYOUT, &other, 528);
 	boot();
 	settings_read(&s);
 	settings_get_stats(&st);
-	CHECK(st.load == SETTINGS_LOADED && st.stale && st.seq == 9u + SETTINGS_PAGES && s.squelch == 4);
+	CHECK(st.load == SETTINGS_LOADED && st.stale && st.seq == 9u + SETTINGS_SAVE_RECS && s.squelch == 4);
 #if CONFIG_OTAR
 	static const uint8_t zero[32];
 	// Out of the net, the key pair gone; its copies in the ring's older records are owed a scrub (the engine's)
@@ -262,7 +264,7 @@ static void test_settings_stale(void)
 	mine.power_levels = board.power_count;
 	mine.squelch = 6;
 	put_set(0, 0, 10, SETTINGS_LAYOUT_TAGGED, &mine, sizeof(mine));
-	put_set(0, SETTINGS_PAGES, 100, SETTINGS_LAYOUT, &other, 528);
+	put_set(0, SETTINGS_SAVE_RECS, 100, SETTINGS_LAYOUT, &other, 528);
 	boot();
 	uint32_t u0 = sim_flash_units();
 	settings_poll(SETTINGS_SAVE_DELAY_MS);
@@ -334,7 +336,7 @@ static void scrub_cut_run(const hal_flash_map_t *m, unsigned saves, bool ring)
 	settings_end(9999);
 	CHECK(scrub(ring));
 	uint32_t total = sim_flash_units() - u0;
-	CHECK(!secret_found() && ring_records(m) == SETTINGS_PAGES);
+	CHECK(!secret_found() && ring_records(m) == SETTINGS_SAVE_RECS);
 	settings_get_stats(&st);
 	CHECK(!st.dirty);
 	boot();
@@ -384,7 +386,7 @@ static void scrub_cut_run(const hal_flash_map_t *m, unsigned saves, bool ring)
 		settings_begin()->privacy_key[0] = 0;
 		settings_end(20000);
 		CHECK(scrub(ring));
-		CHECK(!secret_found() && ring_records(m) == SETTINGS_PAGES);
+		CHECK(!secret_found() && ring_records(m) == SETTINGS_SAVE_RECS);
 		settings_begin()->otar_wipe_pend = 0;
 		settings_end(20001);
 		CHECK(settings_flush());
@@ -472,7 +474,7 @@ static void test_scrub_ring(void)
 
 	// 3. Free: the ring holds the live settings alone; the journal, the staging area and everything else as they were
 	CHECK(!storage_write_pending() && settings_scrub_ring() == SETTINGS_SCRUB_DONE);
-	CHECK(ring_records(&map_staging) == SETTINGS_PAGES);
+	CHECK(ring_records(&map_staging) == SETTINGS_SAVE_RECS);
 	CHECK(memcmp(snap + jr, sim_flash_data + jr, 2u * STORAGE_SECTOR) == 0);
 	CHECK(memcmp(snap + sg, sim_flash_data + sg, map_staging.staging_size) == 0);
 	CHECK(memcmp(snap, sim_flash_data, map_staging.settings_addr) == 0);

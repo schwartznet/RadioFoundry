@@ -316,8 +316,8 @@
 	  1, false },
 	{ "O a press of OK doesn't leave the net", NET_JOINED, "5 ok",
 	  "toast=Hold_OK_yes screen=net shows=Leave_the_net? hides=Not_in_a_net", 2, false },
-	{ "O up, OK, OK doesn't leave the net", NET_JOINED " up", "up ok ok ok",
-	  "toast=Hold_OK_yes screen=net shows=Leave_the_net? hides=Not_in_a_net", 4, false },
+	{ "O up, OK, OK doesn't leave the net", NET_JOINED " up", "up up up ok ok ok",
+	  "toast=Hold_OK_yes screen=net shows=Leave_the_net? hides=Not_in_a_net", 6, false },
 	{ "O a digit doesn't leave the net", NET_JOINED, "5 5 1", "toast=none shows=Leave_the_net? hides=Not_in_a_net", 3,
 	  false },
 	{ "O a member leaves the net", NET_JOINED, "5 long:ok", "toast=Left_the_net shows=Not_in_a_net", 2, false },
@@ -470,9 +470,9 @@
 	  "screen=net-members shows=4675810", 0, false },
 	{ "O add a member: Back takes a digit, then leaves the entry", NET_STARTED " 1 ok 4 6", "back back back",
 	  "screen=net-members hides=Member's_DMR_ID", 3, false },
-	{ "O leave the net", NET_STARTED, "up ok long:ok", "toast=Left_the_net shows=Not_in_a_net", 3, false },
-	{ "O up, OK, OK doesn't leave the net control's net", NET_STARTED, "up ok ok ok",
-	  "toast=Hold_OK_yes shows=Leave_the_net? hides=Not_in_a_net", 4, false },
+	{ "O leave the net", NET_STARTED, "up up up ok long:ok", "toast=Left_the_net shows=Not_in_a_net", 5, false },
+	{ "O up, OK, OK doesn't leave the net control's net", NET_STARTED, "up up up ok ok ok",
+	  "toast=Hold_OK_yes shows=Leave_the_net? hides=Not_in_a_net", 6, false },
 	// The rest of otar.md 9 and 7.4: the rekey schedule, TIME, INVENTORY
 	// Rekey every asks first, with the choice OK sets: Up or Down steps it (each press of the row used to set the next
 	// choice, so a stray digit changed the schedule). In Policy, after the PIN
@@ -592,6 +592,29 @@
 	{ "O roll call during a rekey", NET_ADDED " 3 1 back back", "2", "screen=net-rollcall shows=4675810", 1, false },
 	// A member's page (otar.md 58.1, 29): Roster > the member (row 3: Add to roster, this radio, then it)
 #define NET_MEM		NET_ADDED " 1 down down ok"
+// The member page's rows (otar.md 58.1): with key expiry (46) its two rows follow Role and the rest move down two;
+// past row 9 a row has no digit (row 10 is 0), so the last rows are reached by Up from the first
+#if CONFIG_OTAR_EXPIRY
+#define NM_LOC_D	"5"
+#define NM_SIL_D	"6"
+#define NM_ZZ_D		"7"
+#define NM_REM_D	"8"
+#define NM_INV_D	"9"
+#define NM_SAN_D	"0"
+#define NM_SREV_D	"up up up up up ok"
+#define NM_STUN_D	"up up up up ok"
+#define NM_DOWN_LOC	"down down down down"	// from Name to Locate
+#else
+#define NM_LOC_D	"3"
+#define NM_SIL_D	"4"
+#define NM_ZZ_D		"5"
+#define NM_REM_D	"6"
+#define NM_INV_D	"7"
+#define NM_SAN_D	"8"
+#define NM_SREV_D	"9"
+#define NM_STUN_D	"0"
+#define NM_DOWN_LOC	"down down"
+#endif
 	{ "O a member's page", NET_ADDED " 1", "down down ok", "screen=net-member shows=Name shows=Role shows=member", 3,
 	  false },
 	// Role asks first, with the rank OK sends: Up or Down steps it (each press of the row used to send the next rank)
@@ -612,14 +635,14 @@
 	// The senior net control alone names, from the roster, Rekey status or Roll call
 	{ "O a member's first row is Name", NET_ADDED " 1 down down", "ok",
 	  "screen=net-member shows=Name shows=4675810 shows=Role", 1, false },
-	// ... seen with the answers above the rows (its key, silence, location): a last row went below the DM-32's screen
-	{ "O name stays on screen under the answers", NET_MEM " 7 4 3 loc:pos back back", "ok",
+	// ... seen with the answers above the rows (its key, silence, location): a last row went below a radio's screen on the bench
+	{ "O name stays on screen under the answers", NET_MEM " " NM_INV_D " " NM_SIL_D " " NM_LOC_D " loc:pos back back", "ok",
 	  "screen=net-member shows=Silence:_On shows=Name", 1, false },
 	{ "O name is the text screen", NET_MEM, "1", "screen=text", 1, false },
 	{ "O a member named", NET_MEM, "1 2 3 4 ok", "screen=net-member toast=Name_sent_to_the_net shows=ADG", 5, false },
 	{ "O a space typed last isn't kept", NET_MEM, "1 2 3 0 ok", "screen=net-member toast=Name_sent_to_the_net shows=AD",
 	  5, false },
-	{ "O the location screen names it", NET_MEM " 1 2 3 4 ok", "3", "screen=net-location shows=ADG hides=4675810", 1,
+	{ "O the location screen names it", NET_MEM " 1 2 3 4 ok", NM_LOC_D, "screen=net-location shows=ADG hides=4675810", 1,
 	  false },
 	{ "O punctuation isn't a name", NET_MEM, "1 2 1 ok",
 	  "screen=net-member toast=Letters,_digits,_space_only shows=4675810", 4, false },
@@ -638,67 +661,140 @@
 	  "screen=net-rollcall shows=ADG hides=4675810", 7, false },
 	// Remove from roster (a revoke), Zeroize, Sanitize and Silent revoke: a held OK says yes (ui.md 2.6). A revoked radio
 	// is sent no wipe, so Remove's question says to zeroize a lost radio first
-	{ "O remove asks first", NET_MEM, "6", "toast=none shows=Revoke_for_good? hides=revoked", 1, false },
-	{ "O remove says to zeroize a lost radio first", NET_MEM, "6", "shows=zeroize_first", 1, false },
-	{ "O a press of OK doesn't remove", NET_MEM, "6 ok ok", "toast=Hold_OK_yes shows=Revoke_for_good? hides=revoked", 3,
+	{ "O remove asks first", NET_MEM, NM_REM_D, "toast=none shows=Revoke_for_good? hides=revoked", 1, false },
+	{ "O remove says to zeroize a lost radio first", NET_MEM, NM_REM_D, "shows=zeroize_first", 1, false },
+	{ "O a press of OK doesn't remove", NET_MEM, NM_REM_D " ok ok", "toast=Hold_OK_yes shows=Revoke_for_good? hides=revoked", 3,
 	  false },
-	{ "O a member removed", NET_MEM, "6 long:ok", "toast=Revoked:_rekey shows=revoked", 2, false },
+	{ "O a member removed", NET_MEM, NM_REM_D " long:ok", "toast=Revoked:_rekey shows=revoked", 2, false },
 	// ... and its screen says it stays out until it joins again, also once the toast has gone
-	{ "O a removed member must join again", NET_MEM " 6 long:ok", "wait:6000", "toast=none shows=Must_join_again", 0,
+	{ "O a removed member must join again", NET_MEM " " NM_REM_D " long:ok", "wait:6000", "toast=none shows=Must_join_again", 0,
 	  false },
 	{ "O a member not removed: no such line", NET_ADDED " 1 down down", "ok", "hides=Must_join", 1, false },
-	{ "O a member removed during a rekey", NET_ADDED " 3 1 back back 1 down down ok", "6 long:ok",
+	{ "O a member removed during a rekey", NET_ADDED " 3 1 back back 1 down down ok", NM_REM_D " long:ok",
 	  "toast=Revoked:_cancel_the_rekey shows=revoked", 2, false },
-	{ "O back keeps the member", NET_MEM, "6 back", "toast=none hides=Revoke_for hides=revoked", 2, false },
-	{ "O zeroize asks first", NET_MEM, "5", "toast=none shows=Zeroize_its_keys? hides=Zeroize:", 1, false },
-	{ "O a digit never says yes to a zeroize", NET_MEM, "5 5", "toast=none shows=Zeroize_its_keys? hides=Zeroize:", 2,
+	{ "O back keeps the member", NET_MEM, NM_REM_D " back", "toast=none hides=Revoke_for hides=revoked", 2, false },
+	{ "O zeroize asks first", NET_MEM, NM_ZZ_D, "toast=none shows=Zeroize_its_keys? hides=Zeroize:", 1, false },
+	{ "O a digit never says yes to a zeroize", NET_MEM, NM_ZZ_D " " NM_ZZ_D, "toast=none shows=Zeroize_its_keys? hides=Zeroize:", 2,
 	  false },
-	{ "O a press of OK doesn't send a zeroize", NET_MEM, "5 ok ok",
+	{ "O a press of OK doesn't send a zeroize", NET_MEM, NM_ZZ_D " ok ok",
 	  "toast=Hold_OK_yes shows=Zeroize_its_keys? hides=Zeroize:", 3, false },
-	{ "O a zeroize sent", NET_MEM, "5 long:ok", "toast=Zeroize_sent", 2, false },
-	{ "O back sends no zeroize", NET_MEM, "5 back", "toast=none hides=Zeroize_its_keys? hides=Zeroize:", 2, false },
+	{ "O a zeroize sent", NET_MEM, NM_ZZ_D " long:ok", "toast=Zeroize_sent", 2, false },
+	{ "O back sends no zeroize", NET_MEM, NM_ZZ_D " back", "toast=none hides=Zeroize_its_keys? hides=Zeroize:", 2, false },
 	// Its own page: Name alone, on the senior net control (otar.md 45); nothing on a backup's
 	{ "O this radio's own page has Name alone", NET_ADDED " 1 down", "ok",
 	  "screen=net-member shows=Name hides=Remove hides=Role", 1, false },
 	{ "O a backup net control's own page has no actions", NET_NC2 " 1 down down", "ok",
 	  "screen=net-member shows=Nothing_to_do", 1, false },
 	{ "O remote zeroize on", NET_JOINED " 3", "", "screen=net-policy shows=Remote_zeroize shows=On", 0, false },
-	{ "O ask a member's keys", NET_MEM, "7", "shows=Key_inventory shows=Its_key:_keyset_1_OK", 1, false },
+	{ "O ask a member's keys", NET_MEM, NM_INV_D, "shows=Key_inventory shows=Its_key:_keyset_1_OK", 1, false },
 	// Locate (otar.md 7.7): asking, then the member's answer below the other lines; the sim's member is 1.2 km
 	// north-east, its fix 40 s old
-	{ "O locate is a member's row 3", NET_MEM, "down down", "screen=net-member shows=Locate", 2, false },
+	{ "O locate is a member's row after Role", NET_MEM, NM_DOWN_LOC, "screen=net-member shows=Locate", 4, false },
 	// Everything the net does to one radio (otar.md 7.10-7.12, 29): Sanitize, Silence, Silent revoke
-	{ "O a member's last row is Silent revoke", NET_MEM, "up", "screen=net-member shows=Sanitize shows=Silent_revoke", 1,
-	  false },
-	{ "O sanitize asks first", NET_MEM, "8", "toast=none shows=Sanitize_it? hides=Sanitize:", 1, false },
-	{ "O a press of OK doesn't sanitize the radio", NET_MEM, "8 ok ok", "toast=Hold_OK_yes shows=Sanitize_it? hides=Sanitize:",
+	{ "O a member's last row is Get status", NET_MEM, "up", "screen=net-member shows=Get_status", 1, false },
+	{ "O sanitize asks first", NET_MEM, NM_SAN_D, "toast=none shows=Sanitize_it? hides=Sanitize:", 1, false },
+	{ "O a press of OK doesn't sanitize the radio", NET_MEM, NM_SAN_D " ok ok", "toast=Hold_OK_yes shows=Sanitize_it? hides=Sanitize:",
 	  3, false },
-	{ "O a sanitize sent", NET_MEM, "8 long:ok", "toast=Sanitize_sent shows=Sanitized", 2, false },
-	{ "O back keeps the radio", NET_MEM, "8 back", "toast=none hides=Sanitize_it? hides=Sanitize:", 2, false },
-	{ "O a member's radio silence on", NET_MEM, "4", "toast=Silence_on_sent shows=Silence:_On", 1, false },
-	{ "O ... and off again", NET_MEM " 4", "4", "toast=Silence_off_sent shows=Silence:_Off", 1, false },
-	{ "O silent revoke asks first", NET_MEM, "9", "toast=none shows=Silent_revoke_for hides=revoked", 1, false },
-	{ "O a press of OK doesn't revoke in silence", NET_MEM, "9 ok ok",
-	  "toast=Hold_OK_yes shows=Silent_revoke_for hides=revoked", 3, false },
-	{ "O a member revoked in silence", NET_MEM, "9 long:ok", "toast=Revoking_it_silently shows=Revoked_silently", 2,
+	{ "O a sanitize sent", NET_MEM, NM_SAN_D " long:ok", "toast=Sanitize_sent shows=Sanitized", 2, false },
+	{ "O back keeps the radio", NET_MEM, NM_SAN_D " back", "toast=none hides=Sanitize_it? hides=Sanitize:", 2, false },
+	{ "O a member's radio silence on", NET_MEM, NM_SIL_D, "toast=Silence_on_sent shows=Silence:_On", 1, false },
+	{ "O ... and off again", NET_MEM " " NM_SIL_D, NM_SIL_D, "toast=Silence_off_sent shows=Silence:_Off", 1, false },
+	{ "O silent revoke asks first", NET_MEM, NM_SREV_D, "toast=none shows=Silent_revoke_for hides=revoked", 6, false },
+	{ "O a press of OK doesn't revoke in silence", NET_MEM, NM_SREV_D " ok ok",
+	  "toast=Hold_OK_yes shows=Silent_revoke_for hides=revoked", 8, false },
+	{ "O a member revoked in silence", NET_MEM, NM_SREV_D " long:ok", "toast=Revoking_it_silently shows=Revoked_silently", 7,
 	  false },
-	{ "O back keeps the member from a silent revoke", NET_MEM, "9 back",
-	  "toast=none hides=Silent_revoke_for hides=revoked", 2, false },
+	{ "O back keeps the member from a silent revoke", NET_MEM, NM_SREV_D " back",
+	  "toast=none hides=Silent_revoke_for hides=revoked", 7, false },
+	// Key expiry (otar.md 46): rows 3 and 4, after Role (58.1). The limit asks first, as Rank: Up and Down step it; a
+	// held member says so on the roster, its page and Rekey status, and a held OK approves it
+#if CONFIG_OTAR_EXPIRY
+	{ "O key expiry asks first", NET_MEM, "3", "toast=none screen=net-member shows=Key_expiry:_2_h?", 1, false },
+	{ "O key expiry stepped before OK", NET_MEM, "3 up up", "toast=none shows=Key_expiry:_6_h?", 3, false },
+	{ "O key expiry stepped down to off", NET_MEM, "3 down", "shows=Key_expiry:_Off?", 2, false },
+	{ "O key expiry set", NET_MEM, "3 up up ok", "toast=Key_expiry_sent_to_the_net hides=Key_expiry:_", 4, false },
+	{ "O the limit is the row's value", NET_MEM " 3 up up ok", "wait:6000", "toast=none shows=Key_expiry shows=6_h", 0,
+	  false },
+	{ "O back keeps the limit", NET_MEM, "3 back", "toast=none hides=Key_expiry:_", 2, false },
+	{ "O a held member on the roster", NET_ADDED " netxpheld 1", "", "screen=net-members shows=4675810_held", 0, false },
+	{ "O a held member's page", NET_ADDED " netxpheld 1 down down ok", "", "screen=net-member shows=Held:_needs_approval",
+	  0, false },
+	{ "O approve is a held member's row 4", NET_ADDED " netxpheld 1 down down ok", "down down down",
+	  "shows=Approve_keys shows=needed", 3, false },
+	{ "O approve asks first", NET_ADDED " netxpheld 1 down down ok", "4", "toast=none shows=Approve?", 1, false },
+	{ "O a press of OK doesn't approve", NET_ADDED " netxpheld 1 down down ok", "4 ok", "toast=Hold_OK_yes shows=Approve?",
+	  2, false },
+	{ "O a held member approved", NET_ADDED " netxpheld 1 down down ok", "4 long:ok",
+	  "toast=Approved:_sending_the_key hides=Held: shows=Approved,_sending_key", 2, false },
+	{ "O approve on a member not held", NET_MEM, "4", "toast=Not_held", 1, false },
+	{ "O rekey status shows a held member", NET_ADDED " netxpheld", "3 1",
+	  "screen=net-status shows=4675810 shows=held:_approve", 2, false },
+	{ "O rekey status counts the held", NET_ADDED " netxpheld", "3 2",
+	  "screen=net-status shows=No_rekey_in_progress shows=1_held_for_approval", 2, false },
+	{ "O a member's keys expired", NET_JOINED, "netexpired", "shows=Net_keys_expired shows=Ask_your_NC", 0, false },
+#endif
+	// Stun (otar.md 52): asks first, a held OK sends it; Down turns it to revive
+	{ "O stun asks first", NET_MEM, NM_STUN_D, "toast=none shows=Stun_it?", 5, false },
+	{ "O stun sent", NET_MEM, NM_STUN_D " long:ok", "toast=Stun_sent", 6, false },
+	{ "O stun turns to revive with Down", NET_MEM, NM_STUN_D " down", "toast=none shows=Revive_it?", 6, false },
+	{ "O revive sent", NET_MEM, NM_STUN_D " down long:ok", "toast=Revive_sent", 7, false },
+	// Listen (otar.md 55): the third row from the end; 30 s first, Up 60, held OK sends
+	{ "O listen asks first", NET_MEM, "up up up ok", "toast=none shows=Listen_30_s?", 4, false },
+	{ "O listen 60 s sent", NET_MEM, "up up up ok up long:ok", "toast=Asking_it_to_transmit", 6, false },
+	// Send a zone (otar.md 47.1): the row before Get status, the zone, then to that member alone
+	{ "O a net control sends a zone to one member", NET_MEM, "up up ok ok",
+	  "toast=Sending_to_the_member screen=net-member", 4, false },
+	// Get status (otar.md 57): the member's last row, one Up from the first; asking, then the answer on its own screen
+	{ "O get status asks", NET_MEM, "up ok", "screen=net-mstat shows=asking", 2, false },
+	{ "O a member's status", NET_MEM " up ok", "gs:got", "screen=net-mstat shows=answered shows=78%_8.04_V", 0, false },
+	{ "O status: last PTT", NET_MEM " up ok gs:got", "down down down", "shows=Last_PTT shows=5m_ago", 3, false },
+	{ "O status: build", NET_MEM " up ok gs:got", "up", "shows=Build shows=2eb59142", 1, false },
+	{ "O status: allow wiping", NET_MEM " up ok gs:got", "up up", "shows=Allow_wiping shows=On", 2, false },
+	{ "O status: the key", NET_MEM " up ok gs:got", "down down down down down down down", "shows=41_/_117", 7, false },
+	{ "O status: the next key", NET_MEM " up ok gs:got", "down down down down down down down down",
+	  "shows=Next_key shows=held", 8, false },
+	{ "O status: falling battery says no charger", NET_MEM " up ok gs:got", "down", "shows=Charging? shows=no hides=likely",
+	  1, false },
+	{ "O status: the battery's trend", NET_MEM " up ok gs:got", "down down", "shows=-20_mV", 2, false },
+	{ "O status: rising battery says charging likely", NET_MEM " up ok gs:charging", "down", "shows=likely", 1, false },
+	{ "O status: no answer", NET_MEM " up ok", "gs:none", "shows=no_answer hides=Battery", 0, false },
+	{ "O status: a second ask while asking", NET_MEM " up ok", "ok", "toast=Still_asking", 1, false },
+	{ "O status: OK asks again", NET_MEM " up ok gs:got", "ok", "shows=asking", 1, false },
+	{ "O status: back to its row", NET_MEM " up ok gs:got", "back", "screen=net-member shows=Get_status shows=78%", 1,
+	  false },
+	// Zones over the air (otar.md 47.1): Send a zone, row 6 on a member, Send's row 3 on a net control; the zone, then
+	// to whom; a member's goes under the net's key at once, a net control's is a run its screens follow
+	{ "O send a zone lists the zones", NET_JOINED, "6", "screen=net-zone-zones shows=Send_a_zone", 1, false },
+	{ "O ... then to whom", NET_JOINED " 6", "ok", "screen=net-zone-to shows=Every_member shows=One_member", 1, false },
+	{ "O a member sends a zone to the net", NET_JOINED " 6 ok", "1", "toast=Sent_to_the_net,_encrypted screen=net", 1,
+	  false },
+	{ "O ... or to one member from the roster", NET_JOINED " 6 ok", "2", "screen=net-zone-pick", 1, false },
+	{ "O ... or in the clear to a contact", NET_JOINED " 6 ok", "3", "shows=Share_To", 1, false },
+	{ "O a net control sends a zone to every member", NET_STARTED " 4 3 ok", "1",
+	  "toast=Sending_to_every_member shows=Sending_zone_OPS:_1_of_3", 1, false },
+	// Net log (otar.md 50) and Positions (53), moved from Tools > Keys (58.1): a net control's rows 10 and 11 (Up from the
+	// first row reaches them), a member's row 7, row 4 in no net. New key pair (56): This radio's row 3 on a member
+	{ "O net log is Up twice on a net control", NET_STARTED, "up up ok", "screen=net-log", 3, false },
+	{ "O positions are the net control's last row", NET_STARTED, "up ok", "screen=net-positions", 2, false },
+	{ "O a member's net log is row 7", NET_JOINED, "7", "screen=net-log", 1, false },
+	{ "O the net log in no net is row 4", NET_OPEN, "4", "screen=net-log", 1, false },
+	{ "O a member's new key pair is This radio's row 3", "aeschan " NET_JOINED " 4 ok", "3",
+	  "screen=net-keys toast=Telling_net_control", 1, false },
 	// In a net the net decides (otar.md 40, 58.2): a member's three rows show the net's rules and say why
 	{ "O remote silence is the net's", NET_JOINED " 3", "4", "screen=net-policy shows=Remote_silence toast=Set_by_the_net",
 	  1, false },
-	{ "O get a member's location", NET_MEM, "3", "toast=none screen=net-location shows=4675810 shows=Location:_asking", 1,
+	{ "O get a member's location", NET_MEM, NM_LOC_D, "toast=none screen=net-location shows=4675810 shows=Location:_asking", 1,
 	  false },
-	{ "O a member's location", NET_MEM " 3", "loc:pos",
+	{ "O a member's location", NET_MEM " " NM_LOC_D, "loc:pos",
 	  "screen=net-location shows=Location:_-33.86885, shows=-151.20930 shows=1.2_km_NE_-_40s_ago hides=asking", 0,
 	  false },
-	{ "O the age goes on", NET_MEM " 3 loc:pos", "wait:60000", "shows=1.2_km_NE_-_1m_ago", 0, false },
-	{ "O a member's location under its keys", NET_MEM " 7 3 loc:pos", "back",
+	{ "O the age goes on", NET_MEM " " NM_LOC_D " loc:pos", "wait:60000", "shows=1.2_km_NE_-_1m_ago", 0, false },
+	{ "O a member's location under its keys", NET_MEM " " NM_INV_D " " NM_LOC_D " loc:pos", "back",
 	  "screen=net-member shows=Its_key:_keyset_1_OK shows=Location:_-33.86885", 1, false },
-	{ "O a member without a fix", NET_MEM " 3", "loc:nofix", "shows=Location:_no_fix", 0, false },
-	{ "O a member that doesn't share it", NET_MEM " 3", "loc:refused", "shows=Location:_refused", 0, false },
-	{ "O a member that doesn't answer", NET_MEM " 3", "loc:none", "shows=Location:_no_answer", 0, false },
-	{ "O one location at a time", NET_MEM " 3 back", "3", "toast=Still_asking screen=net-location shows=Location:_asking",
+	{ "O a member without a fix", NET_MEM " " NM_LOC_D, "loc:nofix", "shows=Location:_no_fix", 0, false },
+	{ "O a member that doesn't share it", NET_MEM " " NM_LOC_D, "loc:refused", "shows=Location:_refused", 0, false },
+	{ "O a member that doesn't answer", NET_MEM " " NM_LOC_D, "loc:none", "shows=Location:_no_answer", 0, false },
+	{ "O one location at a time", NET_MEM " " NM_LOC_D " back", NM_LOC_D, "toast=Still_asking screen=net-location shows=Location:_asking",
 	  1, false },
 	{ "O remote locate stays on", NET_JOINED " 3", "5 5", "screen=net-policy shows=Remote_locate shows=On", 2, false },
 	{ "O remote locate is the net's", NET_JOINED " 3", "5", "screen=net-policy toast=Set_by_the_net", 1, false },
@@ -748,8 +844,9 @@
 	{ "O label: Roster, Roll call", NC_AT(""), "", "shows=Roster shows=Roll_call", 0, false },
 	{ "O label: Rekey, Send", NC_AT(" down down down"), "", "shows=Rekey shows=Send", 0, false },
 	{ "O label: Move net, Policy", NC_AT(" down down down down down"), "", "shows=Move_net shows=Policy", 0, false },
-	{ "O label: This radio, Take over", NC_AT(" up up"), "", "shows=This_radio shows=Take_over", 0, false },
-	{ "O label: Leave the net", NC_AT(" up"), "", "shows=Leave_the_net", 0, false },
+	{ "O label: This radio, Take over", NC_AT(" up up up up up"), "", "shows=This_radio shows=Take_over", 0, false },
+	{ "O label: Leave the net", NC_AT(" up up up"), "", "shows=Leave_the_net", 0, false },
+	{ "O label: Net log, Positions", NC_AT(" up"), "", "shows=Net_log shows=Positions", 0, false },
 	{ "O label: Rekey now, Rekey status", NC_AT(" 3"), "", "shows=Rekey_now shows=Rekey_status", 0, false },
 	{ "O label: Change over now (Rekey)", NC_AT(" 3 down down"), "", "shows=Change_over_now", 0, false },
 	{ "O label: Move changeover, Cancel rekey", "utc:2611231405 " RK_OUT, "up",
@@ -771,14 +868,14 @@
 	{ "O label: a member's Remote silence", NET_JOINED " 3 down down down", "", "shows=Remote_silence", 0, false },
 	{ "O label: a member's Remote locate", NET_JOINED " 3 up", "", "shows=Remote_locate", 0, false },
 	{ "O label: Name, Role", NET_MEM, "", "shows=Name shows=Role", 0, false },
-	{ "O label: Locate, Silence", NET_MEM " down down down", "", "shows=Locate shows=Silence", 0, false },
-	{ "O label: Zeroize", NET_MEM " down down down down", "", "shows=Zeroize", 0, false },
-	{ "O label: Remove from roster", NET_MEM " down down down down down", "", "shows=Remove_from_roster", 0, false },
-	{ "O label: Key inventory", NET_MEM " down down down down down down", "", "shows=Key_inventory", 0, false },
-	{ "O label: Sanitize", NET_MEM " up up", "", "shows=Sanitize", 0, false },
-	{ "O label: Silence, On", NET_MEM " 4 up up up up up up", "", "shows=Silence shows=On", 0, false },
-	// The row's label whole on every display (its value "removed" left "Remove ...lently" on the DM-32UV: the body says it)
-	{ "O label: Silent revoke, removed", NET_MEM " 9 long:ok", "", "shows=Silent_revoke shows=Revoked_silently", 0,
+	{ "O label: Locate, Silence", NET_MEM " " NM_DOWN_LOC " down", "", "shows=Locate shows=Silence", 0, false },
+	{ "O label: Zeroize", NET_MEM " " NM_DOWN_LOC " down down", "", "shows=Zeroize", 0, false },
+	{ "O label: Remove from roster", NET_MEM " " NM_DOWN_LOC " down down down", "", "shows=Remove_from_roster", 0, false },
+	{ "O label: Key inventory", NET_MEM " " NM_DOWN_LOC " down down down down", "", "shows=Key_inventory", 0, false },
+	{ "O label: Sanitize", NET_MEM " up up up up up up", "", "shows=Sanitize", 0, false },
+	{ "O label: Silence, On", NET_MEM " " NM_SIL_D, "", "shows=Silence shows=On", 0, false },
+	// The row's label whole on every display (its value "removed" left "Remove ...lently" on a 160x128 display: the body says it)
+	{ "O label: Silent revoke, removed", NET_MEM " " NM_SREV_D " long:ok", "", "shows=Silent_revoke shows=Revoked_silently", 0,
 	  false },
 	{ "O label: Net PIN", NET_STARTED " 6 1", "", "shows=PIN shows=Type_the_net_PIN", 0, false },
 	{ "G a copy that fails says so", "gk:aes " KEYS_OPEN " 2 ok down ok", "gk:fail",
