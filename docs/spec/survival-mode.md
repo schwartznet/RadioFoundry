@@ -18,7 +18,7 @@ settings say.
 ## 2. What it leaves alone, and why
 
 - **Transmit power.** Range can matter more than battery in an emergency; the user's power stays the user's.
-- **Receiver battery saving (Settings > Power > Battery saver).** On the DM-32 the receiver sleeps only on FM
+- **Receiver battery saving (Settings > Power > Battery saver).** On a board whose receiver sleeps only on FM
   channels (`save_allowed`, radio_sm.c); a DMR net gains nothing from it, and its setting is stored in the radio
   core's settings, which a temporary change could get saved over.
 - **APRS beacons.** Left for later (6).

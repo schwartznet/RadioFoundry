@@ -2,8 +2,7 @@
 
 # Lone Worker and Survival Mode
 
-Two settings for working alone or far from a charger. Status: this fork's test build; checked on DM-32UV radios on the
-bench. The details are in the specs: [lone worker](../spec/lone-worker.md), [survival mode](../spec/survival-mode.md).
+Two settings for working alone or far from a charger. Status: this fork's test build; checked on radios on the bench. The details are in the specs: [lone worker](../spec/lone-worker.md), [survival mode](../spec/survival-mode.md).
 
 ## Lone worker
 
@@ -31,5 +30,5 @@ One setting that makes the battery last. It changes nothing you have set: everyt
   - **SAVE** shows on the status strip.
 - It leaves alone your transmit power, the emergency alarm, lone worker and the net's traffic: it never makes the
   radio less able to call for help.
-- On the DM-32UV, Settings > Power > Battery saver (the receiver sleeping) works on FM channels only, so survival mode
-  doesn't rely on it.
+- Settings > Power > Battery saver (the receiver sleeping) works on FM channels only on some radios
+  ([feature matrix](../feature-matrix.md)), so survival mode doesn't rely on it.
