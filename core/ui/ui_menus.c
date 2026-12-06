@@ -8519,7 +8519,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_NET_ZONE_ZONES] = &net_zone_zones_screen,
 #endif
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
-	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_MSTAT] = &net_mstat_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
+	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_MSTAT] = &net_mstat_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_FLEET] = &net_fleet_screen, [SCR_NET_GO] = &net_go_screen,
 	[SCR_NET_REKEY] = &net_rekey_screen, [SCR_NET_SEND] = &net_send_screen, [SCR_NET_POLICY] = &net_policy_screen,
 	[SCR_NET_PIN] = &net_pin_screen, [SCR_NET_TAKEOVER] = &net_takeover_screen,
 #endif

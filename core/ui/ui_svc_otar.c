@@ -103,6 +103,9 @@ static void gs_oos(bool skipped, uint32_t now);
 static void gs_send_failed(uint32_t now);
 static void gs_reset(void);
 static void gs_forget(uint32_t id);
+// Fleet status (otar.md 59, ui_svc_otar_fleet.c)
+static bool fl_step(const radio_view_t *v, uint32_t now);
+static void fl_free(void);
 
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid)
 {
@@ -3136,6 +3139,7 @@ void ui_svc_net_test_reset(void)
 	rk_free();
 	if (eng.rc != NULL)
 		vPortFree(eng.rc);
+	fl_free();
 	memset(&eng, 0, sizeof eng);
 	memset(&net, 0, sizeof net);
 	memset(&mn, 0, sizeof mn);
@@ -5251,6 +5255,7 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			if (eng.rc != NULL)
 				vPortFree(eng.rc);	// Check all members' answers go with the net
 			eng.rc = NULL;
+			fl_free();		// ... and Fleet status's
 		}
 	}
 	if (!in) {
@@ -5643,6 +5648,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		changed = true;
 	}
 	changed = gs_step(v, &n, now, mn_ok && eng.out_len == 0 && !eng.sending && air) || changed;	// Get status (57)
+	if (n.rank != 0)
+		changed = fl_step(v, now) || changed;	// Fleet status (59): through Get status's question
 	// CHANGEOVER copies, then this radio
 	if (eng.co_left > 0 && eng.out_len == 0 && !eng.sending && (int32_t)(now - eng.co_next) >= 0) {
 		queue_out(eng.co_tg, true, eng.co_msg, eng.co_len);
@@ -7018,5 +7025,6 @@ void ui_svc_net_inventory_view(uint32_t id, ui_inv_view_t *r)
 #include "ui_svc_otar_listen.c"	// remote listen (otar.md 55)
 #include "ui_svc_otar_kp.c"	// key pair rotation (otar.md 56)
 #include "ui_svc_otar_status.c"	// Get status (otar.md 57), the fork's
+#include "ui_svc_otar_fleet.c"	// Fleet status (otar.md 59)
 #undef UI_SVC_OTAR_PART
 #endif

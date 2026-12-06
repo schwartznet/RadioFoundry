@@ -465,6 +465,28 @@ typedef struct {
 } ui_rc_member_t;
 void ui_svc_net_rollcall_view(ui_rc_view_t *r);
 bool ui_svc_net_rollcall_member(uint16_t i, ui_rc_member_t *m);
+// Fleet status (otar.md 59): a net control asks every member but itself and the revoked for its status (Get status,
+// 57), one at a time, and keeps a line per member. UI_NET_OK, BUSY (running: its progress shows), NOT_NC, NO_MEMBER
+enum { UI_FL_WAIT, UI_FL_ASKING, UI_FL_GOT, UI_FL_NO_ANSWER };
+typedef struct {
+	bool on;		// running
+	uint8_t members, got;	// on the run; answered
+	uint8_t other;		// answered from a build other than this radio's
+} ui_fl_view_t;
+typedef struct {
+	uint32_t id;
+	uint8_t state;		// UI_FL_*
+	uint8_t pct;		// GOT: battery percent, OTAR_STS_PCT_NONE not known
+	uint16_t mv;		// GOT: battery mV, 0 not known
+	uint32_t build;		// GOT: its commit's first 8 hex digits, 0 not known
+	uint16_t keyset;	// GOT: its active keyset, 0 none
+	uint8_t kid;
+	uint32_t rx_s;		// GOT: seconds since it last received as it answered, OTAR_STS_NONE
+	uint32_t age_s;		// GOT or NO_ANSWER: how long ago
+} ui_fl_member_t;
+uint8_t ui_svc_net_fleet(const radio_view_t *v);
+void ui_svc_net_fleet_view(ui_fl_view_t *r);
+bool ui_svc_net_fleet_member(uint16_t i, ui_fl_member_t *m);
 // A join just stored (key fill): a radio not managing keys starts managing the AES channel's it is on, so its HELLO
 // gets the net's active key (otar.md 6, 9)
 void ui_svc_net_joined(void);

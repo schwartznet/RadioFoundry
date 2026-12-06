@@ -400,7 +400,7 @@ static void nk_enter(void)
 // 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone (47.1), 7 Net log. Every row keeps its number whatever
 // comes and goes; a take over is a screen of its own (net-takeover)
 enum { NET_START, NET_JOIN, NET_THIS, NET_ROSTER, NET_ROLLCALL, NET_REKEYM, NET_SENDM, NET_GO, NET_POLICY,
-       NET_TAKE_OVER, NET_LEAVE, NET_REQUEST, NET_ZONE, NET_LOG, NET_POS, NET_TP_YES, NET_TP_NO, NET_ROWS };
+       NET_TAKE_OVER, NET_LEAVE, NET_REQUEST, NET_ZONE, NET_LOG, NET_POS, NET_FLEET, NET_TP_YES, NET_TP_NO, NET_ROWS };
 // A question open on a Net screen (Net, Rekey, Policy; ui.md 2.6), answered on the screen that asked it. Change over
 // now (every member that lacks the key loses the net's voice; found on air, a stray key press changed a net over
 // before its members had the key), Leave the net (the key pair wiped: rejoining needs a key fill), Take over (a net
@@ -477,7 +477,7 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 	}
 	if (n.rank != 0) {
 		static const uint8_t nc[] = { NET_ROSTER, NET_ROLLCALL, NET_REKEYM, NET_SENDM, NET_GO, NET_POLICY, NET_THIS,
-					      NET_TAKE_OVER, NET_LEAVE, NET_LOG, NET_POS };
+					      NET_TAKE_OVER, NET_LEAVE, NET_LOG, NET_POS, NET_FLEET };
 		for (unsigned j = 0; j < sizeof nc; j++)
 			out[k++] = nc[j];
 		// Another net control asks this one to agree to an action that can't be undone (two-person rule, otar.md
@@ -550,7 +550,8 @@ static void net_item(uint16_t i, ui_item_t *it)
 						 TRN(NET_POLICY_ROW, "Policy"), TRN(NET_TAKE_OVER, "Take over"),
 						 TRN(NET_LEAVE, "Leave the net"), TRN(NET_REQUEST, "Request rekey"),
 						 TRN(NET_ZONE, "Send a zone"), TRN(NET_LOG_ROW, "Net log"),
-						 TRN(TRK_KEYS_ROW, "Positions"), TRN(NET_TP_YES, "Agree"), TRN(NET_TP_NO, "Refuse") };
+						 TRN(TRK_KEYS_ROW, "Positions"), TRN(NET_FLEET_ROW, "Fleet status"),
+						 TRN(NET_TP_YES, "Agree"), TRN(NET_TP_NO, "Refuse") };
 	uint8_t row = net_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	if (row == NET_POLICY) {
@@ -1050,6 +1051,15 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	}
 	case NET_LEAVE: net_ask = ASK_LEAVE; break;
+	case NET_FLEET:
+		// Running: its progress shows; done: asked again (otar.md 59)
+		switch (ui_svc_net_fleet(v)) {
+		case UI_NET_OK:
+		case UI_NET_BUSY: ui_push(SCR_NET_FLEET, 0); break;
+		case UI_NET_NO_MEMBER: ui_toast(TR(NET_NO_MEMBERS, "No members")); break;
+		default: ui_toast(TR(NET_WHY_NC_ONLY, "Only a net control does that")); break;
+		}
+		break;
 	case NET_ROLLCALL:
 		// Running: its progress shows; done: checked again
 		switch (ui_svc_net_rollcall(v)) {
@@ -3149,6 +3159,82 @@ static const ui_scr_def_t net_rollcall_screen = {
 	.name = "net-rollcall", .flags = SF_LIST, .prefix = TRN(NET_RC_TITLE, "Roll call"),
 	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"), .empty = TRN(NET_RC_NONE, "Nothing checked yet"),
 	.count = rc_count, .item = rc_item, .select = rc_select, .body = rc_body,
+};
+
+// Fleet status (otar.md 59): a row per member, its name and battery and key ("78% key 161"), or where its turn is;
+// above, how many answered and this radio's build and key to compare with. OK opens the member (Get status there
+// shows the rest). Back leaves it running
+static uint16_t fl_count_rows(void)
+{
+	ui_fl_view_t r;
+	ui_svc_net_fleet_view(&r);
+	return r.members;
+}
+
+static void fl_item(uint16_t i, ui_item_t *it)
+{
+	ui_fl_member_t m;
+	if (!ui_svc_net_fleet_member(i, &m))
+		return;
+	sbuf_t b;
+	sb_init(&b, it->label, sizeof it->label);
+	net_name(&b, m.id);
+	sb_init(&b, it->value, sizeof it->value);
+	switch (m.state) {
+	case UI_FL_GOT:
+		if (m.pct <= 100u) {
+			sb_u32(&b, m.pct, 1);
+			sb_str(&b, "% ");
+		}
+		if (m.keyset != 0) {
+			sb_str(&b, TR(NET_FL_KEY, "key "));
+			sb_u32(&b, m.kid, 1);
+		} else {
+			sb_str(&b, TR(NET_RC_NO_KEYS, "no keys"));
+		}
+		break;
+	case UI_FL_NO_ANSWER: sb_str(&b, TR(NET_ST_FAIL, "no answer")); break;
+	case UI_FL_ASKING: sb_str(&b, TR(NET_RC_ASKING, "asking...")); break;
+	default: sb_str(&b, TR(NET_ST_WAIT, "waiting")); break;
+	}
+}
+
+static void fl_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	ui_fl_member_t m;
+	if (ui_svc_net_fleet_member(i, &m))
+		net_member_open(m.id);
+}
+
+static const char *fl_body(void)
+{
+	ui_fl_view_t r;
+	ui_svc_net_fleet_view(&r);
+	sbuf_t b;
+	sb_init(&b, id_body, sizeof id_body);
+	if (r.members == 0)
+		return id_body;
+	sb_u32(&b, r.got, 1);
+	sb_str(&b, TR(NET_REKEY_OF, " of "));
+	sb_u32(&b, r.members, 1);
+	sb_str(&b, TR(NET_FL_ANSWERED, " answered"));
+	if (r.on)
+		sb_str(&b, TR(NET_FL_ASKING, ", asking"));
+	// The builds that differ from this radio's: a member left on an older build (found on the bench: TAG 2's build
+	// still had the Last heard bug)
+	if (r.other != 0) {
+		sb_chr(&b, '\n');
+		sb_u32(&b, r.other, 1);
+		sb_str(&b, TR(NET_FL_OTHER_BUILD, " on another build"));
+	}
+	return id_body;
+}
+
+static const ui_scr_def_t net_fleet_screen = {
+	.name = "net-fleet", .flags = SF_LIST, .prefix = TRN(NET_FL_TITLE, "Fleet status"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"), .empty = TRN(NET_FL_NONE, "Nothing asked yet"),
+	.count = fl_count_rows, .item = fl_item, .select = fl_select, .body = fl_body,
 };
 
 static const ui_scr_def_t net_members_screen = {
