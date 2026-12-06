@@ -58,4 +58,5 @@ with a key: "OK: lone worker timer restarted". Found there: after the emergency 
 once (the last key was long ago, and debug link actions didn't count as use); fixed by starting the watch at a pause's
 end and counting host actions. Retested on the fixed build (bcf752053): 5 min after the restart the
 emergency went again and net control showed it; cancelled, COM64 stayed on Home with no new question. Lone worker set
-back to Off on COM64 afterwards.
+back to Off on COM64 afterwards. On the combined feat/otar build (2495c534), 12:22 CST: the
+question answered with PTT (1 s) instead of a key: "OK: lone worker timer restarted", no emergency sent.
