@@ -925,6 +925,9 @@
 	  "hides=Are_you_OK? emergency=0", 0, false },
 	{ "W lone worker: turned on, it asks after its minutes", "wait:600000 lone:5", "wait:310000",
 	  "shows=Are_you_OK? emergency=0", 0, false },
+	// The question under another screen (an emergency heard) and sent meanwhile: not left behind at 0 s
+	{ "W lone worker: no question left under another screen", "lone:5 wait:300500 emergency:1234567", "wait:31000 back",
+	  "emergency=1 hides=Are_you_OK?", 1, false },
 	{ "W lone worker paused by radio silence", "lone:5 silencekey", "wait:400000", "emergency=0 hides=Are_you_OK?", 0,
 	  false },
 #endif

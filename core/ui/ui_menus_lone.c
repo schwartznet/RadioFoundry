@@ -61,6 +61,10 @@ static void lw_send(void)
 uint8_t ui_lone_tick(uint8_t top, uint32_t now)
 {
 	uint32_t idle = input_key_idle_ms();
+	// The question left under another screen (an emergency alarm heard, a banner's screen) and answered or sent since:
+	// gone as soon as it is on top again, not shown at 0 s
+	if (lw.st != LW_ASK && top == SCR_LONE)
+		ui_pop();
 	if (lw_paused()) {
 		if (lw.st == LW_ASK && top == SCR_LONE)
 			ui_pop();
