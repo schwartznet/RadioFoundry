@@ -173,7 +173,7 @@ static void trk_hello(uint32_t id, uint32_t now)
 }
 
 // The net control: the area, around this radio's position now (0 km: none), told to every member in turn
-uint8_t ui_svc_net_fence_set(uint16_t km, bool zero)
+uint8_t ui_svc_net_fence_set(uint16_t km, bool wipe)
 {
 	if (own_rank() == 0)
 		return UI_NET_NOT_NC;
@@ -192,7 +192,7 @@ uint8_t ui_svc_net_fence_set(uint16_t km, bool zero)
 #endif
 	}
 	trk.fen_km = km;
-	trk.fen_zero = zero ? 1u : 0u;
+	trk.fen_zero = wipe ? 1u : 0u;
 	trk_save();
 	trk.what = TRK_FENCE;
 	trk.run = true;
@@ -200,15 +200,15 @@ uint8_t ui_svc_net_fence_set(uint16_t km, bool zero)
 	trk.tries = 0;
 	trk.waiting = false;
 	trk.send = true;
-	nl_add(UI_NL_FENCE, 0, (uint16_t)(km | (zero ? 0x8000u : 0u)));
+	nl_add(UI_NL_FENCE, 0, (uint16_t)(km | (wipe ? 0x8000u : 0u)));
 	return UI_NET_OK;
 }
 
-void ui_svc_net_fence_view(uint16_t *km, bool *zero)
+void ui_svc_net_fence_view(uint16_t *km, bool *wipe)
 {
 	trk_load();
 	*km = trk.fen_km;
-	*zero = trk.fen_zero != 0;
+	*wipe = trk.fen_zero != 0;
 }
 
 static void trk_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint8_t what, uint32_t now)

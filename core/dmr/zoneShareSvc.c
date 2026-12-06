@@ -129,7 +129,9 @@ uint8_t zone_share_offers(void)
 	return offersMode;
 }
 
-bool zone_share_send(uint32_t dst, bool group, const uint8_t *record, int length)
+// Never inlined: its air-queue items stayed on the UI task's stack under the zone export (Share To, 432 B more on the
+// MD-380)
+__attribute__((noinline)) bool zone_share_send(uint32_t dst, bool group, const uint8_t *record, int length)
 {
 	zsRecord_t check;
 	int count = zsFragmentCount(length);

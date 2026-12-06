@@ -85,8 +85,8 @@ bool ui_svc_net_emergency(bool on)
 	return true;
 }
 
-// The duress PIN was typed (ui_svc_keypin_try): a silent emergency, and with zero the net's keys erased quietly
-void ui_svc_net_duress(bool zero)
+// The duress PIN was typed (ui_svc_keypin_try): a silent emergency, and with wipe the net's keys erased quietly
+void ui_svc_net_duress(bool wipe)
 {
 	otar_net_t n;
 	net_read(&n);
@@ -95,7 +95,7 @@ void ui_svc_net_duress(bool zero)
 	if (!in)
 		return;
 	em_start(false, true);
-	if (zero) {
+	if (wipe) {
 		radio_req_otar(RADIO_OTAR_FORGET, 0);	// as key expiry erases them (46): the radio otherwise as it was
 		eng_scrub();
 	}

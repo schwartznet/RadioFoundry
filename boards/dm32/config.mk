@@ -36,6 +36,10 @@ CONFIG_VOX ?= n
 # Fork: no Spanish on the DM-32 in any preset (the user's rule for the fork; Off Grid already leaves it out). With
 # the fork's features every other switch on, the Full preset was 4.9 KB over the flash with it (about 28 KB)
 CONFIG_LANG_ES ?= n
+# Fork: no SNMP agent on the DM-32 (Off Grid already leaves it out with the PC network link). With zones over the
+# air, key expiry, the secure net and Get status in (feat/otar a259275bd), the Full preset was 1,412 B over the
+# 880 KB; this frees 9,288 B. Measured against hotspot split (18.9 KB), satellite TLE (34 KB) and mDNS (7.3 KB)
+CONFIG_SNMP ?= n
 # The platform's three TCP connections; a fourth costs about 1.4 KB of main RAM. ci's maximal configuration has
 # every switch but USB and USB_NETWORK (platform/hrc7000/config.mk), and NAND_STORAGE (below), and keeps about
 # 520 B free

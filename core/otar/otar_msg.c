@@ -29,8 +29,9 @@ static void header(uint8_t *out, uint8_t type, const otar_msg_t *m)
 	out[9] = m->rank;
 }
 
-// CMAC over src (3) | dst (3) | msg[0 .. n-1], truncated
-static void mac(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *msg, int n, uint8_t out[OTAR_MAC])
+// CMAC over src (3) | dst (3) | msg[0 .. n-1], truncated. Never inlined: in otar_open its buffer and the CMAC's stayed
+// on the stack under crypt_body's HKDF, 344 B more on the UI task (MD-380 2026-12-05: 224 B over)
+static __attribute__((noinline)) void mac(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *msg, int n, uint8_t out[OTAR_MAC])
 {
 	uint8_t buf[6 + OTAR_MSG_MAX], tag[OTAR_CMAC_LEN];
 	buf[0] = (uint8_t)(a->src >> 16);
@@ -440,7 +441,8 @@ bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
 	return m->net_id != 0 && m->rank <= 4u;
 }
 
-static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek);
+// Never inlined: the REKEY's key unwrap (an AES key schedule) would sit in otar_open's frame under crypt_body
+static __attribute__((noinline)) bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek);
 
 bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t *ukek,
 	       const uint8_t k_mac[OTAR_KEY_LEN], otar_msg_t *m)
