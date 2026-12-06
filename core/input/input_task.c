@@ -205,11 +205,13 @@ bool input_pending(void)
 }
 
 static uint32_t direct_ms;	// the last action a host sent straight to the UI (post_direct)
+static bool direct_any;		// ... there was one
 
+// Key presses and releases (a key held down or stuck counts once, found in review: it kept lone worker from asking)
 uint32_t input_key_idle_ms(void)
 {
-	uint32_t now = hal_millis(), idle = now - engine.last_activity_ms;
-	return now - direct_ms < idle ? now - direct_ms : idle;
+	uint32_t now = hal_millis(), idle = now - engine.last_change_ms;
+	return direct_any && now - direct_ms < idle ? now - direct_ms : idle;
 }
 
 uint32_t input_idle_ms(void)
@@ -359,6 +361,7 @@ static input_inject_t post_direct(uint8_t action, uint8_t gesture, int8_t value)
 		wake_ms = now;
 		wake_set = true;
 		direct_ms = now;
+		direct_any = true;
 	}
 	taskEXIT_CRITICAL();
 	if (r == INPUT_INJ_OK) {

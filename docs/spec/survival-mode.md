@@ -58,3 +58,11 @@ SAVE on the strip, the GPS off (`pos.gps_on=0`), the screen dark 10 s after the 
 after a key. Still on after a restart. Off: the GPS back on, the backlight at 100%. Found there: on the idle strip
 ("IDLE DMR", the GPS mark, 100%) SAVE didn't fit after the mode and wasn't shown; it now takes the mode's place, as SIL
 does. Not tried on the bench: the GPS kept on for a net that tracks the radio (host-tested), and At low battery.
+
+## 8. Review fixes, 2026-12-06
+
+- **Auto at an empty battery:** a reading of 0 % was taken for "no reading" and turned survival mode off, then on
+  again at the next reading: off, at the moment it matters most. 0 % now keeps it as it is (on stays on; off isn't
+  turned on, as a radio just started may read 0 before its first sample). A radio with no battery is told by
+  `no_battery`. `uiFlowTest`: "empty, it stays on", "0 % with it off, not turned on".
+- A save that couldn't be posted is put back in RAM, so trying again saves (lone-worker.md 8).

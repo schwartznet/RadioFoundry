@@ -14,6 +14,7 @@ void input_engine_init(input_engine_t *e, const keymap_entry_t *keymap, uint8_t 
 	e->keymap = keymap;
 	e->keymap_len = keymap_len > INPUT_KEYS_MAX ? INPUT_KEYS_MAX : keymap_len;
 	e->last_activity_ms = now_ms;
+	e->last_change_ms = now_ms;
 }
 
 void input_engine_set_timing(input_engine_t *e, uint16_t long_ms, uint16_t repeat_ms)
@@ -52,6 +53,8 @@ void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now
 	if (held != e->held || held != 0 || enc != 0) {
 		e->last_activity_ms = now_ms;
 	}
+	if (held != e->held || enc != 0)
+		e->last_change_ms = now_ms;
 	e->held = held;
 	held &= ~e->ignore;
 	uint32_t long_ms = e->long_ms != 0 ? e->long_ms : INPUT_LONG_MS;

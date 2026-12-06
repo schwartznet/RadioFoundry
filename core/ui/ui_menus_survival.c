@@ -56,8 +56,10 @@ static bool surv_wanted(void)
 	int32_t mode = ui_svc_setting_get(UI_SET_SURVIVAL);
 	if (mode == 1)
 		return true;
-	if (mode != 2 || ui_st.battery_pct == 0)
-		return false;	// Off, or Auto with no battery reading
+	if (mode != 2 || ui_st.no_battery)
+		return false;	// Off, or Auto on a radio with no battery
+	if (ui_st.battery_pct == 0)
+		return sv.on;	// empty, or no reading yet: on stays on (found in review: it went off at 0 %), off stays off
 	uint32_t low = (uint32_t)ui_svc_setting_get(UI_SET_LOW_BATTERY);
 	return sv.on ? ui_st.battery_pct < low + SURV_HYST_PCT : ui_st.battery_pct <= low;
 }

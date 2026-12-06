@@ -2566,8 +2566,14 @@ bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out)
 	*out = sim_sats[i];
 	return true;
 }
-static bool emergency_on;
-bool ui_svc_emergency(bool on) { emergency_on = on; return true; }
+static bool emergency_on, emergency_fail;	// emfail:1: the emergency can't go (an FM channel, no DMR ID)
+bool ui_svc_emergency(bool on)
+{
+	if (on && emergency_fail)
+		return false;
+	emergency_on = on;
+	return true;
+}
 bool ui_svc_emergency_active(void) { return emergency_on; }
 bool ui_svc_factory_reset(void) { return true; }
 
@@ -2757,6 +2763,7 @@ void ui_svc_next_priv_key(channel_t *c)
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	emergency_on = false;
+	emergency_fail = false;
 #if CONFIG_LONE_WORKER
 	ui_svc_setting_set(UI_SET_LONE, 0);	// the fork's lone worker: off, as on a new radio
 #endif

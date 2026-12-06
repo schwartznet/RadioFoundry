@@ -141,6 +141,10 @@
 	}
 #endif
 #if CONFIG_LONE_WORKER
+	if (strcmp(t, "emfail") == 0 && arg != NULL) {	// emfail:1: the emergency can't go (as on an FM channel)
+		emergency_fail = atoi(arg) != 0;
+		return true;
+	}
 	if (strcmp(t, "lone") == 0 && arg != NULL) {	// lone:<min>: Settings > Talk > Lone worker, no key pressed
 		ui_svc_setting_set(UI_SET_LONE, atoi(arg));
 		advance(200);
