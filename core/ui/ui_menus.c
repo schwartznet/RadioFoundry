@@ -39,6 +39,7 @@
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
 #include "input/keyassign.h"
+#include "input/input.h"
 #if CONFIG_HOTSPOT || CONFIG_USB_NETWORK
 #include "hostlink/hostlink.h"
 #endif
@@ -7069,6 +7070,7 @@ static const set_item_t s_talk[] = {
 	LIST(TRN(SET_LABEL_SFR_CW_ID, "SFR CW ID"), "single frequency repeater morse callsign identify",
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
 #endif
+#include "ui_menus_talk_rows.h"	// the fork's rows
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
@@ -8389,6 +8391,8 @@ static const ui_scr_def_t emergency_screen = {
 
 #include "ui_menus_wipe.c"
 
+#include "ui_menus_lone.c"
+
 // ======================= Settings > Display > Language =======================
 // Every language a catalog exists for, each in its own name; one this image was built without is dimmed and says so
 // (the flasher builds it in, docs/user)
@@ -8521,6 +8525,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_KEY_PIN
 	[SCR_KEY_PIN] = &key_pin_screen,
+#endif
+#if CONFIG_LONE_WORKER
+	[SCR_LONE] = &lone_screen,
 #endif
 	[SCR_DMR_ID] = &dmr_id_screen,
 #if CONFIG_AUTO_DMR_ID && CONFIG_DMR

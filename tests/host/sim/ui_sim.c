@@ -2749,6 +2749,9 @@ void ui_svc_next_priv_key(channel_t *c)
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	emergency_on = false;
+#if CONFIG_LONE_WORKER
+	ui_svc_setting_set(UI_SET_LONE, 0);	// the fork's lone worker: off, as on a new radio
+#endif
 	memset(sim_wipe_code, 0, sizeof sim_wipe_code);
 	ui_svc_keypin_clear();
 	sim_kp_last = 0;
@@ -2862,6 +2865,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ptt_up_at = 0;
 	battery = 84;
 	now_ms = 1000;
+	sim_key_ms = now_ms;	// the fork's lone worker: no key since the reset
 	load_channel();
 	soft_volume = false;
 	view.volume = -1;	// no level passed on yet (power-up)
@@ -3011,6 +3015,7 @@ static bool on_map(uint8_t action, bool lng)
 
 static bool press(const char *name, bool lng, char *err, size_t len)
 {
+	sim_key_ms = now_ms;	// the fork's lone worker
 	if (strcmp(name, "enc+") == 0 || strcmp(name, "enc-") == 0) {
 		if (!(board.caps & CAP_ENCODER)) {
 			snprintf(err, len, "no encoder on this key map");
@@ -3117,6 +3122,7 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "talk") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.dmr.target_id);
 	else if (strcmp(key, "vol") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_VOLUME));
 	else if (strcmp(key, "locked") == 0) snprintf(got, sizeof got, "%u", s.locked);
+	else if (strcmp(key, "emergency") == 0) snprintf(got, sizeof got, "%u", emergency_on);
 	else if (strcmp(key, "gps") == 0) snprintf(got, sizeof got, "%u", s.gps);	// UI_GPS_*: the strip's icon
 	else if (strcmp(key, "volhold") == 0) snprintf(got, sizeof got, "%u", vol_held);
 	else if (strcmp(key, "query") == 0) snprintf(got, sizeof got, "%s", s.query);

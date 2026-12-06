@@ -72,6 +72,7 @@ typedef enum {
 	SCR_KEY_FILL_MENU,		// Tools > Keys: key fill, rekey, the net (CONFIG_KEY_FILL)
 	SCR_MSG_NEW, SCR_MSG_TO,	// Messages > New message: whom to (CONFIG_DMR_SMS); a contact or a typed ID
 	SCR_KEY_PIN,			// the key PIN (CONFIG_KEY_PIN): typed to open the key screens; set, changed, turned off
+	SCR_LONE,			// lone worker's "Are you OK?" (CONFIG_LONE_WORKER, docs/spec/lone-worker.md)
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
@@ -263,6 +264,14 @@ void ui_gk_open(int32_t key);
 // Every UI pass (ui_app_tick, ui_menus_net.c): a net just started asks for its PIN; a take over waiting is shown over
 // screen top (otar.md 58.1). True: the backlight wanted
 bool ui_net_poll(uint8_t top);
+#endif
+#if CONFIG_LONE_WORKER
+// Every UI pass (app_tick, ui_menus_lone.c): lone worker's watch over screen top; UI_LONE_*: the backlight wanted, the
+// screen redrawn (its countdown), a beep and a buzz
+#define UI_LONE_WAKE	0x01u
+#define UI_LONE_DRAW	0x02u
+#define UI_LONE_ALERT	0x04u
+uint8_t ui_lone_tick(uint8_t top, uint32_t now);
 #endif
 #if CONFIG_GROUP_KEY_FILL
 // Privacy > Generate a key (group-key-fill.md 8.2): a key saved opens its details (app_tick, on the Generate screen)

@@ -4572,6 +4572,9 @@ bool ui_svc_ram_set(uint8_t id, int32_t v) { if (id >= UI_SET_COUNT) return fals
 // The key PIN's "PIN wipe after" (ui_svc_keypin.c, not linked here): ui_svc_storage.c hands UI_SET_KP_WIPE to these
 int32_t ui_svc_keypin_wipe_get(void) { return 0; }
 bool ui_svc_keypin_wipe_set(int32_t n) { (void)n; return false; }
+// ... and lone worker's (ui_svc_lone.c, not linked here)
+int32_t ui_svc_lone_get(void) { return 0; }
+bool ui_svc_lone_set(int32_t min) { (void)min; return false; }
 static ui_event_t last_ev;
 static int n_ev;
 bool ui_notify(const ui_event_t *ev) { last_ev = *ev; n_ev++; return true; }

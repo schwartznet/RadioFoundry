@@ -593,6 +593,9 @@ enum { UI_KP_RIGHT, UI_KP_WRONG, UI_KP_WAIT, UI_KP_UNSAVED, UI_KP_WIPE };
 // UI_SET_KP_WIPE for ui_svc_setting_get / _set in the firmware (ui_svc_keypin.c): 0 off, 5 or 10 wrong PINs
 int32_t ui_svc_keypin_wipe_get(void);
 bool ui_svc_keypin_wipe_set(int32_t n);
+// UI_SET_LONE for ui_svc_setting_get / _set in the firmware (ui_svc_lone.c): minutes, 0 off
+int32_t ui_svc_lone_get(void);
+bool ui_svc_lone_set(int32_t min);
 uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms);
 uint32_t ui_svc_keypin_wait_ms(void);	// the back-off's wait left now, 0 none
 uint8_t ui_svc_keypin_wrong(void);	// consecutive wrong PINs (kept over a restart)
@@ -614,9 +617,10 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_SET_SILENCE: radio silence (radio_settings_t.silence, docs/spec/radio-silence.md): 0 off, 1 on
 // UI_SET_KP_WIPE: the key PIN: wipe the keys after this many wrong PINs in a row (key-pin.md 4.1): 0 off, 5, 10
 // UI_SET_TX_EXT: TX past bands (Settings > Advanced, settings_t.tx_ext, docs/spec/tx-ext.md): 0 off, 1 on
+// UI_SET_LONE: lone worker (Settings > Talk, CONFIG_LONE_WORKER, docs/spec/lone-worker.md): minutes without a key, 0 off
 #define UI_SET_FORK \
 	UI_SET_WIPE_CODE, UI_SET_WIPE_SCOPE, UI_SET_WIPE_CONFIRM, UI_SET_WIPE_TRIES, UI_SET_SILENCE, UI_SET_KP_WIPE, \
-	UI_SET_TX_EXT,
+	UI_SET_TX_EXT, UI_SET_LONE,
 
 // ui_event_kind_t's fork members, after UI_EV_APRS_MESSAGE (ui_svc.h):
 // UI_EV_NET_MOVED: the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to

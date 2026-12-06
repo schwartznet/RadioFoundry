@@ -204,6 +204,14 @@ bool input_pending(void)
 	return events != NULL && uxQueueMessagesWaiting(events) != 0;
 }
 
+static uint32_t direct_ms;	// the last action a host sent straight to the UI (post_direct)
+
+uint32_t input_key_idle_ms(void)
+{
+	uint32_t now = hal_millis(), idle = now - engine.last_activity_ms;
+	return now - direct_ms < idle ? now - direct_ms : idle;
+}
+
 uint32_t input_idle_ms(void)
 {
 	uint32_t now = hal_millis();
@@ -350,6 +358,7 @@ static input_inject_t post_direct(uint8_t action, uint8_t gesture, int8_t value)
 		inj.released_ms = now;
 		wake_ms = now;
 		wake_set = true;
+		direct_ms = now;
 	}
 	taskEXIT_CRITICAL();
 	if (r == INPUT_INJ_OK) {
