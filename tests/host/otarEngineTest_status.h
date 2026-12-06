@@ -429,3 +429,68 @@ static void test_status_nc(void)
 	ui_svc_net_status_view(PEER_ID, &g);
 	CHECK(g.state == UI_GS_NONE);
 }
+
+// ===================== Fleet status (otar.md 59): every member asked in turn through Get status's question, one that
+// doesn't answer asked once more, the answers kept per member; the engine net control 1
+static void test_fleet(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	uint32_t other;
+	uint8_t other_pub[32], other_km[32];
+	other_member(4, &other, other_pub, other_km);
+	roster_add(other, 0, other_pub);
+	run(3000);
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t r;
+	ui_fl_view_t fv;
+	ui_fl_member_t fm;
+
+	ui_svc_net_fleet_view(&fv);
+	CHECK(fv.members == 0 && !fv.on);		// nothing asked yet
+	CHECK(!ui_svc_net_fleet_member(0, &fm));
+	out_n = 0;
+	CHECK(ui_svc_net_fleet(v_now()) == UI_NET_OK);
+	CHECK(ui_svc_net_fleet(v_now()) == UI_NET_BUSY);	// running
+	ui_svc_net_fleet_view(&fv);
+	CHECK(fv.on && fv.members == 2 && fv.got == 0);	// this radio left out
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_STATUS_Q && outbox[0].dst == PEER_ID);
+	CHECK(ui_svc_net_status(v_now(), other) == UI_NET_BUSY);	// one question at a time
+	deliver(PEER_ID, ENGINE_ID, false, buf, status_msg(r.msgnum, 8040, buf));
+	run(1500);
+	CHECK(ui_svc_net_fleet_member(0, &fm) && fm.id == PEER_ID && fm.state == UI_FL_GOT && fm.mv == 8040 && fm.pct == 66 &&
+	      fm.keyset == 9 && fm.kid == 3);
+	CHECK(ui_svc_net_fleet_member(1, &fm) && fm.id == other && fm.state == UI_FL_ASKING);
+	ui_svc_net_fleet_view(&fv);
+	CHECK(fv.on && fv.got == 1);
+	// The other member never answers: Get status's three tries, then the run asks it once more (three more), then done
+	run(200000);
+	int to_other = 0;
+	for (int i = 0; i < out_n; i++)
+		to_other += outbox[i].dst == other && outbox[i].m[2] == OTAR_STATUS_Q;
+	CHECK(to_other == 6);
+	ui_svc_net_fleet_view(&fv);
+	CHECK(!fv.on && fv.members == 2 && fv.got == 1);
+	CHECK(ui_svc_net_fleet_member(1, &fm) && fm.state == UI_FL_NO_ANSWER && fm.age_s < 120);
+	CHECK(!ui_svc_net_fleet_member(2, &fm));
+	// Done, the answers kept; Get status by hand goes again, and a new run waits for its answer before asking
+	CHECK(ui_svc_net_status(v_now(), PEER_ID) == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_STATUS_Q);
+	uint32_t hand = r.msgnum;
+	int sent = out_n;
+	CHECK(ui_svc_net_fleet(v_now()) == UI_NET_OK);
+	run(2000);
+	CHECK(out_n == sent);				// the hand's question first
+	deliver(PEER_ID, ENGINE_ID, false, buf, status_msg(hand, 7900, buf));
+	run(2000);
+	CHECK(out_n == sent + 1 && last_out(&r) && r.type == OTAR_STATUS_Q && outbox[out_n - 1].dst == PEER_ID);
+	// A member doesn't run it
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(3000);
+	CHECK(ui_svc_net_fleet(v_now()) == UI_NET_NOT_NC);
+}

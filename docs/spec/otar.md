@@ -3277,3 +3277,26 @@ Send roster, a backup made member dropping the PIN), `uiFlowTest` (every new scr
 `net-send`, `net-policy`, `net-pin`, `net-takeover`; the PIN set at Start a net, asked once per visit, wrong and the
 wait, Change PIN, Sanitize asking it again, an old net asked to set one, a backup's Policy read only, a member's Net
 policy, the take over pop-up).
+
+## 59. Fleet status: every member's battery, key and build (as built, 2026-12-06)
+
+Get status (57) asks one member. A net control looking after a fleet wants them all at once: who is low on battery,
+who holds the key, who was left on an old build. Net > **Fleet status** asks every member in turn.
+
+| Part | What happens |
+|---|---|
+| Where | A net control's Net screen, the last row (no digit), after Positions. The digits 1-9 stay where they were; the rows reached with Up from the top move down one (Positions is Up twice, Net log three times) |
+| What goes out | Get status's own STATUS_Q (57), one member at a time, every member on the roster but this radio and the revoked; each asked once before one that didn't answer is asked again, twice in all (each try is Get status's three, 20 s apart). Nothing new on the air: a member answers as it answers Get status, at most once per 10 s, never under radio silence |
+| What shows | Fleet status: a row per member, its name and "78% key 161" (battery percent, active key ID; "no keys"), or "waiting", "asking...", "no answer". Above: "3 of 4 answered" (", asking" while it runs), and "1 on another build" when a member's build differs from this radio's (found on the bench: TAG 2's older build still had a bug the others' builds had fixed). OK on a row opens the member, where Get status shows the rest |
+| Running | In the engine, as Check members (30.2): Back leaves it running, the row shows its progress, a finished run's answers stay until the row is chosen again. A Get status asked by hand meanwhile waits for the run's question in flight, then goes first |
+| Memory | The table is on the heap, 24 octets a member, sized to the roster when the run starts (6 members: 147 octets), from the first run until the net is left. A member added during a run waits for the next one |
+| Protocol | Nothing new: STATUS_Q and STATUS as 57. A member on a build from before Get status shows "no answer" |
+| Cost | DM-32 standard image: flash +1,288 B, RAM +8 B (the table's pointer) |
+| Code | `core/ui/ui_svc_otar_fleet.c` (the run, in the engine), the row and its screen in `ui_menus_net.c` (`net-fleet`) |
+
+Tests: `uiFlowTest` (the last row, the screen with a member's battery and key and the count, OK opening the member;
+the rows Up reaches moved by one), `uiSim --layout` (the screen at every display size), `otarEngineTest`'s
+`test_fleet` (3,336 checks): nothing before the first run, the run refused while it runs, this radio left out, one
+question at a time (Get status by hand busy meanwhile), a member's answer kept, a silent member asked 6 times (two runs
+of Get status's three) and then no answer, the run done with its answers kept, a hand-asked question answered before a
+new run asks, a member refused.

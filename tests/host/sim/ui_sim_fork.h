@@ -661,6 +661,48 @@ bool ui_svc_net_rollcall_member(uint16_t i, ui_rc_member_t *m)
 	*m = rc_sim.m[i];
 	return true;
 }
+// Fleet status (otar.md 59): every member but this radio and the revoked answers at once, the first 78% on key 161,
+// the next on another build, the third not at all
+static struct {
+	bool on;
+	uint8_t n;
+	ui_fl_member_t m[OTAR_ROSTER_MAX];
+} fl_sim;
+uint8_t ui_svc_net_fleet(const radio_view_t *v)
+{
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	memset(&fl_sim, 0, sizeof fl_sim);
+	for (uint8_t i = 0; i < net_sim.n; i++) {
+		if (net_sim.ids[i] == v->dmr.own_id || net_sim.flags[i])
+			continue;
+		ui_fl_member_t *m = &fl_sim.m[fl_sim.n];
+		m->id = net_sim.ids[i];
+		m->state = fl_sim.n == 2u ? UI_FL_NO_ANSWER : UI_FL_GOT;
+		m->pct = (uint8_t)(78u - 20u * fl_sim.n);
+		m->keyset = 84;
+		m->kid = 161;
+		m->build = fl_sim.n == 1u ? 0x52a6e5d2u : 0x4ae42ba8u;
+		fl_sim.n++;
+	}
+	return fl_sim.n == 0 ? UI_NET_NO_MEMBER : UI_NET_OK;
+}
+void ui_svc_net_fleet_view(ui_fl_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->members = fl_sim.n;
+	for (uint8_t i = 0; i < fl_sim.n; i++) {
+		r->got = (uint8_t)(r->got + (fl_sim.m[i].state == UI_FL_GOT));
+		r->other = (uint8_t)(r->other + (fl_sim.m[i].state == UI_FL_GOT && fl_sim.m[i].build == 0x52a6e5d2u));
+	}
+}
+bool ui_svc_net_fleet_member(uint16_t i, ui_fl_member_t *m)
+{
+	if (i >= fl_sim.n)
+		return false;
+	*m = fl_sim.m[i];
+	return true;
+}
 // The net log (otar.md 50): one of each kind, the longest names, for the layout check
 static const ui_nl_entry_t nl_sim[] = {
 	{ 1796500000u, 4674719u, 1u, UI_NL_WIPED }, { 1796490000u, 0u, 117u, UI_NL_CHANGEOVER },

@@ -10249,6 +10249,7 @@ int main(void)
 	test_status_member();
 	test_status_trend();
 	test_status_nc();
+	test_fleet();
 	test_net_pin();
 	test_policy_nc();
 	test_policy_member();
