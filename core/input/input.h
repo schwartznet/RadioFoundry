@@ -18,6 +18,8 @@ bool input_next(input_event_t *ev, uint32_t wait_ms);
 bool input_pending(void);
 // Milliseconds since the last key or encoder activity (backlight time-out)
 uint32_t input_idle_ms(void);
+// ... counting only keys, the encoder and PTT: not a banner's wake-up (lone worker, docs/spec/lone-worker.md)
+uint32_t input_key_idle_ms(void);
 // Raw state for the diagnostics page: physical key bits held now, encoder detents since start
 uint32_t input_raw_keys(void);
 int32_t input_encoder_total(void);

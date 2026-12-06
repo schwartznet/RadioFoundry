@@ -274,6 +274,10 @@
 #ifndef CONFIG_KEY_PIN
 #define CONFIG_KEY_PIN			(CONFIG_UI_SETTINGS && CONFIG_DMR && CONFIG_DMR_PRIVACY)
 #endif
+// Lone worker (docs/spec/lone-worker.md): set in Settings > Talk; its alarm is the DMR emergency
+#ifndef CONFIG_LONE_WORKER
+#define CONFIG_LONE_WORKER		(CONFIG_UI_SETTINGS && CONFIG_DMR)
+#endif
 #ifndef CONFIG_SCAN
 #define CONFIG_SCAN			1
 #endif

@@ -903,3 +903,28 @@
 	  "wipecode:2468 ok 7 4 down down down down down down down down ok long:back long:quick",
 	  "1 1 1 1 ctx 1 1 1 1 ctx long:quick long:quick 1 1 1 1 ctx", "wipes=0 locked=1", 17, false },
 #endif
+#if CONFIG_LONE_WORKER
+	// Lone worker (docs/spec/lone-worker.md): Settings > Talk's last row; no key for its minutes asks "Are you OK?" for
+	// 30 s, beeping; any key answers and the time starts again; no answer sends the emergency. Off by default, and
+	// paused under radio silence
+	{ "W lone worker is Talk's last row, off", "", "ok 7 3 up", "focus=Lone_worker shows=Off", 4, false },
+	{ "W lone worker off: never asks", "", "wait:4000000", "emergency=0 hides=Are_you_OK?", 0, false },
+	{ "W lone worker asks after its minutes", "lone:5", "wait:300500", "screen=lone-worker shows=Are_you_OK? emergency=0",
+	  0, false },
+	{ "W lone worker not before its minutes", "lone:5", "wait:290000", "screen=home emergency=0", 0, false },
+	{ "W lone worker: keys keep it quiet", "lone:5", "wait:200000 up wait:200000", "hides=Are_you_OK? emergency=0", 1,
+	  false },
+	{ "W lone worker: a key answers", "lone:5 wait:300500", "ok", "screen=home toast=OK:_lone_worker emergency=0", 1, false },
+	{ "W lone worker: answered, it asks again later", "lone:5 wait:300500 ok", "wait:300500",
+	  "screen=lone-worker emergency=0", 0, false },
+	{ "W lone worker: no answer sends the emergency", "lone:5 wait:300500", "wait:31000",
+	  "emergency=1 hides=Are_you_OK? toast=Lone_worker:_EMERGENCY_sent", 0, false },
+	{ "W lone worker: the emergency on, no new question", "lone:5 wait:300500 wait:31000", "wait:400000",
+	  "emergency=1 hides=Are_you_OK?", 0, false },
+	{ "W lone worker: turned on, its minutes count from then", "wait:600000 lone:5", "wait:200000",
+	  "hides=Are_you_OK? emergency=0", 0, false },
+	{ "W lone worker: turned on, it asks after its minutes", "wait:600000 lone:5", "wait:310000",
+	  "shows=Are_you_OK? emergency=0", 0, false },
+	{ "W lone worker paused by radio silence", "lone:5 silencekey", "wait:400000", "emergency=0 hides=Are_you_OK?", 0,
+	  false },
+#endif

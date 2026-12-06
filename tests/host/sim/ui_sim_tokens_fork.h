@@ -122,6 +122,13 @@
 		advance(200);
 		return true;
 	}
+#if CONFIG_LONE_WORKER
+	if (strcmp(t, "lone") == 0 && arg != NULL) {	// lone:<min>: Settings > Talk > Lone worker, no key pressed
+		ui_svc_setting_set(UI_SET_LONE, atoi(arg));
+		advance(200);
+		return true;
+	}
+#endif
 	if (strcmp(t, "netpin") == 0 && arg != NULL && otar_pin_valid(arg, (uint8_t)strlen(arg))) {	// a net PIN set
 		memcpy(pol_sim.pin, arg, OTAR_PIN_LEN);
 		pol_sim.pin_set = true;

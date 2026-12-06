@@ -219,6 +219,8 @@ WEAK uint32_t ui_svc_keypin_wait_ms(void) { return 0; }
 WEAK uint8_t ui_svc_keypin_wrong(void) { return 0; }
 WEAK int32_t ui_svc_keypin_wipe_get(void) { return 0; }
 WEAK bool ui_svc_keypin_wipe_set(int32_t n) { (void)n; return false; }
+WEAK int32_t ui_svc_lone_get(void) { return 0; }
+WEAK bool ui_svc_lone_set(int32_t min) { (void)min; return false; }
 #if CONFIG_GROUP_KEY_FILL
 WEAK uint8_t ui_svc_gk_start(int32_t key, const radio_view_t *v) { (void)key; (void)v; return UI_GK_WHY_BUSY; }
 WEAK bool ui_svc_gk_view(ui_gk_view_t *out) { (void)out; return false; }
