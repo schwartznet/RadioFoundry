@@ -2,7 +2,7 @@
 
 A radio whose user stops using it raises the alarm by itself. Commercial radios sell this as "lone worker": after a
 set time without a key press the radio asks its user to answer, and sends an emergency if nobody does. It is the
-closest the DM-32 can come to "man down": the radio has no motion sensor, so it can't tell a fall, only silence.
+closest a radio without a motion sensor comes to "man down": it can't tell a fall, only silence.
 
 ## 1. What it does
 
