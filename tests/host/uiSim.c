@@ -410,6 +410,13 @@ static const struct { const char *name, *script; } worst_screens[] = {
 		"kf:peer back 1 down ok 6 loc:pos" },
 	{ "w_net_member_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
 		"kf:peer back 1 down ok 6" },
+	// Get status's answer (otar.md 57): its first rows, its last rows, and asking
+	{ "w_net_mstat", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+		"kf:peer back 1 down ok up ok gs:charging" },
+	{ "w_net_mstat_end", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+		"kf:peer back 1 down ok up ok gs:got up" },
+	{ "w_net_mstat_asking", "aeschan ok 6 0 5 ok back 6 1 net:full 2 4 6 7 5 8 1 0 ok kf:full kf:peer ok "
+		"kf:peer back 1 down ok up ok" },
 	// A member's Net screen: Share location under Remote wipe
 	{ "w_net_member_rows", "ok 6 0 6 2 kf:full kf:peer ok kf:peer back" },
 	// Roll call (otar.md 30.2): asking, then the longest answers (another key, behind, OK with the next keyset)
@@ -427,11 +434,15 @@ static const struct { const char *name, *script; } worst_screens[] = {
 #define SIM_MB	"ok 6 0 6 2 kf:full kf:peer ok kf:peer back"
 	{ "key_fill_menu_end", "ok 6 0" DOWN12 },
 	{ "net_none", "ok 6 0 6" },
+	{ "net_log", "ok 6 0 7" },
+	{ "net_positions", "ok 6 0 8" },	// Positions (otar.md 53)	// Net log (otar.md 50): the sim's twelve entries, every kind
 	{ "net_starting", "ok 6 0 6 1" },
 	{ "net_mb_end", SIM_MB DOWN12 },
 	{ "net_mb_away", SIM_MB " nethello netaway" },
 	{ "net_mb_leave", SIM_MB " 7" },
 	{ "net_pend", SIM_MB " netpend up" },
+	{ "net_tp_ask", SIM_MB " netnc2 nettp up up" },	// two-person rule (otar.md 51): Agree asked
+	{ "net_tp_yes", SIM_MB " netnc2 nettp up up ok" },
 	{ "net_accept", SIM_MB " netpend 8" },
 	{ "net_refuse", SIM_MB " netpend 9" },
 	{ "net_take_over", SIM_MB " netnc2 9" },
@@ -481,6 +492,8 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "key_pin_new", "ok 7 4 up up up ok 1 2 3 4 5 6 7 8" },
 	{ "key_pin_again", "ok 7 4 up up up ok 1 2 3 4 ok" },
 	{ "key_pin_manage", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down" },
+	{ "key_pin_duress", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down down down" },	// otar.md 54
+	{ "key_pin_duress_new", "keypin:1234 ok 7 4 1 2 3 4 ok up up up ok down down ok 5 6 7 8" },
 #endif
 	{ "w_hotspot_tx", "hotspot:on pttdown" },
 };

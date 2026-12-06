@@ -183,6 +183,45 @@ static uint16_t name_key_of(uint32_t id, uint16_t *free_key, char *out, int *len
 	return hit;
 }
 
+// A record in the names' keys that isn't a name record (otar.md 45, 56.1): removed. Builds of 2026-12-04/05 kept the
+// net zones' owed list, the net log, tracking, the area and the duress PIN at 0x7E00-0x7E04, over names slots 0-4: a
+// name there was overwritten, and the slot stayed taken. How many were removed; housekeeping task
+unsigned otar_names_clean(void)
+{
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	uint16_t bad[8];
+	unsigned nbad = 0, removed = 0;
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	int n;
+	codeplug_kv_begin(&c, NAME_LO, NAME_HI);
+	while ((n = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		if (k == NAME_LO && n > 64)
+			continue;	// the net zones' owed list (otar.md 47.4): nz_migrate_job moves it, not lost here
+		bool ok = n >= 3 && n <= (int)OTAR_NAME_REC_MAX;
+		uint32_t rid = ok ? ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2] : 0u;
+		ok = ok && rid != 0 && rid <= CODEPLUG_DMR_ID_MAX;
+		for (int i = 3; ok && i < n; i++)
+			ok = otar_name_char(rec[i]);
+		if (!ok && nbad < sizeof bad / sizeof bad[0])
+			bad[nbad++] = k;
+	}
+	// ... and the builds of 2026-12-05 that moved them to 0x7E40-0x7E44, now the key names' (key-check.md 6): a record
+	// there that isn't a key name (system, algorithm, key ID, then 1 to 10 name characters)
+	codeplug_kv_begin(&c, 0x7E40u, 0x7E44u);
+	uint8_t kr[16];
+	while ((n = codeplug_kv_next(&c, &k, kr, sizeof kr)) >= 0) {
+		bool ok = n >= 5 && n <= 14 && kr[4] != ' ' && kr[n - 1] != ' ';
+		for (int i = 4; ok && i < n; i++)
+			ok = otar_name_char(kr[i]);
+		if (!ok && nbad < sizeof bad / sizeof bad[0])
+			bad[nbad++] = k;
+	}
+	for (unsigned i = 0; i < nbad; i++)
+		removed += codeplug_kv_remove(bad[i]) ? 1u : 0u;
+	return removed;
+}
+
 int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1])
 {
 	int len = -1;

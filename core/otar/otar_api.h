@@ -23,6 +23,9 @@ typedef struct {
 	uint32_t rx, rx_closed, rx_full, sent, send_failed;
 	uint16_t ack[OTAR_AN_COUNT];
 	uint8_t ack_last_result;	// the last counted ACK's result (0xFF: none yet)
+	// Zones over the air (otar.md 47): segments taken, malformed, refused while the buffer was busy; ZONEs
+	// reassembled; ZONEs sent whole and not
+	uint16_t zseg_rx, zseg_bad, zseg_busy, zone_rx, zone_sent, zone_failed;
 } otar_svc_stats_t;
 
 // The UI task notes an ACK (otar_ack_note_t); result is the ACK's own, for OTAR_AN_COUNTED
@@ -37,5 +40,16 @@ int otar_take(uint8_t out[OTAR_MSG_MAX], uint32_t *src, uint32_t *dst, bool *gro
 bool otar_send(uint32_t dst, bool group, const uint8_t *msg, int len);
 otar_send_state_t otar_send_state(void);
 void otar_get_stats(otar_svc_stats_t *out);
+
+// Zones over the air (docs/spec/otar.md 47), with zone sharing built. A ZONE's segments to dst, all into the air queue
+// at once or none (false: a send still going, a bad length, no room). Its end in otar_zone_send_state()
+bool otar_zone_send(uint32_t dst, bool group, const uint8_t *zone, int len);
+otar_send_state_t otar_zone_send_state(void);
+// A ZONE received whole: its octets (in zone sharing's reassembly buffer, valid until otar_zone_done), length, source,
+// destination and whether that is a talkgroup; NULL when none is held
+uint8_t *otar_zone_take(int *len, uint32_t *src, uint32_t *dst, bool *group);
+// The UI task is done with it: the buffer is free again (offer: zone_share_sealed_offer made it zone sharing's offer,
+// which frees it itself)
+void otar_zone_done(bool offer);
 
 #endif

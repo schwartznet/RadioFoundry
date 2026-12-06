@@ -16,6 +16,10 @@
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_api.h"
+#if CONFIG_OTAR_EXPIRY
+#include "otar/otar_net.h"
+#include "settings/settings.h"
+#endif
 #endif
 #endif
 #if CONFIG_DMR_IP_GATEWAY
@@ -23,6 +27,28 @@
 #endif
 
 #if CONFIG_DMR_DATA_CORE
+
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+// Key expiry (otar.md 46): this radio's own limit code from its roster entry; from the settings, the minute saved (a
+// member's last contact, a net control's save; 0 none), a member's erase mark, and a net control's holds by slot (its
+// members with a limit in DMR ID order) as a mask and a count. Its own frame: a roster entry stays off the section's
+static void __attribute__((noinline)) otar_xp_keys(dl_text_t *t, uint32_t own)
+{
+	otar_member_t m;
+	unsigned code = otar_roster_find(own, &m) && m.rank == 0 && !(m.flags & OTAR_M_REVOKED) ?
+		(unsigned)((m.flags & OTAR_M_XP_MASK) >> OTAR_M_XP_SHIFT) : 0u;
+	const settings_t *s = settings_peek();
+	uint32_t touch = ((uint32_t)s->otar_xp_touch[0] << 16) | ((uint32_t)s->otar_xp_touch[1] << 8) | s->otar_xp_touch[2];
+	uint32_t b = ((uint32_t)s->otar_xp_bits[0] << 24) | ((uint32_t)s->otar_xp_bits[1] << 16) |
+		((uint32_t)s->otar_xp_bits[2] << 8) | s->otar_xp_bits[3];
+	settings_peek_end();
+	unsigned mask = (unsigned)(b & (SETTINGS_XP_HELD(SETTINGS_XP_N) - 1u)), held = 0;
+	for (unsigned k = mask; k != 0; k &= k - 1u)
+		held++;
+	dl_text(t, "otar.xp_code=%u\notar.xp_touch=%u\notar.xp_expired=%u\notar.xp_held=%u\notar.xp_held_mask=%u\n", code,
+		(unsigned)touch, (b & SETTINGS_XP_EXPIRED) != 0, held, mask);
+}
+#endif
 
 static const char *req_key(uint8_t s)
 {
@@ -143,14 +169,6 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 		"otar.ack_counted=%u\notar.ack_last_result=%u\n", os.ack[OTAR_AN_IN], os.ack[OTAR_AN_UNWANTED],
 		os.ack[OTAR_AN_NO_PAIR], os.ack[OTAR_AN_BAD_MAC], os.ack[OTAR_AN_NO_MATCH], os.ack[OTAR_AN_COUNTED],
 		os.ack_last_result);
-	// The keysets as the UI shows them (otar.md 8): numbers and key IDs only, never a key
-	const radio_otar_view_t *ov = &hostlink_view.otar;
-	dl_text(t, "otar.on=%u\notar.keyset=%u\notar.kid=%u\notar.has_next=%u\notar.next_keyset=%u\notar.next_kid=%u\n",
-		ov->on, ov->keyset, ov->kid, ov->has_next, ov->next_keyset, ov->next_kid);
-	dl_text(t, "otar.defer_lost=%u\n", ov->defer_lost);
-	// clock_src: UTC_SRC_* (support/utc_clock.h); 4 is a net control's TIME (otar.md 47)
-	dl_text(t, "otar.changeover=%u\notar.now_min=%u\notar.clock_ok=%u\notar.clock_src=%u\n", (unsigned)ov->changeover,
-		(unsigned)ov->now_min, ov->clock_ok, ov->clock_src);
 #endif
 #if CONFIG_KEY_FILL
 	// The receiver's noise for key fill's randomness (key-fill.md 6.1): grabs, passed, failed by reason, stirred in
@@ -164,6 +182,10 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 #endif
 	return;
 counters:
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+	// In the counters' part: the state part fills a reply before them
+	otar_xp_keys(t, hostlink_view.dmr.own_id);
+#endif
 	dl_text(t, "data.rx_bursts=%u\ndata.rx_csbk=%u\ndata.rx_headers=%u\ndata.rx_blocks=%u\n", (unsigned)s.rxBursts,
 		(unsigned)s.rxCsbk, (unsigned)s.rxHeaders, (unsigned)s.rxBlocks);
 	dl_text(t, "data.rx_blocks_stale=%u\ndata.rx_crc_errors=%u\ndata.rx_crc_flag_mismatch=%u\n",

@@ -82,6 +82,14 @@ bool zone_import_pin_needed(const zsRecord_t *rec, const char *earlier);
 zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint32_t sender,
 					 settings_zs_import_t imports[SETTINGS_ZS_IMPORTS], bool locked,
 					 zone_import_result_t *res);
+// The net's zone (CONFIG_OTAR, docs/spec/otar.md 47.5): the zone of the record's name (else a new one) becomes the
+// record's channels alone, the earlier copy's no zone holds deleted, the user's taken out of the zone but kept;
+// transmit as sent where this radio's bands allow it; the record's system net_rec_sys (1-based, 0 none) is this
+// radio's system own_sys (its OTAR system); never held back by the key PIN. key: the import list's key of the net's
+// zone (the caller's, never 0); imports as zone_import_zone_as's
+zone_import_status_t zone_import_net(const uint8_t *record, int length, uint32_t key, uint8_t net_rec_sys,
+				     uint8_t own_sys, settings_zs_import_t imports[SETTINGS_ZS_IMPORTS],
+				     zone_import_result_t *res);
 // A channel record into the codeplug, added to the end of zone `zone` (0..codeplug_zone_count()-1)
 zone_import_status_t zone_import_channel_as(const uint8_t *record, int length, uint16_t zone, bool locked,
 					    zone_import_result_t *res);
@@ -101,6 +109,10 @@ static inline zone_import_status_t zone_import_channel(const uint8_t *record, in
 // The share record of zone `zone`: its channels in order while the record has room (ZS_RECORD_MAX), each with its
 // talk contact. The record's length (0: none, or no channel fits); *included, when not NULL, the channels in it
 int zone_export_zone(uint16_t zone, uint8_t *out, int size, uint8_t *included);
+// The net's zone (CONFIG_OTAR, otar.md 47.5): zone_export_zone's record, with own_sys (this radio's OTAR system)
+// carried as its identity alone whatever its sharing level; *net_sys its 1-based place among the record's systems, 0 when no
+// channel is on it
+int zone_export_net(uint16_t zone, uint16_t own_sys, uint8_t *out, int size, uint8_t *included, uint8_t *net_sys);
 // The share record of channel `number` (ZS_FLAG_CHANNEL)
 int zone_export_channel(uint16_t number, uint8_t *out, int size);
 

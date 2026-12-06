@@ -91,6 +91,40 @@ If the firmware was built without privacy, the Privacy row is dimmed and OK on i
 |---|---|---|---|---|
 | Key type | Off, 8-bit (1-255), 16-bit (0-65535) | Off | The kind of basic privacy key ([DMR](09-dmr.md#privacy)). Off removes the key | Works |
 | Key | 8-bit 1 to 255, 16-bit 0 to 65535 | | The key value, typed with the number keys. Dimmed until a type is chosen | Works |
+| Key check | Six hex digits, read only | | The key's check value ([DMR](09-dmr.md#checking-that-two-radios-have-the-same-key)). Two radios with the same key show the same digits. Dimmed until a type is chosen | Works |
+| Stored keys | A list | | Every key the radio holds, with its check value: the privacy key slots, then the traffic keys of the codeplug's systems (NXDN scrambler keys, and others where the build has them). A key you named shows its name. **OK** on a key opens its details: Name (**OK** renames a traffic key: up to 10 letters, digits and spaces; an empty name removes it), Type (AES-256, ARC4, Kenwood SCR...), System, Key ID, Check, and with key fill **Send key** (receiving a key is in **Tools > Keys**, [DMR](09-dmr.md#loading-a-key-from-another-radio)). With OTAR, **Zeroize key** there, or holding **OK** on a traffic key in the list, zeroizes that one key after a question ("Zeroize SNT #114?", **OK** held again says yes); a key the net still uses is refused with "Key in use". A name stays with its key slot through a rekey and a zeroize of the keys; a sanitize erases it. Missing from builds with neither | Works; details and names untested on a radio |
+| Generate a key | A list | | Makes a new key on the radio from random key presses: pick its type (DMR AES-256, AES-128, ARC4; Motorola BP, Anytone BP, Kenwood SCR; P25 AES-256 or ADP where the radio has a P25 system), then its system if there are several. With no system of that type, saving makes one ("AES" or "Privacy"); a P25 system is made in the Codeplug Editor. The screen shows the check value and a free key ID (type another; "Replace key" when it is taken); **OK** saves, then the key's details open so you can name it. **Tools > Keys > Generate a key** still makes an AES-256 key for the channel you are on. Needs key fill and AES in the build | Untested on a radio |
+| Zeroize code | Set, Off | Off | The 4 digits that, with **#**, zeroize or sanitize the radio ([Emergency zeroize](#emergency-zeroize)). **OK** opens it: type the code twice. When a code is set, Clear code removes it. Dimmed on radios without number keys | Works |
+| Zeroize what | Everything, Keys only | Everything | What the code erases. Keys only zeroizes: the keys go, the channels stay. Everything sanitizes: the keys, the codeplug and every setting back to its default, as a factory reset, the zeroize code included | Works |
+| Zeroize confirm | On, Off | On | On: after the code, **OK** goes ahead and any other key goes back. Off: it starts at **#** | Works |
+| Zeroize after | Off, 3 wrong, 5 wrong, 10 wrong | Off | Zeroize (or sanitize, as Zeroize what says) after this many wrong codes typed while the keys are locked, with no confirmation. Unlocking the keys or a restart starts the count again | Works |
+| Zeroize all | - | - | Zeroizes the radio now: every key (privacy keys, AES and the other modes' keys), the channels kept, then restarts. Always asks first: **OK** held says yes, any other key goes back. Needs no zeroize code. Backups and CPS files on a PC still hold the keys | Works |
+| Radio silence | On, Off | Off | The radio transmits only what you start: PTT, a message, a key fill, an emergency. It never answers a radio check or a location request, never acknowledges, never registers, never beacons (APRS), never repeats or relays, and VOX doesn't key it. Your position is left out of your voice calls. Home shows **SIL** while it is on, and it stays on after a restart. A side key can switch it too (Settings > Keys). With a key PIN set, turning it off asks for the PIN first, from the side key too; turning it on never asks. If the PIN is forgotten: with **PIN zeroize after** set, the last wrong PIN zeroizes the radio (the keys go, the channels stay) and ends radio silence; without it, only a sanitize does. If the radio says "Settings lost", the side key turns silence off again, and so does holding **OK** there to zeroize. [How it works](../spec/radio-silence.md) | Untested on a radio |
+
+The words are the military ones, the same on every screen: **zeroize** erases the keys alone; **sanitize** erases
+everything (keys, codeplug, settings) and leaves the radio as it came from the factory.
+
+#### Emergency zeroize
+
+For a radio that is about to be lost or taken. Set a zeroize code first (Settings > Privacy > Zeroize code). Then, on
+Home, or on any screen while the keys are locked, type the 4 digits and **#**. The screen is **Emergency zeroize** or,
+with Zeroize what at Everything, **Emergency sanitize**. With Zeroize confirm on, **OK** goes ahead.
+
+The radio erases its keys from its memory: the privacy keys, the traffic keys and system secrets of the codeplug, and
+every old copy the radio kept of them. A sanitize also erases the codeplug (channels, zones, contacts, RX group lists)
+and resets the settings. Then it restarts, on the built-in channels after a sanitize. The firmware, the calibration,
+the DMR ID database and the voice prompts stay. If a part couldn't be erased, the screen says "Not finished:" and
+which, and doesn't restart: press **OK** to try again.
+
+Other digits work as before: they open Find, or type a frequency in the VFO. Only the code followed by **#** acts.
+While you hold **PTT** on FM the digits are DTMF tones on the air, so the code doesn't work then: release **PTT**
+first.
+
+A zeroize or sanitize only reaches this radio. **Your codeplug files, flash backups, the Codeplug Editor's autosave in your
+computer's browser and the other radios of your group still hold the keys.** A group whose radio was lost or taken
+must change its keys all the same. The radio keeps only a hash of the zeroize code, but someone who reads its flash can
+find a 4-digit code in moments: it only keeps the code from being read at a glance. How it works:
+[zeroize.md](../spec/zeroize.md).
 
 ### Location (key 5)
 

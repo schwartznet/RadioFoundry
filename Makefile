@@ -247,7 +247,7 @@ endif
 # OTAR keysets (core/otar) and the UTC clock they change over by
 ifeq ($(CONFIG_OTAR),y)
 CORE_DIRS += core/otar
-APP_SRC += $(filter-out $(APP_SRC),core/otar/otar_keys.c core/otar/otar_crypto.c core/otar/otar_net.c core/otar/otar_msg.c 	core/otar/otar_svc.c core/support/utc_clock.c)
+APP_SRC += $(filter-out $(APP_SRC),core/otar/otar_keys.c core/otar/otar_crypto.c core/otar/otar_net.c core/otar/otar_msg.c 	core/otar/otar_svc.c core/otar/otar_zone.c core/support/utc_clock.c)
 else
 # Without OTAR its UI service (globbed with core/ui, all of it inside #if CONFIG_OTAR) stays out of the build. As an
 # empty object its source was still read by the stack check (tools/stack_check.py reads every compiled source), which

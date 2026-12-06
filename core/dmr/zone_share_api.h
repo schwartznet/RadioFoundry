@@ -85,4 +85,14 @@ void zone_share_offer_done(uint32_t serial);
 
 void zone_share_get_stats(zone_share_stats_t *out);
 
+// OTAR's sealed zones (CONFIG_OTAR, docs/spec/otar.md 47.7) borrow the reassembly buffer. The radio task: a fragment
+// in (*length: the whole ZONE's, on ZS_ASM_DONE, which holds the buffer until zone_share_sealed_done or
+// zone_share_sealed_offer). The UI task: the buffer; freed; or the record at [at, at + length) made the offer, as a
+// share received in the clear (false, and freed: offers Off, the hourly limit, not a valid record)
+#include "dmr/zoneShare.h"
+zsAsmResult_t zone_share_sealed_assemble(uint32_t src, const zsMessage_t *m, uint16_t *length);
+uint8_t *zone_share_sealed_buffer(void);
+void zone_share_sealed_done(void);
+bool zone_share_sealed_offer(uint32_t src, bool group, uint16_t at, uint16_t length);
+
 #endif

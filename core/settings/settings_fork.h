@@ -18,6 +18,8 @@
 #define SETTINGS_FORK_PAGE0	8u
 #define SETTINGS_FORK_CHUNK	(SETTINGS_PAGE_BYTES - 4u)
 #define SETTINGS_FORK_PAGES	((SETTINGS_FORK_BYTES + SETTINGS_FORK_CHUNK - 1u) / SETTINGS_FORK_CHUNK)
+// The records one save writes: the fork's pages, then upstream's (settings_t in one piece took SETTINGS_PAGES)
+#define SETTINGS_SAVE_RECS	(SETTINGS_FORK_PAGES + SETTINGS_UP_PAGES)
 // Where the fork's fields were before their record (settings-fork.md 3): bytes 412..635 of one settings_t stored
 // whole, as pages 0-2 of 236 bytes. Fixed: a set saved by such a firmware is read through them once (the migration)
 #define SETTINGS_FORK_OLD_AT	412u
@@ -39,7 +41,16 @@ uint8_t settings_fork_migrated(void);
 #define SETTINGS_KP_WRONG_SHIFT		4	// ... bits 4-7: consecutive wrong PINs (the back-off, key-pin.md 4)
 #define SETTINGS_RS_SILENCE		0x40u	// radio silence (docs/spec/radio-silence.md; 0 = off, as before)
 #define SETTINGS_OSIL_OFF	0x01u	// settings_t.otar_sil: the user turned Net > Remote silence off (otar.md 7.11)
+#define SETTINGS_OSIL_STUN	0x04u	// ... a net control stunned this radio (otar.md 52): no transmission, no sound, a dark
+				// screen, the keys dead, until it revives it; kept over a restart
 #define SETTINGS_OSIL_BY_NC	0x02u	// ... radio silence is on because a net control turned it on: its SILENCE off
+// settings_t.otar_xp_bits (otar.md 46)
+#define SETTINGS_XP_N		9u		// a net control's slots: its members with a limit, in DMR ID order
+#define SETTINGS_XP_EXPIRED	0x80000000u	// a member: the net's keys erased for the silence, until the next contact
+#define SETTINGS_XP_HELD(i)	(1u << (i))	// a net control: slot i's member held for approval
+#define SETTINGS_XP_Q_SHIFT	9u		// ... bits 9 + 2i: quarters of slot i's limit gone silent when saved
+#define SETTINGS_XP_CHK_SHIFT	27u		// ... bits 27-30: the slots' order check (0 with none)
+#define SETTINGS_XP_CHK_MASK	0x78000000u
 #define OTAR_SCHED_HOURS	0x80u	// settings_t.otar_sched: the count is hours, not days
 					// may end it, never a silence the user turned on
 

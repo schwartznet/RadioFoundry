@@ -5,6 +5,8 @@
 #ifdef UI_MENUS_PART
 
 #if CONFIG_OTAR
+#include "support/utc_clock.h"	// UTC_SRC_*: Get status's clock row (otar.md 57)
+#include "position/position.h"	// POSITION_SRC_*: ... and its GPS row
 // ======================= Tools > Keys > Rekey, was Key updates and OTAR (docs/spec/otar.md 8, phase 1) =======================
 // The managed system's keysets: the key in use, the next one and when it takes over (at a UTC time by the radio's
 // clock, or by hand), the radio's clock. Off: one row, which manages the channel on view's system with its key. On:
@@ -387,7 +389,8 @@ static void nk_enter(void)
 // The fingerprint is the radio's public key's, which another radio's Members list shows for it
 enum { NET_START, NET_JOIN, NET_MEMBERS, NET_ADD, NET_REKEY, NET_RK_WHEN, NET_STATUS, NET_CHANGE_OVER, NET_ROSTER,
        NET_TAKE_OVER, NET_WIPE_OK, NET_ACCEPT, NET_REFUSE, NET_LEAVE, NET_SCHED, NET_TIME, NET_REQUEST, NET_SHARE_LOC,
-       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ROWS };
+       NET_CHAN, NET_MOVE, NET_CANCEL, NET_CHECK, NET_SIL_OK, NET_GO, NET_WIPE_NET, NET_ZONE, NET_TP_YES,
+       NET_TP_NO, NET_ROWS };
 static const uint8_t net_sched_days[] = { 0, OTAR_SCHED_HOURS | 1u, OTAR_SCHED_HOURS | 6u, OTAR_SCHED_HOURS | 12u, 1, 7,
 					   30 };	// Rekey every (otar.md 9)
 static uint8_t net_rk_when = 1;	// Key change: index into nk_mins, 5 min each time Net opens
@@ -410,8 +413,12 @@ static uint8_t net_ask_n;
 static bool net_ask_hard(void)
 {
 	return net_ask != NET_MOVE && net_ask != NET_CANCEL && net_ask != NET_CHAN && net_ask != NET_SCHED &&
-	       net_ask != NET_GO && net_ask != NET_REFUSE;
+	       net_ask != NET_GO && net_ask != NET_REFUSE && net_ask != NET_TP_NO;
 }
+
+#if CONFIG_ZONE_SHARE
+static void nz_pick_zone(uint32_t to);	// Send a zone (otar.md 47.1), below
+#endif
 
 static void net_view_now(ui_net_view_t *n) { ui_svc_net_view(n); }
 
@@ -432,7 +439,10 @@ static void net_do_leave(void)
 static bool wn_whole;	// Sanitize the net: everything (the choice the question showed)
 static void net_do_wn(void)
 {
-	if (ui_svc_net_wipe_net(ui_view(), wn_whole) != UI_NET_OK)
+	uint8_t r = ui_svc_net_wipe_net(ui_view(), wn_whole);
+	if (r == UI_NET_ASKING)
+		ui_toast(TR(NET_TP_ASKING, "Asking the other NC to agree"));	// two-person rule (otar.md 51)
+	else if (r != UI_NET_OK)
 		ui_toast(TR(NET_WHY_BUSY, "Rekey in progress"));
 }
 static void net_do_wn_self(void)
@@ -488,10 +498,22 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 	if (n.rank != 0)
 		out[k++] = NET_GO;	// net control 1 moves the net (otar.md 7.13) ...
 	out[k++] = NET_CHAN;		// ... and sets its channel (7.8)
+#if CONFIG_ZONE_SHARE
+	// A zone to the net or one member, encrypted (otar.md 47.1). Always there in a net: it never moves a row by itself
+	if (!n.removed && (feats() & UI_FEAT_ZONE_SHARE))
+		out[k++] = NET_ZONE;
+#endif
 	out[k++] = NET_LEAVE;
 	if (n.pend) {
 		out[k++] = NET_ACCEPT;
 		out[k++] = NET_REFUSE;
+	}
+	// Another net control asks this one to agree to an action that can't be undone (two-person rule, otar.md 51):
+	// after the take over's rows, as they come and go by themselves
+	ui_tp_view_t q;
+	if (n.rank != 0 && ui_svc_net_tp_question(&q)) {
+		out[k++] = NET_TP_YES;
+		out[k++] = NET_TP_NO;
 	}
 	// A new key going out: its switch moved or the key cancelled (otar.md 7.9). The last rows of all: a run starts and
 	// ends by itself, and until 2026-11-29 these two came and went in the middle of the list, so every row after
@@ -557,7 +579,8 @@ static void net_item(uint16_t i, ui_item_t *it)
 					 TRN(NET_CHAN, "Net channel"), TRN(NET_MOVE, "Move changeover"),
 					 TRN(NET_CANCEL, "Cancel rekey"), TRN(NET_CHECK, "Roll call"),
 					 TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_GO, "Move net"),
-					 TRN(NET_WIPE_NET, "Sanitize the net") };
+					 TRN(NET_WIPE_NET, "Sanitize the net"), TRN(NET_ZONE, "Send a zone"),
+					 TRN(NET_TP_YES, "Agree"), TRN(NET_TP_NO, "Refuse") };
 	uint8_t row = net_row(i);
 	if (row == NET_MOVE || row == NET_CANCEL) {	// listed while a new key goes out; dimmed in the moment the run ends
 		ui_rekey_view_t rk;
@@ -618,6 +641,7 @@ static void net_age(sbuf_t *b, uint32_t age_s)
 	sb_str(b, TR(NET_AGO_MIN, " min ago"));
 }
 
+static void net_name(sbuf_t *b, uint32_t id);
 static const char *net_body(void)
 {
 	ui_net_view_t n;
@@ -659,6 +683,23 @@ static const char *net_body(void)
 	if (net_ask == NET_REFUSE) {	// "Refuse the take over?"
 		sb_str(&b, TR(NET_REFUSE, "Refuse the take over"));
 		sb_str(&b, TR(NET_ASK_CO_END, "?"));
+		return id_body;
+	}
+	if (net_ask == NET_TP_YES || net_ask == NET_TP_NO) {
+		// "NC 4678512 asks: Sanitize 4674131. Can't be undone. Agree?"
+		ui_tp_view_t q;
+		if (ui_svc_net_tp_question(&q)) {
+			sb_str(&b, TR(NET_PEND_NC, "NC "));
+			net_name(&b, q.from);
+			sb_str(&b, TR(NET_TP_ASKS, " asks: "));
+			sb_str(&b, q.action == UI_TPA_SANITIZE_NET ? TR(NET_WIPE_NET, "Sanitize the net") :
+				   q.action == UI_TPA_ZEROIZE_NET ? TR(NET_TP_ZEROIZE_NET, "Zeroize the net") :
+				   TR(NL_SANITIZE, "Sanitize "));
+			if (q.action == UI_TPA_SANITIZE)
+				net_name(&b, q.target);
+			sb_str(&b, net_ask == NET_TP_YES ? TR(NET_TP_AGREE_Q, ". Can't be undone. Agree?") :
+				   TR(NET_TP_REFUSE_Q, ". Refuse?"));
+		}
 		return id_body;
 	}
 	if (net_ask == NET_TAKE_OVER || net_ask == NET_ACCEPT) {
@@ -805,6 +846,20 @@ static const char *net_body(void)
 			sb_u32(&b, w.failed, 1);
 		}
 	}
+#if CONFIG_ZONE_SHARE
+	// A zone going out (otar.md 47.4): "Sending zone OPS: 1 of 3"
+	ui_nz_view_t zv;
+	ui_svc_net_zone_view(&zv);
+	if (n.in_net && zv.on) {
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NZ_SENDING_ZONE, "Sending zone "));
+		sb_str(&b, zv.name);
+		sb_str(&b, ": ");
+		sb_u32(&b, zv.done, 1);
+		sb_str(&b, TR(NET_REKEY_OF, " of "));
+		sb_u32(&b, zv.total, 1);
+	}
+#endif
 	sb_chr(&b, '\n');
 	if (n.has_key) {
 		sb_str(&b, TR(NET_THIS_RADIO, "This radio: "));
@@ -918,6 +973,11 @@ static void net_confirmed(uint8_t row)
 			ui_toast(TR(NET_WHY_BUSY, "Rekey in progress"));
 		else
 			ui_toast(TR(NET_WHY_NO_LOST, "No higher net control to take over from"));
+	} else if (row == NET_TP_YES || row == NET_TP_NO) {
+		uint8_t r = ui_svc_net_tp_answer(v, row == NET_TP_YES);
+		ui_toast(r == UI_NET_OK ? (row == NET_TP_YES ? TR(NET_TP_AGREED, "Agreed") : TR(NET_TP_REFUSED, "Refused")) :
+			 r == UI_NET_BUSY ? TR(TOAST_BUSY_SAVING, "Busy saving: try again") :
+			 TR(NET_TP_GONE, "The question has gone"));
 	} else if (row == NET_ACCEPT) {
 		// Busy: a roster write is under way, nothing was done and the take over still waits
 		uint8_t r = ui_svc_net_accept(true);
@@ -998,6 +1058,9 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_JOIN: ui_kf_open(UI_KF_JOIN, 0); break;
 	case NET_MEMBERS: ui_push(SCR_NET_MEMBERS, 0); break;
+#if CONFIG_ZONE_SHARE
+	case NET_ZONE: nz_pick_zone(0); break;	// the zone, then to whom (otar.md 47.1)
+#endif
 	case NET_WIPE_NET: {
 		ui_wn_view_t w;
 		ui_svc_net_wipe_net_view(&w);
@@ -1064,6 +1127,8 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	}
 	case NET_ACCEPT: net_ask = NET_ACCEPT; break;
+	case NET_TP_YES: net_ask = NET_TP_YES; break;	// two-person rule (otar.md 51): held OK agrees
+	case NET_TP_NO: net_ask = NET_TP_NO; break;
 	// Asked too, with a press: it is the last row, so Up from the first row and OK refused a take over unread
 	case NET_REFUSE: net_ask = NET_REFUSE; break;
 	case NET_SCHED: {
@@ -1312,8 +1377,11 @@ static void members_item(uint16_t i, ui_item_t *it)
 		sb_str(&b, TR(NET_NC_SHORT, " NC"));
 		sb_u32(&b, rank, 1);
 	}
-	if (ui_svc_net_member_flags(i) & UI_NET_M_REVOKED)
+	uint8_t mf = ui_svc_net_member_flags(i);
+	if (mf & UI_NET_M_REVOKED)
 		sb_str(&b, TR(NET_M_REVOKED, " revoked"));
+	else if (mf & UI_NET_M_HELD)	// key expiry (otar.md 46): its keys wait for this radio's approval
+		sb_str(&b, TR(NET_M_HELD, " held"));
 	kcv_text(fp, it->value);
 }
 
@@ -1340,22 +1408,49 @@ static void members_select(uint16_t i, bool hold)
 // wipe the whole radio (WIPE), its radio silence on or off (SILENCE), and a silent revoke: the body shows the answers
 // Edit name (otar.md 45) first: the senior net control names a member, this radio too (its own row's only one); on
 // the text screen, so only with it. First, not last: the answers above the rows (its key, silence, location) pushed a
-// last row below the screen on the DM-32 (found on the bench, 2026-12-03: no Edit name to see, though 9 opened it)
+// last row below the screen on the DM-32 (found on the bench, 2026-12-03: no Edit name to see, though 9 opened it).
+// Key expiry (46): its limit (net control 1), and Approve for a member held after a silence past it. Send a zone
+// last (otar.md 47.1); Get status after it (57), one Up from the first row, so the digits above keep their rows
 enum {
 #if CONFIG_CHANNEL_EDIT
        NM_NAME,
 #endif
-       NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_ROWS };
+       NM_RANK, NM_REVOKE, NM_WIPE, NM_INV, NM_LOC, NM_WIPE_ALL, NM_SILENCE, NM_SREVOKE, NM_STUN,	// Stun: otar.md 52
+       NM_LISTEN,	// Listen: otar.md 55 (after Stun: the rows counted from the end stay where they were)
+#if CONFIG_OTAR_EXPIRY
+       NM_EXPIRY, NM_APPROVE,
+#endif
+       NM_ZONE, NM_STATUS, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
+#define OTAR_XP_CODES_UI	8u	// key expiry limits, off and 7 (otar_net.h OTAR_XP_CODES)
 // A row that waits for OK, as the Net screen's (net_ask): Revoke and Silent revoke (never undone), Wipe its keys (its
 // radio leaves the net) and Wipe the radio: a held OK (otar_ask_key). Found on the bench: a single stray press sent a
 // wipe. Rank too, with a press of OK: each press of the row used to send the next rank to the net. NM_ROWS: none
 static uint8_t nm_ask = NM_ROWS;
 static uint32_t nm_ask_id;	// ... the DMR ID of the member the question is about (nm_key)
 static uint8_t nm_rank;		// Rank asked: the rank OK sends (0 member, 2-4 net control); Up and Down step it
+#if CONFIG_OTAR_EXPIRY
+static uint8_t nm_xp;		// Key expiry asked: the limit OK sends (0 off, 1-7); Up and Down step it
+// A limit as the row and the question say it: "off", "6 h", "2 days", "7 days"
+static void nm_xp_text(sbuf_t *b, uint8_t code)
+{
+	uint16_t h = ui_svc_net_expiry_hours(code);
+	if (h == 0) {
+		sb_str(b, TR(NET_OFF, "Off"));
+	} else if (h < 48u) {
+		sb_u32(b, h, 1);
+		sb_str(b, TR(NM_XP_HOURS, " h"));
+	} else {
+		sb_u32(b, h / 24u, 1);
+		sb_str(b, TR(NM_XP_DAYS, " days"));
+	}
+}
+#endif
 // The rank after r among those this radio may give: member, then the net controls ranked below its own (2-4 for net
 // control 1; 3 and 4 for net control 2 after its take over)
 static uint8_t nm_own;		// ... this radio's own rank when Rank was asked (nm_select)
+static bool nm_stun_on;		// Stun asked: true stun, false revive (otar.md 52)
+static uint8_t nm_ls_secs;	// Listen asked: 10, 30 or 60 seconds (otar.md 55)
 static uint8_t nm_rank_next(uint8_t r)
 {
 	r = r == 0 || r < nm_own ? (uint8_t)(nm_own + 1u) : (uint8_t)(r + 1u);
@@ -1380,7 +1475,7 @@ static uint16_t nm_count(void)
 	if (!nm_member(&id, &r, &f, fp))
 		return 0;
 	if (!nm_is_self(id))
-		return NM_ROWS;
+		return CONFIG_ZONE_SHARE ? NM_ROWS : NM_ROWS - 1u;	// Send a zone only where zone sharing is built (47.1)
 #if CONFIG_CHANNEL_EDIT
 	ui_net_view_t n;
 	ui_svc_net_view(&n);
@@ -1398,7 +1493,38 @@ static uint16_t nm_row(uint16_t i)
 	if (nm_member(&id, &r, &f, fp) && nm_is_self(id))
 		return NM_NAME;
 #endif
-	return i;
+	return !CONFIG_ZONE_SHARE && i >= NM_ZONE ? (uint16_t)(i + 1u) : i;	// no Send a zone: Get status in its place
+}
+// ... and the place of row `row` (nm_row's inverse), for the focus coming back to it
+static uint16_t nm_at(uint16_t row) { return !CONFIG_ZONE_SHARE && row > NM_ZONE ? (uint16_t)(row - 1u) : row; }
+
+// Get status's answer (otar.md 57): "78% 8.04 V"
+static void mst_pct(sbuf_t *b, const otar_status_t *s)
+{
+	sb_u32(b, s->bat_pct, 1);
+	sb_chr(b, '%');
+}
+
+// A time span, short: "45s", "12m", "3h 05m", "2d 4h"
+static void mst_span(sbuf_t *b, uint32_t s)
+{
+	if (s < 120u) {
+		sb_u32(b, s, 1);
+		sb_chr(b, 's');
+	} else if (s < 3600u) {
+		sb_u32(b, s / 60u, 1);
+		sb_chr(b, 'm');
+	} else if (s < 172800u) {
+		sb_u32(b, s / 3600u, 1);
+		sb_str(b, "h ");
+		sb_u32(b, s / 60u % 60u, 2);
+		sb_chr(b, 'm');
+	} else {
+		sb_u32(b, s / 86400u, 1);
+		sb_str(b, "d ");
+		sb_u32(b, s / 3600u % 24u, 1);
+		sb_chr(b, 'h');
+	}
 }
 
 static void nm_item(uint16_t at, ui_item_t *it)
@@ -1410,7 +1536,13 @@ static void nm_item(uint16_t at, ui_item_t *it)
 					 TRN(NM_RANK, "Rank"), TRN(NM_REVOKE, "Revoke"), TRN(NM_WIPE, "Zeroize"),
 					 TRN(NM_INV, "Key inventory"), TRN(NM_LOC, "Locate"),
 					 TRN(NM_WIPE_ALL, "Sanitize"), TRN(NM_SILENCE, "Radio silence"),
-					 TRN(NM_SREVOKE, "Silent revoke") };
+					 TRN(NM_SREVOKE, "Silent revoke"), TRN(NM_STUN, "Stun"),
+					 TRN(NM_LISTEN, "Listen"),
+#if CONFIG_OTAR_EXPIRY
+					 TRN(NM_EXPIRY, "Key expiry"), TRN(NM_APPROVE, "Approve keys"),
+#endif
+					 TRN(NM_ZONE, "Send a zone"), TRN(NM_STATUS, "Get status"),
+	};
 	_Static_assert(sizeof names / sizeof names[0] == NM_ROWS, "a label per row");
 	uint16_t i = nm_row(at);
 	uint32_t id = 0;
@@ -1430,6 +1562,16 @@ static void nm_item(uint16_t at, ui_item_t *it)
 		// On Remove alone: beside Remove silently it left no room for the label on a 160x128 display ("Remove ...lently");
 		// the body says how it was removed
 		sb_str(&b, TR(NM_REVOKED, "revoked"));
+	} else if (i == NM_LISTEN) {
+		uint8_t st = ui_svc_net_listen_state(id);
+		sb_str(&b, st == UI_LS_ASKING ? TR(NM_KEYS_ASKING, "asking") : st == UI_LS_ON ? TR(NM_LS_ON, "on air") :
+			   st == UI_LS_REFUSED ? TR(NM_WIPE_REFUSED, "refused") :
+			   st == UI_LS_NO_ANSWER ? TR(NM_KEYS_NO_ANSWER, "no answer") : "");
+	} else if (i == NM_STUN) {
+		bool asked;
+		uint8_t st = ui_svc_net_stun_state(id, &asked);
+		sb_str(&b, st == UI_SIL_NO_ANSWER && asked ? TR(NM_SIL_MAYBE, "On?") :
+			   st == UI_SIL_ON || (st == UI_SIL_SENDING && asked) ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 	} else if (i == NM_SILENCE) {
 		// What was asked last: On, Off; "On?" for an on unanswered (it may be silent: OK then sends off)
 		bool asked;
@@ -1437,11 +1579,28 @@ static void nm_item(uint16_t at, ui_item_t *it)
 		sb_str(&b, st == UI_SIL_NO_ANSWER && asked ? TR(NM_SIL_MAYBE, "On?") :
 			   st == UI_SIL_ON || (st == UI_SIL_SENDING && asked) ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 	}
+#if CONFIG_OTAR_EXPIRY
+	else if (i == NM_EXPIRY) {
+		nm_xp_text(&b, (uint8_t)((f & UI_NET_M_XP_MASK) >> UI_NET_M_XP_SHIFT));
+	} else if (i == NM_APPROVE && (f & UI_NET_M_HELD)) {
+		sb_str(&b, TR(NM_HELD_SHORT, "needed"));
+	}
+#endif
 #if CONFIG_CHANNEL_EDIT
 	else if (i == NM_NAME) {
 		net_name(&b, id);	// its name, or its DMR ID while it has none
 	}
 #endif
+	else if (i == NM_STATUS) {
+		ui_gs_view_t g;
+		ui_svc_net_status_view(id, &g);
+		if (g.state == UI_GS_ASKING)
+			sb_str(&b, TR(NM_KEYS_ASKING, "asking"));
+		else if (g.state == UI_GS_NO_ANSWER)
+			sb_str(&b, TR(NM_KEYS_NO_ANSWER, "no answer"));
+		else if (g.state == UI_GS_GOT && g.s.bat_pct <= 100u)
+			mst_pct(&b, &g.s);
+	}
 	item_num(it, (uint16_t)(at + 1u));
 }
 
@@ -1518,12 +1677,32 @@ static const char *nm_body(void)
 		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
 		return id_body;
 	}
+#if CONFIG_OTAR_EXPIRY
+	if (nm_ask == NM_EXPIRY) {	// "Key expiry: 6 h? Up/Down changes it"
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_ASK_XP, "Key expiry: "));
+		nm_xp_text(&b, nm_xp);
+		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
+		return id_body;
+	}
+#endif
 	if (nm_ask != NM_ROWS) {
 		sb_chr(&b, '\n');
 		// A radio told it is removed erases its key pair, and no wipe reaches it after that (ui_svc_net_wipe: "no
 		// answer"), so the order is said before the revoke
+#if CONFIG_OTAR_EXPIRY
+		if (nm_ask == NM_APPROVE) {	// a held member (46): approved, it catches up at its next HELLO
+			sb_str(&b, TR(NM_ASK_APPROVE, "Approve? It gets the net's key again"));
+			return id_body;
+		}
+#endif
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
+			   nm_ask == NM_STUN && nm_stun_on ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived. Up/Down: revive") :
+			   nm_ask == NM_STUN ? TR(NM_ASK_REVIVE, "Revive it? Its voice and screen back. Up/Down: stun") :
+			   nm_ask == NM_LISTEN && nm_ls_secs == 10u ? TR(NM_ASK_LS10, "Listen 10 s? It transmits to you. Up/Down") :
+			   nm_ask == NM_LISTEN && nm_ls_secs == 30u ? TR(NM_ASK_LS30, "Listen 30 s? It transmits to you. Up/Down") :
+			   nm_ask == NM_LISTEN ? TR(NM_ASK_LS60, "Listen 60 s? It transmits to you. Up/Down") :
 			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize it? Keys, channels, settings") :
 						   TR(NM_ASK_WIPE, "Zeroize its keys? It leaves the net"));
 		return id_body;
@@ -1538,6 +1717,20 @@ static const char *nm_body(void)
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_LEFT, "Left the net"));
 	}
+#if CONFIG_OTAR_EXPIRY
+	if ((f & UI_NET_M_HELD) && !(f & UI_NET_M_REVOKED)) {	// silent past its key expiry (46)
+		sb_chr(&b, '\n');
+		sb_str(&b, TR(NM_HELD, "Held: needs approval"));
+	}
+	uint8_t apv = ui_svc_net_approve_state(id);	// approved here: the net's key sent to it at once (46)
+	if (apv != UI_APV_NONE) {
+		sb_chr(&b, '\n');
+		sb_str(&b, apv == UI_APV_SENDING ? TR(NM_APV_SENDING, "Approved, sending key") :
+			   apv == UI_APV_SENT ? TR(NM_APV_SENT, "Approved, key sent") :
+			   apv == UI_APV_REFUSED ? TR(NM_APV_REFUSED, "Approved, key refused") :
+			   TR(NM_APV_NO_ANSWER, "Approved, no answer: key when it asks"));
+	}
+#endif
 	if (f & UI_NET_M_UNTOLD) {	// its revoke waits for another run, or is going out
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_UNTOLD, "Net not told yet"));
@@ -1644,6 +1837,16 @@ static void nm_do(uint16_t i)
 		if (res != UI_NET_OK)
 			ui_toast(res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
+	case NM_STATUS:
+		// The answer on a screen of its own (net_mstat_screen), as Get location's
+		res = ui_svc_net_status(v, id);
+		if (res == UI_NET_OK || res == UI_NET_BUSY)
+			ui_push(SCR_NET_MSTAT, ui_frame()->arg);
+		if (res == UI_NET_BUSY)
+			ui_toast(TR(NM_INV_BUSY, "Still asking"));
+		else if (res != UI_NET_OK)
+			ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
 	case NM_LOC:
 		// The answer on a screen of its own (net_location_screen), and below the other lines here once back
 		res = ui_svc_net_locate(v, id);
@@ -1665,6 +1868,33 @@ static void nm_do(uint16_t i)
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
+#if CONFIG_OTAR_EXPIRY
+	case NM_EXPIRY:
+		res = ui_svc_net_set_expiry(v, id, nm_xp);
+		ui_toast(res == UI_NET_OK ? TR(NM_XP_SENT, "Key expiry sent to the net") :
+			 res == UI_NET_NOT_FIRST ? TR(NET_WHY_SENIOR, "Only the senior net control") :
+			 res == UI_NET_BUSY ? TR(NET_WHY_ROSTER_BUSY, "Busy: the roster is going out") :
+			 res == UI_NET_FULL ? TR(NM_XP_FULL, "9 members have one already") :
+			 TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
+	case NM_APPROVE:
+		res = ui_svc_net_approve(v, id);
+		ui_toast(res == UI_NET_OK ? TR(NM_APPROVED_SENDING, "Approved: sending the key") :
+			 TR(NM_NOT_HELD, "Not held"));
+		break;
+#endif
+	case NM_LISTEN:
+		res = ui_svc_net_listen(v, id, nm_ls_secs);
+		ui_toast(res == UI_NET_OK ? TR(NM_LS_SENT, "Asking it to transmit") :
+			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
+	case NM_STUN: {
+		bool on = nm_stun_on;	// the question's choice
+		res = ui_svc_net_stun(v, id, on);
+		ui_toast(res == UI_NET_OK ? (on ? TR(NM_STUN_SENT, "Stun sent") : TR(NM_REVIVE_SENT, "Revive sent")) :
+			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
+	}
 	case NM_SREVOKE:
 		res = ui_svc_net_silent_revoke(v, id);
 		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Revoking it silently") :
@@ -1677,6 +1907,7 @@ static void nm_do(uint16_t i)
 		res = ui_svc_net_wipe(v, id, i == NM_WIPE_ALL);
 		ui_toast(res == UI_NET_OK ? (i == NM_WIPE_ALL ? TR(NM_WIPE_ALL_SENT, "Sanitize sent") :
 					     TR(NM_WIPE_SENT, "Zeroize sent")) :
+			 res == UI_NET_ASKING ? TR(NET_TP_ASKING, "Asking the other NC to agree") :
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
@@ -1725,7 +1956,7 @@ static void nm_name_open(uint32_t id)
 static void nm_select(uint16_t at, bool hold)
 {
 	(void)hold;
-	uint32_t id;
+	uint32_t id = 0;
 	uint8_t r, f, fp[3];
 	uint16_t i = nm_row(at);
 #if CONFIG_CHANNEL_EDIT
@@ -1741,6 +1972,19 @@ static void nm_select(uint16_t at, bool hold)
 		return;
 	}
 #endif
+#if CONFIG_ZONE_SHARE
+	if (i == NM_ZONE) {
+		// A zone to this member alone (otar.md 47.1): its pair's keys, taken without asking from net control 1
+		if (!nm_member(&id, &r, &f, fp) || (f & UI_NET_M_REVOKED))
+			ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
+		else
+			nz_pick_zone(id);
+		return;
+	}
+#else
+	if (i == NM_ZONE)
+		return;
+#endif
 	if (i == NM_RANK) {
 		// The rank after the one it has, to change before OK. Not the net control that sets ranks (net control 1, or
 		// after a take over the best-ranked one left: no net control above this one that isn't removed): said at once,
@@ -1754,6 +1998,48 @@ static void nm_select(uint16_t at, bool hold)
 			nm_rank = nm_rank_next(r);
 			nm_ask_id = id;
 			nm_ask = NM_RANK;
+		}
+	}
+#if CONFIG_OTAR_EXPIRY
+	else if (i == NM_EXPIRY) {
+		// As Rank: net control 1's alone, the limit after the one it has, Up and Down to change it before OK
+		ui_net_view_t n;
+		ui_svc_net_view(&n);
+		if (n.rank == 0 || ui_svc_net_take_over_who() != 0) {
+			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
+		} else if (nm_member(&id, &r, &f, fp)) {
+			if (r != 0) {
+				ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));	// a net control's keys never expire
+			} else {
+				nm_xp = (uint8_t)((((f & UI_NET_M_XP_MASK) >> UI_NET_M_XP_SHIFT) + 1u) % OTAR_XP_CODES_UI);
+				nm_ask_id = id;
+				nm_ask = NM_EXPIRY;
+			}
+		}
+	} else if (i == NM_APPROVE) {
+		if (nm_member(&id, &r, &f, fp) && (f & UI_NET_M_HELD)) {
+			nm_ask_id = id;
+			nm_ask = NM_APPROVE;
+		} else {
+			ui_toast(TR(NM_NOT_HELD, "Not held"));
+		}
+	}
+#endif
+	else if (i == NM_LISTEN) {
+		if (nm_member(&id, &r, &f, fp)) {
+			nm_ls_secs = 30;
+			nm_ask_id = id;
+			nm_ask = NM_LISTEN;
+		}
+	} else if (i == NM_STUN) {
+		// Stun or revive, asked (Hold OK) and chosen with Up/Down: this radio may have restarted since its stun and
+		// not know it (found on the bench: it offered Stun to a stunned radio). The opposite of what it last knew first
+		bool asked;
+		uint8_t st = nm_member(&id, &r, &f, fp) ? ui_svc_net_stun_state(id, &asked) : UI_SIL_NONE;
+		if (id != 0) {
+			nm_stun_on = !(st == UI_SIL_ON || ((st == UI_SIL_SENDING || st == UI_SIL_NO_ANSWER) && asked));
+			nm_ask_id = id;
+			nm_ask = NM_STUN;
 		}
 	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
 		if (nm_member(&id, &r, &f, fp)) {
@@ -1771,15 +2057,31 @@ static bool nm_key(const input_event_t *ev)
 	if (nm_ask == NM_ROWS)
 		return false;
 	// Only OK says yes (held, but for a rank): a digit (SF_NUMBERED picks rows) or any other key never does
-	if (nm_ask == NM_RANK &&
-	    (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
+	bool step = nm_ask == NM_RANK || nm_ask == NM_STUN || nm_ask == NM_LISTEN;
+#if CONFIG_OTAR_EXPIRY
+	step = step || nm_ask == NM_EXPIRY;
+#endif
+	if (step && (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)) {
 		if (ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP) {
-			nm_rank = nm_rank_next(nm_rank);
+#if CONFIG_OTAR_EXPIRY
+			if (nm_ask == NM_EXPIRY)
+				nm_xp = (uint8_t)((nm_xp + (ev->action == ACT_NAV_DOWN ? OTAR_XP_CODES_UI - 1u : 1u)) %
+						  OTAR_XP_CODES_UI);
+			else
+#endif
+			if (nm_ask == NM_STUN)
+				nm_stun_on = !nm_stun_on;
+			else if (nm_ask == NM_LISTEN)
+				nm_ls_secs = nm_ls_secs == 10u ? (ev->action == ACT_NAV_DOWN ? 60u : 30u) :
+					     nm_ls_secs == 30u ? (ev->action == ACT_NAV_DOWN ? 10u : 60u) :
+					     (ev->action == ACT_NAV_DOWN ? 30u : 10u);
+			else
+				nm_rank = nm_rank_next(nm_rank);
 			ui_dirty();
 		}
 		return true;
 	}
-	int yes = otar_ask_key(ev, nm_ask != NM_RANK);
+	int yes = otar_ask_key(ev, !step || nm_ask == NM_STUN || nm_ask == NM_LISTEN);	// held OK, though Up/Down choose
 	if (yes >= 0) {
 		uint8_t row = nm_ask;
 		nm_ask = NM_ROWS;
@@ -1798,7 +2100,11 @@ static bool nm_key(const input_event_t *ev)
 
 static const char *nm_hint(void)
 {
-	return nm_ask != NM_ROWS ? otar_ask_hint(nm_ask != NM_RANK) : TR(HINT_OK_PICK_BACK, "OK pick  Back");
+	bool press = nm_ask == NM_RANK;	// a press of OK, not a held one: Rank and Key expiry (a value, nothing lost)
+#if CONFIG_OTAR_EXPIRY
+	press = press || nm_ask == NM_EXPIRY;
+#endif
+	return nm_ask != NM_ROWS ? otar_ask_hint(!press) : TR(HINT_OK_PICK_BACK, "OK pick  Back");
 }
 
 static void nm_enter(void) { nm_ask = NM_ROWS; }
@@ -1846,6 +2152,221 @@ static const ui_scr_def_t net_location_screen = {
 	.count = nl_count, .item = nl_item, .body = nl_body, .key = nl_key,
 };
 
+// Get status's answer (otar.md 57) on a screen of its own, as Get location's: the member and how old the answer is
+// above, a row per fact below. OK asks again. The charging row is a guess from the battery's trend (49.2): the
+// DM-32's charger is in its battery pack, and the radio sees only the voltage
+enum { MST_BATT, MST_CHG, MST_TREND, MST_PTT, MST_RX, MST_RSSI, MST_UP, MST_KEY, MST_NEXT, MST_CLOCK, MST_GPS,
+       MST_LOC, MST_WIPE, MST_BUILD, MST_ROWS };
+#define MST_RISE_10MV	3	// a rise of 30 mV or more in 5 minutes: a charger, likely
+#define MST_FULL_PCT	95u	// ... about full: a charger may hold it there, so no sign either way
+
+static bool mst_view(ui_gs_view_t *g)
+{
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	if (!nm_member(&id, &r, &f, fp))
+		return false;
+	ui_svc_net_status_view(id, g);
+	return true;
+}
+static uint16_t mst_count(void)
+{
+	ui_gs_view_t g;
+	return mst_view(&g) && g.state == UI_GS_GOT ? MST_ROWS : 0u;
+}
+static void mst_since(sbuf_t *b, uint32_t s)
+{
+	if (s == OTAR_STS_NONE) {
+		sb_str(b, TR(MST_NOT_SINCE_ON, "not since on"));
+	} else {
+		mst_span(b, s);
+		sb_str(b, TR(PART_AGO, " ago"));
+	}
+}
+static void mst_on(sbuf_t *b, bool on) { sb_str(b, on ? TR(NET_ON, "On") : TR(NET_OFF, "Off")); }
+static void mst_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t names[] = {
+		TRN(MST_BATT, "Battery"), TRN(MST_CHG, "Charging?"), TRN(MST_TREND, "Last 5 min"),
+		TRN(MST_PTT, "Last PTT"), TRN(MST_RX, "Last heard"), TRN(MST_RSSI, "Signal"), TRN(MST_UP, "On for"),
+		TRN(MST_KEY, "Keyset/key"), TRN(MST_NEXT, "Next key"), TRN(MST_CLOCK, "Clock"), TRN(MST_GPS, "GPS"),
+		TRN(MST_LOC, "Allow locating"), TRN(MST_WIPE, "Allow wiping"), TRN(MST_BUILD, "Build"),
+	};
+	_Static_assert(sizeof names / sizeof names[0] == MST_ROWS, "a label per row");
+	ui_gs_view_t g;
+	if (i >= MST_ROWS || !mst_view(&g) || g.state != UI_GS_GOT)
+		return;
+	const otar_status_t *s = &g.s;
+	str_copy(it->label, sizeof it->label, tr(names[i]));
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	bool trend = (s->flags & OTAR_STS_TREND) != 0;
+	switch (i) {
+	case MST_BATT:
+		if (s->bat_pct <= 100u) {
+			mst_pct(&b, s);
+			sb_chr(&b, ' ');
+		}
+		if (s->bat_mv != 0) {
+			sb_u32(&b, s->bat_mv / 1000u, 1);
+			sb_chr(&b, '.');
+			sb_u32(&b, (s->bat_mv % 1000u + 5u) / 10u > 99u ? 99u : (s->bat_mv % 1000u + 5u) / 10u, 2);
+			sb_str(&b, " V");
+		} else if (s->bat_pct > 100u) {
+			sb_str(&b, TR(MST_UNKNOWN, "unknown"));
+		}
+		break;
+	case MST_CHG:
+		// A guess, said as one: "likely" on a rise, "no" on a fall, "can't tell" when about full, else "no sign".
+		// Short: beside its label on a 128x64 display (Last 5 min, the next row, says by how much)
+		sb_str(&b, !trend ? TR(MST_CHG_WAIT, "not yet") :
+			   s->trend_10mv >= MST_RISE_10MV ? TR(MST_CHG_LIKELY, "likely") :
+			   s->trend_10mv <= -MST_RISE_10MV ? TR(MST_CHG_NO, "no") :
+			   s->bat_pct <= 100u && s->bat_pct >= MST_FULL_PCT ? TR(MST_CHG_FULL, "can't tell") :
+			   TR(MST_CHG_NONE, "no sign"));
+		break;
+	case MST_TREND:
+		if (!trend) {
+			sb_chr(&b, '-');
+		} else {
+			if (s->trend_10mv > 0)
+				sb_chr(&b, '+');
+			sb_i32(&b, (int32_t)s->trend_10mv * 10);
+			sb_str(&b, " mV");
+		}
+		break;
+	case MST_PTT:
+		mst_since(&b, s->ptt_s);
+		break;
+	case MST_RX:
+		mst_since(&b, s->rx_s);
+		break;
+	case MST_RSSI:
+		if (s->rssi_dbm == 0) {
+			sb_str(&b, TR(MST_UNKNOWN, "unknown"));
+		} else {
+			sb_i32(&b, s->rssi_dbm);
+			sb_str(&b, " dBm");
+		}
+		break;
+	case MST_UP:
+		mst_span(&b, s->up_s);
+		break;
+	case MST_KEY:
+		if (s->keyset == 0) {
+			sb_str(&b, TR(NM_KEYS_NONE, "none"));
+		} else {
+			sb_u32(&b, s->keyset, 1);
+			sb_str(&b, " / ");
+			sb_u32(&b, s->kid, 1);
+		}
+		break;
+	case MST_NEXT:
+		sb_str(&b, (s->flags & OTAR_STS_NEXT) ? TR(MST_HELD, "held") : TR(NM_KEYS_NONE, "none"));
+		break;
+	case MST_CLOCK:
+		sb_str(&b, !(s->flags & OTAR_STS_CLOCK) ? TR(MST_CLOCK_NONE, "not set") :
+			   s->clock_src == UTC_SRC_GPS ? TR(MST_SRC_GPS, "GPS") :
+			   s->clock_src == UTC_SRC_NET ? TR(MST_CLOCK_NET, "net control") :
+			   s->clock_src == UTC_SRC_RTC ? TR(MST_CLOCK_RTC, "its own (RTC)") :
+			   s->clock_src == UTC_SRC_HAND ? TR(MST_CLOCK_HAND, "set by hand") : TR(MST_UNKNOWN, "unknown"));
+		break;
+	case MST_GPS:
+		// Whether it knows where it is, and how old that is: never where (Get location's)
+		if (!(s->flags & OTAR_STS_FIX)) {
+			sb_str(&b, TR(MST_NO_FIX, "no fix"));
+		} else if (s->pos_src == POSITION_SRC_FIXED) {
+			sb_str(&b, TR(MST_FIXED, "fixed position"));
+		} else {
+			sb_str(&b, s->pos_src == POSITION_SRC_HOST ? TR(MST_HOST_FIX, "host fix ") : TR(MST_FIX, "fix "));
+			if (s->fix_age_s == 0) {
+				sb_str(&b, TR(NM_LOC_NOW, "now"));
+			} else {
+				mst_span(&b, s->fix_age_s);
+				sb_str(&b, TR(PART_AGO, " ago"));
+			}
+		}
+		break;
+	case MST_LOC:
+		mst_on(&b, (s->flags & OTAR_STS_LOC) != 0);
+		break;
+	case MST_WIPE:
+		mst_on(&b, (s->flags & OTAR_STS_WIPE) != 0);
+		break;
+	default:	// MST_BUILD: the commit, "+" when built with local changes
+		if (s->build == 0) {
+			sb_str(&b, TR(MST_UNKNOWN, "unknown"));
+		} else {
+			for (int d = 28; d >= 0; d -= 4)
+				sb_chr(&b, "0123456789abcdef"[(s->build >> d) & 0xFu]);
+			if (s->flags & OTAR_STS_DIRTY)
+				sb_chr(&b, '+');
+		}
+		break;
+	}
+}
+static void mst_select(uint16_t i, bool hold)
+{
+	(void)i;
+	(void)hold;
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	if (!nm_member(&id, &r, &f, fp))
+		return;
+	uint8_t res = ui_svc_net_status(ui_view(), id);	// OK asks again
+	if (res != UI_NET_OK)
+		ui_toast(res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+	ui_dirty();
+}
+static bool mst_key(const input_event_t *ev)
+{
+	// OK with no rows yet (asking, no answer): the list has nothing to open, so it is taken here
+	if (ev->gesture == GESTURE_PRESS && ev->action == ACT_SELECT && mst_count() == 0) {
+		mst_select(0, false);
+		return true;
+	}
+	if (ev->gesture != GESTURE_PRESS || ev->action != ACT_BACK)
+		return false;
+	uint16_t arg = ui_frame()->arg;
+	ui_pop();
+	if (ui_frame()->scr != SCR_NET_MEMBER) {
+		ui_push(SCR_NET_MEMBER, arg);
+		ui_frame()->focus = nm_at(NM_STATUS);
+	}
+	ui_dirty();
+	return true;
+}
+// "Alex  answered 40s ago", "... asking", "... no answer - 1m ago"
+static const char *mst_body(void)
+{
+	uint32_t id;
+	uint8_t r, f, fp[3];
+	sbuf_t b;
+	sb_init(&b, id_body, sizeof id_body);
+	if (!nm_member(&id, &r, &f, fp))
+		return id_body;
+	net_name(&b, id);
+	ui_gs_view_t g;
+	ui_svc_net_status_view(id, &g);
+	sb_chr(&b, '\n');
+	if (g.state == UI_GS_ASKING) {
+		sb_str(&b, TR(NM_KEYS_ASKING, "asking"));
+	} else if (g.state == UI_GS_NO_ANSWER || g.state == UI_GS_GOT) {
+		sb_str(&b, g.state == UI_GS_GOT ? TR(MST_ANSWERED, "answered ") : TR(MST_NO_ANSWER, "no answer - "));
+		if (g.age_s == 0)
+			sb_str(&b, TR(NM_LOC_NOW, "now"));
+		else
+			sb_age_long(&b, (g.age_s < 4000000u ? g.age_s : 4000000u) * 1000u);
+	}
+	return id_body;
+}
+
+static const ui_scr_def_t net_mstat_screen = {
+	.name = "net-mstat", .flags = SF_LIST, .prefix = TRN(NET_MSTAT_TITLE, "Status"),
+	.hint = TRN(HINT_OK_ASK_BACK, "OK ask again  Back"),
+	.count = mst_count, .item = mst_item, .select = mst_select, .body = mst_body, .key = mst_key,
+};
+
 // Net status (otar.md 9): the rekey run's key and progress, each member: OK, waiting, sent, or failed (tried again)
 static uint16_t status_count(void)
 {
@@ -1858,7 +2379,7 @@ static void status_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t states[] = { TRN(NET_ST_WAIT, "waiting"), TRN(NET_ST_SENT, "sent"), TRN(NET_ST_OK, "OK"),
 					  TRN(NET_ST_FAIL, "no answer"), TRN(NET_ST_SYNC, "out of sync"),
-					  TRN(NET_ST_REFUSED, "refused") };
+					  TRN(NET_ST_REFUSED, "refused"), TRN(NET_ST_HELD, "held: approve") };
 	uint32_t id;
 	uint8_t state, tries;
 	if (!ui_svc_net_rekey_member(i, &id, &state, &tries))
@@ -1866,7 +2387,7 @@ static void status_item(uint16_t i, ui_item_t *it)
 	sbuf_t b;
 	sb_init(&b, it->label, sizeof it->label);
 	net_name(&b, id);
-	str_copy(it->value, sizeof it->value, tr(states[state <= UI_RK_REFUSED ? state : 0]));
+	str_copy(it->value, sizeof it->value, tr(states[state <= UI_RK_HELD ? state : 0]));
 }
 
 // OK on a member: its screen (Edit name and the rest), as from the roster
@@ -1887,6 +2408,14 @@ static const char *status_body(void)
 	sb_init(&b, id_body, sizeof id_body);
 	if (!r.on) {
 		sb_str(&b, TR(NET_NO_REKEY, "No rekey in progress"));
+#if CONFIG_OTAR_EXPIRY
+		uint16_t held = ui_svc_net_held_count();	// key expiry (46): members whose keys wait for approval
+		if (held != 0) {
+			sb_chr(&b, '\n');
+			sb_u32(&b, held, 1);
+			sb_str(&b, TR(NET_HELD_N, " held for approval"));
+		}
+#endif
 		return id_body;
 	}
 	if (r.presses > 0) {
@@ -2021,6 +2550,335 @@ static const ui_scr_def_t net_members_screen = {
 	.name = "net-members", .flags = SF_LIST | SF_HINT_FN, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
 	.hint_fn = members_hint, .empty = TRN(NET_NO_MEMBERS, "No members"),
 	.count = members_count, .item = members_item, .select = members_select,
+};
+
+#if CONFIG_ZONE_SHARE
+// Share zone to... on a radio in a net (otar.md 47.1): Every member, One member (the roster), or Any radio, in
+// the clear as before (zone sharing's Share To). A net control's go sealed under each member's pair keys and are taken
+// without asking; a member's under the net's key, offered to whoever gets it
+enum { NZ_ALL, NZ_ONE, NZ_CLEAR, NZ_ROWS };
+
+static bool net_zone_to(void)
+{
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	if (!n.in_net || n.removed)
+		return false;
+	ui_push(SCR_NET_ZONE_TO, 0);
+	return true;
+}
+
+// The send, and what it says: "Sending to 3 members", "Sent to the net", or why not
+static void nz_go(uint32_t id, uint8_t pops)
+{
+	uint8_t total = 0;
+	ui_net_view_t n;
+	ui_svc_net_view(&n);
+	uint8_t r = ui_svc_net_zone_send(ui_view(), share_zone, id, &total);
+	switch (r) {
+	case UI_NET_OK: {
+		sbuf_t b;
+		sb_init(&b, toast_msg, sizeof toast_msg);
+		if (n.rank != 0)
+			sb_str(&b, id == 0 ? TR(NZ_SENDING_ALL, "Sending to every member") :
+			       TR(NZ_SENDING_ONE, "Sending to the member"));
+		else
+			sb_str(&b, id == 0 ? TR(NZ_SENT_NET, "Sent to the net, encrypted") :
+			       TR(NZ_SENT_ONE, "Sent, encrypted"));
+		while (pops-- > 0)
+			ui_pop();	// the screens it took to get here, and the menu it came from, as Share To leaves it
+		ui_toast(toast_msg);
+		return;
+	}
+	case UI_NET_BUSY: ui_toast(TR(NZ_BUSY, "Still sending a zone")); break;
+	case UI_NET_NOT_DMR: ui_toast(TR(SHARE_TOAST_GO_TO_DMR_CHANNEL, "Go to a DMR channel to send")); break;
+	case UI_NET_NO_TG: ui_toast(TR(NET_WHY_TG, "Needs a talkgroup as the target")); break;
+	case UI_NET_NOT_MANAGED: ui_toast(TR(NZ_NO_KEY, "No net key on this radio yet")); break;
+	default: ui_toast(TR(TOAST_CANT_SEND_NOW, "Can't send now: try again")); break;
+	}
+}
+
+static uint16_t nzt_count(void) { return NZ_ROWS; }
+
+static void nzt_item(uint16_t i, ui_item_t *it)
+{
+	str_copy(it->label, sizeof it->label, i == NZ_ALL ? TR(NZ_ROW_ALL, "Every member") :
+		 i == NZ_ONE ? TR(NZ_ROW_ONE, "One member") : TR(NZ_ROW_CLEAR, "Any radio (clear)"));
+	item_num(it, (uint16_t)(i + 1u));
+}
+
+static void nzt_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == NZ_ALL) {
+		nz_go(0, 2);	// Send to the net and the menu under it
+	} else if (i == NZ_ONE) {
+		ui_push(SCR_NET_ZONE_PICK, 0);
+	} else {
+		ui_pop();	// Share To in its place, which leaves with the menu under it as before
+		ui_push(SCR_SHARE_TO, 0);
+	}
+}
+
+static const char *nzt_title(void) { return share_name; }
+
+static const ui_scr_def_t net_zone_to_screen = {
+	.name = "net-zone-to", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(NZ_TITLE, "Send to the net"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
+	.count = nzt_count, .item = nzt_item, .select = nzt_select, .title = nzt_title,
+};
+
+static void nzp_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	uint32_t id;
+	uint8_t rank, fp[3];
+	if (!ui_svc_net_member(i, &id, &rank, fp) || id == ui_view()->dmr.own_id ||
+	    (ui_svc_net_member_flags(i) & UI_NET_M_REVOKED)) {
+		ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
+		return;
+	}
+	nz_go(id, 3);	// the roster, Send to the net, the menu under it
+}
+
+// Send a zone (the Net screen, or a member's actions): which zone. From the Net screen it goes on to Send to the net;
+// from a member it goes to that member at once
+static uint32_t nzz_to;		// 0: the Net screen's; else the member's DMR ID
+
+static void nz_pick_zone(uint32_t to)
+{
+	if (codeplug_zone_count() == 0) {
+		ui_toast(TR(NZ_NO_ZONES, "No zones on this radio"));
+		return;
+	}
+	nzz_to = to;
+	ui_push(SCR_NET_ZONE_ZONES, 0);
+}
+
+static uint16_t nzz_count(void) { return codeplug_zone_count(); }
+
+static void nzz_item(uint16_t i, ui_item_t *it)
+{
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (codeplug_zone_name(i, name))
+		str_copy(it->label, sizeof it->label, name);
+}
+
+static void nzz_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (!codeplug_zone_name(i, name))
+		return;
+	if (nzz_to == 0) {
+		share_send_to(i, 0, false, name);	// in a net: Send to the net
+		return;
+	}
+	share_zone = i;
+	strcpy(share_name, name);
+	nz_go(nzz_to, 1);	// back to the member's actions
+}
+
+static const ui_scr_def_t net_zone_zones_screen = {
+	.name = "net-zone-zones", .flags = SF_LIST, .prefix = TRN(NZ_ZONES_TITLE, "Send a zone"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"), .empty = TRN(NZ_NO_ZONES, "No zones on this radio"),
+	.count = nzz_count, .item = nzz_item, .select = nzz_select,
+};
+
+static const ui_scr_def_t net_zone_pick_screen = {
+	.name = "net-zone-pick", .flags = SF_LIST, .prefix = TRN(NET_MEMBERS_TITLE, "Roster"),
+	.hint = TRN(NZ_PICK_HINT, "OK send  Back"), .empty = TRN(NET_NO_MEMBERS, "No members"),
+	.count = members_count, .item = members_item, .select = nzp_select,
+};
+#endif
+
+// Net log (otar.md 50): newest first, what happened and with whom, then the time today ("22:35", UTC) or the date
+static uint16_t netlog_count(void)
+{
+	ui_nl_entry_t e;
+	uint16_t n = 0;
+	while (n < 255u && ui_svc_net_log_item((uint8_t)n, &e))
+		n++;
+	return n;
+}
+
+static void netlog_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t kinds[UI_NL_KINDS] = {
+		[UI_NL_NONE] = TRN(NL_NONE, "?"), [UI_NL_STARTED] = TRN(NL_STARTED, "Net started"),
+		[UI_NL_JOINED] = TRN(NL_JOINED, "Joined the net"), [UI_NL_LEFT] = TRN(NL_LEFT, "Left the net"),
+		[UI_NL_REKEY] = TRN(NL_REKEY, "Rekey sent"), [UI_NL_CHANGEOVER] = TRN(NL_CHANGEOVER, "Key "),
+		[UI_NL_REVOKE] = TRN(NL_REVOKE, "Revoked "), [UI_NL_SREVOKE] = TRN(NL_SREVOKE, "Silent revoke "),
+		[UI_NL_WIPE] = TRN(NL_WIPE, "Zeroize "), [UI_NL_WIPE_NET] = TRN(NL_WIPE_NET, "Sanitize the net"),
+		[UI_NL_WIPED] = TRN(NL_WIPED, "Zeroized by "), [UI_NL_SILENCE] = TRN(NL_SILENCE_OFF, "Unsilenced "),
+		[UI_NL_SILENCED] = TRN(NL_SILENCE_OFF, "Unsilenced "), [UI_NL_RANK] = TRN(NL_RANK, "Rank set "),
+		[UI_NL_TAKE_OVER] = TRN(NL_TAKE_OVER, "Took over from "), [UI_NL_APPROVE] = TRN(NL_APPROVE, "Approved "),
+		[UI_NL_EXPIRED] = TRN(NL_EXPIRED, "Keys expired"), [UI_NL_ALERT] = TRN(NL_ALERT, "Alert "),
+		[UI_NL_TP_ASK] = TRN(NL_TP_ASK, "Asked "), [UI_NL_TP_YES] = TRN(NL_TP_YES, "Agreed by "),
+		[UI_NL_TP_NO] = TRN(NL_TP_NO, "Refused by "), [UI_NL_TP_NONE] = TRN(NL_TP_NONE, "No answer "),
+		[UI_NL_TP_ASKED] = TRN(NL_TP_ASKED, "Asked by "), [UI_NL_TP_AGREE] = TRN(NL_TP_AGREE, "I agreed "),
+		[UI_NL_TP_REFUSE] = TRN(NL_TP_REFUSE, "I refused "), [UI_NL_STUN] = TRN(NL_UNSTUN, "Revive "),
+		[UI_NL_STUNNED] = TRN(NL_STUNNED, "Stunned"), [UI_NL_REVIVED] = TRN(NL_REVIVED, "Revived"),
+		[UI_NL_TRACK] = TRN(NL_TRACK, "Tracking set"), [UI_NL_FENCE] = TRN(NL_FENCE, "Area set"),
+		[UI_NL_OUTSIDE] = TRN(NL_OUTSIDE, "Outside "), [UI_NL_INSIDE] = TRN(NL_INSIDE, "Back in "),
+		[UI_NL_EMERG] = TRN(NL_EMERG, "EMERGENCY "), [UI_NL_LISTEN] = TRN(NL_LISTEN, "Listened to "),
+		[UI_NL_KEYPAIR] = TRN(NL_KEYPAIR, "New key pair "),
+	};
+	ui_nl_entry_t e;
+	if (!ui_svc_net_log_item((uint8_t)i, &e))
+		return;
+	sbuf_t b;
+	sb_init(&b, it->label, sizeof it->label);
+	bool whole = (e.arg & 1u) != 0;
+	const char *what = tr(kinds[e.kind < UI_NL_KINDS ? e.kind : 0]);
+	if ((e.kind == UI_NL_SILENCE || e.kind == UI_NL_SILENCED) && whole)
+		what = TR(NL_SILENCE_ON, "Silenced ");
+	if (e.kind == UI_NL_STUN && whole)
+		what = TR(NL_STUN, "Stun ");
+	else if (e.kind == UI_NL_EMERG && (e.arg & 2u))
+		what = TR(NL_EMERG_OVER, "Emerg. over ");
+	else if (e.kind == UI_NL_EMERG && whole)
+		what = TR(NL_SILENT_ALARM, "Silent alarm ");
+	else if (e.kind == UI_NL_SILENCED && (e.arg & 2u))
+		what = whole ? TR(NL_STUNNED_BY, "Stunned by ") : TR(NL_SILENCE_OFF, "Unsilenced ");
+	else if (e.kind == UI_NL_WIPE && whole)
+		what = TR(NL_SANITIZE, "Sanitize ");
+	else if (e.kind == UI_NL_WIPED && whole)
+		what = TR(NL_SANITIZED, "Sanitized by ");
+	sb_str(&b, what);
+	if (e.kind == UI_NL_CHANGEOVER)
+		sb_u32(&b, e.arg, 1);
+	else if (e.id != 0)
+		net_name(&b, e.id);
+	if (e.kind == UI_NL_WIPE_NET && whole)
+		sb_str(&b, TR(NL_WHOLE, " (all)"));
+	if ((e.kind == UI_NL_WIPED || e.kind == UI_NL_SILENCED) && (e.arg & 0x100u))
+		sb_str(&b, TR(NL_REFUSED, ": no"));
+	sb_init(&b, it->value, sizeof it->value);
+	if (e.utc == 0 || e.utc < (uint32_t)OTAR_EPOCH_UNIX) {
+		sb_str(&b, "--");
+	} else {
+		// Today (UTC, as the radio's clock screens): the time; before: the date. Both leave the row room for its
+		// name
+		uint16_t y;
+		uint8_t mo, d, h, mi;
+		uint32_t min = (e.utc - (uint32_t)OTAR_EPOCH_UNIX) / 60u, now = ui_view()->otar.now_min;
+		otar_civil(min, &y, &mo, &d, &h, &mi);
+		bool today = now != 0 && now / 1440u == min / 1440u;
+		sb_u32(&b, today ? h : mo, 2);
+		sb_chr(&b, today ? ':' : '-');
+		sb_u32(&b, today ? mi : d, 2);
+	}
+}
+
+static const ui_scr_def_t net_log_screen = {
+	.name = "net-log", .flags = SF_LIST, .prefix = TRN(NET_LOG_TITLE, "Net log"),
+	.hint = TRN(HINT_BACK, "Back"), .empty = TRN(NL_EMPTY, "Nothing yet"),
+	.count = netlog_count, .item = netlog_item,
+};
+
+// Positions (otar.md 53): row 0 the net's tracking (OK steps Off, 5, 15, 60 minutes and tells every member), row 1
+// the area around this radio (Off, 1, 5, 25 km; 53.1) and row 2 what a member outside it does (Alert, Zeroize); then
+// each member's last position: name, then distance and direction from here and the fix's age, or why there is none
+#define TRK_ROWS	3u
+static const uint8_t trk_steps[] = { 0, 5, 15, 60 };
+static const uint8_t fen_steps[] = { 0, 1, 5, 25 };
+static uint16_t trkpos_count(void)
+{
+	ui_trk_view_t t;
+	uint16_t n = TRK_ROWS;
+	while (n < 64u && ui_svc_net_track_item((uint8_t)(n - TRK_ROWS), &t))
+		n++;
+	return n;
+}
+static void trkpos_item(uint16_t i, ui_item_t *it)
+{
+	sbuf_t b;
+	if (i == 0) {
+		str_copy(it->label, sizeof it->label, TR(TRK_ROW, "Tracking"));
+		sb_init(&b, it->value, sizeof it->value);
+		uint8_t m = ui_svc_net_track_mins();
+		if (m == 0) {
+			sb_str(&b, TR(NET_OFF, "Off"));
+		} else {
+			sb_u32(&b, m, 1);
+			sb_str(&b, TR(TRK_MIN, " min"));
+		}
+		return;
+	}
+	if (i == 1 || i == 2) {
+		uint16_t km;
+		bool zero;
+		ui_svc_net_fence_view(&km, &zero);
+		str_copy(it->label, sizeof it->label, i == 1 ? TR(FEN_ROW, "Area") : TR(FEN_ROW_OUT, "Outside it"));
+		sb_init(&b, it->value, sizeof it->value);
+		if (i == 2) {
+			sb_str(&b, zero ? TR(FEN_ZERO, "Zeroize") : TR(FEN_ALERT, "Alert"));
+		} else if (km == 0) {
+			sb_str(&b, TR(NET_OFF, "Off"));
+		} else {
+			sb_u32(&b, km, 1);
+			sb_str(&b, TR(FEN_KM, " km here"));
+		}
+		return;
+	}
+	ui_trk_view_t t;
+	if (!ui_svc_net_track_item((uint8_t)(i - TRK_ROWS), &t))
+		return;
+	sb_init(&b, it->label, sizeof it->label);
+	net_name(&b, t.id);
+	sb_init(&b, it->value, sizeof it->value);
+	if (t.state == UI_LOC_OUTSIDE)
+		sb_str(&b, TR(FEN_OUT_TAG, "OUT "));
+	if ((t.state == UI_LOC_GOT || t.state == UI_LOC_OUTSIDE) && t.range) {
+		sb_range(&b, t.dist_m, t.bearing);
+		sb_chr(&b, ' ');
+	} else if (t.state == UI_LOC_NO_FIX) {
+		sb_str(&b, TR(NM_LOC_NO_FIX, "no fix"));
+		sb_chr(&b, ' ');
+	} else if (t.state == UI_LOC_REFUSED) {
+		sb_str(&b, TR(NM_WIPE_REFUSED, "refused"));
+		return;
+	}
+	sb_age(&b, (t.age_s < 4000000u ? t.age_s : 4000000u) * 1000u);
+}
+static void trkpos_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == 1 || i == 2) {
+		uint16_t km;
+		bool zero;
+		ui_svc_net_fence_view(&km, &zero);
+		if (i == 1) {
+			uint8_t k = 0;
+			while (k < sizeof fen_steps && fen_steps[k] != km)
+				k++;
+			km = fen_steps[(k + 1u) % sizeof fen_steps];
+		} else {
+			zero = !zero;
+		}
+		uint8_t r = ui_svc_net_fence_set(km, zero);
+		ui_toast(r == UI_NET_OK ? TR(TRK_TELLING, "Telling every member") :
+			 r == UI_NET_NO_FIX ? TR(FEN_WHY_FIX, "No position here: GPS needed") :
+			 r == UI_NET_NOT_NC ? TR(TRK_WHY_NOT_NC, "Net controls only") : TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+		ui_dirty();
+		return;
+	}
+	if (i != 0)
+		return;
+	uint8_t m = ui_svc_net_track_mins(), k = 0;
+	while (k < sizeof trk_steps && trk_steps[k] != m)
+		k++;
+	uint8_t next = trk_steps[(k + 1u) % sizeof trk_steps];
+	uint8_t r = ui_svc_net_track_set(next);
+	ui_toast(r == UI_NET_OK ? (next != 0 ? TR(TRK_TELLING, "Telling every member") : TR(TRK_OFF, "Tracking off: telling them")) :
+		 r == UI_NET_NOT_NC ? TR(TRK_WHY_NOT_NC, "Net controls only") : TR(TOAST_BUSY_SAVING, "Busy saving: try again"));
+	ui_dirty();
+}
+static const ui_scr_def_t net_pos_screen = {
+	.name = "net-positions", .flags = SF_LIST, .prefix = TRN(TRK_TITLE, "Positions"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
+	.count = trkpos_count, .item = trkpos_item, .select = trkpos_select,
 };
 
 static const ui_scr_def_t net_keys_screen = {
