@@ -944,6 +944,7 @@ static struct {
 	} hop;
 } eng;
 
+static uint32_t act_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, bool reset, uint32_t now);
 #include "ui_svc_otar_xp.h"	// key expiry (otar.md 46)
 
 // The secrets this file keeps in RAM between messages, wiped in place: the pair keys with the last radio heard or sent
@@ -2728,6 +2729,7 @@ static void run_proof(const radio_view_t *v, const otar_msg_t *m)
 static bool quiet(void)
 {
 	return !eng.ros.waiting && (eng.rk == NULL || eng.rk->cur == 0xFF) && !eng.sr.waiting && !eng.zz.waiting &&
+	       !xp_apv_waiting() &&
 	       !eng.sil.waiting && !eng.loc.waiting && !(eng.inv.state == UI_INV_ASKING && eng.inv_to == 0) && !gs_busy()
 #if CONFIG_ZONE_SHARE
 	       && !nz_busy()
@@ -3046,7 +3048,7 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		    ((rk != NULL && rk->cur != 0xFF && rk->m[rk->cur].id == src) || (eng.ros.waiting && eng.ros.dst == src) ||
 		     (eng.inv.state != UI_INV_NONE && eng.inv.id == src) || ((eng.zz.waiting || zz_late(now)) && eng.zz.id == src) || wn_late(src, now) >= 0 ||
 		     ((eng.sil.waiting || sil_late(now)) && eng.sil.id == src) || (eng.sr.waiting && eng.sr.id == src) ||
-	     (eng.loc.waiting && eng.loc.id == src) || gs_waits(src));	// a LOCATE's or STATUS_Q's "old message number"
+	     (eng.loc.waiting && eng.loc.id == src) || gs_waits(src) || xp_apv_wants(src));	// a LOCATE's or STATUS_Q's "old message number"
 	// (A wipe shown unconfirmed still takes its member's ACK: the WIPED may come late. One ID only, and each forged one
 	// needs a transmission of its own)
 	bool ack = msg[2] == OTAR_ACK;
@@ -3149,6 +3151,8 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 			sr_end(UI_SR_REFUSED);
 		return;
 	}
+	if (m.type == OTAR_ACK && xp_apv_ack(&m, src, now))
+		return;		// Approve keys' active key (46)
 	if (m.type == OTAR_ACK && m.ckr == 0) {		// a roster entry's
 		if (eng.ros.on && eng.ros.waiting && src == eng.ros.dst && m.echo == eng.ros.sent_num) {
 			eng.ros.waiting = false;
@@ -3714,16 +3718,16 @@ static __attribute__((noinline)) void tek_stored(const radio_view_t *v, uint32_t
 	out_set(eng.ack_to, false, otar_ack_build(eng.out, &a, eng.kmac, &eng.ack));
 }
 
-// A net control: the net's active key to a member that said HELLO without it (otar.md 9), as a REKEY with
-// OTAR_RK_NOW. Sent once: the member says HELLO again at its next start if it didn't take it
-static __attribute__((noinline)) void cu_send(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+// A net control: the net's active key to member to, as a REKEY with OTAR_RK_NOW (and reset). Its message number, 0
+// when nothing went (OTAR off here, the member revoked or gone, no pair key)
+static __attribute__((noinline)) uint32_t act_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, bool reset,
+						   uint32_t now)
 {
-	uint32_t to = eng.cu_to;
-	eng.cu_to = 0;
 	otar_member_t mm;
 	if (!v->otar.on || !otar_roster_find(to, &mm) || (mm.flags & OTAR_M_REVOKED))
-		return;
+		return 0;
 	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
+	uint32_t num = 0;
 	otar_msg_t *m = &eng.ros_m;
 	memset(m, 0, sizeof *m);
 	if (pair_keys(v->dmr.own_id, to, n->net_id, ukek, kmac) &&
@@ -3734,13 +3738,24 @@ static __attribute__((noinline)) void cu_send(const radio_view_t *v, const otar_
 		m->keyset = v->otar.keyset;
 		m->ckr = 1;
 		m->kid = v->otar.kid;
-		m->flags = (uint8_t)(OTAR_RK_NOW | (eng.cu_reset ? OTAR_RK_RESET : 0u));
+		m->flags = (uint8_t)(OTAR_RK_NOW | (reset ? OTAR_RK_RESET : 0u));
 		otar_addr_t a = { v->dmr.own_id, to };
 		out_set(to, false, otar_rekey_build(eng.out, &a, ukek, kmac, m));
+		num = eng.out_len != 0 ? m->msgnum : 0u;
 	}
 	crypto_wipe(m, sizeof *m);
 	crypto_wipe(ukek, sizeof ukek);
 	crypto_wipe(kmac, sizeof kmac);
+	return num;
+}
+
+// ... to a member that said HELLO without it (otar.md 9). Sent once: the member says HELLO again at its next start if
+// it didn't take it
+static __attribute__((noinline)) void cu_send(const radio_view_t *v, const otar_net_t *n, uint32_t now)
+{
+	uint32_t to = eng.cu_to;
+	eng.cu_to = 0;
+	(void)act_send(v, n, to, eng.cu_reset, now);
 }
 
 // A net control: the withdrawn keyset (otar_cut, 7.9) to a member whose HELLO said it holds it as its next (it was off
@@ -5241,6 +5256,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		sr_revoke();
 		changed = true;
 	}
+	// Approve keys (46): the active key to the member approved, between a run's REKEYs too
+	if (n.rank != 0)
+		changed = xp_apv_step(v, &n, now, mn_ok && eng.out_len == 0 && !eng.sending && air) || changed;
 	// Wipe the net: the next member, once the last one's wipe is over (otar.md 40)
 	if (n.rank != 0)
 		wn_step(v);

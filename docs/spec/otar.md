@@ -2360,9 +2360,23 @@ its limit is held:
 
 The HELLO that ends a long silence is held first, then heard: the hold doesn't wait for the next tick. Shown on Roster
 (" held"), on the member's screen ("Held: needs approval"), and with no rekey running on Rekey status ("1 held for
-approval"). Net > Roster > the member > Approve keys (row 10), a held OK: it is heard as of now, and its next HELLO,
-check-in or the run's next try gets the key. Revoke stays the other answer. A member joined again in person is
+approval"). Net > Roster > the member > Approve keys (row 10), a held OK: it is heard as of now, and the net's
+active key goes to it at once (Approve keys, below). Revoke stays the other answer. A member joined again in person is
 approved by that. Approving on one net control approves there only.
+
+**Approve keys.** Until 2026-12-05 approving only cleared the hold: the member got the key at its own next HELLO, up
+to 15 minutes later (its tries back off to that), or when someone pressed Request rekey on it (found on air). Now:
+
+| Step | What happens |
+|---|---|
+| OK | The net's active key, a REKEY flagged now (the HELLO catch-up's message, `act_send`), as soon as the air is free |
+| Its ACK (stored, or held already) | Done. In an open rekey run, the run's REKEY next (approve puts it off by up to two ACK waits, so the active key goes first) |
+| No ACK in 20 s | Tried again 1, 2, 4 and 8 minutes later: 5 tries in about 17 minutes, then "no answer" |
+| Off meanwhile | Not held again until it is heard, however long it stays away: its next HELLO gets the key with no second approval |
+
+The member's screen shows "Approved, sending key", then "Approved, key sent", "Approved, key refused" or "Approved, no
+answer: key when it asks" (`ui_svc_net_approve_state`). The state and the "not held until heard" mark are kept in RAM:
+after a net control restart a member approved and not heard since counts its silence again as any other.
 
 **A net control's restart.** It saves, per member with a limit, at its rank by DMR ID among them: held (1 bit) and
 the quarters of its limit gone silent, rounded down (2 bits); with them a 4-bit check of those members' IDs and the
@@ -2399,11 +2413,13 @@ Off, nothing), `test_xp_nc` (refusals; the entry with its limit to the member, a
 member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO unanswered, held in the rekey run and
 sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start, and its HELLO in the
 first tick held first; joined again, released; heard every 20 minutes for 3 hours, then off 10: not held; 1 h 40 min
-silent then off 5 minutes: not held 10 minutes on, held by 26; an hour idle by GPS: no save; heard once: the minute
+silent then off 5 minutes: not held 10 minutes on, held by 26; 29 minutes idle by GPS: no save; heard once: the minute
 saved once, within 10 minutes; a hold saved for an empty rank: nobody held; the check
 changed with a hold saved: held, before the first tick too; heard just after a restart: not held for the time off;
 Off: its bits freed; set again: counted from then; no trusted clock: held, saved with no minute, held after a
-restart) and `test_xp_order` (three members with a limit set out of ID order: each hold stays its member's across a
+restart), `test_xp_approve` (approved: the active key flagged now within seconds, "sent" on its ACK; unanswered, 5
+tries in 17 minutes then "no answer"; back 3 hours later, past its limit, not held again and its HELLO answered; held
+2 h after that) and `test_xp_order` (three members with a limit set out of ID order: each hold stays its member's across a
 restart, also after the lowest ID's limit is removed). Of 22 changes to the net control's code, the tests catch 18.
 Not caught: the minute saved without a trusted clock (the simulator has no minute then), slots taken again after
 leaving and starting a net, the check never 0, and the next tick's walk for a member missed with all 9 slots full.

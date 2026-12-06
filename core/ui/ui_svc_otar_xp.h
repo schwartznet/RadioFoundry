@@ -19,6 +19,7 @@
 #define XP_TICK_MS	1000u
 #define XP_KA_GAP_MS	300000u			// a member's own HELLO for its limit (xp_member_tick) at most this often
 #define XP_M_SENT	(OTAR_M_REVOKED | OTAR_M_XP_MASK)	// the flags a ROSTER carries
+#define XP_APV_TRIES	5u			// Approve keys: the active key sent this often, 1, 2, 4, 8 min apart
 
 static const uint16_t otar_xp_hours[OTAR_XP_CODES] = { 0u, 2u, 4u, 6u, 12u, 24u, 48u, 168u };
 
@@ -56,6 +57,11 @@ static struct {
 	uint32_t tick_at, heard_ms, ka_at;
 	uint32_t at0;		// a net control: the minute its bits were saved before the start (otar_xp_touch then)
 	uint32_t save_ms;	// ... and when it last looked at saving them
+	uint16_t apv_bits;	// slots approved and not heard since: not held again until heard (bit per slot)
+	// Approve keys: the net's active key to the member at once (apv_id, 0 none), until its ACK
+	uint32_t apv_id, apv_num, apv_due;
+	uint8_t apv_state, apv_tries;	// UI_APV_*
+	bool apv_wait;
 	xp_slot_t nc[XP_N];
 	uint8_t st[XP_N];	// each slot's XS_* (beside it, not in it: no padding, no bit fields)
 } xp;
@@ -240,6 +246,7 @@ static bool xp_mark(const otar_member_t *m, void *ctx)
 			memset(&xp.nc[k], 0, sizeof xp.nc[k]);
 			xp.nc[k].id = m->id;
 			xp.st[k] = 0;
+			xp.apv_bits &= (uint16_t)~(1u << k);
 			if (xp.loaded) {	// a limit just set, or a take over: counted from now
 				xp.st[k] = XS_HEARD;
 				xp.nc[k].heard_ms = w->now;
@@ -291,6 +298,7 @@ static void xp_sync(uint32_t own, uint32_t now)
 			freed = freed || xp.nc[i].id != 0;
 			memset(&xp.nc[i], 0, sizeof xp.nc[i]);	// not limited any more, revoked or gone
 			xp.st[i] = 0;
+			xp.apv_bits &= (uint16_t)~(1u << i);
 		}
 	xp.nc_total = w.total;
 	if (!xp.loaded) {
@@ -363,8 +371,8 @@ static bool xp_nc_tick(const radio_view_t *v, uint32_t now)
 	for (unsigned i = 0; i < XP_N; i++) {
 		uint8_t *f = &xp.st[i];
 		uint32_t lim = xp_limit_min(*f & XS_CODE);
-		if (lim == 0 || (*f & XS_HELD))
-			continue;
+		if (lim == 0 || (*f & XS_HELD) || (xp.apv_bits & (1u << i)))
+			continue;	// approved: let in when it is next heard, however long that takes
 		uint32_t s = xp_slot_silent(v, i, now);
 		uint8_t q = s >= lim ? 3u : (uint8_t)(s * 4u / lim);
 		if (s >= lim) {
@@ -404,7 +412,9 @@ static void xp_heard(const radio_view_t *v, uint32_t src, uint32_t num, uint32_t
 	if ((*f & XS_HEARD) && num <= e->num)
 		return;
 	uint32_t lim = xp_limit_min(*f & XS_CODE);
-	if (lim != 0 && !(*f & XS_HELD) && xp_slot_silent(v, (unsigned)i, now) >= lim) {
+	bool apv = (xp.apv_bits & (1u << i)) != 0;
+	xp.apv_bits &= (uint16_t)~(1u << i);
+	if (lim != 0 && !apv && !(*f & XS_HELD) && xp_slot_silent(v, (unsigned)i, now) >= lim) {
 		*f |= XS_HELD;
 		xp.dirty = true;
 	}
@@ -440,6 +450,57 @@ static void xp_release(uint32_t id, uint32_t now)
 	e->heard_ms = now;
 	e->num = 0;
 	xp.dirty = true;
+}
+
+// ---- Approve keys: the net's active key sent at once (a HELLO's catch-up, flagged now), its ACK waited for, tried
+// again 1, 2, 4 and 8 minutes later. Until 2026-12-05 the member got it only at its next HELLO, up to 15 minutes on,
+// or never if nobody pressed Request rekey on it (found on air). One that never answers still gets it by its HELLO
+
+static bool xp_apv_waiting(void) { return xp.apv_wait; }
+
+// The engine's tick, with the air free (quiet) and the message numbers ready: a try due, or its ACK's wait over
+static bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool can_send)
+{
+	if (xp.apv_id == 0 || xp.apv_state != UI_APV_SENDING)
+		return false;
+	if (xp.apv_wait) {
+		if ((int32_t)(now - xp.apv_due) < 0)
+			return false;
+		xp.apv_wait = false;
+		if (xp.apv_tries >= XP_APV_TRIES)
+			xp.apv_state = UI_APV_NO_ANSWER;
+		else
+			xp.apv_due = now + (60000u << (xp.apv_tries - 1u));
+		return true;
+	}
+	if (!can_send || (int32_t)(now - xp.apv_due) < 0)
+		return false;
+	uint32_t num = act_send(v, n, xp.apv_id, false, now);
+	if (num == 0) {
+		xp.apv_state = UI_APV_REFUSED;	// no key here, or the member revoked or gone
+		return true;
+	}
+	xp.apv_num = num;
+	xp.apv_tries++;
+	xp.apv_wait = true;
+	xp.apv_due = now + ACK_WAIT_MS;
+	return true;
+}
+
+static bool xp_apv_wants(uint32_t src) { return xp.apv_wait && src != 0 && src == xp.apv_id; }
+
+// Its ACK: stored (or held already), the key sent; then the rekey run's next keyset, if one is open (approve put it off
+// by an ACK's wait). True: it was this one's
+static bool xp_apv_ack(const otar_msg_t *m, uint32_t src, uint32_t now)
+{
+	if (!xp_apv_wants(src) || m->echo != xp.apv_num)
+		return false;
+	xp.apv_wait = false;
+	xp.apv_state = m->result == OTAR_ACK_STORED || m->result == OTAR_ACK_HELD ? UI_APV_SENT : UI_APV_REFUSED;
+	for (uint8_t i = 0; eng.rk != NULL && i < eng.rk->n; i++)
+		if (eng.rk->m[i].id == src && eng.rk->m[i].state == UI_RK_WAIT)
+			eng.rk->m[i].due = now;
+	return true;
 }
 
 // ---- Hooks
@@ -504,10 +565,30 @@ uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id)
 		return UI_NET_NOT_NC;
 	if (!xp_held(id))
 		return UI_NET_NO_MEMBER;
-	xp_release(id, hal_millis());
+	uint32_t now = hal_millis();
+	xp_release(id, now);
 	nl_add(UI_NL_APPROVE, id, 0);
+	int i = xp_find(id);
+	if (i >= 0)
+		xp.apv_bits |= (uint16_t)(1u << i);	// off now and back after its limit: let in all the same
+	xp.apv_id = id;
+	xp.apv_state = UI_APV_SENDING;
+	xp.apv_tries = 0;
+	xp.apv_wait = false;
+	xp.apv_due = now;
+	// In an open rekey run: its REKEY after the active key's ACK (xp_apv_ack), or an ACK's wait on. Taken out of held
+	// here, so the run doesn't send it first: a member behind the active key would refuse the active one after
+	for (uint8_t k = 0; eng.rk != NULL && k < eng.rk->n; k++) {
+		rk_member_t *mm = &eng.rk->m[k];
+		if (mm->id == id && mm->state != UI_RK_OK && mm->state != UI_RK_SYNC) {
+			mm->state = UI_RK_WAIT;
+			mm->due = now + 2u * ACK_WAIT_MS;
+		}
+	}
 	return UI_NET_OK;
 }
+
+uint8_t ui_svc_net_approve_state(uint32_t id) { return id != 0 && id == xp.apv_id ? xp.apv_state : (uint8_t)UI_APV_NONE; }
 
 bool ui_svc_net_held(uint32_t id) { return own_rank() != 0 && xp_held(id); }
 
@@ -531,6 +612,18 @@ static inline void xp_heard(const radio_view_t *v, uint32_t src, uint32_t num, u
 }
 static inline bool xp_held(uint32_t id) { (void)id; return false; }
 static inline void xp_release(uint32_t id, uint32_t now) { (void)id; (void)now; }
+static inline bool xp_apv_waiting(void) { return false; }
+static inline bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool can_send)
+{
+	(void)v; (void)n; (void)now; (void)can_send;
+	return false;
+}
+static inline bool xp_apv_wants(uint32_t src) { (void)src; return false; }
+static inline bool xp_apv_ack(const otar_msg_t *m, uint32_t src, uint32_t now)
+{
+	(void)m; (void)src; (void)now;
+	return false;
+}
 static inline bool xp_tick(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
 	(void)v; (void)n; (void)now;

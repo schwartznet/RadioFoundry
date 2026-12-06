@@ -8968,6 +8968,86 @@ static void test_xp_nc(void)
 	no_clock = false;
 }
 
+// REKEYs to the member over min minutes, the outbox emptied each minute
+static int xp_rekeys_over(uint32_t min)
+{
+	int k = 0;
+	for (uint32_t t = 0; t < min; t++) {
+		out_n = 0;
+		run(60000u);
+		k += count_to(PEER_ID, OTAR_REKEY);
+	}
+	return k;
+}
+
+// Approve keys (46) with no rekey run open: the net's active key goes to the member at once, flagged now, and its ACK
+// ends it ("key sent"). Unanswered, tried again 1, 2, 4 and 8 minutes on, then "no answer". Approved while it is off,
+// it is let in when it comes back past its limit, without a second approval. Found on air 2026-12-05: the hold was
+// cleared and nothing sent, the member waiting up to 15 minutes for its own next HELLO
+static void test_xp_approve(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t r, m;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 1) == UI_NET_OK);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_ROSTER);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(ACK_WAIT_TEST_MS);
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID) && ui_svc_net_approve_state(PEER_ID) == UI_APV_NONE);
+
+	// Approved: the active key flagged now within seconds, "sending" until its ACK, then "sent"
+	out_n = 0;
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK && !ui_svc_net_held(PEER_ID));
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING);
+	run(3000);
+	CHECK(last_out(&r) && r.type == OTAR_REKEY && (r.flags & OTAR_RK_NOW) && r.keyset == 4 && r.kid == 77);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.keyset = 4;
+	m.ckr = 1;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(2000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENT);
+	CHECK(xp_rekeys_over(5) == 0);	// nothing more
+
+	// Held again 2 h on; approved, never answered: 5 tries in 16 minutes, then "no answer" and nothing more
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+	out_n = 0;
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);
+	int tries = xp_rekeys_over(1);
+	CHECK(tries == 1 && ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING);
+	tries += xp_rekeys_over(16);
+	CHECK(tries == 5 && ui_svc_net_approve_state(PEER_ID) == UI_APV_NO_ANSWER);
+	CHECK(xp_rekeys_over(10) == 0);
+
+	// ... and it was off: back 3 hours later, past its 2 h limit, not held again. Its HELLO is answered
+	run_long(180u * 60000u);
+	CHECK(!ui_svc_net_held(PEER_ID));
+	out_n = 0;
+	xp_hello(6000, buf);
+	run(3000);
+	CHECK(!ui_svc_net_held(PEER_ID) && sent_to(PEER_ID) > 0);
+	// Heard: its limit counts again from then
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+}
+
 // Key expiry set on a member once the roster run before it is over (members that don't answer keep it open)
 static uint8_t xp_set_wait(uint32_t id, uint8_t code)
 {
@@ -9008,7 +9088,7 @@ static void test_xp_order(void)
 	CHECK(ui_svc_net_held(b) && !ui_svc_net_held(PEER_ID) && !ui_svc_net_held(c) && ui_svc_net_held_count() == 1);
 	// The lowest ID's limit removed: the slots after it move down. The other two held again, the higher approved: the
 	// lower's hold is the one after a restart
-	CHECK(ui_svc_net_approve(v_now(), b) == UI_NET_OK);
+	ui_svc_net_member_added(b);	// released, as heard: approved, it would not be held again until heard (46)
 	uint32_t lo = ids[0], x = ids[1], y = ids[2];	// lo the lowest, x < y
 	for (unsigned i = 0; i < 3; i++) {
 		uint32_t t;
@@ -9513,6 +9593,7 @@ int main(void)
 	test_checkin_nc();
 	test_xp_member();
 	test_xp_nc();
+	test_xp_approve();
 	test_xp_order();
 	test_scrub_owed();
 	test_rekey_soak();

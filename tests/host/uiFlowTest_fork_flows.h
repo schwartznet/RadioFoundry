@@ -711,7 +711,7 @@
 	{ "O a press of OK doesn't approve", NET_ADDED " netxpheld 1 down ok", "up up up ok ok",
 	  "toast=Hold_OK_yes shows=Approve?", 5, false },
 	{ "O a held member approved", NET_ADDED " netxpheld 1 down ok", "up up up ok long:ok",
-	  "toast=Approved:_it_gets_the_key hides=Held:", 5, false },
+	  "toast=Approved:_sending_the_key hides=Held: shows=Approved,_sending_key", 5, false },
 	{ "O approve on a member not held", NET_ADDED " 1 down ok", "up up up ok", "toast=Not_held", 4, false },
 	{ "O rekey status shows a held member", NET_ADDED " netxpheld", "3",
 	  "screen=net-status shows=4675810 shows=held:_approve", 1, false },

@@ -42,6 +42,7 @@ static struct {
 	uint32_t sil_id;	// a member's radio silence asked: answered at once, as asked
 	bool sil_on;
 	uint32_t sr_id;		// a silent revoke: done at once, the member revoked
+	uint32_t apv_id;	// Approve keys: the member approved last, its key "sending" from then on (no air)
 	uint8_t hello;
 	bool share;		// Share location
 	uint32_t loc_id;	// the member asked where it is: asking until loc:pos, loc:nofix, loc:refused or loc:none
@@ -191,8 +192,10 @@ uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id)
 	if (i < 0 || !(net_sim.flags[i] & UI_NET_M_HELD))
 		return UI_NET_NO_MEMBER;
 	net_sim.flags[i] &= (uint8_t)~UI_NET_M_HELD;
+	net_sim.apv_id = id;
 	return UI_NET_OK;
 }
+uint8_t ui_svc_net_approve_state(uint32_t id) { return id != 0 && id == net_sim.apv_id ? UI_APV_SENDING : UI_APV_NONE; }
 bool ui_svc_net_held(uint32_t id)
 {
 	int i = sim_member(id);

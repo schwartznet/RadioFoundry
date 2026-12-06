@@ -2363,6 +2363,26 @@ msgid "Held: needs approval"
 msgstr "Trattenuto: serve approvazione"
 
 #: core/ui/ui_menus_net.c
+msgctxt "NM_APV_SENDING"
+msgid "Approved, sending key"
+msgstr "Approvato, invio chiave"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APV_SENT"
+msgid "Approved, key sent"
+msgstr "Approvato, chiave inviata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APV_REFUSED"
+msgid "Approved, key refused"
+msgstr "Approvato, chiave rifiutata"
+
+#: core/ui/ui_menus_net.c
+msgctxt "NM_APV_NO_ANSWER"
+msgid "Approved, no answer: key when it asks"
+msgstr "Approvato, nessuna risposta: chiave quando la chiede"
+
+#: core/ui/ui_menus_net.c
 msgctxt "NM_UNTOLD"
 msgid "Net not told yet"
 msgstr "Rete non ancora avvisata"
@@ -2503,9 +2523,9 @@ msgid "9 members have one already"
 msgstr "9 membri ne hanno già una"
 
 #: core/ui/ui_menus_net.c
-msgctxt "NM_APPROVED"
-msgid "Approved: it gets the key when it asks"
-msgstr "Approvato: riceve la chiave quando la chiede"
+msgctxt "NM_APPROVED_SENDING"
+msgid "Approved: sending the key"
+msgstr "Approvato: invio della chiave"
 
 #: core/ui/ui_menus_net.c
 msgctxt "NM_NOT_HELD"

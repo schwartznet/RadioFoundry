@@ -210,6 +210,10 @@ uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code);
 // ... a net control: member id, held for approval after a silence past its limit, approved: its next HELLO and the
 // rekey run's next try get the key. UI_NET_OK, NOT_NC, NO_MEMBER (not held)
 uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id);
+// ... and the net's active key sent to it at once: sending (tries 1, 2, 4, 8 min apart), sent (stored or held already),
+// refused, or no answer (it gets the key at its next HELLO all the same)
+enum { UI_APV_NONE, UI_APV_SENDING, UI_APV_SENT, UI_APV_REFUSED, UI_APV_NO_ANSWER };
+uint8_t ui_svc_net_approve_state(uint32_t id);
 bool ui_svc_net_held(uint32_t id);
 uint16_t ui_svc_net_held_count(void);	// ... members held here
 uint16_t ui_svc_net_expiry_hours(uint8_t code);	// a limit's hours, 0 off

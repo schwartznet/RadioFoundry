@@ -1722,6 +1722,14 @@ static const char *nm_body(void)
 		sb_chr(&b, '\n');
 		sb_str(&b, TR(NM_HELD, "Held: needs approval"));
 	}
+	uint8_t apv = ui_svc_net_approve_state(id);	// approved here: the net's key sent to it at once (46)
+	if (apv != UI_APV_NONE) {
+		sb_chr(&b, '\n');
+		sb_str(&b, apv == UI_APV_SENDING ? TR(NM_APV_SENDING, "Approved, sending key") :
+			   apv == UI_APV_SENT ? TR(NM_APV_SENT, "Approved, key sent") :
+			   apv == UI_APV_REFUSED ? TR(NM_APV_REFUSED, "Approved, key refused") :
+			   TR(NM_APV_NO_ANSWER, "Approved, no answer: key when it asks"));
+	}
 #endif
 	if (f & UI_NET_M_UNTOLD) {	// its revoke waits for another run, or is going out
 		sb_chr(&b, '\n');
@@ -1871,7 +1879,7 @@ static void nm_do(uint16_t i)
 		break;
 	case NM_APPROVE:
 		res = ui_svc_net_approve(v, id);
-		ui_toast(res == UI_NET_OK ? TR(NM_APPROVED, "Approved: it gets the key when it asks") :
+		ui_toast(res == UI_NET_OK ? TR(NM_APPROVED_SENDING, "Approved: sending the key") :
 			 TR(NM_NOT_HELD, "Not held"));
 		break;
 #endif
