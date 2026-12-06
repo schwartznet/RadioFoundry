@@ -159,7 +159,7 @@ every octet before the MAC, the encrypted body included (encrypt then MAC), trun
 | 1 | REKEY | NC to a member | Individual, confirmed | keyset number (4), CKR (1), KID (1), changeover in UTC minutes (4), flags (1), TEK wrapped (40) | the pair's K_mac |
 | 2 | ACK | member to NC; NC to member, answering its HELLO | Individual, confirmed | keyset number (4), CKR (1), result (1), check value (3), the message number of the message it answers (4) | the pair's K_mac |
 | 3 | CHANGEOVER | NC to the talkgroup | Group, 3 copies 2 s apart | keyset number (4), KID (1) | from the next keyset (7.3) |
-| 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1: bit 0 a next keyset is held, bit 1 the sender has no clock, 32; bit 2 no next keyset is held and the three low octets of the next keyset's field are the check value of the active key, bit 3 the sender's clock is from GPS or a net control's time, 38) | the pair's K_mac |
+| 4 | HELLO | member to its best-ranked NC | Individual, confirmed | active keyset number (4), next keyset number (4, 0 none), flags (1: bit 0 a next keyset is held, bit 1 the sender has no clock, 32; bit 2 no next keyset is held and the three low octets of the next keyset's field are the check value of the active key, bit 3 the sender's clock is from GPS or a net control's time, 38; bit 4 from its own GPS, bit 5 the sender asks for the time, 48.1) | the pair's K_mac |
 | 5 | INVENTORY | NC to a member | Individual, confirmed | none: the member answers an ACK for each TEK it holds | the pair's K_mac |
 | 6 | ROSTER | NC to a member | Individual, confirmed | DMR ID (3), rank (1), flags (1: revoked), public key (32); for a member that has a name, then the name (10, zero-padded: 45) | the pair's K_mac |
 | 7 | TIME | NC to each member in turn | Individual, confirmed | UTC seconds (4), flags (1: bit 0 from GPS, 47; an older NC's 22 octets have none) | the pair's K_mac |
@@ -219,7 +219,7 @@ changeover time by the member's clock; bit 1 the net's active key, which the mem
 stored (a member that joined after the rekey or missed the changeover, 9); bit 2, with bit 1, drop the keyset changed
 over from at once and erase its key, with no overlap (a silent revoke, 7.12); bit 3, with bit 1, reset: from the
 authority, taken whatever its number by a radio that joined in the last 10 minutes, its keysets started again from it
-(7.12).
+(7.12); bit 4, with bit 0, no TIME went with this rekey: the net control holds the member's clock GPS (48.1).
 
 ### 7.2 ACK results
 
@@ -270,7 +270,8 @@ A net control sends TIME only while its own clock is from GPS, and marks it so (
 by hand, its board's clock or a net time of its own. A member without its own GPS time takes a GPS-marked TIME over any
 other clock, however far off, and keeps it in its board's clock where it has a backed one; its clock source is then
 "net". A member with GPS time keeps its own. TIME goes after every HELLO the net control answers whose clock flag
-(bit 3) is clear, at the start of every rekey by the clocks, and by Net > Send the time (48).
+(bit 3) is clear, at the start of every rekey by the clocks (but to a member whose clock is its own GPS, 48.1), and
+by Net > Send the time (48).
 
 An older net control's TIME (22 octets, no flags) only sets a clock that has none of the others, or the net's, and
 moves it at most 48 hours.
@@ -2704,7 +2705,7 @@ clock and trust only GPS or the net's time, so on a radio without GPS they never
 | Taken | From a net control on the roster, not revoked, with a fresh message number (7.4). The engine hands a marked TIME to the radio task as `RADIO_OTAR_GPS_TIME`. Without its own GPS time the radio takes it over a time set by hand, its board's clock or an earlier net time, with no limit to the move: a clock set to the wrong day or year is set right. A radio with GPS time keeps its own. Unmarked: `RADIO_OTAR_TIME`, as before (7.4) |
 | Kept | Written to the board's backed clock (`hal_rtc.h`) and marked trusted (`settings_t.otar_rtc`), as GPS does: when it corrected another source, when it moved the net time more than 2 s, or every 6 hours. After a restart the radio starts from that clock (source "RTC") until the net's next TIME |
 | Trusted | The clock source is "net" (`UTC_SRC_NET`). The HELLO's clock flag (bit 3, 38) already counts it, so a member set by the net can prove a changeover, say "Key check failed" (44) and go by key expiry |
-| When | No new button. After every HELLO the net control answers whose clock flag is clear (no clock, a time set by hand, the board's clock; before, only "no clock"), twice 20 s apart; at the start of every rekey by the clocks, to every member; and Net > Send the time. A member whose clock is GPS or the net's gets none with its answers |
+| When | No new button. After every HELLO the net control answers whose clock flag is clear (no clock, a time set by hand, the board's clock; before, only "no clock"), twice 20 s apart; at the start of every rekey by the clocks, to every member but one on its own GPS (48.1); and Net > Send the time. A member whose clock is GPS or the net's gets none with its answers |
 | Seen | The debug link's `otar.clock_src` (0 none, 1 GPS, 2 by hand, 3 board's clock, 4 the net) |
 
 **The 48-hour limit.** Kept for the unmarked TIME (an older net control's). Lifted for the GPS-marked one, the user's
@@ -2727,6 +2728,30 @@ the net's; a net control whose clock is set by hand, its board's or the net's se
 time). `radioCoreTest`: a hand-set clock an hour slow and a year fast, and a board's clock three days off, set right
 and written to the board's clock; the same time again not written; the older TIME still held to 48 hours; a radio
 with GPS time keeps it; a board without a backed clock takes the time all the same.
+
+### 48.1 No TIME at a rekey to a member on GPS (as built, 2026-12-05)
+
+A member whose clock is its own GPS drops every TIME (it keeps its own, above). Yet the net control sent one to every
+member at the start of every rekey by the clocks: on the 4-member bench, 4 sends an hour for nothing, about 35,000 a
+year at the hourly rekey that is the goal. Now it leaves those out, and never on a guess.
+
+| What | As built |
+|---|---|
+| The member says it | Its HELLO sets bit 4 (`OTAR_HELLO_GPS`) while its clock source is GPS, beside bit 3 (GPS or the net's) |
+| The net control remembers | The members whose last HELLO answered set bit 4, in RAM: up to 16 (`gps_ids`, 64 B). A HELLO without it takes the member off. Past 16, and after the net control's restart, the rest get TIME as before. Leaving the net forgets them |
+| The rekey's TIME | Left out for those members (`tm_send` when started by `auto_time`). Send the time by hand still goes to every member. The net's policy with Send GPS time off sends none, as before (58.2) |
+| Its REKEY says so | Bit 4 (`OTAR_RK_NO_TIME`) with bit 0, while this radio's clock is GPS and the policy sends time, to a member it holds GPS |
+| A member that isn't on GPS after all | Its clock set by hand since its HELLO, that HELLO's successor lost, or an old HELLO played back to the net control: a REKEY flagged no TIME, with the key taken (stored or held), makes it say HELLO 20 s later (once its ACK has gone) with bit 5 (`OTAR_HELLO_TIME`), asked until answered. The net control sends the time with that answer (twice, 20 s apart). So a changeover never lands on a clock the net control only believed |
+| GPS lost | A HELLO from a member it held GPS that no longer says so gets the time with its answer, even with bit 3 set (a net time): its rekeys go with TIME again from then |
+| Older radios | A member from before never sets bit 4, so it always gets TIME. A net control from before never flags a REKEY, so a member never asks. Bits a build doesn't know are sent 0 and not read (7) |
+
+Cost: per rekey, one TIME fewer per member on GPS (23 octets, about 1 s on air each). RAM 64 B for the list.
+
+Tests: `otarEngineTest` `test_rekey_time_gps`: a member whose HELLO said GPS gets no TIME at a rekey by the clocks
+and its REKEY is flagged, another member gets its TIME; Send the time by hand reaches both; the member's HELLO without
+GPS gets the time and its next REKEY is no longer flagged; a HELLO asking gets the time. As a member: a flagged REKEY
+with the clock on GPS, nothing more said; with the clock set by hand, a HELLO asking for the time once the ACK has
+gone, asked no more once answered. The HELLO at start of `test_member` carries bit 4.
 
 ## 49. Intruder alert (as built, 2026-12-04)
 
