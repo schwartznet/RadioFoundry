@@ -4972,6 +4972,94 @@ static void test_roster_walks(void)
 	CHECK(kv_walks <= 12);
 }
 
+// Send the time, SAYHELLO and Sanitize the net find their next member in one walk of the roster (one tick, one walk):
+// until 2026-12-05 each read the roster an entry at a time, a walk each, so a row of revoked members (skipped) cost a
+// walk apiece in one tick. Each tick's walks counted until a message of type to radio id goes; the most in one tick
+static int walks_until(uint32_t id, uint8_t type, int ticks)
+{
+	int most = 0;
+	for (int t = 0; t < ticks && raw_to(id, type) == 0; t++) {
+		int w0 = kv_walks;
+		run(100);
+		most = kv_walks - w0 > most ? kv_walks - w0 : most;
+	}
+	return raw_to(id, type) == 1 ? most : -1;
+}
+static void revoked_row(unsigned n)
+{
+	uint8_t pub[32];
+	for (unsigned k = 0; k < n; k++) {
+		otar_member_t m;
+		memset(&m, 0, sizeof m);
+		m.id = 4692000u + k;
+		m.flags = OTAR_M_REVOKED;
+		for (int i = 0; i < 32; i++)
+			pub[i] = (uint8_t)(k * 5u + (unsigned)i);
+		memcpy(m.pub, pub, 32);
+		CHECK(otar_roster_put(&m));
+	}
+}
+static void test_pass_walks(void)
+{
+	// Send the time: this radio, 40 revoked members, then the member
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	revoked_row(40);
+	roster_add(PEER_ID, 0, peer_pub);
+	roster_walks_keys();
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	utc_src = UTC_SRC_GPS;
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_send_time(v_now()) == UI_NET_OK);
+	int most = walks_until(PEER_ID, OTAR_TIME, 100);
+	printf("pass walks: Send the time past 40 revoked, %d walks in a tick at most\n", most);
+	CHECK(most >= 1 && most <= 3);	// 44 until 2026-12-05 (the member's pair keys and checks are the rest)
+	// ... and the pass ends there: nothing more
+	run(10000);
+	CHECK(raw_to(PEER_ID, OTAR_TIME) == 1);
+
+	// Sanitize the net: this radio first, then the member (revoked ones are wiped too: none here)
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_OK);
+	most = walks_until(PEER_ID, OTAR_ZEROIZE, 100);
+	printf("pass walks: Sanitize the net's first, %d walks in a tick at most\n", most);
+	CHECK(most >= 1 && most <= 2);	// 3 until 2026-12-05
+
+	// SAYHELLO (43.3): net control 1 restarted without a clock during its run asks round the roster, a member a
+	// minute; 40 revoked members after the two it asks
+	uint32_t b;
+	uint8_t b_km[32], kcv[3], buf[OTAR_MSG_MAX];
+	otar_msg_t r;
+	nc_two(&b, b_km);
+	revoked_row(40);
+	run_half_done(b, 60, &r, kcv, buf);
+	no_clock = true;
+	restart();
+	view.ch.mode = RADIO_MODE_DMR;
+	view.ch.kind = CODEPLUG_KIND_DMR_AES;
+	view.ch.system = 0;
+	view.dmr.target_id = 9;
+	view.dmr.target_private = false;
+	out_n = 0;
+	int asked;
+	most = 0;
+	for (int t = 0; t < 4 * 600; t++) {	// 4 minutes: round the roster at least once
+		int w0 = kv_walks;
+		run(100);
+		most = kv_walks - w0 > most ? kv_walks - w0 : most;
+	}
+	asked = sayhellos_to(PEER_ID) + sayhellos_to(b);
+	printf("pass walks: SAYHELLO, %d asked, %d walks in a tick at most\n", asked, most);
+	CHECK(asked >= 3 && sayhellos_to(PEER_ID) >= 1 && sayhellos_to(b) >= 1 && most <= 4);	// 44 until 2026-12-05
+	no_clock = false;
+}
+
 // A net control restarted during a rekey run takes the run up again (otar.md 9)
 static void test_restart_nc(void)
 {
@@ -10048,6 +10136,7 @@ int main(void)
 	test_join_run_skips_revoked();
 	test_view_walks();
 	test_roster_walks();
+	test_pass_walks();
 	test_new_net_keys();
 	test_zeroize_member();
 	test_zeroize_nc();

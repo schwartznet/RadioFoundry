@@ -2517,6 +2517,50 @@ static bool gps_note(uint32_t id, bool gps)
 	return was;
 }
 
+// The next member a pass sends to, from roster index at on: not this radio; with RN_REVOKED not a revoked one; with
+// RN_GPS not one whose clock is its own GPS (a rekey's TIME, 48.1). With RN_WRAP the first before at when there is
+// none after (round the roster). One walk, stopped at the member found. Until 2026-12-05 SAYHELLO, Send the time and
+// Sanitize the net read the roster an entry at a time, each read a walk of the whole codeplug area: past a row of
+// revoked members, dozens of walks in one tick
+enum { RN_REVOKED = 1, RN_GPS = 2, RN_WRAP = 4 };
+typedef struct {
+	uint32_t own, id, wrap_id;
+	uint16_t at, i, hit_i, wrap_i;
+	uint8_t how;
+} rnext_t;
+
+static bool rnext_scan(const otar_member_t *m, void *ctx)
+{
+	rnext_t *f = ctx;
+	uint16_t i = f->i++;
+	if (m->id == f->own || ((f->how & RN_REVOKED) && (m->flags & OTAR_M_REVOKED)) ||
+	    ((f->how & RN_GPS) && gps_known(m->id)))
+		return true;
+	if (i >= f->at) {
+		f->id = m->id;
+		f->hit_i = i;
+		return false;
+	}
+	if ((f->how & RN_WRAP) && f->wrap_id == 0) {
+		f->wrap_id = m->id;
+		f->wrap_i = i;
+	}
+	return true;
+}
+
+// Its DMR ID (0: none), and *next the index after it
+static uint32_t roster_next(uint32_t own, uint16_t at, uint8_t how, uint16_t *next)
+{
+	rnext_t f = { .own = own, .at = at, .how = how };
+	(void)otar_roster_each(rnext_scan, &f);
+	if (f.id == 0) {
+		f.id = f.wrap_id;
+		f.hit_i = f.wrap_i;
+	}
+	*next = (uint16_t)(f.hit_i + 1u);
+	return f.id;
+}
+
 // A net control: one TIME copy to the talkgroup, the time taken as it goes
 // TIME (7.4) to member `to`, under the pair's keys, marked from GPS (48): nothing when this radio's clock isn't GPS.
 // The source read with the time, not from the view, which can be a poll behind
@@ -2543,20 +2587,18 @@ static __attribute__((noinline)) void time_out(const radio_view_t *v, const otar
 static __attribute__((noinline)) void tm_send(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
 	eng.tm_next = now + CO_GAP_MS;
-	otar_member_t *d = &eng.ros_d;
-	uint16_t total = 0;
-	// The next member on the roster: not this radio, not revoked
-	for (;;) {
-		if (eng.tm_left == 0 || otar_roster_window(eng.tm_i, d, 1, &total) != 1) {
-			eng.tm_left = 0;
-			return;
-		}
-		eng.tm_i++;
-		eng.tm_left--;
-		if (d->id != v->dmr.own_id && !(d->flags & OTAR_M_REVOKED) && !(eng.tm_auto && gps_known(d->id)))
-			break;	// a rekey's: none to a member whose clock is GPS, which takes none (48.1)
+	// The next member on the roster: not this radio, not revoked; a rekey's, not one whose clock is GPS, which takes
+	// none (48.1). Within the entries counted at the start
+	uint16_t next;
+	uint32_t id = eng.tm_left == 0 ? 0u :
+		      roster_next(v->dmr.own_id, eng.tm_i, (uint8_t)(RN_REVOKED | (eng.tm_auto ? RN_GPS : 0)), &next);
+	if (id == 0 || (uint16_t)(next - eng.tm_i) > eng.tm_left) {
+		eng.tm_left = 0;
+		return;
 	}
-	time_out(v, n, d->id, now);
+	eng.tm_left = (uint16_t)(eng.tm_left - (next - eng.tm_i));
+	eng.tm_i = next;
+	time_out(v, n, id, now);
 	eng.tm_inflight = eng.out_len != 0;	// counted for Send the time; a HELLO's catch-up TIME isn't
 }
 
@@ -2784,31 +2826,26 @@ static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_
 	if ((int32_t)(now - eng.sh_at) < 0 || eng.out_len != 0 || eng.sending || !quiet())
 		return false;
 	eng.sh_at = now + SH_GAP_MS;
-	otar_member_t *d = &eng.ros_d;
-	uint16_t total = 0;
-	for (unsigned k = 0; k < OTAR_ROSTER_MAX; k++) {
-		if (otar_roster_window(eng.sh_i, d, 1, &total) != 1) {
-			eng.sh_i = 0;	// round again
-			if (total == 0 || otar_roster_window(0, d, 1, &total) != 1)
-				return false;
-		}
-		eng.sh_i++;
-		if (d->id == v->dmr.own_id || (d->flags & OTAR_M_REVOKED))
-			continue;
-		uint8_t kmac[OTAR_KEY_LEN];
-		if (!nc_kmac(v->dmr.own_id, d->id, n->net_id, false, now, kmac))
-			return false;
-		otar_msg_t *m = &eng.ros_m;
-		memset(m, 0, sizeof *m);
-		m->net_id = n->net_id;
-		m->rank = n->rank;
-		m->msgnum = next_msgnum(now);
-		otar_addr_t a = { v->dmr.own_id, d->id };
-		out_set(d->id, false, otar_sayhello_build(eng.out, &a, kmac, m));
-		crypto_wipe(kmac, sizeof kmac);
-		return true;
+	// The next member, not this radio, not revoked, round the roster: one walk
+	uint16_t next;
+	uint32_t id = roster_next(v->dmr.own_id, eng.sh_i, RN_REVOKED | RN_WRAP, &next);
+	if (id == 0) {
+		eng.sh_i = 0;
+		return false;
 	}
-	return false;
+	eng.sh_i = next;
+	uint8_t kmac[OTAR_KEY_LEN];
+	if (!nc_kmac(v->dmr.own_id, id, n->net_id, false, now, kmac))
+		return false;
+	otar_msg_t *m = &eng.ros_m;
+	memset(m, 0, sizeof *m);
+	m->net_id = n->net_id;
+	m->rank = n->rank;
+	m->msgnum = next_msgnum(now);
+	otar_addr_t a = { v->dmr.own_id, id };
+	out_set(id, false, otar_sayhello_build(eng.out, &a, kmac, m));
+	crypto_wipe(kmac, sizeof kmac);
+	return true;
 }
 
 // The pair keys in eng.ukek / eng.kmac are still those of radio id: worked out for it, and the roster unchanged since
@@ -6514,14 +6551,13 @@ static __attribute__((noinline)) void wn_step(const radio_view_t *v)
 		}
 		eng.wn.cur = 0;
 	}
-	otar_member_t *m = &eng.ros_e;
-	uint16_t total = 0;
-	while (otar_roster_window(eng.wn.at, m, 1, &total) == 1) {
-		eng.wn.at++;
-		if (m->id == v->dmr.own_id)
-			continue;
+	// The next member but this radio, revoked ones too: one walk
+	uint16_t next;
+	uint32_t id = roster_next(v->dmr.own_id, eng.wn.at, 0, &next);
+	if (id != 0) {
+		eng.wn.at = next;
 		memset(&eng.zz, 0, sizeof eng.zz);
-		eng.zz.id = eng.wn.cur = m->id;
+		eng.zz.id = eng.wn.cur = id;
 		eng.zz.whole = eng.wn.whole;
 		eng.zz.state = UI_ZZ_SENDING;
 		eng.zz.send = true;
