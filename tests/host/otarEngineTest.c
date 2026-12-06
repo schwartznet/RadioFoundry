@@ -70,11 +70,13 @@ long xTaskResumeAll(void) { suspended--; return 0; }
 static settings_t live, saved;
 static bool auto_save = true;
 static unsigned xp_save_n;	// saves that changed key expiry's bytes: each a flash write on the radio (settings.c)
+static unsigned mn_save_n;	// ... that changed the message numbers' reservation (otar_msgnum)
 settings_t *settings_begin(void) { return &live; }
 void settings_end(uint32_t ms)
 {
 	(void)ms;
 	if (auto_save) {
+		mn_save_n += live.otar_msgnum != saved.otar_msgnum;
 		xp_save_n += memcmp(live.otar_xp_bits, saved.otar_xp_bits, sizeof live.otar_xp_bits) != 0 ||
 			     memcmp(live.otar_xp_touch, saved.otar_xp_touch, sizeof live.otar_xp_touch) != 0;
 		saved = live;
@@ -874,10 +876,11 @@ static void test_member(void)
 	otar_msg_t r;
 	CHECK(out_n == 1 && outbox[0].dst == PEER_ID && last_out(&r) && r.type == OTAR_HELLO && r.keyset == 4);
 	// It names its active key, not only the number: the key's check value, where no next keyset's number is in the
-	// way, and that its clock is the GPS's (otar.md 38)
+	// way, and that its clock is the GPS's (otar.md 38), its own (48.1)
 	uint8_t kcv4[3];
 	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, tek[77].k, 32, kcv4));
-	CHECK(r.flags == (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK) && memcmp(r.kcv, kcv4, 3) == 0 && r.next_keyset == 0);
+	CHECK(r.flags == (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK | OTAR_HELLO_GPS) && memcmp(r.kcv, kcv4, 3) == 0 &&
+	      r.next_keyset == 0);
 
 	// A REKEY to keyset 5: stored under the net's number 5, ACKed with its check value
 	uint8_t buf[OTAR_MSG_MAX], kcv5[3];
@@ -4969,6 +4972,94 @@ static void test_roster_walks(void)
 	CHECK(kv_walks <= 12);
 }
 
+// Send the time, SAYHELLO and Sanitize the net find their next member in one walk of the roster (one tick, one walk):
+// until 2026-12-05 each read the roster an entry at a time, a walk each, so a row of revoked members (skipped) cost a
+// walk apiece in one tick. Each tick's walks counted until a message of type to radio id goes; the most in one tick
+static int walks_until(uint32_t id, uint8_t type, int ticks)
+{
+	int most = 0;
+	for (int t = 0; t < ticks && raw_to(id, type) == 0; t++) {
+		int w0 = kv_walks;
+		run(100);
+		most = kv_walks - w0 > most ? kv_walks - w0 : most;
+	}
+	return raw_to(id, type) == 1 ? most : -1;
+}
+static void revoked_row(unsigned n)
+{
+	uint8_t pub[32];
+	for (unsigned k = 0; k < n; k++) {
+		otar_member_t m;
+		memset(&m, 0, sizeof m);
+		m.id = 4692000u + k;
+		m.flags = OTAR_M_REVOKED;
+		for (int i = 0; i < 32; i++)
+			pub[i] = (uint8_t)(k * 5u + (unsigned)i);
+		memcpy(m.pub, pub, 32);
+		CHECK(otar_roster_put(&m));
+	}
+}
+static void test_pass_walks(void)
+{
+	// Send the time: this radio, 40 revoked members, then the member
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	revoked_row(40);
+	roster_add(PEER_ID, 0, peer_pub);
+	roster_walks_keys();
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	utc_src = UTC_SRC_GPS;
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_send_time(v_now()) == UI_NET_OK);
+	int most = walks_until(PEER_ID, OTAR_TIME, 100);
+	printf("pass walks: Send the time past 40 revoked, %d walks in a tick at most\n", most);
+	CHECK(most >= 1 && most <= 3);	// 44 until 2026-12-05 (the member's pair keys and checks are the rest)
+	// ... and the pass ends there: nothing more
+	run(10000);
+	CHECK(raw_to(PEER_ID, OTAR_TIME) == 1);
+
+	// Sanitize the net: this radio first, then the member (revoked ones are wiped too: none here)
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_wipe_net(v_now(), false) == UI_NET_OK);
+	most = walks_until(PEER_ID, OTAR_ZEROIZE, 100);
+	printf("pass walks: Sanitize the net's first, %d walks in a tick at most\n", most);
+	CHECK(most >= 1 && most <= 2);	// 3 until 2026-12-05
+
+	// SAYHELLO (43.3): net control 1 restarted without a clock during its run asks round the roster, a member a
+	// minute; 40 revoked members after the two it asks
+	uint32_t b;
+	uint8_t b_km[32], kcv[3], buf[OTAR_MSG_MAX];
+	otar_msg_t r;
+	nc_two(&b, b_km);
+	revoked_row(40);
+	run_half_done(b, 60, &r, kcv, buf);
+	no_clock = true;
+	restart();
+	view.ch.mode = RADIO_MODE_DMR;
+	view.ch.kind = CODEPLUG_KIND_DMR_AES;
+	view.ch.system = 0;
+	view.dmr.target_id = 9;
+	view.dmr.target_private = false;
+	out_n = 0;
+	int asked;
+	most = 0;
+	for (int t = 0; t < 4 * 600; t++) {	// 4 minutes: round the roster at least once
+		int w0 = kv_walks;
+		run(100);
+		most = kv_walks - w0 > most ? kv_walks - w0 : most;
+	}
+	asked = sayhellos_to(PEER_ID) + sayhellos_to(b);
+	printf("pass walks: SAYHELLO, %d asked, %d walks in a tick at most\n", asked, most);
+	CHECK(asked >= 3 && sayhellos_to(PEER_ID) >= 1 && sayhellos_to(b) >= 1 && most <= 4);	// 44 until 2026-12-05
+	no_clock = false;
+}
+
 // A net control restarted during a rekey run takes the run up again (otar.md 9)
 static void test_restart_nc(void)
 {
@@ -8997,6 +9088,180 @@ static int xp_rekeys_over(uint32_t min)
 // ends it ("key sent"). Unanswered, tried again 1, 2, 4 and 8 minutes on, then "no answer". Approved while it is off,
 // it is let in when it comes back past its limit, without a second approval. Found on air 2026-12-05: the hold was
 // cleared and nothing sent, the member waiting up to 15 minutes for its own next HELLO
+// A rekey's TIME (otar.md 48.1): none to a member whose last HELLO said its clock is its own GPS (it takes none),
+// its REKEY flagged so. Until 2026-12-05 every member got one at every rekey by the clocks: 4 sends an hour on the
+// bench for nothing. A member whose clock isn't GPS after all asks for the time; one that says it lost GPS gets it
+static int sent_n(uint8_t type, uint32_t dst)
+{
+	int k = 0;
+	for (int i = 0; i < out_n; i++)
+		k += outbox[i].m[2] == type && outbox[i].dst == dst && !outbox[i].group;
+	return k;
+}
+static bool rekey_to_peer(otar_msg_t *r)
+{
+	for (int i = out_n - 1; i >= 0; i--)
+		if (outbox[i].m[2] == OTAR_REKEY && out_open(i, r))
+			return true;
+	return false;
+}
+static void test_rekey_time_gps(void)
+{
+	uint8_t buf[OTAR_MSG_MAX], b_pub[32], b_km[32];
+	otar_msg_t m, r;
+	uint32_t b;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	other_member(1, &b, b_pub, b_km);
+	roster_add(b, 0, b_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	utc_src = UTC_SRC_GPS;
+	run(3000);
+	// The peer's clock is its own GPS (its HELLO); b never said
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.flags = OTAR_HELLO_CLOCK | OTAR_HELLO_GPS;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(5000);
+	CHECK(count_type(OTAR_ACK) == 1 && sent_n(OTAR_TIME, PEER_ID) == 0);
+	// A rekey by the clocks: TIME to b alone; the peer's REKEY says none came
+	out_n = 0;
+	CHECK(ui_svc_net_rekey(v_now(), 60) == UI_NET_OK);
+	run(30000);
+	CHECK(sent_n(OTAR_TIME, b) == 1 && sent_n(OTAR_TIME, PEER_ID) == 0);
+	CHECK(rekey_to_peer(&r) && r.flags == (OTAR_RK_CLOCK | OTAR_RK_NO_TIME));
+	// Send the time by hand still goes to every member
+	run(60000);
+	out_n = 0;
+	CHECK(ui_svc_net_send_time(v_now()) == UI_NET_OK);
+	run(60000);
+	CHECK(sent_n(OTAR_TIME, b) == 1 && sent_n(OTAR_TIME, PEER_ID) == 1);
+	// Its clock no longer GPS (the net's: the clock flag still set): the time with the answer, and its next REKEY
+	// without the flag
+	run(130000);
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.flags = OTAR_HELLO_CLOCK;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(5000);
+	CHECK(sent_n(OTAR_TIME, PEER_ID) == 1);
+	CHECK(rekey_to_peer(&r) && r.flags == OTAR_RK_CLOCK);
+	// GPS again, then asking for the time (a REKEY flagged, its clock set by hand since): the time with the answer
+	run(130000);
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.flags = OTAR_HELLO_CLOCK | OTAR_HELLO_GPS;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(5000);
+	CHECK(sent_n(OTAR_TIME, PEER_ID) == 0);
+	run(130000);
+	out_n = 0;
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.flags = OTAR_HELLO_TIME;
+	peer_hand_clock = true;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	peer_hand_clock = false;
+	run(5000);
+	CHECK(sent_n(OTAR_TIME, PEER_ID) >= 1);
+	// The net's policy sends no time: nothing flagged, no TIME (58.2) is covered by test_policy's rules
+
+	// The member's side: a REKEY flagged no TIME while its clock is GPS: nothing more said
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	utc_src = UTC_SRC_GPS;
+	run(25000);
+	memset(&m, 0, sizeof m);	// its HELLO at start answered
+	m.result = OTAR_ACK_CURRENT;
+	m.keyset = 4;
+	CHECK(last_out(&r) && r.type == OTAR_HELLO && (r.flags & OTAR_HELLO_GPS) && !(r.flags & OTAR_HELLO_TIME));
+	m.echo = r.msgnum;
+	kcv_of(0x10, m.kcv);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	rekey_msg(&m, 5, 78, 0x55, OTAR_RK_CLOCK | OTAR_RK_NO_TIME);
+	m.changeover = v_now()->otar.now_min + 60u;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(120000);
+	CHECK(count_type(OTAR_ACK) == 1 && count_type(OTAR_HELLO) == 0);
+	// ... its clock set by hand: a HELLO asking for the time once the ACK has gone, the clock flags clear
+	utc_src = UTC_SRC_HAND;
+	rekey_msg(&m, 5, 78, 0x55, OTAR_RK_CLOCK | OTAR_RK_NO_TIME);
+	m.changeover = v_now()->otar.now_min + 60u;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(1000);
+	CHECK(count_type(OTAR_ACK) == 1 && count_type(OTAR_HELLO) == 0);
+	run(ACK_WAIT_TEST_MS + 5000u);
+	CHECK(count_type(OTAR_HELLO) == 1 && last_out(&r) && r.type == OTAR_HELLO && (r.flags & OTAR_HELLO_TIME) &&
+	      !(r.flags & (OTAR_HELLO_GPS | OTAR_HELLO_CLOCK)));
+	// Answered (with the time): asked no more
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_CURRENT;
+	m.keyset = 4;
+	m.echo = r.msgnum;
+	kcv_of(0x10, m.kcv);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+	out_n = 0;
+	run(20u * 60000u);
+	CHECK(count_type(OTAR_HELLO) == 0);
+	utc_src = UTC_SRC_GPS;
+}
+
+// Message numbers' reservation (otar.md 7.6): a net control left trying a member that never answers spends a number
+// a try. Reserved 64 at a time, that was a settings save every 32 tries: about every 44 minutes at the old minute
+// retries (2026-12-05), every few hours at the rekey run's backoff, all year. Reserved 1024 at a time: none in 12 hours
+// of tries. And numbers still never go back after a power cut: the first after a restart is past every one sent
+static uint32_t out_num(int i)
+{
+	const uint8_t *b = outbox[i].m;
+	return (uint32_t)b[5] << 24 | (uint32_t)b[6] << 16 | (uint32_t)b[7] << 8 | b[8];
+}
+static void test_msgnum_idle(void)
+{
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK);
+	run(3000);
+	unsigned n0 = mn_save_n, sent = 0;
+	uint32_t top = 0;
+	for (int h = 0; h < 12 * 60; h++) {
+		out_n = 0;
+		run(60000u);
+		for (int i = 0; i < out_n; i++, sent++)
+			top = out_num(i) > top ? out_num(i) : top;
+	}
+	CHECK(sent >= 40u && top != 0);		// tried all along: numbers spent
+	CHECK(mn_save_n == n0);			// ... and no save for them
+	// A power cut: numbering goes on past all that was sent
+	restart();
+	out_n = 0;
+	run(3000);
+	CHECK(mn_save_n == n0 + 1u);		// the restart's reservation, once
+	CHECK(ui_svc_net_rekey(v_now(), 0) == UI_NET_OK || out_n > 0);
+	for (int k = 0; k < 600 && out_n == 0; k++)
+		run(100);
+	CHECK(out_n > 0 && out_num(0) > top);
+}
+
 static void test_xp_approve(void)
 {
 	uint8_t buf[OTAR_MSG_MAX];
@@ -9871,6 +10136,7 @@ int main(void)
 	test_join_run_skips_revoked();
 	test_view_walks();
 	test_roster_walks();
+	test_pass_walks();
 	test_new_net_keys();
 	test_zeroize_member();
 	test_zeroize_nc();
@@ -9951,6 +10217,8 @@ int main(void)
 	test_checkin_nc();
 	test_xp_member();
 	test_xp_nc();
+	test_rekey_time_gps();
+	test_msgnum_idle();
 	test_xp_approve();
 	test_xp_order();
 	test_scrub_owed();

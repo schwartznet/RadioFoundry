@@ -605,6 +605,7 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 #define HELLO_AFTER_MS	20000u		// a member says HELLO this long after start (and after joining)
 #define CO_COPIES	3u		// CHANGEOVER copies to the talkgroup
 #define CO_GAP_MS	2000u
+#define GPS_IDS_N	16u		// members a net control remembers as GPS clocked: no TIME at a rekey (48.1)
 #define KEYSET_STEP_MAX	8u	// a REKEY's keyset at most this far above the active one (7.1)
 // Keysets this far apart by the way round (36) can't be one radio a few rekeys ahead of another: the one that looks
 // ahead is 32,767 or more behind, past where the ring tells newer from older, and has to join again
@@ -913,6 +914,10 @@ static struct {
 	otar_msg_t ros_m;
 	// A net control: TIME copies to send to the talkgroup (otar.md 7.4)
 	uint16_t tm_left;	// roster entries still to look at (one TIME to each member, otar.md 7.4)
+	bool tm_auto;		// ... a rekey's (auto_time): none to a member whose clock is GPS (gps_ids, 48.1)
+	bool time_ask;		// a member: its next HELLOs ask for the time (OTAR_HELLO_TIME), until answered
+	// A net control: members whose last HELLO answered said their clock is their own GPS (48.1); 0 a free place
+	uint32_t gps_ids[GPS_IDS_N];
 	uint16_t tm_i;		// the next roster entry
 	uint32_t tm_next;
 	// ... their results, for the Net screen after Send the time (tm_show): TIMEs delivered and not, one in the transport
@@ -1184,8 +1189,8 @@ static uint8_t time_start(const radio_view_t *v);
 // The time sent by itself (a rekey by the clocks), unless the net's policy says none (otar.md 58.2)
 static void auto_time(const radio_view_t *v)
 {
-	if (!(pol_cur()->flags & OTAR_POL_NO_GPS_TIME))
-		(void)time_start(v);
+	if (!(pol_cur()->flags & OTAR_POL_NO_GPS_TIME) && time_start(v) == UI_NET_OK)
+		eng.tm_auto = true;
 }
 static uint8_t own_rank(void);
 static bool roster_busy(void);
@@ -1318,7 +1323,7 @@ static bool take_msgnum_at(uint32_t src, uint32_t msgnum, uint32_t now, int *slo
 // used only once the reservation holding it is in the flash (settings_u32_is_saved), as the voice MI's (dmr-voice.md
 // 5.1). After a restart numbering goes on past the saved end, so a number, and with it a body's counter block, never
 // repeats, whatever was unsaved when the power went
-#define MSGNUM_BLOCK	64u
+#define MSGNUM_BLOCK	1024u	// one save per 512 numbers used: a net control trying an absent member spends one a try (7.6)
 static struct {
 	uint32_t next, end, pending;	// next to use; the last usable (saved); a reservation waiting to be saved
 } mn;
@@ -1631,8 +1636,20 @@ static void hello_got(uint32_t src)
 		eng.hello.on = false;
 		eng.hello.asked = false;
 		eng.hello_differ = false;
+		eng.time_ask = false;
 		eng.hello.state = UI_HELLO_GOT;
 		eng.auto_n = 0;		// a key came of asking: the next ask by itself waits the short gap again (auto_req)
+	}
+}
+
+// A member: a HELLO asking for the time (OTAR_HELLO_TIME, 48.1), once the ACK has gone
+static void time_ask_start(uint32_t now)
+{
+	eng.time_ask = true;
+	if (!eng.hello.on || (int32_t)(eng.hello.due - (now + ACK_WAIT_MS)) < 0) {
+		eng.hello.on = true;
+		eng.hello.n = 0;
+		eng.hello.due = now + ACK_WAIT_MS;
 	}
 }
 
@@ -1676,6 +1693,10 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 		crypto_wipe(&m, sizeof m);
 		return;
 	}
+	// No TIME came with this rekey: the net control holds this radio's clock GPS. One that isn't (set by hand since,
+	// the HELLO that said so lost or played back) asks for the time, once the key is taken (time_ask_start, 48.1)
+	bool ask_time = (m.flags & (OTAR_RK_CLOCK | OTAR_RK_NO_TIME)) == (OTAR_RK_CLOCK | OTAR_RK_NO_TIME) &&
+			!(v->otar.clock_ok && v->otar.clock_src == UTC_SRC_GPS);
 	memset(&eng.ack, 0, sizeof eng.ack);
 	eng.ack.net_id = n->net_id;
 	eng.ack.keyset = m.keyset;
@@ -1780,6 +1801,8 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 		eng.tek_due = true;
 		eng.tek_by = auth || nc.rank > 7u ? 0u : nc.rank;	// whose key the next keyset is (above; tek_stored)
 		crypto_wipe(&m, sizeof m);
+		if (ask_time)
+			time_ask_start(now);
 		return;
 	}
 	// The authority's active key (flagged now) that this radio's keyset looks far ahead of: this radio missed 32,767
@@ -1792,8 +1815,11 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 		eng.hello.state = UI_HELLO_REJOIN;
 	}
 	crypto_wipe(&m, sizeof m);
-	if (res == OTAR_ACK_HELD)
+	if (res == OTAR_ACK_HELD) {
 		hello_got(src);		// the answer to its HELLO (9); a key it refuses isn't one: it asks again
+		if (ask_time)
+			time_ask_start(now);
+	}
 	eng.ack.result = res;
 	eng.ack.msgnum = next_msgnum(now);
 	otar_addr_t back = { v->dmr.own_id, src };
@@ -2466,6 +2492,75 @@ static bool gps_clock(const radio_view_t *v)
 	return v->otar.clock_ok && v->otar.clock_src == UTC_SRC_GPS;
 }
 
+// A net control: whether member id's last HELLO answered said its clock is its own GPS (48.1)
+static bool gps_known(uint32_t id)
+{
+	for (unsigned i = 0; i < GPS_IDS_N; i++)
+		if (id != 0 && eng.gps_ids[i] == id)
+			return true;
+	return false;
+}
+// ... noted from a HELLO answered: whether it was held GPS before. Past GPS_IDS_N members, the rest get TIME as before
+static bool gps_note(uint32_t id, bool gps)
+{
+	bool was = false;
+	for (unsigned i = 0; i < GPS_IDS_N; i++)
+		if (eng.gps_ids[i] == id) {
+			eng.gps_ids[i] = 0;
+			was = true;
+		}
+	for (unsigned i = 0; gps && i < GPS_IDS_N; i++)
+		if (eng.gps_ids[i] == 0) {
+			eng.gps_ids[i] = id;
+			break;
+		}
+	return was;
+}
+
+// The next member a pass sends to, from roster index at on: not this radio; with RN_REVOKED not a revoked one; with
+// RN_GPS not one whose clock is its own GPS (a rekey's TIME, 48.1). With RN_WRAP the first before at when there is
+// none after (round the roster). One walk, stopped at the member found. Until 2026-12-05 SAYHELLO, Send the time and
+// Sanitize the net read the roster an entry at a time, each read a walk of the whole codeplug area: past a row of
+// revoked members, dozens of walks in one tick
+enum { RN_REVOKED = 1, RN_GPS = 2, RN_WRAP = 4 };
+typedef struct {
+	uint32_t own, id, wrap_id;
+	uint16_t at, i, hit_i, wrap_i;
+	uint8_t how;
+} rnext_t;
+
+static bool rnext_scan(const otar_member_t *m, void *ctx)
+{
+	rnext_t *f = ctx;
+	uint16_t i = f->i++;
+	if (m->id == f->own || ((f->how & RN_REVOKED) && (m->flags & OTAR_M_REVOKED)) ||
+	    ((f->how & RN_GPS) && gps_known(m->id)))
+		return true;
+	if (i >= f->at) {
+		f->id = m->id;
+		f->hit_i = i;
+		return false;
+	}
+	if ((f->how & RN_WRAP) && f->wrap_id == 0) {
+		f->wrap_id = m->id;
+		f->wrap_i = i;
+	}
+	return true;
+}
+
+// Its DMR ID (0: none), and *next the index after it
+static uint32_t roster_next(uint32_t own, uint16_t at, uint8_t how, uint16_t *next)
+{
+	rnext_t f = { .own = own, .at = at, .how = how };
+	(void)otar_roster_each(rnext_scan, &f);
+	if (f.id == 0) {
+		f.id = f.wrap_id;
+		f.hit_i = f.wrap_i;
+	}
+	*next = (uint16_t)(f.hit_i + 1u);
+	return f.id;
+}
+
 // A net control: one TIME copy to the talkgroup, the time taken as it goes
 // TIME (7.4) to member `to`, under the pair's keys, marked from GPS (48): nothing when this radio's clock isn't GPS.
 // The source read with the time, not from the view, which can be a poll behind
@@ -2492,20 +2587,18 @@ static __attribute__((noinline)) void time_out(const radio_view_t *v, const otar
 static __attribute__((noinline)) void tm_send(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 {
 	eng.tm_next = now + CO_GAP_MS;
-	otar_member_t *d = &eng.ros_d;
-	uint16_t total = 0;
-	// The next member on the roster: not this radio, not revoked
-	for (;;) {
-		if (eng.tm_left == 0 || otar_roster_window(eng.tm_i, d, 1, &total) != 1) {
-			eng.tm_left = 0;
-			return;
-		}
-		eng.tm_i++;
-		eng.tm_left--;
-		if (d->id != v->dmr.own_id && !(d->flags & OTAR_M_REVOKED))
-			break;
+	// The next member on the roster: not this radio, not revoked; a rekey's, not one whose clock is GPS, which takes
+	// none (48.1). Within the entries counted at the start
+	uint16_t next;
+	uint32_t id = eng.tm_left == 0 ? 0u :
+		      roster_next(v->dmr.own_id, eng.tm_i, (uint8_t)(RN_REVOKED | (eng.tm_auto ? RN_GPS : 0)), &next);
+	if (id == 0 || (uint16_t)(next - eng.tm_i) > eng.tm_left) {
+		eng.tm_left = 0;
+		return;
 	}
-	time_out(v, n, d->id, now);
+	eng.tm_left = (uint16_t)(eng.tm_left - (next - eng.tm_i));
+	eng.tm_i = next;
+	time_out(v, n, id, now);
 	eng.tm_inflight = eng.out_len != 0;	// counted for Send the time; a HELLO's catch-up TIME isn't
 }
 
@@ -2733,31 +2826,26 @@ static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_
 	if ((int32_t)(now - eng.sh_at) < 0 || eng.out_len != 0 || eng.sending || !quiet())
 		return false;
 	eng.sh_at = now + SH_GAP_MS;
-	otar_member_t *d = &eng.ros_d;
-	uint16_t total = 0;
-	for (unsigned k = 0; k < OTAR_ROSTER_MAX; k++) {
-		if (otar_roster_window(eng.sh_i, d, 1, &total) != 1) {
-			eng.sh_i = 0;	// round again
-			if (total == 0 || otar_roster_window(0, d, 1, &total) != 1)
-				return false;
-		}
-		eng.sh_i++;
-		if (d->id == v->dmr.own_id || (d->flags & OTAR_M_REVOKED))
-			continue;
-		uint8_t kmac[OTAR_KEY_LEN];
-		if (!nc_kmac(v->dmr.own_id, d->id, n->net_id, false, now, kmac))
-			return false;
-		otar_msg_t *m = &eng.ros_m;
-		memset(m, 0, sizeof *m);
-		m->net_id = n->net_id;
-		m->rank = n->rank;
-		m->msgnum = next_msgnum(now);
-		otar_addr_t a = { v->dmr.own_id, d->id };
-		out_set(d->id, false, otar_sayhello_build(eng.out, &a, kmac, m));
-		crypto_wipe(kmac, sizeof kmac);
-		return true;
+	// The next member, not this radio, not revoked, round the roster: one walk
+	uint16_t next;
+	uint32_t id = roster_next(v->dmr.own_id, eng.sh_i, RN_REVOKED | RN_WRAP, &next);
+	if (id == 0) {
+		eng.sh_i = 0;
+		return false;
 	}
-	return false;
+	eng.sh_i = next;
+	uint8_t kmac[OTAR_KEY_LEN];
+	if (!nc_kmac(v->dmr.own_id, id, n->net_id, false, now, kmac))
+		return false;
+	otar_msg_t *m = &eng.ros_m;
+	memset(m, 0, sizeof *m);
+	m->net_id = n->net_id;
+	m->rank = n->rank;
+	m->msgnum = next_msgnum(now);
+	otar_addr_t a = { v->dmr.own_id, id };
+	out_set(id, false, otar_sayhello_build(eng.out, &a, kmac, m));
+	crypto_wipe(kmac, sizeof kmac);
+	return true;
 }
 
 // The pair keys in eng.ukek / eng.kmac are still those of radio id: worked out for it, and the roster unchanged since
@@ -2936,6 +3024,7 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 	if (slot < 0)
 		return;
 	eng.hello_at = now;	// worked on: the next one HELLO_GAP_MS later (on_member)
+	bool gps = (m->flags & OTAR_HELLO_GPS) != 0, was_gps = gps_note(src, gps);
 #if CONFIG_ZONE_SHARE
 	if (v->dmr.own_id == authority())
 		nz_hello(src, now);	// a zone it is owed goes after this answer (47.4)
@@ -3010,7 +3099,10 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 		// gets the time with the answer when this radio's is GPS (7.4, 47): one that missed the CHANGEOVER changes
 		// over by it, and a clock set wrong is set right. Only with an answer, so within the answers' limit
 		// (hello_slot)
-		if (!(m->flags & OTAR_HELLO_CLOCK) && gps_clock(v) && !(pol_cur()->flags & OTAR_POL_NO_GPS_TIME))
+		// So does one that asks for it (a REKEY said no TIME came, its clock isn't GPS), and one this radio held GPS
+		// that now says otherwise: its rekeys go without TIME no more, this one is its first (48.1)
+		bool tm = !(m->flags & OTAR_HELLO_CLOCK) || (m->flags & OTAR_HELLO_TIME) || (was_gps && !gps);
+		if (tm && gps_clock(v) && !(pol_cur()->flags & OTAR_POL_NO_GPS_TIME))
 			todo |= ANS_TM;	// ... unless the net's policy says the net control sends none by itself (58.2)
 		// ... then the net's channel (7.8), so a member that was off when it changed learns it at its next start
 		otar_chan_t c;
@@ -3609,6 +3701,9 @@ __attribute__((noinline)) static bool rk_step(const radio_view_t *v, const otar_
 		m.kid = rk->kid;
 		m.changeover = rk->changeover;
 		m.flags = rk->now ? OTAR_RK_NOW : rk->changeover != 0 ? OTAR_RK_CLOCK : 0u;
+		if (m.flags == OTAR_RK_CLOCK && !rk->cancel && gps_known(mm->id) && gps_clock(v) &&
+		    !(pol_cur()->flags & OTAR_POL_NO_GPS_TIME))
+			m.flags |= OTAR_RK_NO_TIME;	// its TIME left out (tm_send): it asks if its clock isn't GPS (48.1)
 		otar_addr_t a = { v->dmr.own_id, mm->id };
 		int len;
 		if (rk->cancel) {
@@ -4365,6 +4460,10 @@ static __attribute__((noinline)) void say_hello(const radio_view_t *v, const ota
 		m.flags |= OTAR_HELLO_KCV;
 	if (v->otar.clock_ok && (v->otar.clock_src == UTC_SRC_GPS || v->otar.clock_src == UTC_SRC_NET))
 		m.flags |= OTAR_HELLO_CLOCK;
+	if (v->otar.clock_ok && v->otar.clock_src == UTC_SRC_GPS)
+		m.flags |= OTAR_HELLO_GPS;	// a rekey's TIME is nothing to it (48.1)
+	if (eng.time_ask)
+		m.flags |= OTAR_HELLO_TIME;
 	otar_addr_t a = { v->dmr.own_id, to };
 	out_set(to, false, otar_hello_build(eng.out, &a, eng.kmac, &m));
 	eng.hello.to = to;
@@ -5131,6 +5230,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.tm_left = 0;
 		eng.tm_inflight = false;
 		eng.tm_show = false;
+		eng.time_ask = false;
+		memset(eng.gps_ids, 0, sizeof eng.gps_ids);
 		memset(&eng.inv, 0, sizeof eng.inv);
 		memset(&eng.wda, 0, sizeof eng.wda);
 		eng.cut_resume = in;	// a cancel run pending from before a restart (cut_resume)
@@ -6450,14 +6551,13 @@ static __attribute__((noinline)) void wn_step(const radio_view_t *v)
 		}
 		eng.wn.cur = 0;
 	}
-	otar_member_t *m = &eng.ros_e;
-	uint16_t total = 0;
-	while (otar_roster_window(eng.wn.at, m, 1, &total) == 1) {
-		eng.wn.at++;
-		if (m->id == v->dmr.own_id)
-			continue;
+	// The next member but this radio, revoked ones too: one walk
+	uint16_t next;
+	uint32_t id = roster_next(v->dmr.own_id, eng.wn.at, 0, &next);
+	if (id != 0) {
+		eng.wn.at = next;
 		memset(&eng.zz, 0, sizeof eng.zz);
-		eng.zz.id = eng.wn.cur = m->id;
+		eng.zz.id = eng.wn.cur = id;
 		eng.zz.whole = eng.wn.whole;
 		eng.zz.state = UI_ZZ_SENDING;
 		eng.zz.send = true;
@@ -6664,6 +6764,7 @@ static uint8_t time_start(const radio_view_t *v)
 	(void)otar_roster_window(0, &first, 1, &total);
 	eng.tm_i = 0;
 	eng.tm_left = total;	// each member in turn (7.4)
+	eng.tm_auto = false;	// Send the time: to every member
 	eng.tm_next = hal_millis();
 	eng.tm_sent = 0;
 	eng.tm_failed = 0;

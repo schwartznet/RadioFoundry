@@ -95,6 +95,8 @@ uint32_t otar_build_id(bool *dirty);
 // radio from before reads that field only with NEXT set, so the length and the version stay
 #define OTAR_HELLO_KCV		0x04u
 #define OTAR_HELLO_CLOCK	0x08u	// the sender's clock is from GPS or a net control's TIME, not set by hand (38)
+#define OTAR_HELLO_GPS		0x10u	// ... from its own GPS: it takes no TIME, so a rekey sends it none (48.1)
+#define OTAR_HELLO_TIME		0x20u	// the sender asks for the time: a REKEY said OTAR_RK_NO_TIME, its clock isn't GPS
 // TIME flags (7.4). An older net control's 22-octet TIME carries none (48)
 #define OTAR_TIME_GPS	0x01u	// the net control's clock is from GPS
 // REKEY flags (7.1)
@@ -104,6 +106,8 @@ uint32_t otar_build_id(bool *dirty);
 				// overlap (a silent revoke, 7.12)
 #define OTAR_RK_RESET	0x08u	// with NOW, from the authority: the net's active keyset, taken whatever its number by a
 				// radio that joined in the last OTAR_RESET_MS; its keysets start again from it (7.12)
+#define OTAR_RK_NO_TIME	0x10u	// with CLOCK: no TIME went with this rekey, the net control holding the member's clock
+				// GPS (its HELLO said so). A member whose clock isn't GPS asks for the time (48.1)
 
 // ACK results (7.2). WIPED: a ZEROIZE taken, the keys wiped once this ACK has gone (7.5). CURRENT: a net control's
 // answer to a HELLO when it has nothing to send the member, keyset its own active one (9; NOT_MANAGED when it manages
