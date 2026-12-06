@@ -2420,7 +2420,11 @@ for ever and its user wasn't told why. Now the net control answers "held" (ACK r
 NC to approve" on Net (`UI_HELLO_HELD`) and asks again more slowly (`hello_gap`, up to 15 minutes), so the key comes
 by itself once it is approved. The answer is not a contact: its number is taken (a replay is dropped) but the silence
 counts on (`xp_take_quiet`), else a held member would keep its keys past its own limit. An older member drops the
-unknown result and asks as before; an older net control says nothing, as before.
+unknown result and asks as before; an older net control says nothing, as before. A key stored from any net control
+ends "held", also when a check-in had stopped asking. A check-in answered "held" is done for that cycle (no retries
+until the next). Found in review: an answer slot reused for the held member kept the work owed to the slot's last
+member (a catch-up key, the time, the net's channel), which then went to the held member; the slot's work is now
+cleared, and nothing owed goes to a member held since (`ans_step`).
 
 **Not covered.** A member that missed its own entry learns its limit at the next Send roster; until then only the net control's hold
 applies. A member whose key updates were off before its limit passed still has the erase (FORGET erases marked keys
