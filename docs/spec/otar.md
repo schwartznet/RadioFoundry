@@ -3312,3 +3312,7 @@ the air. Fleet status: TAG 2 (COM56, older build 52a6e5d2) "100% key 162", 46741
 (COM64) "100% key 162", KR4KOS M (COM65 4679701, a build from outside this tree, ae6e5fd8, without Get status) "no
 answer" after its tries; above, "3 of 4 answered" and "1 on another build" (TAG 2). About 4 minutes in all, most of it
 the silent member's six tries.
+
+**Review fix (2026-12-06).** A Get status asked by hand during a run was answered, then replaced on its member's
+screen a tick later by the run's next question. The run now waits a minute (`FL_HAND_MS`) after a question asked by
+hand, answered or not, before asking again. `otarEngineTest test_fleet` checks the answer is still shown.

@@ -60,3 +60,16 @@ end and counting host actions. Retested on the fixed build (bcf752053): 5 min af
 emergency went again and net control showed it; cancelled, COM64 stayed on Home with no new question. Lone worker set
 back to Off on COM64 afterwards. On the combined feat/otar build (2495c534), 12:22 CST: the
 question answered with PTT (1 s) instead of a key: "OK: lone worker timer restarted", no emergency sent.
+
+## 8. Review fixes, 2026-12-06
+
+- **A key held or stuck** (pressed against the body after a fall) kept the question from coming: the idle time counted
+  any held key as activity. It counts key presses and releases now (`input_engine_t.last_change_ms`); a held key
+  counts once. A host action counts only once there was one (a counter at 0 read as one just after the clock wrapped).
+- **Nothing could be sent** (an FM channel, no DMR ID, no net): it showed a toast and went quiet, waiting for a key the
+  user may not be able to give. Now it beeps and vibrates every 10 s and tries the emergency again every minute (the
+  channel may have changed) until a key. `uiFlowTest`: "nothing sent, it keeps alarming", "a key ends the alarm"
+  (token `emfail:1`).
+- **A save that couldn't be posted** (the storage job slot busy) left the new value in RAM, so "try again" did nothing
+  and the old value came back at the next start. RAM is put back on a failed post (`ui_svc_opts.c`, survival mode's
+  setting too).
