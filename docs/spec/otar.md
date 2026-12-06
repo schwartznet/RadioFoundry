@@ -3240,6 +3240,9 @@ in RAM at once and saved after, so a power cut within the second after a wrong t
 roster (`otar_roster_clear`: Leave, Start a net, Join a net, the keys-only wipe and ZEROIZE). A cable that reads the
 codeplug reads it, as it reads the traffic keys when no key PIN locks them.
 
+Seen on the debug link: `otar.pol_rec` (1 when the record is there), `otar.pol_flags`, `otar.pol_co`, `otar.pin_set`,
+`otar.pin_wrong`; never the PIN or its hash.
+
 Tests: `otarCryptoTest` (POLICY both lengths, a flag it doesn't know, any other length refused), `otarEngineTest`
 `test_net_pin` (the hash, 8 digits only, right and wrong, the wait after 5 and its doubling, the count kept over a
 restart, a net without a PIN, a new net and Leave clearing it), `test_policy` (a rule changed on net control 1 sent to

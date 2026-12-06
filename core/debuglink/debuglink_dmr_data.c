@@ -16,8 +16,9 @@
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_api.h"
-#if CONFIG_OTAR_EXPIRY
 #include "otar/otar_net.h"
+#include "hostlink/hostlink_view.h"
+#if CONFIG_OTAR_EXPIRY
 #include "settings/settings.h"
 #endif
 #endif
@@ -47,6 +48,19 @@ static void __attribute__((noinline)) otar_xp_keys(dl_text_t *t, uint32_t own)
 		held++;
 	dl_text(t, "otar.xp_code=%u\notar.xp_touch=%u\notar.xp_expired=%u\notar.xp_held=%u\notar.xp_held_mask=%u\n", code,
 		(unsigned)touch, (b & SETTINGS_XP_EXPIRED) != 0, held, mask);
+}
+#endif
+
+#if CONFIG_OTAR
+// The net's policy and its PIN (otar.md 58) as this radio holds them, from the codeplug record: the rules
+// (OTAR_POL_*), the changeover's choice (OTAR_POL_CO_*), whether a PIN is held (a net control's, never a member's) and
+// its wrong tries. Never the PIN or its hash
+static void __attribute__((noinline)) otar_pol_keys(dl_text_t *t)
+{
+	otar_policy_t p;
+	bool rec = otar_policy_get(&p);
+	dl_text(t, "otar.pol_rec=%u\notar.pol_flags=%u\notar.pol_co=%u\notar.pin_set=%u\notar.pin_wrong=%u\n", rec,
+		p.flags, p.co, p.pin_set, p.wrong);
 }
 #endif
 
@@ -185,6 +199,9 @@ counters:
 #if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
 	// In the counters' part: the state part fills a reply before them
 	otar_xp_keys(t, hostlink_view.dmr.own_id);
+#endif
+#if CONFIG_OTAR
+	otar_pol_keys(t);
 #endif
 	dl_text(t, "data.rx_bursts=%u\ndata.rx_csbk=%u\ndata.rx_headers=%u\ndata.rx_blocks=%u\n", (unsigned)s.rxBursts,
 		(unsigned)s.rxCsbk, (unsigned)s.rxHeaders, (unsigned)s.rxBlocks);
