@@ -241,6 +241,7 @@ authority, taken whatever its number by a radio that joined in the last 10 minut
 | 13 | speaking: radio silence off (7.11) | SILENCE |
 | 14 | moving: the net's channel stored, the radio going there once this ACK has gone (7.13) | MOVE |
 | 15 | no channel: the net's channel stored, but the radio has no AES channel there on the net's keys and stays (7.13) | MOVE |
+| 18 | held: the net control holds this member for approval (key expiry, 46); keyset 0, no check value | HELLO (from NC) |
 
 Results 8-10 have CKR 0 and came without a new protocol version: a version 4 radio from before ignores an ACK it isn't
 waiting for, and counts one it waits for with CKR 0 and an unknown result as a roster entry not taken. Mixed nets keep
@@ -2360,7 +2361,7 @@ its limit is held:
 
 | What | Held member |
 |---|---|
-| Its HELLO, a check-in's included | not answered at all: no REKEY, no catch-up, no "up to date" (`hello_answer`'s first lines) |
+| Its HELLO, a check-in's included | answered only "held" (ACK result 18, within the answers' limit): no REKEY, no catch-up, no "up to date" (`hello_answer`) |
 | The rekey run | not sent the key; Rekey status shows "held: approve" (`UI_RK_HELD`); the run ends without it |
 | A cancel's WITHDRAW | still sent: it takes a key away |
 | Roster, time, net's channel, wipes | as before |
@@ -2414,16 +2415,23 @@ more, so the fork's record stays one page: a save writes three records.
 carries `OTAR_M_REVOKED` alone. The code is `core/ui/ui_svc_otar_xp.h`, included by the engine; the engine has one-line
 hooks.
 
-**Not covered.** A held member's HELLO gets no answer, so its screen says it is still asking; it isn't told why. A
-member that missed its own entry learns its limit at the next Send roster; until then only the net control's hold
+**Told it is held (2026-12-06).** Until then a held member's HELLO got no answer, so its screen said "Requesting rekey"
+for ever and its user wasn't told why. Now the net control answers "held" (ACK result 18). The member shows "Held: ask
+NC to approve" on Net (`UI_HELLO_HELD`) and asks again more slowly (`hello_gap`, up to 15 minutes), so the key comes
+by itself once it is approved. The answer is not a contact: its number is taken (a replay is dropped) but the silence
+counts on (`xp_take_quiet`), else a held member would keep its keys past its own limit. An older member drops the
+unknown result and asks as before; an older net control says nothing, as before.
+
+**Not covered.** A member that missed its own entry learns its limit at the next Send roster; until then only the net control's hold
 applies. A member whose key updates were off before its limit passed still has the erase (FORGET erases marked keys
 either way). A net control's restart rounds a member's silence down to a quarter of its limit (above).
 
 Tests: `otarEngineTest`: `test_xp_member` (the own entry kept with its limit; the HELLO at half the limit, answered,
 nothing erased; unanswered, the erase at 2 h, said once; a contact clears the mark; 3 hours off by GPS, erased at the
 start; a backed clock three years ahead counts no time off, GPS then right; no clock, the 2 h counted from the start;
-Off, nothing), `test_xp_nc` (refusals; the entry with its limit to the member, and its own entry on a run to every
-member; heard and answered; a recorded HELLO not heard; held at 2 h, its HELLO unanswered, held in the rekey run and
+"held" shown and not a contact, the erase 2 h after the last one; Off, nothing), `test_xp_nc` (refusals; the entry
+with its limit to the member, and its own entry on a run to every member; heard and answered; a recorded HELLO not
+heard; held at 2 h, its HELLO answered "held" alone and its replay not at all, held in the rekey run and
 sent no key, held after a restart; approved, the key sent; 3 hours off by GPS, held at the start, and its HELLO in the
 first tick held first; joined again, released; heard every 20 minutes for 3 hours, then off 10: not held; 1 h 40 min
 silent then off 5 minutes: not held 10 minutes on, held by 26; 29 minutes idle by GPS: no save; heard once: the minute
