@@ -34,6 +34,7 @@ The chapters below name the command line tools as alternatives.
 9. [Encrypted nets (OTAR)](09-encrypted-nets.md): a net control, joining, rekeying, remote actions, moving the net
 10. [Messages, call alert and radio check](10-messages-and-signaling.md)
 11. [Emergency](11-emergency.md)
+11. [Lone worker and survival mode](11-lone-worker-survival.md): "Are you OK?" after no use, making the battery last
 12. [Scan and dual watch](12-scan.md)
 13. [APRS](13-aprs.md): positions on FM and over DMR, beacons, KISS and iGate with a computer
 14. [Hotspot mode](14-hotspot.md): MMDVMHost and Pi-Star, SFR, two radios as a duplex repeater
