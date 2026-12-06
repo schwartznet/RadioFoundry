@@ -122,6 +122,24 @@
 		advance(200);
 		return true;
 	}
+#if CONFIG_SURVIVAL
+	if (strcmp(t, "surv") == 0 && arg != NULL) {	// surv:0|1|2: Settings > Power > Survival mode off, on, auto
+		ui_svc_setting_set(UI_SET_SURVIVAL, atoi(arg));
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "gpsset") == 0 && arg != NULL) {	// gpsset:0|1: Settings > Location > GPS, stored and applied
+		ui_svc_setting_set(UI_SET_GPS, atoi(arg));
+		ui_svc_apply(UI_SET_GPS, atoi(arg));
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netgps") == 0 && arg != NULL) {	// netgps:on|off: the net needs this radio's position
+		sim_net_gps = strcmp(arg, "on") == 0;
+		advance(200);
+		return true;
+	}
+#endif
 #if CONFIG_LONE_WORKER
 	if (strcmp(t, "lone") == 0 && arg != NULL) {	// lone:<min>: Settings > Talk > Lone worker, no key pressed
 		ui_svc_setting_set(UI_SET_LONE, atoi(arg));

@@ -41,6 +41,11 @@
 		vibrate(UI_VIBE_EMERGENCY);
 	}
 #endif
+#if CONFIG_SURVIVAL
+	// Survival mode (docs/spec/survival-mode.md): on or off by its setting and the battery; the GPS by the net's needs
+	if (ui_surv_tick() & UI_SURV_DRAW)
+		dirty = true;
+#endif
 #if CONFIG_KEY_FILL
 	// The key fill session runs in svc_tick; its screen keeps the backlight on (key-fill.md 9)
 	if (stack[sp].scr == SCR_KEY_FILL)

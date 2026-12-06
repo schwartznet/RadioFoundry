@@ -456,7 +456,11 @@ int32_t ui_svc_setting_get(uint8_t id)
 #endif
 #if CONFIG_LONE_WORKER
 	if (id == UI_SET_LONE)
-		return ui_svc_lone_get();	// the fork's record (ui_svc_lone.c)
+		return ui_svc_lone_get();	// the fork's record (ui_svc_opts.c)
+#endif
+#if CONFIG_SURVIVAL
+	if (id == UI_SET_SURVIVAL)
+		return ui_svc_surv_get();
 #endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {	// not under setting_get_flash's frame: key_apply is deep
@@ -483,6 +487,10 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 #if CONFIG_LONE_WORKER
 	if (id == UI_SET_LONE)
 		return ui_svc_lone_set(value);
+#endif
+#if CONFIG_SURVIVAL
+	if (id == UI_SET_SURVIVAL)
+		return ui_svc_surv_set(value);
 #endif
 #if CONFIG_OTAR
 	// Radio silence a net control turned on is its to end, while the radio is in its net (otar.md 40): its SILENCE off

@@ -928,3 +928,19 @@
 	{ "W lone worker paused by radio silence", "lone:5 silencekey", "wait:400000", "emergency=0 hides=Are_you_OK?", 0,
 	  false },
 #endif
+#if CONFIG_SURVIVAL
+	// Survival mode (docs/spec/survival-mode.md): Settings > Power's last row; on, SAVE on the strip and the GPS off
+	// for now (unless the net needs it); off, the GPS back; auto at the low battery warning (15% here), off again
+	// 15% above it
+	{ "V survival mode is Power's last row, off", "", "ok 7 7 up", "focus=Survival_mode shows=Off", 4, false },
+	{ "V survival on: SAVE and the GPS off", "gpsset:1", "surv:1", "toast=Survival_mode_on shows=SAVE gpspower=0", 0, false },
+	{ "V survival off: the GPS back", "gpsset:1 surv:1", "surv:0", "toast=Survival_mode_off hides=SAVE gpspower=1", 0, false },
+	{ "V survival keeps the GPS the net needs", "gpsset:1 netgps:on", "surv:1", "shows=SAVE gpspower=1", 0, false },
+	{ "V survival: the net's need ends, the GPS goes off", "gpsset:1 netgps:on surv:1", "netgps:off", "shows=SAVE gpspower=0", 0,
+	  false },
+	{ "V survival auto: at the low battery warning", "gpsset:1 surv:2", "battery:10", "shows=SAVE gpspower=0", 0, false },
+	{ "V survival auto: not above it", "gpsset:1 surv:2", "battery:40", "hides=SAVE gpspower=1", 0, false },
+	{ "V survival auto: just above it stays on", "gpsset:1 surv:2 battery:10", "battery:25", "shows=SAVE", 0, false },
+	{ "V survival auto: charged, off again", "gpsset:1 surv:2 battery:10", "battery:35", "hides=SAVE gpspower=1", 0, false },
+	{ "V survival stops a scan", "gpsset:1 ok 6 1", "surv:1", "scanning=0 shows=SAVE", 0, false },
+#endif

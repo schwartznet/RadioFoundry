@@ -111,6 +111,7 @@ typedef struct {
 	bool locked;		// keys locked (long QUICK)
 	bool scanning;
 	bool net_away;		// a member off its net's channel (otar.md 35): the status strip says so until it is back
+	bool survival;		// survival mode on (survival-mode.md): SAVE on the status strip
 	uint8_t usb_net;	// UI_USB_NET_*: the status strip's USB network word and link arrows
 	uint8_t gps;		// UI_GPS_*: the status strip's GPS icon
 	bool hints;		// the hint row is shown (Settings > Display)
