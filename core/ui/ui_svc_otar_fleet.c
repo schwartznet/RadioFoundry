@@ -12,6 +12,7 @@
 #ifdef UI_SVC_OTAR_PART
 
 #define FL_TRIES	2u
+#define FL_HAND_MS	60000u	// a Get status asked by hand: its answer shown this long before the run asks again
 
 typedef struct {
 	uint32_t id;
@@ -30,6 +31,8 @@ typedef struct {
 	bool on;		// running; once done the answers stay until the next run or the net is left
 	uint8_t n;
 	uint8_t cur;		// the member asked now, 0xFF none
+	bool hand;		// a Get status asked by hand during the run
+	uint32_t hand_at;	// ... answered or not, at (0 not yet)
 	fl_member_t m[];
 } fleet_t;
 
@@ -68,8 +71,19 @@ static __attribute__((noinline)) bool fl_step(const radio_view_t *v, uint32_t no
 		fl->cur = 0xFF;
 		return true;
 	}
-	if (gs.state == UI_GS_ASKING)
+	if (gs.state == UI_GS_ASKING) {
+		fl->hand = true;
+		fl->hand_at = 0;
 		return false;	// a Get status asked by hand: its answer first
+	}
+	// ... and left on its member's screen a while: the next question would replace it at once (found in review)
+	if (fl->hand) {
+		if (fl->hand_at == 0)
+			fl->hand_at = now != 0 ? now : 1u;
+		if ((uint32_t)(now - fl->hand_at) < FL_HAND_MS)
+			return false;
+		fl->hand = false;
+	}
 	int best = -1;
 	for (uint8_t i = 0; i < fl->n; i++)
 		if (fl->m[i].state == UI_FL_WAIT && (best < 0 || fl->m[i].tries < fl->m[best].tries))

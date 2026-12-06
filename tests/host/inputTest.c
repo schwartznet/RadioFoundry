@@ -225,6 +225,10 @@ static void test_encoder_idle(void)
 	keys = 1u << K_OK;
 	run(3000, 0);
 	CHECK(now - e.last_activity_ms == 0);	// holding a key counts as activity
+	CHECK(now - e.last_change_ms >= 2900);	// ... but not as a change (lone worker: a stuck key)
+	keys = 0;
+	run(INPUT_SCAN_MS * 3, 0);
+	CHECK(now - e.last_change_ms < INPUT_SCAN_MS * 3);	// its release is one
 }
 
 // DTMF keys (radio-features.md 3.7): their edges go to the callback; a hold it takes sends no gestures

@@ -930,6 +930,11 @@
 	// The question under another screen (an emergency heard) and sent meanwhile: not left behind at 0 s
 	{ "W lone worker: no question left under another screen", "lone:5 wait:300500 emergency:1234567", "wait:31000 back",
 	  "emergency=1 hides=Are_you_OK?", 1, false },
+	// Nothing could be sent (an FM channel): it goes on alarming every 10 s until a key, not silent
+	{ "W lone worker: nothing sent, it keeps alarming", "emfail:1 lone:5 wait:300500 wait:31000", "wait:35000",
+	  "emergency=0 vibes=19", 0, false },
+	{ "W lone worker: nothing sent, a key ends the alarm", "emfail:1 lone:5 wait:300500 wait:31000", "up wait:35000",
+	  "emergency=0 vibes=16", 1, false },
 	{ "W lone worker paused by radio silence", "lone:5 silencekey", "wait:400000", "emergency=0 hides=Are_you_OK?", 0,
 	  false },
 #endif
@@ -946,6 +951,8 @@
 	{ "V survival auto: at the low battery warning", "gpsset:1 surv:2", "battery:10", "shows=SAVE gpspower=0", 0, false },
 	{ "V survival auto: not above it", "gpsset:1 surv:2", "battery:40", "hides=SAVE gpspower=1", 0, false },
 	{ "V survival auto: just above it stays on", "gpsset:1 surv:2 battery:10", "battery:25", "shows=SAVE", 0, false },
+	{ "V survival auto: empty, it stays on", "gpsset:1 surv:2 battery:10", "battery:0", "shows=SAVE gpspower=0", 0, false },
+	{ "V survival auto: 0 % with it off, not turned on", "gpsset:1 surv:2", "battery:0", "hides=SAVE gpspower=1", 0, false },
 	{ "V survival auto: charged, off again", "gpsset:1 surv:2 battery:10", "battery:35", "hides=SAVE gpspower=1", 0, false },
 	{ "V survival stops a scan", "gpsset:1 ok 6 1", "surv:1", "scanning=0 shows=SAVE", 0, false },
 #endif

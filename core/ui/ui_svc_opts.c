@@ -44,8 +44,12 @@ static bool opts_set(unsigned i, int32_t v, int32_t max)
 	opts_load();
 	if ((uint8_t)v == opts[i])
 		return true;
+	uint8_t was = opts[i];
 	opts[i] = (uint8_t)v;
-	return storage_job_post(opts_job, NULL);
+	if (storage_job_post(opts_job, NULL))
+		return true;
+	opts[i] = was;	// not saved: as before, so trying again posts again (found in review: it said saved)
+	return false;
 }
 
 #if CONFIG_LONE_WORKER

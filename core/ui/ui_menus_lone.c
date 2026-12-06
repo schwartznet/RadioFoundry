@@ -12,14 +12,18 @@
 #define LW_ASK_MS	30000u	// "Are you OK?" this long before the emergency
 #define LW_BEEP_MS	2000u	// a beep and a buzz this often while it asks
 #define LW_KEY_MS	2000u	// a key on the screen is its key handler's to take: the tick waits this long for it
+#define LW_FAIL_BEEP_MS	10000u	// nothing could be sent: a beep and a buzz this often until a key
+#define LW_RETRY_MS	60000u	// ... and the emergency tried again this often (the channel may have changed)
 
 enum { LW_WATCH, LW_ASK, LW_SENT };
 static struct {
 	uint8_t st;
 	uint32_t at;		// LW_ASK: when it started asking; LW_SENT: when the emergency went
-	uint32_t beep;		// the last beep while asking
+	uint32_t beep;		// the last beep while asking (LW_SENT failed: the last alarm)
+	uint32_t retry;		// LW_SENT failed: the last try
 	uint32_t from;		// the watch counts from here at the earliest: a pause's end (the emergency over, radio
 				// silence off, the setting turned on) or an answer, though the last key was long before
+	bool failed;		// LW_SENT: nothing could be sent
 	bool paused;		// paused at the last pass: the first pass after it starts the watch (from); the passes
 				// come seldom while the screen is dark, so not a time stamped while paused
 } lw;
@@ -44,7 +48,8 @@ static void lw_answered(void)
 	ui_toast(TR(LONE_TOAST_OK, "OK: lone worker timer restarted"));
 }
 
-static void lw_send(void)
+// True: something went (the DMR alarm, or the net's)
+static bool lw_send(void)
 {
 	bool net = false;
 #if CONFIG_OTAR
@@ -54,8 +59,11 @@ static void lw_send(void)
 		ui_toast(TR(LONE_TOAST_SENT, "Lone worker: EMERGENCY sent: hold Emergency to cancel"));
 	else if (net)
 		ui_toast(TR(LONE_TOAST_SENT_NET, "Lone worker: alarm sent to net control"));
-	else
+	else {
 		ui_toast(TR(EMERG_WHY_NEEDS_DMR_AND_ID, "Emergency needs a DMR channel and ID"));
+		return false;
+	}
+	return true;
 }
 
 uint8_t ui_lone_tick(uint8_t top, uint32_t now)
@@ -90,8 +98,23 @@ uint8_t ui_lone_tick(uint8_t top, uint32_t now)
 		if (idle < since) {
 			lw.st = LW_WATCH;	// a key after the emergency: watching again
 			lw.from = now;
+			return 0;
 		}
-		return 0;
+		// Nothing went (an FM channel, no DMR ID): not left silent (found in review). An alarm here every
+		// LW_FAIL_BEEP_MS, and the emergency tried again every LW_RETRY_MS, until a key
+		if (!lw.failed)
+			return 0;
+		uint8_t r = UI_LONE_WAKE;	// awake: a dark screen's passes are too seldom for the alarm
+		if ((uint32_t)(now - lw.beep) >= LW_FAIL_BEEP_MS) {
+			lw.beep = now;
+			r = UI_LONE_WAKE | UI_LONE_ALERT;
+		}
+		if ((uint32_t)(now - lw.retry) >= LW_RETRY_MS) {
+			lw.retry = now;
+			lw.failed = !lw_send();
+			r = UI_LONE_WAKE | UI_LONE_ALERT;
+		}
+		return r;
 	}
 	// A key on the screen: its handler takes it (and the key does nothing else); the tick sees the key first, so it
 	// waits for the handler. PTT, or a key the screen doesn't get, after LW_KEY_MS
@@ -107,8 +130,8 @@ uint8_t ui_lone_tick(uint8_t top, uint32_t now)
 		if (top == SCR_LONE)
 			ui_pop();
 		lw.st = LW_SENT;
-		lw.at = now;
-		lw_send();
+		lw.at = lw.beep = lw.retry = now;
+		lw.failed = !lw_send();
 		return UI_LONE_WAKE | UI_LONE_ALERT;
 	}
 	uint8_t r = UI_LONE_WAKE | UI_LONE_DRAW;

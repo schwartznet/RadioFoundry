@@ -486,6 +486,11 @@ static void test_fleet(void)
 	CHECK(out_n == sent);				// the hand's question first
 	deliver(PEER_ID, ENGINE_ID, false, buf, status_msg(hand, 7900, buf));
 	run(2000);
+	// ... and leaves that answer on the member's screen a minute before asking again (found in review)
+	ui_gs_view_t sv;
+	ui_svc_net_status_view(PEER_ID, &sv);
+	CHECK(out_n == sent && sv.state == UI_GS_GOT);
+	run(60000);
 	CHECK(out_n == sent + 1 && last_out(&r) && r.type == OTAR_STATUS_Q && outbox[out_n - 1].dst == PEER_ID);
 	// A member doesn't run it
 	setup(0);
