@@ -7140,6 +7140,7 @@ static const set_item_t s_power[] = {
 	TOGGLE(TRN(LABEL_BATTERY_SAVER, "Battery saver"), NULL, UI_SET_BATTERY_SAVER),
 	LIST(TRN(SET_LABEL_AUTO_POWER_OFF, "Auto power off"), NULL, UI_SET_AUTO_OFF_MIN, v_autooff, n_autooff),
 	NUMBER(TRN(SET_LABEL_LOW_BATTERY_WARNING, "Low battery warning"), NULL, UI_SET_LOW_BATTERY, 5, 30, 5, "%"),
+#include "ui_menus_power_rows.h"	// the fork's rows
 };
 #if CONFIG_KEY_ASSIGN
 // Settings > Keys: a row pair per key the board lets the user reassign, named as on the radio ("SK1", "SK1 hold")
@@ -8392,6 +8393,8 @@ static const ui_scr_def_t emergency_screen = {
 #include "ui_menus_wipe.c"
 
 #include "ui_menus_lone.c"
+
+#include "ui_menus_survival.c"
 
 // ======================= Settings > Display > Language =======================
 // Every language a catalog exists for, each in its own name; one this image was built without is dimmed and says so

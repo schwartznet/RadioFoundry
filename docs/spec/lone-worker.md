@@ -8,7 +8,7 @@ closest the DM-32 can come to "man down": the radio has no motion sensor, so it 
 
 | What | As built |
 |---|---|
-| Setting | Settings > Talk > **Lone worker**: Off (the default), 5, 10, 15, 30 min or 1 h. Kept in fork codeplug record 0x7E67 (one byte, the minutes) |
+| Setting | Settings > Talk > **Lone worker**: Off (the default), 5, 10, 15, 30 min or 1 h. Kept in fork codeplug record 0x7E67, byte 0 (the minutes; byte 1 is survival mode's, survival-mode.md) |
 | Counts as use | Any key, the knob, PTT (the input engine's key activity, `input_key_idle_ms`), and an action a host sends (the debug link, a PC). A call heard, a message or a banner does not: they light the screen (`input_idle_ms`) but say nothing about the user |
 | The question | No use for the minutes set: the **Lone worker** screen, "Are you OK? Emergency in 30 s", counting down, over whatever screen was open. The backlight stays on; a beep (the call alert tone) and the emergency buzz every 2 s |
 | Answered | Any key on the screen: the screen closes, the key does nothing else, "OK: lone worker timer restarted", and the time starts again. PTT answers too (after 2 s, so a key on the screen is its handler's) |
@@ -32,7 +32,7 @@ DM-32 standard image: flash +1,144 B (892,512 -> 893,656 B of 880 KB), RAM +88 B
 
 ## 4. Code
 
-`core/ui/ui_menus_lone.c` (the watch, the screen; included by `ui_menus.c`), `core/ui/ui_svc_lone.c` (the record),
+`core/ui/ui_menus_lone.c` (the watch, the screen; included by `ui_menus.c`), `core/ui/ui_svc_opts.c` (the record, shared with survival mode),
 `core/ui/ui_menus_talk_rows.h` (the Talk row), the tick's hook in `ui_app_tick_keys.h`, `input_key_idle_ms` in
 `core/input/input_task.c`, `CONFIG_LONE_WORKER` in `config/fork.mk`.
 

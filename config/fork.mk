@@ -59,15 +59,19 @@ CONFIG_TX_EXT ?= $(if $(filter dm32,$(BOARD)),$(CONFIG_UI_SETTINGS),n)
 # lone worker: Settings > Talk > Lone worker (Off, 5-60 min). No key pressed for that long: "Are you OK?" for 30 s,
 # then the emergency the emergency key sends (docs/spec/lone-worker.md). Needs UI_SETTINGS and DMR (the alarm)
 CONFIG_LONE_WORKER ?= $(if $(and $(filter y,$(CONFIG_UI_SETTINGS)),$(filter y,$(CONFIG_DMR))),y,n)
+# survival mode: Settings > Power > Survival mode (Off, On, Auto at the low battery warning): the screen dim and soon
+# dark, the GPS off unless the net needs it, scan and dual watch stopped (docs/spec/survival-mode.md). Needs UI_SETTINGS
+CONFIG_SURVIVAL ?= $(CONFIG_UI_SETTINGS)
 
-FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT LONE_WORKER
-FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT LONE_WORKER
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT LONE_WORKER SURVIVAL
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT LONE_WORKER SURVIVAL
 
 # Dependencies
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))
 $(if $(and $(call feature_on,ZEROIZE),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_ZEROIZE=y needs CONFIG_UI_SETTINGS=y))
 $(if $(and $(call feature_on,KEY_PIN),$(if $(and $(call feature_on,UI_SETTINGS),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_KEY_PIN=y needs CONFIG_UI_SETTINGS=y and CONFIG_DMR_PRIVACY=y))
 $(if $(and $(call feature_on,LONE_WORKER),$(if $(and $(call feature_on,UI_SETTINGS),$(call feature_on,DMR)),,x)),$(error CONFIG_LONE_WORKER=y needs CONFIG_UI_SETTINGS=y and CONFIG_DMR=y))
+$(if $(and $(call feature_on,SURVIVAL),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_SURVIVAL=y needs CONFIG_UI_SETTINGS=y))
 $(if $(and $(call feature_on,AUTO_DMR_ID),$(if $(call feature_on,DMR),,x)),$(error CONFIG_AUTO_DMR_ID=y needs CONFIG_DMR=y))
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_KEY_CHECK=y))
 $(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))

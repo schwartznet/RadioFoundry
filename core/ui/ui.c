@@ -78,7 +78,11 @@ static uint8_t backlight_target(uint32_t now)
 	if (since_radio < idle)
 		idle = since_radio;
 	// Dim and off times from the radio's settings (Display > Backlight Dim/Off), dimmer on a low battery
+#if CONFIG_SURVIVAL
+	return ui_surv_backlight(radio_backlight_pct(ui_app_brightness(), idle), idle);	// the fork's survival mode
+#else
 	return radio_backlight_pct(ui_app_brightness(), idle);
+#endif
 }
 
 const char *ui_screen_name(void)

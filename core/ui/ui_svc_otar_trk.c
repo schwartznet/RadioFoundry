@@ -130,6 +130,13 @@ static void fen_load(void)
 	fen.zero = b[14] != 0;
 }
 
+bool ui_svc_net_needs_gps(void)
+{
+	trk_load();
+	fen_load();
+	return trk.m_mins != 0 || fen.km != 0;
+}
+
 uint8_t ui_svc_net_track_mins(void)
 {
 	trk_load();

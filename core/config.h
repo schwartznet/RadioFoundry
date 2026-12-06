@@ -278,6 +278,10 @@
 #ifndef CONFIG_LONE_WORKER
 #define CONFIG_LONE_WORKER		(CONFIG_UI_SETTINGS && CONFIG_DMR)
 #endif
+// Survival mode (docs/spec/survival-mode.md): set in Settings > Power
+#ifndef CONFIG_SURVIVAL
+#define CONFIG_SURVIVAL			CONFIG_UI_SETTINGS
+#endif
 #ifndef CONFIG_SCAN
 #define CONFIG_SCAN			1
 #endif

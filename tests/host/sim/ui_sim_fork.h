@@ -198,6 +198,10 @@ bool ui_svc_net_hopping(uint32_t *since) { (void)since; return false; }
 uint32_t input_idle_ms(void) { return 60000u; }	// the check-in's quiet test (ui_app.c)
 // Lone worker (ui_menus_lone.c): from the last key the script pressed, or the reset
 static uint32_t sim_key_ms;
+// Survival mode (ui_menus_survival.c): the net needing this radio's position (netgps:on|off); the GPS module's power
+// as ui_svc_apply left it is sim_gps_power (ui_sim.c)
+static bool sim_net_gps;
+bool ui_svc_net_needs_gps(void) { return sim_net_gps; }
 uint32_t input_key_idle_ms(void) { return now_ms - sim_key_ms; }
 uint8_t ui_svc_net_request_keys(const radio_view_t *v)
 {

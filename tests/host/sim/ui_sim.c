@@ -2131,6 +2131,7 @@ void ui_svc_vibrate(uint8_t vibe) { sim_rec.vibes++; sim_rec.last_vibe = vibe; }
 static bool ptt_blocked;	// ui_svc_ptt_block: the input layer keeps PTT presses from the radio
 void ui_svc_ptt_block(bool blocked) { ptt_blocked = blocked; }
 void ui_svc_volume_hold(bool hold) { vol_held = hold; }
+static bool sim_gps_power = true;	// the GPS module's power as ui_svc_apply left it (the fork's survival mode)
 void ui_svc_apply(uint8_t id, int32_t value)
 {
 	if (id == UI_SET_LONG_PRESS_MS)
@@ -2139,6 +2140,8 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		sim_rec.tot_s = (uint32_t)value;
 	else if (id == UI_SET_BACKLIGHT_S)
 		sim_rec.backlight_s = value;
+	else if (id == UI_SET_GPS)
+		sim_gps_power = value != 0;	// the fork's survival mode turns it off for now
 	else if (id == UI_SET_VFO_STEP) {
 		sim_step = value;
 		changed();
@@ -2752,6 +2755,11 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #if CONFIG_LONE_WORKER
 	ui_svc_setting_set(UI_SET_LONE, 0);	// the fork's lone worker: off, as on a new radio
 #endif
+#if CONFIG_SURVIVAL
+	ui_svc_setting_set(UI_SET_SURVIVAL, 0);	// ... and survival mode
+	sim_gps_power = true;
+	sim_net_gps = false;
+#endif
 	memset(sim_wipe_code, 0, sizeof sim_wipe_code);
 	ui_svc_keypin_clear();
 	sim_kp_last = 0;
@@ -3123,6 +3131,7 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "vol") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_VOLUME));
 	else if (strcmp(key, "locked") == 0) snprintf(got, sizeof got, "%u", s.locked);
 	else if (strcmp(key, "emergency") == 0) snprintf(got, sizeof got, "%u", emergency_on);
+	else if (strcmp(key, "gpspower") == 0) snprintf(got, sizeof got, "%u", sim_gps_power);
 	else if (strcmp(key, "gps") == 0) snprintf(got, sizeof got, "%u", s.gps);	// UI_GPS_*: the strip's icon
 	else if (strcmp(key, "volhold") == 0) snprintf(got, sizeof got, "%u", vol_held);
 	else if (strcmp(key, "query") == 0) snprintf(got, sizeof got, "%s", s.query);

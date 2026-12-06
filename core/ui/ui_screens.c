@@ -555,6 +555,16 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		mcol = swarn;
 	}
 #endif
+#if CONFIG_SURVIVAL
+	// Survival mode likewise (survival-mode.md): SAVE in the mode's place where it doesn't fit after it (a DM-32's idle
+	// strip, found on the bench 2026-12-06: SAVE showed beside RX but not IDLE). Silence's SIL keeps the place first
+	bool save_mode = s->survival && strcmp(mw, TR(TOP_CHIP_SILENCE, "SIL")) != 0 &&
+			 !strip_fits(f, x + gfx_text_width(f, mw), rx, TR(TOP_CHIP_SURVIVAL, "SAVE"));
+	if (save_mode) {
+		mw = TR(TOP_CHIP_SURVIVAL, "SAVE");
+		mcol = swarn;
+	}
+#endif
 #if CONFIG_OTAR
 	// Off the net's channel (otar.md 35), for as long as it lasts: a new key isn't heard here. After the mode where
 	// both fit, else in the mode's place (the chips name the mode's settings; a strip with room for three letters
@@ -589,6 +599,12 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 	// Radio silence first: the one word that says the radio won't answer or beacon (radio-silence.md 4)
 	if (v->silence && !sil_mode && strip_fits(f, lx, rx, TR(TOP_CHIP_SILENCE, "SIL")))
 		lx = gfx_text(f, lx + f->w, ty, TR(TOP_CHIP_SILENCE, "SIL"), swarn);
+	else
+#endif
+#if CONFIG_SURVIVAL
+	// Survival mode (survival-mode.md): the dim screen and the GPS off are its doing, not a fault
+	if (s->survival && !save_mode && strip_fits(f, lx, rx, TR(TOP_CHIP_SURVIVAL, "SAVE")))
+		lx = gfx_text(f, lx + f->w, ty, TR(TOP_CHIP_SURVIVAL, "SAVE"), swarn);
 	else
 #endif
 #if CONFIG_DUAL_WATCH
