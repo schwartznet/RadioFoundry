@@ -4042,6 +4042,20 @@ static void hello_up_to_date(void)
 	run(1000);
 }
 
+// Its net control's answer to the HELLO just sent: held for approval (otar.md 46)
+static void hello_held(void)
+{
+	otar_msg_t r, m;
+	uint8_t buf[OTAR_MSG_MAX];
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_APPROVAL;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+}
+
 static void test_auto_request(void)
 {
 	setup(0);
@@ -8839,11 +8853,40 @@ static void test_xp_member(void)
 	CHECK(req_forget == f0 + 3);
 	no_clock = false;
 
+	// Held by its net control: "held: needs approval" is shown and asked again later, but isn't a contact: the erase
+	// still comes 2 h after the last one (counted as one, it would come an hour later). The key back first (the last
+	// erase turned key updates off)
+	keys_on(77, 0x10, 4);
+	xp_contact(1);
+	uint32_t mins = 0;
+	bool asked = false;
+	while (!asked && mins < 100u) {
+		out_n = 0;
+		run(60000u);
+		mins++;
+		if (last_out(&r) && r.type == OTAR_HELLO) {
+			if (mins >= 59u)
+				asked = true;	// at half the limit
+			else {
+				hello_up_to_date();	// a try left from the silence before: answered, the last contact
+				mins = 0;
+			}
+		}
+	}
+	CHECK(asked);
+	hello_held();
+	CHECK(hello_state() == UI_HELLO_HELD);
+	run_long((115u - mins) * 60000u);
+	CHECK(req_forget == f0 + 3);
+	out_n = 0;
+	run_long(10u * 60000u);
+	CHECK(req_forget == f0 + 4 && xp_expired_n());
+
 	// No limit (Off): no erase however long
 	xp_contact(0);
 	CHECK(own_entry_flags(ENGINE_ID) == 0);
 	run_long(5u * 3600000u);
-	CHECK(req_forget == f0 + 3);
+	CHECK(req_forget == f0 + 4);
 }
 
 static void xp_hello(uint32_t num, uint8_t *buf)
@@ -8929,7 +8972,14 @@ static void test_xp_nc(void)
 	run_long(2u * 60000u);
 	CHECK(ui_svc_net_held(PEER_ID) && ui_svc_net_held_count() == 1);
 	CHECK((ui_svc_net_member_flags(1) & UI_NET_M_HELD) || (ui_svc_net_member_flags(0) & UI_NET_M_HELD));
-	// Held: its HELLO gets nothing
+	// Held: its HELLO gets only "held: needs approval", no key and no catch-up
+	out_n = 0;
+	xp_hello(5002, buf);
+	run(3000);
+	CHECK(sent_to(PEER_ID) == 1 && last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_APPROVAL &&
+	      r.echo == 5002 && r.keyset == 0);
+	CHECK(count_to(PEER_ID, OTAR_REKEY) == 0);
+	// The same HELLO again (a recording) gets nothing more
 	out_n = 0;
 	xp_hello(5002, buf);
 	run(3000);

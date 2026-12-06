@@ -801,11 +801,15 @@ static const char *net_body(void)
 			// A member without its net's key (key updates off, or the key not stored, on the net's channel): said,
 			// with what helps. Found on the bench: a radio whose key store another firmware emptied showed nothing
 			bool no_key = n.rank == 0 && n.hello != UI_HELLO_ASKING && n.hello != UI_HELLO_CURRENT &&
+				      n.hello != UI_HELLO_HELD &&
 				      (!rv->otar.on || (ui_home_no_key(rv) && rv->ch.system == rv->otar.system &&
 							ui_svc_net_on_chan(rv)));
 			if (n.rank == 0 && n.hello == UI_HELLO_REJOIN) {	// 32,767 rekeys or more behind (otar.md 36)
 				sb_chr(&b, '\n');
 				sb_str(&b, TR(NET_REJOIN, "Join the net again"));
+			} else if (n.rank == 0 && n.hello == UI_HELLO_HELD) {	// key expiry's hold (otar.md 46)
+				sb_chr(&b, '\n');
+				sb_str(&b, TR(NET_HELLO_HELD, "Held: ask NC to approve"));
 			} else if (no_key) {
 				sb_chr(&b, '\n');
 				sb_str(&b, n.has_key ? TR(NET_NO_TRAFFIC_KEY, "No key: request rekey") : TR(NET_REJOIN, "Join the net again"));

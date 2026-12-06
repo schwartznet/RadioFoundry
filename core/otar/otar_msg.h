@@ -116,7 +116,8 @@ uint32_t otar_build_id(bool *dirty);
 enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_FAILED = 3, OTAR_ACK_WRAP = 4,
        OTAR_ACK_NOT_MANAGED = 5, OTAR_ACK_REFUSED = 6, OTAR_ACK_ASKED = 7, OTAR_ACK_WIPED = 8, OTAR_ACK_CURRENT = 9,
        OTAR_ACK_MSGNUM = 10, OTAR_ACK_DROPPED = 11, OTAR_ACK_SILENT = 12, OTAR_ACK_SPEAKING = 13,
-       OTAR_ACK_MOVING = 14, OTAR_ACK_NO_CHANNEL = 15, OTAR_ACK_ROSTER = 16, OTAR_ACK_STUNNED = 17 };
+       OTAR_ACK_MOVING = 14, OTAR_ACK_NO_CHANNEL = 15, OTAR_ACK_ROSTER = 16, OTAR_ACK_STUNNED = 17,
+       OTAR_ACK_APPROVAL = 18 };
 // ROSTER: a REKEY's, refused because its sender isn't the net's authority on this radio's roster (10), though it is a
 // net control there: send the roster first (35's open point, 2026-11-30). A build before it answers REFUSED, and a net
 // control before it takes ROSTER as REFUSED (any result but STORED or HELD), so the two still work together

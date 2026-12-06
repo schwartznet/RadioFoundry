@@ -101,7 +101,8 @@ typedef struct {
 	otar_chan_t chan;	// the net's channel (otar.md 7.8; rx_hz 0: none)
 } ui_net_view_t;
 // Asking (no answer yet), up to date (the net control's ACK), keys received (its REKEY)
-enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_REJOIN };	// REJOIN: too far behind (36)
+enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_REJOIN, UI_HELLO_HELD };
+// REJOIN: too far behind (36); HELD: the net control holds it for approval (46)
 void ui_svc_net_view(ui_net_view_t *v);
 // What the UI looks at on every pass (ui_net_poll): cheap, no roster walk. A take over waiting, a start under way
 typedef struct {

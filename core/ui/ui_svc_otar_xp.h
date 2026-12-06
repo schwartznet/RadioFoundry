@@ -134,6 +134,18 @@ static void xp_touch(uint32_t now)
 	xp.heard_ms = now;
 }
 
+// A net control's message taken (its number new) without counting as a contact: "held: needs approval" (46)
+static bool xp_take_quiet(uint32_t src, uint32_t msgnum, uint32_t now)
+{
+	bool heard = xp.heard, fresh = xp.fresh;
+	uint32_t at = xp.heard_ms;
+	bool ok = take_msgnum(src, msgnum, now);
+	xp.heard = heard;
+	xp.fresh = fresh;
+	xp.heard_ms = at;
+	return ok;
+}
+
 // This radio's own limit, from its entry (a net control sends a member its own entry when it has a limit)
 static uint8_t xp_own_code(uint32_t own)
 {
@@ -611,6 +623,7 @@ static inline void xp_heard(const radio_view_t *v, uint32_t src, uint32_t num, u
 	(void)v; (void)src; (void)num; (void)now;
 }
 static inline bool xp_held(uint32_t id) { (void)id; return false; }
+static inline bool xp_take_quiet(uint32_t src, uint32_t msgnum, uint32_t now) { return take_msgnum(src, msgnum, now); }
 static inline void xp_release(uint32_t id, uint32_t now) { (void)id; (void)now; }
 static inline bool xp_apv_waiting(void) { return false; }
 static inline bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool can_send)

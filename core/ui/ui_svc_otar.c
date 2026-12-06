@@ -310,6 +310,7 @@ static void eng_view(ui_net_view_t *v);
 static uint32_t authority(void);
 static uint32_t authority_rank(uint8_t *rank);
 static bool xp_held(uint32_t id);	// key expiry (otar.md 46; ui_svc_otar_xp.h)
+static bool take_msgnum(uint32_t src, uint32_t msgnum, uint32_t now);
 
 void ui_svc_net_view(ui_net_view_t *v)
 {
@@ -3021,11 +3022,31 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 {
 	if (radio_silent())
 		return;		// an answer: not under radio silence (radio-silence.md 3); the member asks again later
-	if (xp_held(src))
-		return;		// held for approval (46): no key, no catch-up, nothing said
 	int slot = hello_slot(src, m->msgnum, now);
 	if (slot < 0)
 		return;
+	if (xp_held(src)) {
+		// Held for approval (46): no key, no catch-up, only "held: needs approval", so its user knows to ask. Until
+		// 2026-12-06 nothing was said and its screen said "Requesting rekey" for ever. Within hello_slot's limit, as
+		// any answer; an older member drops the unknown result and goes on asking as before
+		if (eng.out_len == 0) {
+			otar_msg_t *a = &eng.ros_m;
+			memset(a, 0, sizeof *a);
+			a->net_id = n->net_id;
+			a->rank = n->rank;
+			a->result = OTAR_ACK_APPROVAL;
+			a->echo = m->msgnum;
+			a->msgnum = next_msgnum(now);
+			otar_addr_t back = { v->dmr.own_id, src };
+			out_set(src, false, otar_ack_build(eng.out, &back, kmac, a));
+			if (eng.out_len != 0) {
+				eng.hans[slot].id = src;
+				eng.hans[slot].at = now;
+				eng.hans[slot].num = m->msgnum;
+			}
+		}
+		return;
+	}
 	eng.hello_at = now;	// worked on: the next one HELLO_GAP_MS later (on_member)
 	bool gps = (m->flags & OTAR_HELLO_GPS) != 0, was_gps = gps_note(src, gps);
 #if CONFIG_ZONE_SHARE
@@ -4493,8 +4514,18 @@ static __attribute__((noinline)) bool on_hello_ack(const radio_view_t *v, const 
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || m->echo != eng.hello.num ||
-	    (m->result != OTAR_ACK_CURRENT && m->result != OTAR_ACK_NOT_MANAGED))
+	    (m->result != OTAR_ACK_CURRENT && m->result != OTAR_ACK_NOT_MANAGED && m->result != OTAR_ACK_APPROVAL))
 		return false;
+	// Held by the net control for approval (46): said, and asked again more slowly (hello_gap) so the key comes once
+	// it's approved. Not a contact: a held radio that took it as one would keep its keys past its own limit
+	if (m->result == OTAR_ACK_APPROVAL) {
+		if (xp_take_quiet(src, m->msgnum, now)) {
+			eng.hello.due = now + hello_gap(eng.hello.n);
+			eng.hello.state = UI_HELLO_HELD;
+			eng.hello_differ = false;
+		}
+		return true;
+	}
 	if (!take_msgnum(src, m->msgnum, now))
 		return true;
 	// "Up to date" is by the keyset number this radio named. With the net control's own number and its key's check
