@@ -3,10 +3,10 @@
 // Survival mode (docs/spec/survival-mode.md), included by ui_menus.c: Settings > Power > Survival mode, Off, On or Auto
 // (on at the low battery warning's level, off again SURV_HYST_PCT above it). While on: the screen at most SURV_BRIGHT
 // percent and dark after SURV_DARK_MS without a key (ui.c asks ui_surv_backlight), the GPS off unless the net needs
-// this radio's position (its tracking or its area), a scan or dual watch stopped as it starts, SAVE on the status
-// strip. Nothing stored changes: the GPS comes back as its setting says when it ends. Part of ui_menus.c, which
-// #includes this file, so it shares that file's static helpers; compiled on its own (the build compiles every .c
-// here) it is empty
+// this radio's position (its tracking or its area), APRS beacons a quarter as often, a scan or dual watch stopped as
+// it starts, SAVE on the status strip. Nothing stored changes: the GPS and the beacons come back as their settings
+// say when it ends. Part of ui_menus.c, which #includes this file, so it shares that file's static helpers; compiled
+// on its own (the build compiles every .c here) it is empty
 #ifdef UI_MENUS_PART
 #if CONFIG_SURVIVAL
 
@@ -69,6 +69,9 @@ uint8_t ui_surv_tick(void)
 	if (want != sv.on) {
 		sv.on = want;
 		ui_st.survival = want;
+#if CONFIG_APRS
+		ui_svc_aprs_slow(want);	// automatic beacons a quarter as often, none after PTT
+#endif
 		r = UI_SURV_DRAW;
 		if (want) {
 			if (ui_st.scanning)
