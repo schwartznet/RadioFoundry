@@ -8889,6 +8889,38 @@ static void test_xp_member(void)
 	CHECK(req_forget == f0 + 4);
 }
 
+// A member told "held" (46): shown, the key asked for no faster; once a key comes (the net control approved it), "held"
+// is over
+static void test_xp_held_member(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	memset(&live.otar_chan, 0, sizeof live.otar_chan);
+	saved = live;
+	out_n = 0;
+	run(25000 + jit(2));
+	hello_held();
+	CHECK(hello_state() == UI_HELLO_HELD);
+	// Not asked again for a minute (hello_gap: 1, then 5, then 15 minutes)
+	out_n = 0;
+	run(50000u);
+	CHECK(count_to(PEER_ID, OTAR_HELLO) == 0 && hello_state() == UI_HELLO_HELD);
+	// Approved: the net control's key comes; stored, "held" is over
+	rekey_msg(&m, 5, 78, 0x22, 0);
+	m.changeover = 0;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(3000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_STORED);
+	CHECK(hello_state() == UI_HELLO_GOT);
+}
+
 static void xp_hello(uint32_t num, uint8_t *buf)
 {
 	otar_msg_t m;
@@ -10266,6 +10298,7 @@ int main(void)
 	test_checkin();
 	test_checkin_nc();
 	test_xp_member();
+	test_xp_held_member();
 	test_xp_nc();
 	test_rekey_time_gps();
 	test_msgnum_idle();
