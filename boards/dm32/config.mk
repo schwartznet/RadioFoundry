@@ -33,6 +33,10 @@ MCU_DEFS += -DGFX_FB_BYTES=$(DM32_FB_BYTES)u
 CONFIG_NET_USRP ?= n
 # VOX reads the microphone level through hal_power_t.mic_level, which this board doesn't have yet
 CONFIG_VOX ?= n
+# Fork: link time optimization on the DM-32 (upstream builds the HR_C7000 radios without it; LTO=0 builds the plain
+# way). About 48 KB less flash and 12 KB less RAM with the fork's features; three radios ran it on air for 12 hours
+# (2026-12-06/07: 12 rekeys, no reset or fault). The DM-32 only: the platform's other radios are untried with it
+LTO ?= 1
 # Fork: no Spanish on the DM-32 in any preset (the user's rule for the fork; Off Grid already leaves it out). With
 # the fork's features every other switch on, the Full preset was 4.9 KB over the flash with it (about 28 KB)
 CONFIG_LANG_ES ?= n
