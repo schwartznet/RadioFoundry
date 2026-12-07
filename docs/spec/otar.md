@@ -3334,6 +3334,16 @@ and a removed radio the radio's own); `uiFlowTest` ("O lone worker ...", "O surv
 questions, a backup refused, a member's view; "W lone worker set by the net ...", "V survival set by the net ...": the
 net's minutes over the radio's own, the Settings rows read only, survival on and off from the net); `uiSim --layout`.
 
+Bench, 2026-12-07 (build 4684bebc4 on all three; net 0E95 on AES TEST; net control 4678512 COM60, members 4674719
+COM64 and 4674131 COM68; the net had no PIN, so Policy asked for one first: a throwaway bench PIN). Net control set
+Lone worker 5 min: both members took it within about 2 min (two members off the bench counted "no answer 2"); a
+member's Talk row showed 5 min (its own Off) and OK said "Set by the net". Left alone, all three asked "Are you OK?"
+5 min after their last key, and COM68, untouched since before the policy came, 5 min after it came; answered, no
+emergency. Unanswered the second time, COM68 sent its emergency and net control showed EMERGENCY 4674131 (cancelled
+with the emergency key held). Survival mode On: net control dim with its GPS off at once, both members within 2
+min (GPS off, SAVE, the screen dark after 10 s). Both set back to Own: survival off and the GPS back on all three
+within about 1 min, COM68's Talk row Off again.
+
 ## 59. Fleet status: every member's battery, key and build (as built, 2026-12-06)
 
 Get status (57) asks one member. A net control looking after a fleet wants them all at once: who is low on battery,
