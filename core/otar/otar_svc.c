@@ -81,7 +81,6 @@ void otar_svc_init(void)
 	memset(&stats, 0, sizeof stats);
 	stats.ack_last_result = 0xFFu;
 	memset(stats.dbg, 0xFF, sizeof stats.dbg);
-	stats.dbg[OTAR_DBG_APV_N] = 0;
 	open_rx = false;
 	send_state = OTAR_SEND_IDLE;
 #if CONFIG_ZONE_SHARE

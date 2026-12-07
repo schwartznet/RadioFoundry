@@ -4088,14 +4088,18 @@ static __attribute__((noinline)) uint32_t act_send(const radio_view_t *v, const 
 						   uint32_t now)
 {
 	otar_member_t mm;
-	if (!v->otar.on || !otar_roster_find(to, &mm) || (mm.flags & OTAR_M_REVOKED))
+	if (!v->otar.on || !otar_roster_find(to, &mm) || (mm.flags & OTAR_M_REVOKED)) {
+		otar_note_dbg(OTAR_DBG_ACT, 0x41u);
 		return 0;
+	}
 	uint8_t ukek[OTAR_KEY_LEN], kmac[OTAR_KEY_LEN];
 	uint32_t num = 0;
 	otar_msg_t *m = &eng.ros_m;
 	memset(m, 0, sizeof *m);
-	if (pair_keys(v->dmr.own_id, to, n->net_id, ukek, kmac) &&
-	    codeplug_traffic_key(v->otar.system, DMR_AES_ALG_AES256, v->otar.kid, m->tek, OTAR_KEY_LEN) == (int)OTAR_KEY_LEN) {
+	bool pk = pair_keys(v->dmr.own_id, to, n->net_id, ukek, kmac);
+	int tk = pk ? codeplug_traffic_key(v->otar.system, DMR_AES_ALG_AES256, v->otar.kid, m->tek, OTAR_KEY_LEN) : -1;
+	otar_note_dbg(OTAR_DBG_ACT, !pk ? 0x42u : tk != (int)OTAR_KEY_LEN ? (uint8_t)(0x50u | (tk < 0 ? 0xFu : (unsigned)tk & 0xFu)) : 0x43u);
+	if (pk && tk == (int)OTAR_KEY_LEN) {
 		m->net_id = n->net_id;
 		m->rank = n->rank;
 		m->msgnum = next_msgnum(now);
@@ -4104,8 +4108,11 @@ static __attribute__((noinline)) uint32_t act_send(const radio_view_t *v, const 
 		m->kid = v->otar.kid;
 		m->flags = (uint8_t)(OTAR_RK_NOW | (reset ? OTAR_RK_RESET : 0u));
 		otar_addr_t a = { v->dmr.own_id, to };
-		out_set(to, false, otar_rekey_build(eng.out, &a, ukek, kmac, m));
+		int bl = otar_rekey_build(eng.out, &a, ukek, kmac, m);
+		out_set(to, false, bl);
 		num = eng.out_len != 0 ? m->msgnum : 0u;
+		if (num == 0)
+			otar_note_dbg(OTAR_DBG_ACT, (uint8_t)(m->msgnum == 0 ? 0x44u : bl <= 0 ? 0x45u : 0x46u));
 	}
 	crypto_wipe(m, sizeof *m);
 	crypto_wipe(ukek, sizeof ukek);

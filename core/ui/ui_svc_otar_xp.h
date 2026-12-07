@@ -493,7 +493,6 @@ static bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now
 	if (num == 0) {
 		xp.apv_state = UI_APV_REFUSED;	// no key here, or the member revoked or gone
 		otar_note_dbg(OTAR_DBG_APV, 0x40u);
-		otar_note_dbg(OTAR_DBG_APV_N, (uint8_t)(xp.apv_tries + 1u));
 		return true;
 	}
 	xp.apv_num = num;

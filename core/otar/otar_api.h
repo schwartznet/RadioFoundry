@@ -33,7 +33,7 @@ typedef struct {
 // OTAR_DBG_APV: a net control's Approve, the ACK result taken (| 0x40: act_send sent nothing). OTAR_DBG_RK: a member's
 // last REKEY answer sent, its result. OTAR_DBG_UNW: a net control's last unwanted ACK: 0x80 when from the member being
 // approved, | the approve's state then. OTAR_DBG_APV_N: approves ended refused
-enum { OTAR_DBG_APV, OTAR_DBG_RK, OTAR_DBG_UNW, OTAR_DBG_APV_N };
+enum { OTAR_DBG_APV, OTAR_DBG_RK, OTAR_DBG_UNW, OTAR_DBG_ACT };	// ACT: act_send's last step (0x41 member, 0x42 pair keys, 0x5x the key read (x its length), 0x43 built, 0x44 no message number, 0x45 build, 0x46 outbox)
 void otar_note_dbg(unsigned slot, uint8_t v);
 
 // The UI task notes an ACK (otar_ack_note_t); result is the ACK's own, for OTAR_AN_COUNTED
