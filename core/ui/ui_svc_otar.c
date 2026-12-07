@@ -363,6 +363,10 @@ static void eng_scrub(void);
 
 static void left_notice(const radio_view_t *v);
 static bool pair_fresh(uint32_t id);
+static bool pair_get(uint32_t own, uint32_t id, uint16_t net_id);
+static bool nc_ok(uint32_t id, otar_member_t *nc);
+typedef int (*msg_build_fn)(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+static void msg_out(uint32_t own, uint32_t to, const uint8_t *kmac, msg_build_fn build, const otar_msg_t *m);
 
 void ui_svc_net_leave(const radio_view_t *v)
 {
@@ -1511,6 +1515,14 @@ static void out_set(uint32_t dst, bool group, int len)
 	eng.out_group = group;
 }
 
+// Message m from this radio (own) to radio to, built under the pair's MAC key and left for the transport (out_set)
+static __attribute__((noinline)) void msg_out(uint32_t own, uint32_t to, const uint8_t *kmac, msg_build_fn build,
+					      const otar_msg_t *m)
+{
+	otar_addr_t a = { own, to };
+	out_set(to, false, build(eng.out, &a, kmac, m));
+}
+
 static void queue_out(uint32_t dst, bool group, const uint8_t *msg, int len)
 {
 	if (len <= 0 || len > (int)OTAR_MSG_MAX)
@@ -1543,8 +1555,7 @@ static bool fresh_or_tell(const radio_view_t *v, const otar_net_t *n, uint32_t s
 	a->result = OTAR_ACK_MSGNUM;
 	a->echo = msgnum;
 	a->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, a));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, a);
 	if (eng.out_len != 0) {
 		eng.oos_mask = (uint8_t)(eng.oos_mask | (1u << slot));
 		eng.oos_at[slot] = now;
@@ -1680,17 +1691,12 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 	// authority never gives way, and of two backup net controls' runs with the authority off the air the
 	// better-ranked one's goes on: the other gives way when that run's REKEY reaches it
 	bool auth = src == authority();
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.tek_due || eng.tek_job ||
+	if (!nc_ok(src, &nc) || eng.tek_due || eng.tek_job ||
 	    eng.ros_due || eng.out_len != 0 ||
 	    (rk != NULL && ((!auth && nc.rank >= n->rank) || !rk->armed || rk->cancel || rk->now)))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t m;
 	if (!otar_open(msg, len, &a, eng.ukek, eng.kmac, &m) || m.net_id != n->net_id) {
@@ -1839,8 +1845,7 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 	eng.ack.result = res;
 	otar_note_dbg(OTAR_DBG_RK, res);	// traced (otar_api.h)
 	eng.ack.msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, &eng.ack));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, &eng.ack);
 }
 
 // A member: a WITHDRAW from a net control (7.9): the next keyset it names dropped and its key erased, before the
@@ -1852,16 +1857,11 @@ __attribute__((noinline)) static void on_withdraw(const radio_view_t *v, const u
 {
 	otar_member_t nc;
 	// From the authority alone (net control 1 until a take over): only it cancels (ui_svc_net_cancel_change)
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || src != authority() ||
+	if (!nc_ok(src, &nc) || src != authority() ||
 	    eng.tek_due || eng.tek_job || eng.ros_due || eng.out_len != 0 || eng.wda.on)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -1897,8 +1897,7 @@ __attribute__((noinline)) static void on_withdraw(const radio_view_t *v, const u
 	m->result = result;
 	m->echo = echo;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, m);
 }
 
 // A member: the WITHDRAW's answer once the radio task has acted (on_withdraw): DROPPED when the keyset is gone, OLD when
@@ -1920,13 +1919,8 @@ static __attribute__((noinline)) void wd_answer(const radio_view_t *v, const ota
 	} else
 		result = OTAR_ACK_REFUSED;
 	eng.wda.on = false;
-	if (!pair_fresh(eng.wda.to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, eng.wda.to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = eng.wda.to;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, eng.wda.to, n->net_id))
+		return;
 	otar_msg_t *m = &eng.ros_m;
 	memset(m, 0, sizeof *m);
 	m->net_id = n->net_id;
@@ -1935,8 +1929,7 @@ static __attribute__((noinline)) void wd_answer(const radio_view_t *v, const ota
 	m->result = result;
 	m->echo = eng.wda.echo;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, eng.wda.to };
-	out_set(eng.wda.to, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, eng.wda.to, eng.kmac, otar_ack_build, m);
 	crypto_wipe(m, sizeof *m);
 }
 
@@ -1993,16 +1986,11 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 						const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.tek_due || eng.tek_job ||
+	if (!nc_ok(src, &nc) || eng.tek_due || eng.tek_job ||
 	    eng.ros_due || eng.out_len != 0 || net.want_put || net.job_running)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -2072,8 +2060,7 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 		return;
 	}
 	eng.ack.msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, &eng.ack));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, &eng.ack);
 }
 
 // Where a MOVE (7.13) takes this radio: a DMR AES channel on the managed system and on the net's key (CKR 1, the only one
@@ -2108,15 +2095,10 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.out_len != 0)
+	if (!nc_ok(src, &nc) || eng.out_len != 0)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -2146,8 +2128,7 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 	m->result = result;
 	m->echo = echo;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, m);
 }
 
 // The net's policy taken from its authority (otar.md 58.4): the rules, and the PIN on a net control (dropped on a
@@ -2191,15 +2172,10 @@ static __attribute__((noinline)) void on_policy(const radio_view_t *v, const uin
 						const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.out_len != 0)
+	if (!nc_ok(src, &nc) || eng.out_len != 0)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now)) {
@@ -2216,8 +2192,7 @@ static __attribute__((noinline)) void on_policy(const radio_view_t *v, const uin
 	m->result = auth ? OTAR_ACK_STORED : OTAR_ACK_REFUSED;
 	m->echo = echo;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, m);
 }
 
 // A member: the ROSTER entry stored (or not): this radio's own rank when it was the entry, then the ACK
@@ -2246,8 +2221,7 @@ static __attribute__((noinline)) void ros_stored(const radio_view_t *v, uint32_t
 	}
 	net.page_ok = false;
 	eng.ack.msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, eng.ack_to };
-	out_set(eng.ack_to, false, otar_ack_build(eng.out, &a, eng.kmac, &eng.ack));
+	msg_out(v->dmr.own_id, eng.ack_to, eng.kmac, otar_ack_build, &eng.ack);
 	eng.pair_ok = false;	// a public key may have changed: the pair keys are worked out again
 	// Removed: the ACK above was the last use of the pair keys. They go from RAM with the octets of the private key
 	// the fingerprint is kept by, and a rekey run of this radio's own (a backup net control's) with its key
@@ -2264,15 +2238,10 @@ static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now, bool whole)
 {
 	otar_member_t nc;
-	if (eng.zz_wipe || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (eng.zz_wipe || !nc_ok(src, &nc))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || m->target != v->dmr.own_id ||
@@ -2332,15 +2301,10 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (eng.zz_wipe || eng.sil_due || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (eng.zz_wipe || eng.sil_due || !nc_ok(src, &nc))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -2395,11 +2359,7 @@ static __attribute__((noinline)) void zz_send(const radio_view_t *v, const otar_
 {
 	uint32_t to = eng.zz.id;
 	eng.zz.send = false;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok) {
 		eng.zz.state = UI_ZZ_NO_ANSWER;
 		return;
@@ -2446,8 +2406,7 @@ static void inv_ack(const radio_view_t *v, bool next, uint32_t now)
 	bool held = v->otar.on && key_kcv(v->otar.system, next ? v->otar.next_kid : v->otar.kid, a->kcv);
 	a->result = held ? OTAR_ACK_HELD : OTAR_ACK_NOT_MANAGED;
 	a->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, eng.inv_ack_to };
-	out_set(eng.inv_ack_to, false, otar_ack_build(eng.out, &back, eng.kmac, a));
+	msg_out(v->dmr.own_id, eng.inv_ack_to, eng.kmac, otar_ack_build, a);
 	crypto_wipe(a, sizeof *a);
 }
 
@@ -2456,16 +2415,11 @@ static __attribute__((noinline)) void on_inventory(const radio_view_t *v, const 
 						   const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.out_len != 0 ||
+	if (!nc_ok(src, &nc) || eng.out_len != 0 ||
 	    eng.tek_due || eng.ros_due)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -2485,16 +2439,11 @@ static __attribute__((noinline)) void on_time(const radio_view_t *v, const uint8
 					      const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!v->otar.on || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (!v->otar.on || !nc_ok(src, &nc) ||
 	    eng.tek_due || eng.tek_job || eng.ros_due)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (otar_open(msg, len, &a, NULL, eng.kmac, m) && m->net_id == n->net_id && fresh_or_tell(v, n, src, m->msgnum, now))
@@ -2596,8 +2545,7 @@ static __attribute__((noinline)) void time_out(const radio_view_t *v, const otar
 	m->msgnum = next_msgnum(now);
 	m->time_s = (uint32_t)(s - OTAR_EPOCH_UNIX);
 	m->flags = OTAR_TIME_GPS;
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_time_build(eng.out, &a, kmac, m));
+	msg_out(v->dmr.own_id, to, kmac, otar_time_build, m);
 	crypto_wipe(kmac, sizeof kmac);
 }
 
@@ -2624,11 +2572,7 @@ static __attribute__((noinline)) void inv_send(const radio_view_t *v, const otar
 {
 	uint32_t to = eng.inv_to;
 	eng.inv_to = 0;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok) {
 		eng.inv.state = UI_INV_NO_ANSWER;
 		return;
@@ -2638,8 +2582,7 @@ static __attribute__((noinline)) void inv_send(const radio_view_t *v, const otar
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_inventory_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_inventory_build, m);
 	eng.inv.sent_num = m->msgnum;
 	eng.inv.by = now + ACK_WAIT_MS;
 }
@@ -2699,19 +2642,14 @@ static __attribute__((noinline)) void on_locate(const radio_view_t *v, const uin
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (radio_silent() || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (radio_silent() || !nc_ok(src, &nc) ||
 	    eng.out_len != 0 || eng.tek_due || eng.ros_due)
 		return;
 	int slot = loc_slot(src, now);
 	if (slot < 0)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -2728,8 +2666,7 @@ static __attribute__((noinline)) void on_locate(const radio_view_t *v, const uin
 	else
 		m->result = OTAR_POS_OK;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_position_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_position_build, m);
 	crypto_wipe(m, sizeof *m);
 	if (eng.out_len != 0) {
 		eng.lans[slot].id = src;
@@ -2743,11 +2680,7 @@ static __attribute__((noinline)) void loc_send(const radio_view_t *v, const otar
 {
 	uint32_t to = eng.loc.id;
 	eng.loc.send = false;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok) {
 		eng.loc.state = UI_LOC_NO_ANSWER;
 		eng.loc.got_at = now;
@@ -2758,8 +2691,7 @@ static __attribute__((noinline)) void loc_send(const radio_view_t *v, const otar
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_locate_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_locate_build, m);
 	eng.loc.sent_num = m->msgnum;
 	eng.loc.waiting = true;
 	eng.loc.tries++;
@@ -2818,7 +2750,7 @@ __attribute__((noinline)) static void on_changeover(const radio_view_t *v, const
 			  const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!v->otar.on || !v->otar.has_next || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (!v->otar.on || !v->otar.has_next || !nc_ok(src, &nc))
 		return;
 	uint8_t tek[OTAR_KEY_LEN], k[OTAR_KEY_LEN];
 	if (codeplug_traffic_key(v->otar.system, DMR_AES_ALG_AES256, v->otar.next_kid, tek, sizeof tek) != (int)sizeof tek)
@@ -2859,8 +2791,7 @@ static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, id };
-	out_set(id, false, otar_sayhello_build(eng.out, &a, kmac, m));
+	msg_out(v->dmr.own_id, id, kmac, otar_sayhello_build, m);
 	crypto_wipe(kmac, sizeof kmac);
 	return true;
 }
@@ -2872,6 +2803,23 @@ static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_
 static bool pair_fresh(uint32_t id)
 {
 	return eng.pair_ok && eng.pair_id == id && eng.pair_serial == codeplug_kv_serial();
+}
+
+// Radio id is a net control on the roster, not revoked: one whose messages this radio takes. Its entry in *nc
+static __attribute__((noinline)) bool nc_ok(uint32_t id, otar_member_t *nc)
+{
+	return otar_roster_find(id, nc) && nc->rank != 0 && !(nc->flags & OTAR_M_REVOKED);
+}
+
+// The pair keys with radio id in eng.ukek and eng.kmac, worked out unless they are already (pair_fresh): eng.pair_ok
+static __attribute__((noinline)) bool pair_get(uint32_t own, uint32_t id, uint16_t net_id)
+{
+	if (!pair_fresh(id)) {
+		eng.pair_ok = pair_keys(own, id, net_id, eng.ukek, eng.kmac);
+		eng.pair_id = id;
+		eng.pair_serial = codeplug_kv_serial();
+	}
+	return eng.pair_ok;
 }
 
 // A radio leaving the net tells its net control (LEFT, 43.4): sealed under the pair's MAC key while the key pair is
@@ -2892,8 +2840,7 @@ static void left_notice(const radio_view_t *v)
 			m.net_id = n.net_id;
 			m.rank = n.rank;
 			m.msgnum = next_msgnum(hal_millis());
-			otar_addr_t a = { v->dmr.own_id, to };
-			out_set(to, false, otar_left_build(eng.out, &a, kmac, &m));
+			msg_out(v->dmr.own_id, to, kmac, otar_left_build, &m);
 			eng.left_keep = eng.out_len != 0;
 		}
 		crypto_wipe(ukek, sizeof ukek);
@@ -2939,13 +2886,8 @@ static __attribute__((noinline)) void on_sayhello(const radio_view_t *v, const u
 	if (radio_silent() || !v->otar.on || eng.hello.on || !otar_roster_find(src, &nc) || nc.rank == 0 ||
 	    (nc.flags & OTAR_M_REVOKED) || (eng.sh_at != 0 && (uint32_t)(now - eng.sh_at) < SH_GAP_MS))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -3050,8 +2992,7 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 			a->result = OTAR_ACK_APPROVAL;
 			a->echo = m->msgnum;
 			a->msgnum = next_msgnum(now);
-			otar_addr_t back = { v->dmr.own_id, src };
-			out_set(src, false, otar_ack_build(eng.out, &back, kmac, a));
+			msg_out(v->dmr.own_id, src, kmac, otar_ack_build, a);
 			if (eng.out_len != 0) {
 				eng.hans[slot].id = src;
 				eng.hans[slot].at = now;
@@ -3125,8 +3066,7 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 			(void)key_kcv(v->otar.system, v->otar.kid, a->kcv);
 		a->echo = m->msgnum;
 		a->msgnum = next_msgnum(now);
-		otar_addr_t back = { v->dmr.own_id, src };
-		out_set(src, false, otar_ack_build(eng.out, &back, kmac, a));
+		msg_out(v->dmr.own_id, src, kmac, otar_ack_build, a);
 		answered = eng.out_len != 0;
 	}
 	if (answered) {
@@ -3319,11 +3259,7 @@ static __attribute__((noinline)) void sil_send(const radio_view_t *v, const otar
 {
 	uint32_t to = eng.sil.id;
 	eng.sil.send = false;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok) {
 		eng.sil.state = UI_SIL_NO_ANSWER;
 		return;
@@ -3334,8 +3270,7 @@ static __attribute__((noinline)) void sil_send(const radio_view_t *v, const otar
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
 	m->on = eng.sil.on ? (eng.sil.stun ? OTAR_SIL_STUN : 1u) : 0u;
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_silence_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_silence_build, m);
 	eng.sil.sent_num = m->msgnum;
 	if (eng.sil.tries < SIL_TRIES)
 		eng.sil.nums[eng.sil.tries] = m->msgnum;
@@ -3845,8 +3780,7 @@ static uint32_t pol_out(const radio_view_t *v, const otar_net_t *n, const otar_m
 		memcpy(m->pol.salt, p->salt, OTAR_PIN_SALT_LEN);
 		memcpy(m->pol.hash, p->hash, OTAR_PIN_HASH_LEN);
 	}
-	otar_addr_t a = { v->dmr.own_id, d->id };
-	out_set(d->id, false, otar_policy_build(eng.out, &a, kmac, m));
+	msg_out(v->dmr.own_id, d->id, kmac, otar_policy_build, m);
 	uint32_t num = m->msgnum;
 	crypto_wipe(m, sizeof *m);
 	return num;
@@ -3999,11 +3933,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 			continue;
 		}
 		if (chan || pol_now) {
-			if (!pair_fresh(d->id)) {
-				eng.pair_ok = pair_keys(v->dmr.own_id, d->id, n->net_id, eng.ukek, eng.kmac);
-				eng.pair_id = d->id;
-				eng.pair_serial = codeplug_kv_serial();
-			}
+			(void)pair_get(v->dmr.own_id, d->id, n->net_id);
 			if (!eng.pair_ok) {
 				eng.ros.failed++;
 				eng.ros.ent_i++;
@@ -4018,11 +3948,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 			return true;
 		}
 		// e: the entry at ent_i, found wanted above
-		if (!pair_fresh(d->id)) {
-			eng.pair_ok = pair_keys(v->dmr.own_id, d->id, n->net_id, eng.ukek, eng.kmac);
-			eng.pair_id = d->id;
-			eng.pair_serial = codeplug_kv_serial();
-		}
+		(void)pair_get(v->dmr.own_id, d->id, n->net_id);
 		if (!eng.pair_ok) {
 			eng.ros.failed++;
 			eng.ros.ent_i++;
@@ -4039,8 +3965,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		// a net that names nobody works with builds from before
 		m->has_name = otar_name_get(e->id, m->name) >= 0;
 		eng.ros.named = m->has_name;
-		otar_addr_t a = { v->dmr.own_id, d->id };
-		out_set(d->id, false, otar_roster_build(eng.out, &a, eng.kmac, m));
+		msg_out(v->dmr.own_id, d->id, eng.kmac, otar_roster_build, m);
 		eng.ros.dst = d->id;
 		eng.ros.sent_num = m->msgnum;
 		eng.ros.waiting = true;
@@ -4078,8 +4003,7 @@ static __attribute__((noinline)) void tek_stored(const radio_view_t *v, uint32_t
 	eng.tek_drop = false;
 	eng.tek_reset = 0;
 	eng.ack.msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, eng.ack_to };
-	out_set(eng.ack_to, false, otar_ack_build(eng.out, &a, eng.kmac, &eng.ack));
+	msg_out(v->dmr.own_id, eng.ack_to, eng.kmac, otar_ack_build, &eng.ack);
 }
 
 // A net control: the net's active key to member to, as a REKEY with OTAR_RK_NOW (and reset). Its message number, 0
@@ -4149,8 +4073,7 @@ static __attribute__((noinline)) void wd_send(const radio_view_t *v, const otar_
 		m->msgnum = next_msgnum(now);
 		m->keyset = ks;
 		m->kid = kid;
-		otar_addr_t a = { v->dmr.own_id, to };
-		out_set(to, false, otar_withdraw_build(eng.out, &a, kmac, m));
+		msg_out(v->dmr.own_id, to, kmac, otar_withdraw_build, m);
 	}
 	crypto_wipe(m, sizeof *m);
 	crypto_wipe(ukek, sizeof ukek);
@@ -4512,8 +4435,7 @@ static __attribute__((noinline)) void say_hello(const radio_view_t *v, const ota
 		m.flags |= OTAR_HELLO_GPS;	// a rekey's TIME is nothing to it (48.1)
 	if (eng.time_ask)
 		m.flags |= OTAR_HELLO_TIME;
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_hello_build(eng.out, &a, eng.kmac, &m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_hello_build, &m);
 	eng.hello.to = to;
 	eng.hello.num = m.msgnum;
 	eng.hello.sent_at = now;
@@ -4527,13 +4449,8 @@ static __attribute__((noinline)) bool on_hello_ack(const radio_view_t *v, const 
 {
 	if (!eng.hello.on || src != eng.hello.to || eng.hello.num == 0)
 		return false;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return false;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return false;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || m->echo != eng.hello.num ||

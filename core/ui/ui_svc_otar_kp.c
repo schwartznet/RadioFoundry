@@ -118,8 +118,7 @@ static __attribute__((noinline)) bool kp_step(const radio_view_t *v, const otar_
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
 	memcpy(m->rec, kp.pub, sizeof kp.pub);
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_keypair_build(eng.out, &a, kmac, m));
+	msg_out(v->dmr.own_id, to, kmac, otar_keypair_build, m);
 	if (eng.out_len != 0)
 		kp.num = m->msgnum;
 	crypto_wipe(m, sizeof *m);
@@ -200,8 +199,7 @@ static __attribute__((noinline)) void on_keypair(const radio_view_t *v, const ui
 	m->result = OTAR_ACK_STORED;
 	m->echo = echo;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_ack_build(eng.out, &back, k, m));	// under the old keys: the member checks with them
+	msg_out(v->dmr.own_id, src, k, otar_ack_build, m);	// under the old keys: the member checks with them
 	crypto_wipe(k, sizeof k);
 	crypto_wipe(m, sizeof *m);
 	put_and_tell(&e, false);	// stored, and the net told (its backups work out their pair keys from it)

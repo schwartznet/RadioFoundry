@@ -115,11 +115,7 @@ static __attribute__((noinline)) bool em_step(const radio_view_t *v, const otar_
 		em.on = false;	// the net control itself: nobody to tell
 		return false;
 	}
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok)
 		return false;
 	otar_msg_t *m = &eng.ros_m;
@@ -136,8 +132,7 @@ static __attribute__((noinline)) bool em_step(const radio_view_t *v, const otar_
 		m->lon = f.lon;
 	}
 #endif
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_emergency_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_emergency_build, m);
 	if (eng.out_len != 0)
 		em.num = m->msgnum;	// the answer echoes this try
 	crypto_wipe(m, sizeof *m);

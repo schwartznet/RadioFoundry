@@ -3,6 +3,7 @@
 // Stored keys, key fill, group key fill and Generate a key. Part of ui_menus.c, which #includes this file where the code stood,
 // so it shares that file's static helpers; compiled on its own (the build compiles every .c here) it is empty
 #ifdef UI_MENUS_PART
+#include "ui_menus_sb.h"	// the fork's string helpers
 
 #if KEY_STORE
 // ======================= Settings > Privacy > Keys =======================
@@ -33,8 +34,7 @@ static void keys_label(const key_entry_t *e, char *out, size_t cap)
 #endif
 	} else {
 		sb_str(&b, e->name[0] ? e->name : codeplug_systype_name(e->type));
-		sb_str(&b, " #");
-		sb_u32(&b, e->key_id, 1);
+		sb_str_u(&b, " #", e->key_id);
 	}
 }
 
@@ -82,8 +82,7 @@ static const char *keys_body(void)
 	sb_str(&b, TR(KEYS_ASK_ERASE, "Zeroize "));
 	sb_str(&b, keys_del.name);
 	if (!keys_del_named) {
-		sb_str(&b, " #");
-		sb_u32(&b, keys_del.key_id, 1);
+		sb_str_u(&b, " #", keys_del.key_id);
 	}
 	sb_str(&b, TR(NET_ASK_CO_END, "?"));
 	return id_body;
@@ -424,8 +423,7 @@ static const char *ksend_body(void)
 	sbuf_t b;
 	sb_init(&b, id_body, sizeof id_body);
 	sb_str(&b, it.label);
-	sb_chr(&b, '\n');
-	sb_str(&b, TR(KF_BODY_CHECK, "Check "));
+	sb_line(&b, TR(KF_BODY_CHECK, "Check "));
 	sb_str(&b, it.value);
 	return id_body;
 }
@@ -619,23 +617,19 @@ static const char *kf_body(void)
 		return id_body;
 	switch (k.state) {
 	case KF_ST_IDLE:
-		sb_str(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "));
-		sb_u32(&b, k.presses, 1);
+		sb_str_u(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "), k.presses);
 		break;
 	case KF_ST_LISTEN:
-		sb_str(&b, TR(KF_BODY_READY, "Ready. This radio: "));
-		sb_u32(&b, k.own_id, 1);
+		sb_str_u(&b, TR(KF_BODY_READY, "Ready. This radio: "), k.own_id);
 		break;
 	case KF_ST_COMPARE:
 		sb_str(&b, TR(KF_BODY_CODE, "Code "));
 		sb_u32(&b, k.code / 1000u, 3);
 		sb_chr(&b, ' ');
 		sb_u32(&b, k.code % 1000u, 3);
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
+		sb_line(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
 		sb_u32(&b, k.peer_id, 1);
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(KF_BODY_SAME, "Same on both? OK yes, Back no"));
+		sb_line(&b, TR(KF_BODY_SAME, "Same on both? OK yes, Back no"));
 		break;
 	case KF_ST_SENT_KEY:
 		sb_str(&b, TR(KF_BODY_SENDING, "Sending the key"));
@@ -649,8 +643,7 @@ static const char *kf_body(void)
 			if (k.kcv_ok) {
 				char t[KCV_TEXT];
 				kcv_text(k.kcv, t);
-				sb_chr(&b, '\n');
-				sb_str(&b, TR(KF_BODY_CHECK, "Check "));
+				sb_line(&b, TR(KF_BODY_CHECK, "Check "));
 				sb_str(&b, t);
 			}
 			break;
@@ -665,15 +658,13 @@ static const char *kf_body(void)
 			TR(KF_BODY_WAIT_OK, "Waiting for the other radio's OK") :
 			TR(KF_BODY_WAIT, "Waiting for the other radio"));
 		if (k.peer_id != 0) {
-			sb_chr(&b, '\n');
-			sb_str(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
+			sb_line(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
 			sb_u32(&b, k.peer_id, 1);
 		}
 		break;
 	}
 	if (ui_view()->tx_low) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(KF_BODY_LOW_POWER, "Low power"));
+		sb_line(&b, TR(KF_BODY_LOW_POWER, "Low power"));
 	}
 	return id_body;
 }
@@ -774,8 +765,7 @@ static void gk_check(sbuf_t *b, const ui_gk_view_t *g)
 		return;
 	char t[KCV_TEXT];
 	kcv_text(g->kcv, t);
-	sb_chr(b, '\n');
-	sb_str(b, TR(KF_BODY_CHECK, "Check "));
+	sb_line(b, TR(KF_BODY_CHECK, "Check "));
 	sb_str(b, t);
 }
 
@@ -788,15 +778,12 @@ static const char *gk_body(void)
 		return id_body;
 	switch (g.state) {
 	case UI_GK_RANDOM:
-		sb_str(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "));
-		sb_u32(&b, g.presses, 1);
+		sb_str_u(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "), g.presses);
 		break;
 	case UI_GK_SENDING:
-		sb_str(&b, TR(GK_BODY_SENDING, "Sending to group "));
-		sb_u32(&b, g.copies + 1u, 1);
+		sb_str_u(&b, TR(GK_BODY_SENDING, "Sending to group "), g.copies + 1u);
 		sb_str(&b, "/4\n");
-		sb_str(&b, TR(GK_BODY_TALKGROUP, "Talkgroup "));
-		sb_u32(&b, g.tg, 1);
+		sb_str_u(&b, TR(GK_BODY_TALKGROUP, "Talkgroup "), g.tg);
 		break;
 	case UI_GK_SENT:
 		sb_str(&b, TR(GK_BODY_SENT, "Sent to group"));
@@ -821,25 +808,21 @@ static const char *gk_body(void)
 		} else if (g.gen) {
 			sb_str(&b, TR(GK_BODY_NEW_KEY, "New AES-256 key"));
 		} else {
-			sb_str(&b, TR(GK_BODY_FROM, "Key from "));
-			sb_u32(&b, g.sender, 1);
-			sb_chr(&b, '\n');
-			sb_str(&b, TR(GK_BODY_KEY_ID, "Key ID "));
+			sb_str_u(&b, TR(GK_BODY_FROM, "Key from "), g.sender);
+			sb_line(&b, TR(GK_BODY_KEY_ID, "Key ID "));
 			sb_u32(&b, g.key_id, 1);
 		}
 		gk_check(&b, &g);
 		sb_chr(&b, '\n');
 		// An ID that holds a key already says so on the same line, which fits the smallest screens
-		sb_str(&b, g.replaces ? TR(GK_BODY_REPLACE, "Replace key: ") : TR(GK_BODY_SAVE_AS, "Save as key: "));
-		sb_u32(&b, g.save_id, 1);
+		sb_str_u(&b, g.replaces ? TR(GK_BODY_REPLACE, "Replace key: ") : TR(GK_BODY_SAVE_AS, "Save as key: "), g.save_id);
 		sb_chr(&b, '_');
 		break;
 	case UI_GK_SAVING:
 		sb_str(&b, TR(KF_BODY_STORING, "Storing the key"));
 		break;
 	case UI_GK_SAVED:
-		sb_str(&b, TR(GK_BODY_SAVED, "Saved as key "));
-		sb_u32(&b, g.save_id, 1);
+		sb_str_u(&b, TR(GK_BODY_SAVED, "Saved as key "), g.save_id);
 		gk_check(&b, &g);
 		break;
 	default:
@@ -962,8 +945,7 @@ static void kgp_item(uint16_t i, ui_item_t *it)
 		} else {	// a system without a name: by its number, as the editor counts them
 			sbuf_t b;
 			sb_init(&b, it->label, sizeof it->label);
-			sb_str(&b, TR(KG_SYSTEM_N, "System "));
-			sb_u32(&b, kgp_sys[i] + 1u, 1);
+			sb_str_u(&b, TR(KG_SYSTEM_N, "System "), kgp_sys[i] + 1u);
 		}
 		return;
 	}

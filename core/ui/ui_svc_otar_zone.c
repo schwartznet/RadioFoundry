@@ -499,8 +499,7 @@ static void nz_answer(const radio_view_t *v, const otar_net_t *n, uint32_t now, 
 	m->kcv[1] = ok && nz_res.updated ? 1u : 0u;
 	m->echo = nz.num;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, nz.from };
-	out_set(nz.from, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, nz.from, eng.kmac, otar_ack_build, m);
 }
 
 static void nz_said(bool ok, uint8_t st)
@@ -588,11 +587,7 @@ static __attribute__((noinline)) bool nz_rx(const radio_view_t *v, const otar_ne
 	otar_addr_t a = { src, dst };
 	bool pair = false;
 	if (!group && snd.rank != 0) {
-		if (!pair_fresh(src)) {
-			eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-			eng.pair_id = src;
-			eng.pair_serial = codeplug_kv_serial();
-		}
+		(void)pair_get(v->dmr.own_id, src, n->net_id);
 		pair = eng.pair_ok && otar_zone_open(buf, len, &a, eng.kmac, &z);
 		if (pair && !(z.flags & OTAR_ZONE_PAIR)) {
 			otar_zone_done(false);	// opened under the pair's keys but says it isn't: refused
@@ -637,8 +632,7 @@ static __attribute__((noinline)) bool nz_rx(const radio_view_t *v, const otar_ne
 			m->result = offered ? OTAR_ACK_ASKED : OTAR_ACK_REFUSED;
 			m->echo = z.msgnum;
 			m->msgnum = next_msgnum(now);
-			otar_addr_t back = { v->dmr.own_id, src };
-			out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+			msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, m);
 		}
 		return true;
 	}

@@ -148,19 +148,14 @@ static __attribute__((noinline)) void gs_on_query(const radio_view_t *v, const u
 						   const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (radio_silent() || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (radio_silent() || !nc_ok(src, &nc) ||
 	    eng.out_len != 0 || eng.tek_due || eng.ros_due)
 		return;
 	int slot = gs_slot(src, now);
 	if (slot < 0)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -172,8 +167,7 @@ static __attribute__((noinline)) void gs_on_query(const radio_view_t *v, const u
 	m->echo = echo;
 	gs_fill(v, m, now);
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_status_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_status_build, m);
 	crypto_wipe(m, sizeof *m);
 	if (eng.out_len != 0) {
 		gs.ans[slot].id = src;
@@ -186,11 +180,7 @@ static __attribute__((noinline)) void gs_send(const radio_view_t *v, const otar_
 {
 	uint32_t to = gs.id;
 	gs.send = false;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok) {
 		gs.state = UI_GS_NO_ANSWER;
 		gs.got_at = now;
@@ -201,8 +191,7 @@ static __attribute__((noinline)) void gs_send(const radio_view_t *v, const otar_
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_status_q_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_status_q_build, m);
 	gs.sent_num = m->msgnum;
 	gs.waiting = true;
 	gs.tries++;
