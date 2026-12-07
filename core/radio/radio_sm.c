@@ -1520,7 +1520,8 @@ static uint32_t band_wrap(uint32_t hz, int dir)
 	return best;
 }
 
-static void vfo_step(radio_sm_t *sm, int dir, uint32_t now_ms)
+// One step of the VFO, not tuned: the caller tunes once after all its steps
+static void vfo_step(radio_sm_t *sm, int dir)
 {
 	step_update(sm);
 	int64_t hz = (int64_t)sm->view.ch.rx_hz + (int64_t)dir * sm->view.vfo_step_hz;
@@ -1541,7 +1542,6 @@ static void vfo_step(radio_sm_t *sm, int dir, uint32_t now_ms)
 		next = band_wrap(sm->view.ch.rx_hz, dir);
 	}
 	vfo_set_hz(sm, next);
-	tune(sm, now_ms);
 }
 
 // A trunked channel whose system isn't set up (dmr-trunking-codeplug.md 4): stepping passes it by
@@ -1555,22 +1555,35 @@ static bool channel_locked(const channel_t *ch)
 #endif
 }
 
-static void channel_step(radio_sm_t *sm, int dir, uint32_t now_ms)
+// The next channel from position from in the zone the radio can use, false with none
+static bool channel_next(const radio_sm_t *sm, uint16_t from, int dir, uint16_t *pos, channel_t *ch)
 {
-	uint16_t pos;
-	channel_t ch;
-	int start = sm->view.zone_pos + dir;
+	int start = from + dir;
 	for (int i = 0;; i++) {
-		if (i >= sm->zone.count || !find_channel(&sm->zone, start, dir, &pos, &ch)) {
-			return;		// nothing else in the zone the radio can use
+		if (i >= sm->zone.count || !find_channel(&sm->zone, start, dir, pos, ch)) {
+			return false;
 		}
-		if (!channel_locked(&ch)) {
-			break;
+		if (!channel_locked(ch)) {
+			return true;
 		}
-		start = pos + dir;
+		start = *pos + dir;
 	}
-	set_channel(sm, pos, &ch);
-	tune(sm, now_ms);
+}
+
+// Steps channels in the zone and tunes once, on the last: a tune for every step held the radio task past its
+// watchdog at a few dozen steps (a knob's turns add up to 127, as the debug link's radio channel)
+static void channel_step(radio_sm_t *sm, int dir, int steps, uint32_t now_ms)
+{
+	uint16_t pos = sm->view.zone_pos;
+	channel_t ch;
+	bool moved = false;
+	for (int i = 0; i < steps && channel_next(sm, pos, dir, &pos, &ch); i++) {
+		moved = true;
+	}
+	if (moved) {
+		set_channel(sm, pos, &ch);
+		tune(sm, now_ms);
+	}
 }
 
 // Something on the channel by the noise reading, at the squelch level (the default level when the squelch is open)
@@ -9079,13 +9092,14 @@ static void ch_step_request(radio_sm_t *sm, const radio_req_t *req, bool busy, u
 	if (busy || steps == 0) {
 		return;
 	}
-	for (int i = 0; i < steps; i++) {
-		if (sm->view.vfo) {
-			vfo_step(sm, dir, now_ms);
-		} else {
-			channel_step(sm, dir, now_ms);
-		}
+	if (!sm->view.vfo) {
+		channel_step(sm, dir, steps, now_ms);
+		return;
 	}
+	for (int i = 0; i < steps; i++) {
+		vfo_step(sm, dir);
+	}
+	tune(sm, now_ms);
 }
 
 static void vfo_step_request(radio_sm_t *sm, const radio_req_t *req, bool busy, uint32_t now_ms)
@@ -9096,8 +9110,9 @@ static void vfo_step_request(radio_sm_t *sm, const radio_req_t *req, bool busy, 
 		return;
 	}
 	for (int i = 0; i < steps; i++) {
-		vfo_step(sm, dir, now_ms);
+		vfo_step(sm, dir);
 	}
+	tune(sm, now_ms);
 }
 
 static void zone_pos_request(radio_sm_t *sm, const radio_req_t *req, bool busy, uint32_t now_ms)

@@ -1197,6 +1197,11 @@ static void test_vfo_step_auto(void)
 	CHECK(sm.view.vfo_step_auto && sm.view.vfo_step_hz == 25000);
 	req(RREQ_VFO_STEP, 1);
 	CHECK(sm.view.ch.rx_hz == hz + 37500);
+	int tunes = hw.rx_calls;
+	req(RREQ_VFO_STEP, 3);			// three steps, tuned once
+	CHECK(sm.view.ch.rx_hz == hz + 112500 && hw.rx_calls == tunes + 1);
+	req(RREQ_VFO_STEP, -3);
+	CHECK(sm.view.ch.rx_hz == hz + 37500);
 	req(RREQ_VFO_STEP_SIZE, 5000);
 	CHECK(!sm.view.vfo_step_auto && sm.view.vfo_step_hz == 5000);
 	req(RREQ_BANDWIDTH, RADIO_BW_12K5);
@@ -1228,6 +1233,11 @@ static void test_channel_step(void)
 	CHECK(sm.view.channel_number == 5);
 	req(RREQ_CH_STEP, -2);
 	CHECK(sm.view.channel_number == 2);
+	int tunes = hw.rx_calls;
+	req(RREQ_CH_STEP, 91);			// 91 steps over 4 channels, tuned once (one tune a step hung the radio)
+	CHECK(sm.view.channel_number == 1 && hw.rx_calls == tunes + 1);
+	req(RREQ_CH_STEP, -91);
+	CHECK(sm.view.channel_number == 2 && hw.rx_calls == tunes + 2);
 	req(RREQ_ZONE_POS, 3);
 	CHECK(sm.view.channel_number == 4);
 	req(RREQ_ZONE_POS, 2);			// empty: no change

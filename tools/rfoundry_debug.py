@@ -2197,7 +2197,7 @@ def cmd_radio(link, a):
         if len(args) <= i:
             raise DebugLinkError(f"radio {op}: missing argument")
         return f(args[i])
-    if op == "channel":
+    if op == "channel":               # channel +N|-N: N channels on in the zone (pos N goes to a position)
         link.channel_step(num(0))
     elif op == "pos":
         link.zone_pos(num(0))
