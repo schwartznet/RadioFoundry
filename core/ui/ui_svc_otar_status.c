@@ -148,7 +148,7 @@ static __attribute__((noinline)) void gs_on_query(const radio_view_t *v, const u
 						   const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (radio_silent() || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (radio_silent() || !nc_ok(src, &nc) ||
 	    eng.out_len != 0 || eng.tek_due || eng.ros_due)
 		return;
 	int slot = gs_slot(src, now);

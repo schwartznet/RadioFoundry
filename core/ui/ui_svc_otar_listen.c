@@ -141,7 +141,7 @@ static __attribute__((noinline)) void on_listen(const radio_view_t *v, const uin
 						const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (!nc_ok(src, &nc) ||
 	    (n->rank != 0 && nc.rank >= n->rank))
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))

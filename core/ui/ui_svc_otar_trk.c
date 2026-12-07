@@ -372,7 +372,7 @@ static __attribute__((noinline)) void on_fence(const radio_view_t *v, const uint
 					       const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (n->rank != 0 || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (n->rank != 0 || !nc_ok(src, &nc))
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;
@@ -406,7 +406,7 @@ static __attribute__((noinline)) void on_track(const radio_view_t *v, const uint
 					       const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (n->rank != 0 || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (n->rank != 0 || !nc_ok(src, &nc))
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;

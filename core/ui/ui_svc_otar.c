@@ -364,6 +364,7 @@ static void eng_scrub(void);
 static void left_notice(const radio_view_t *v);
 static bool pair_fresh(uint32_t id);
 static bool pair_get(uint32_t own, uint32_t id, uint16_t net_id);
+static bool nc_ok(uint32_t id, otar_member_t *nc);
 
 void ui_svc_net_leave(const radio_view_t *v)
 {
@@ -1681,7 +1682,7 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 	// authority never gives way, and of two backup net controls' runs with the authority off the air the
 	// better-ranked one's goes on: the other gives way when that run's REKEY reaches it
 	bool auth = src == authority();
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.tek_due || eng.tek_job ||
+	if (!nc_ok(src, &nc) || eng.tek_due || eng.tek_job ||
 	    eng.ros_due || eng.out_len != 0 ||
 	    (rk != NULL && ((!auth && nc.rank >= n->rank) || !rk->armed || rk->cancel || rk->now)))
 		return;
@@ -1848,7 +1849,7 @@ __attribute__((noinline)) static void on_withdraw(const radio_view_t *v, const u
 {
 	otar_member_t nc;
 	// From the authority alone (net control 1 until a take over): only it cancels (ui_svc_net_cancel_change)
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || src != authority() ||
+	if (!nc_ok(src, &nc) || src != authority() ||
 	    eng.tek_due || eng.tek_job || eng.ros_due || eng.out_len != 0 || eng.wda.on)
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
@@ -1979,7 +1980,7 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 						const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.tek_due || eng.tek_job ||
+	if (!nc_ok(src, &nc) || eng.tek_due || eng.tek_job ||
 	    eng.ros_due || eng.out_len != 0 || net.want_put || net.job_running)
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
@@ -2089,7 +2090,7 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.out_len != 0)
+	if (!nc_ok(src, &nc) || eng.out_len != 0)
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;
@@ -2167,7 +2168,7 @@ static __attribute__((noinline)) void on_policy(const radio_view_t *v, const uin
 						const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.out_len != 0)
+	if (!nc_ok(src, &nc) || eng.out_len != 0)
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;
@@ -2235,7 +2236,7 @@ static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now, bool whole)
 {
 	otar_member_t nc;
-	if (eng.zz_wipe || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (eng.zz_wipe || !nc_ok(src, &nc))
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;
@@ -2298,7 +2299,7 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (eng.zz_wipe || eng.sil_due || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (eng.zz_wipe || eng.sil_due || !nc_ok(src, &nc))
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;
@@ -2413,7 +2414,7 @@ static __attribute__((noinline)) void on_inventory(const radio_view_t *v, const 
 						   const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) || eng.out_len != 0 ||
+	if (!nc_ok(src, &nc) || eng.out_len != 0 ||
 	    eng.tek_due || eng.ros_due)
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
@@ -2437,7 +2438,7 @@ static __attribute__((noinline)) void on_time(const radio_view_t *v, const uint8
 					      const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!v->otar.on || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (!v->otar.on || !nc_ok(src, &nc) ||
 	    eng.tek_due || eng.tek_job || eng.ros_due)
 		return;
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
@@ -2642,7 +2643,7 @@ static __attribute__((noinline)) void on_locate(const radio_view_t *v, const uin
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (radio_silent() || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
+	if (radio_silent() || !nc_ok(src, &nc) ||
 	    eng.out_len != 0 || eng.tek_due || eng.ros_due)
 		return;
 	int slot = loc_slot(src, now);
@@ -2752,7 +2753,7 @@ __attribute__((noinline)) static void on_changeover(const radio_view_t *v, const
 			  const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!v->otar.on || !v->otar.has_next || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
+	if (!v->otar.on || !v->otar.has_next || !nc_ok(src, &nc))
 		return;
 	uint8_t tek[OTAR_KEY_LEN], k[OTAR_KEY_LEN];
 	if (codeplug_traffic_key(v->otar.system, DMR_AES_ALG_AES256, v->otar.next_kid, tek, sizeof tek) != (int)sizeof tek)
@@ -2806,6 +2807,12 @@ static __attribute__((noinline)) bool sh_step(const radio_view_t *v, const otar_
 static bool pair_fresh(uint32_t id)
 {
 	return eng.pair_ok && eng.pair_id == id && eng.pair_serial == codeplug_kv_serial();
+}
+
+// Radio id is a net control on the roster, not revoked: one whose messages this radio takes. Its entry in *nc
+static __attribute__((noinline)) bool nc_ok(uint32_t id, otar_member_t *nc)
+{
+	return otar_roster_find(id, nc) && nc->rank != 0 && !(nc->flags & OTAR_M_REVOKED);
 }
 
 // The pair keys with radio id in eng.ukek and eng.kmac, worked out unless they are already (pair_fresh): eng.pair_ok
