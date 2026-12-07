@@ -3391,7 +3391,8 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 			else sb_chr(&b, '?');
 			// The Mode row names the kind (KW-SCR / DMR BP); here say which Basic Privacy scheme
 			if (ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY)
-				sb_str(&b, ch->priv_alg == DMR_PRIVACY_ANYTONE_BP ? " Anytone" : " Moto");
+				sb_str(&b, ch->priv_alg == DMR_PRIVACY_ANYTONE_BP ? " Anytone" :
+					   ch->priv_alg == DMR_PRIVACY_HYTERA_BP ? " Hytera" : " Moto");
 		} else sb_str(&b, TR(VALUE_NONE, "None"));
 		break;
 #endif

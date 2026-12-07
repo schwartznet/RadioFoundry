@@ -282,6 +282,183 @@ static void testKenwoodScrambler(void)
 	}
 }
 
+// Hytera Basic Privacy reference, as DSD-FME's dsd_mbe.c builds it (written out again here, not shared with the code
+// under test): the key as K1..K4 64-bit words (a 40-bit key shifted up 24), its bits MSB first into T_Key, repeated
+// into pN[882]; frame f XORs pN[f*49 ..]. len is DSD-FME's: 39, 127 or 255 (bits - 1)
+static void refHyteraKeystream(const uint64_t k[4], int frameIndex, uint8_t ks[49])
+{
+	int tKey[256] = { 0 };
+	int pN[882] = { 0 };
+	uint64_t k1 = k[0];
+	int len = (k[1] == 0) ? 39 : (k[3] != 0) ? 255 : 127;
+	int pos = 0;
+
+	if (k[1] == 0)
+	{
+		k1 <<= 24;
+	}
+	for (int i = 0; i < 64; i++)
+	{
+		tKey[i] = (int)(((k1 << i) & 0x8000000000000000ULL) >> 63);
+		tKey[i + 64] = (int)(((k[1] << i) & 0x8000000000000000ULL) >> 63);
+		tKey[i + 128] = (int)(((k[2] << i) & 0x8000000000000000ULL) >> 63);
+		tKey[i + 192] = (int)(((k[3] << i) & 0x8000000000000000ULL) >> 63);
+	}
+	for (int i = 0; i < 882; i++)
+	{
+		pN[i] = tKey[pos];
+		if (++pos > len)
+		{
+			pos = 0;
+		}
+	}
+	for (int i = 0; i < 49; i++)
+	{
+		ks[i] = (uint8_t)pN[frameIndex * 49 + i];
+	}
+}
+
+// The key's octets from DSD-FME's -H words: 5 octets of K1's low 40 bits, or 16 / 32 octets of K1.. big endian
+static void hyteraWide(const uint64_t k[4], unsigned len, dmrPrivacyKey_t *out)
+{
+	memset(out, 0, sizeof *out);
+	out->type = DMR_PRIVACY_HYTERA_BP;
+	out->wide_len = (uint8_t)len;
+	for (unsigned i = 0; i < len; i++)
+	{
+		if (len == 5)
+		{
+			out->wide[i] = (uint8_t)(k[0] >> (32 - 8 * i));
+		}
+		else
+		{
+			out->wide[i] = (uint8_t)(k[i / 8] >> (56 - 8 * (i % 8)));
+		}
+	}
+}
+
+static void testHyteraBP(void)
+{
+	static const struct
+	{
+		uint64_t k[4];
+		unsigned len;
+	} keys[] = {
+		{ { 0x1234567890ULL, 0, 0, 0 }, 5 },
+		{ { 0xFFFFFFFFFFULL, 0, 0, 0 }, 5 },
+		{ { 0x0123456789ABCDEFULL, 0xFEDCBA9876543210ULL, 0, 0 }, 16 },
+		{ { 0x0123456789ABCDEFULL, 0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL, 0x0F1E2D3C4B5A6978ULL }, 32 },
+	};
+
+	// Key checks: wide only, lengths 5/16/32, never all zero; the 16-bit API refuses it
+	dmrPrivacyKey_t kk;
+	hyteraWide(keys[0].k, 5, &kk);
+	CHECK(dmrPrivacyKeyIsWide(DMR_PRIVACY_HYTERA_BP) && !dmrPrivacyKeyIsWide(DMR_PRIVACY_KENWOOD_SCR) &&
+		  !dmrPrivacyKeyIsWide(DMR_PRIVACY_OFF), "Hytera BP's key is wide, the others' aren't");
+	CHECK(dmrPrivacyKeyOk(&kk), "Hytera BP 40-bit key accepted");
+	CHECK(!dmrPrivacyKeyIsValid(DMR_PRIVACY_HYTERA_BP, 1) && !dmrPrivacyKeyIsValid(DMR_PRIVACY_HYTERA_BP, 0),
+		  "Hytera BP takes no 16-bit key");
+	CHECK(dmrPrivacyWideLenOk(DMR_PRIVACY_HYTERA_BP, 5) && dmrPrivacyWideLenOk(DMR_PRIVACY_HYTERA_BP, 16) &&
+		  dmrPrivacyWideLenOk(DMR_PRIVACY_HYTERA_BP, 32) && !dmrPrivacyWideLenOk(DMR_PRIVACY_HYTERA_BP, 2) &&
+		  !dmrPrivacyWideLenOk(DMR_PRIVACY_HYTERA_BP, 8) && !dmrPrivacyWideLenOk(DMR_PRIVACY_MOTOROLA_BP, 5),
+		  "Hytera BP key lengths");
+	kk.wide_len = 6;
+	CHECK(!dmrPrivacyKeyOk(&kk), "a 6-octet Hytera key refused");
+	memset(kk.wide, 0, sizeof kk.wide);
+	kk.wide_len = 5;
+	CHECK(!dmrPrivacyKeyOk(&kk), "an all-zero Hytera key refused");
+	CHECK(dmrPrivacyFID(DMR_PRIVACY_HYTERA_BP, 0) == DMR_PRIVACY_HYTERA_FID &&
+		  dmrPrivacyFID(DMR_PRIVACY_KENWOOD_SCR, 0) == DMR_PRIVACY_FID, "Hytera's FID, the others keep Motorola's");
+	CHECK(strcmp(dmrPrivacyTypeName(DMR_PRIVACY_HYTERA_BP), "Hytera BP") == 0, "Hytera BP name");
+
+	for (unsigned k = 0; k < sizeof(keys) / sizeof(keys[0]); k++)
+	{
+		dmrPrivacyKey_t key;
+		uint8_t plain[18][49], burst[6][27], orig[6][27];
+
+		hyteraWide(keys[k].k, keys[k].len, &key);
+		for (int f = 0; f < 18; f++)
+		{
+			randomBits(plain[f]);
+			dmrPrivacyAmbeEncode(plain[f], &burst[f / 3][(f % 3) * 9]);
+		}
+		memcpy(orig, burst, sizeof orig);
+
+		// The 16-bit entry point leaves a wide scheme alone (it has no key to use)
+		dmrPrivacyApplyBurst(DMR_PRIVACY_HYTERA_BP, 1, burst[0], 0, false);
+		CHECK(memcmp(burst[0], orig[0], 27) == 0, "Hytera BP through the 16-bit call does nothing");
+
+		for (int b = 0; b < 6; b++)
+		{
+			uint8_t got[3][49];
+
+			dmrPrivacyApplyBurstKey(&key, burst[b], b, false);
+			burstToBits(burst[b], got);
+			for (int i = 0; i < 3; i++)
+			{
+				int f = b * 3 + i;
+				uint8_t expect[49], ks[49];
+
+				memcpy(expect, plain[f], 49);
+				refHyteraKeystream(keys[k].k, f, ks);
+				for (int j = 0; j < 49; j++)
+				{
+					expect[j] ^= ks[j];
+				}
+				CHECK(memcmp(got[i], expect, 49) == 0, "Hytera BP %u-octet key %u frame %d matches DSD-FME's keystream",
+					  keys[k].len, k, f);
+			}
+		}
+
+		// Back through the RX path, burst E first on its own (positions are absolute within the superframe)
+		uint8_t back[3][49];
+		dmrPrivacyApplyBurstKey(&key, burst[4], 4, true);
+		burstToBits(burst[4], back);
+		for (int i = 0; i < 3; i++)
+		{
+			CHECK(memcmp(back[i], plain[12 + i], 49) == 0, "Hytera BP key %u burst E recovers on its own", k);
+		}
+		for (int b = 0; b < 6; b++)
+		{
+			if (b != 4)
+			{
+				dmrPrivacyCallHook(burst[b], (uint8_t)b, false, &key);	// RX through the call stack's hook
+			}
+		}
+		CHECK(memcmp(burst, orig, sizeof orig) == 0, "Hytera BP key %u decrypts back", k);
+	}
+
+	// The AMBE+2 silence frame goes clear, as DSD-FME leaves it
+	{
+		static const uint8_t silence[7] = { 0xF8, 0x01, 0xA9, 0x9F, 0x8C, 0xE0, 0x80 };
+		dmrPrivacyKey_t key;
+		uint8_t bits[49], frames[27], got[3][49];
+
+		hyteraWide(keys[0].k, 5, &key);
+		for (int i = 0; i < 49; i++)
+		{
+			bits[i] = (silence[i >> 3] >> (7 - (i & 7))) & 1;
+		}
+		for (int f = 0; f < 3; f++)
+		{
+			dmrPrivacyAmbeEncode(bits, &frames[f * 9]);
+		}
+		dmrPrivacyApplyBurstKey(&key, frames, 2, false);
+		burstToBits(frames, got);
+		CHECK(memcmp(got[0], bits, 49) == 0 && memcmp(got[2], bits, 49) == 0, "Hytera BP leaves silence clear");
+	}
+
+	// No data form here: data is blocked, never sent clear
+	{
+		dmrPrivacyKey_t key;
+		dmrDataPrivacy_t cfg;
+
+		hyteraWide(keys[0].k, 5, &key);
+		dmrPrivacyDataConfig(&key, &cfg);
+		CHECK(cfg.mode == DMR_DATA_PRIVACY_BLOCK && cfg.crypt == NULL, "Hytera BP blocks packet data");
+	}
+}
+
 static void testSignaling(void)
 {
 	uint8_t lc[12] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x98, 0x88, 0xFF, 0, 0, 0 };
@@ -364,6 +541,7 @@ int main(void)
 	testMotorolaBP();
 	testAnytoneBP();
 	testKenwoodScrambler();
+	testHyteraBP();
 	testSignaling();
 	testData();
 

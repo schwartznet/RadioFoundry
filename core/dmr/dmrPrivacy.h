@@ -28,16 +28,19 @@ typedef enum
 	DMR_PRIVACY_MOTOROLA_BP,  // Motorola Basic Privacy, key 1-255
 	DMR_PRIVACY_ANYTONE_BP,   // Anytone 16-bit Basic Privacy, key 0x0000-0xFFFF
 	DMR_PRIVACY_KENWOOD_SCR,  // Kenwood 15-bit Digital Bit Scrambler, key 1-32767 (the NXDN TS 1-D scrambler on DMR)
+	DMR_PRIVACY_HYTERA_BP,    // Hytera Basic Privacy, a 40, 128 or 256-bit key (dmrPrivacyKey_t.wide): per channel only
 	DMR_PRIVACY_NUM_TYPES
 } dmrPrivacyType_t;
 
 #define DMR_PRIVACY_FID                 0x10 // FID sent in the voice LC of a private call (Motorola)
+#define DMR_PRIVACY_HYTERA_FID          0x68 // Hytera's FID, sent in the voice LC of a Hytera Basic Privacy call
 #define DMR_PRIVACY_SERVICE_OPTION      0x40 // Privacy bit of the Service Options (ETSI TS 102 361-2 7.2.1)
 
 #define DMR_PRIVACY_AMBE_FRAME_BITS     49
 #define DMR_PRIVACY_AMBE_FRAME_BYTES    9    // 72 FEC coded bits
 #define DMR_PRIVACY_AMBE_BURST_FRAMES   3
 
+// A 16-bit scheme's key in range. False for a scheme whose key is wider (dmrPrivacyKeyOk takes those)
 bool dmrPrivacyKeyIsValid(dmrPrivacyType_t type, uint16_t key);
 uint16_t dmrPrivacyKeyMax(dmrPrivacyType_t type);
 const char *dmrPrivacyTypeName(dmrPrivacyType_t type);
@@ -56,12 +59,26 @@ void dmrPrivacyApplyBurst(dmrPrivacyType_t type, uint16_t key, uint8_t *ambe, ui
 void dmrPrivacyAmbeEncode(const uint8_t *bits, uint8_t *frame);
 void dmrPrivacyAmbeExtract(const uint8_t *frame, uint8_t *bits); // no error correction
 
-// A key as the call stack's privacy hook takes it (dmr_call_config_t.privacy_ctx)
+#define DMR_PRIVACY_WIDE_MAX            32   // the longest key a scheme takes: Hytera's 256 bits
+
+// A key as the call stack's privacy hook takes it (dmr_call_config_t.privacy_ctx). A scheme with a key wider than 16
+// bits (Hytera BP) has it in wide, first octet first, wide_len octets; key is then unused
 typedef struct
 {
 	dmrPrivacyType_t type;
 	uint16_t key;
+	uint8_t wide_len;
+	uint8_t wide[DMR_PRIVACY_WIDE_MAX];
 } dmrPrivacyKey_t;
+
+// Whether a scheme takes its key in octets (dmrPrivacyKey_t.wide) rather than a 16-bit value, and whether len octets is
+// one of its key lengths (Hytera BP: 5, 16 or 32)
+bool dmrPrivacyKeyIsWide(dmrPrivacyType_t type);
+bool dmrPrivacyWideLenOk(dmrPrivacyType_t type, unsigned len);
+// The whole key valid for its scheme: a 16-bit one in range, or a wide one of a length the scheme takes, not all zero
+bool dmrPrivacyKeyOk(const dmrPrivacyKey_t *key);
+// dmrPrivacyApplyBurst with the whole key (a wide one too)
+void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors);
 
 // The call stack's voice privacy hook (dmr_privacy_fn, core/dmr/call/dmr_call.h): ctx is a dmrPrivacyKey_t. RX bursts
 // are FEC corrected (core/dmr/ambe/ambeFec) before the keystream is removed, TX bursts are taken as encoded

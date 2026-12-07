@@ -106,8 +106,8 @@ radio_view_t ui_svc_view;	// ui_svc.h
 // key in use and writes it back to slot 1 itself, so it gets the new one too (type off turns privacy off)
 static void privacy_store(uint8_t type, uint32_t key)
 {
-	if (type >= DMR_PRIVACY_NUM_TYPES) {
-		type = DMR_PRIVACY_OFF;
+	if (type >= DMR_PRIVACY_NUM_TYPES || dmrPrivacyKeyIsWide((dmrPrivacyType_t)type)) {
+		type = DMR_PRIVACY_OFF;	// a slot holds a 16-bit value: Hytera BP is a channel's own key only
 	}
 	if (type == DMR_PRIVACY_MOTOROLA_BP && (key < 1 || key > 255)) {
 		key = key == 0 ? 1 : 255;
@@ -936,9 +936,10 @@ void ui_svc_next_aes_key(channel_t *c)
 #endif
 #if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
 // The per-channel privacy key row's steps (channel-modes.md 4): None, then every traffic key of a type 6 system, by
-// system, then scheme (Kenwood is kind 6, Motorola and Anytone are kind 7), then key ID; then None again. The keys are
+// system, then scheme (Kenwood is kind 6, Motorola, Anytone and Hytera are kind 7), then key ID; then None again. The keys are
 // provisioned in the Codeplug Editor; the radio only picks which one a channel uses
-static const uint8_t priv_algs_order[] = { DMR_PRIVACY_KENWOOD_SCR, DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP };
+static const uint8_t priv_algs_order[] = { DMR_PRIVACY_KENWOOD_SCR, DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP,
+					    DMR_PRIVACY_HYTERA_BP };
 
 static uint32_t priv_key_rank(uint8_t system, uint8_t alg, uint16_t id)
 {
@@ -966,8 +967,12 @@ void ui_svc_next_priv_key(channel_t *c)
 		uint32_t a = 0;
 		while (a < sizeof priv_algs_order && priv_algs_order[a] != hdr[1])
 			a++;
-		// A two-octet privacy key (channel-modes.md 5.4) of a type 6 system
-		if (a == sizeof priv_algs_order || len != (int)(CODEPLUG_TRAFFIC_HDR + 2) || hdr[0] == CODEPLUG_SYSTEM_NONE)
+		// A two-octet privacy key (channel-modes.md 5.4) of a type 6 system; Hytera's is 5, 16 or 32 octets
+		if (a == sizeof priv_algs_order || hdr[0] == CODEPLUG_SYSTEM_NONE)
+			continue;
+		if (dmrPrivacyKeyIsWide((dmrPrivacyType_t)hdr[1]) ?
+		    !dmrPrivacyWideLenOk((dmrPrivacyType_t)hdr[1], (unsigned)(len - (int)CODEPLUG_TRAFFIC_HDR)) :
+		    len != (int)(CODEPLUG_TRAFFIC_HDR + 2))
 			continue;
 		if (codeplug_system(hdr[0], &sys, block, 0) < 0 || sys.type != CODEPLUG_SYSTYPE_DMR_KW_SCR)
 			continue;
