@@ -80,6 +80,7 @@ void otar_svc_init(void)
 	memset(held, 0, sizeof held);
 	memset(&stats, 0, sizeof stats);
 	stats.ack_last_result = 0xFFu;
+	memset(stats.dbg, 0xFF, sizeof stats.dbg);
 	open_rx = false;
 	send_state = OTAR_SEND_IDLE;
 #if CONFIG_ZONE_SHARE
@@ -286,6 +287,12 @@ bool otar_send(uint32_t dst, bool group, const uint8_t *msg, int len)
 otar_send_state_t otar_send_state(void)
 {
 	return (otar_send_state_t)send_state;
+}
+
+void otar_note_dbg(unsigned slot, uint8_t v)
+{
+	if (slot < sizeof stats.dbg)
+		stats.dbg[slot] = v;
 }
 
 void otar_note_ack(otar_ack_note_t what, uint8_t result)

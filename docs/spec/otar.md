@@ -2382,6 +2382,12 @@ to 15 minutes later (its tries back off to that), or when someone pressed Reques
 | No ACK in 20 s | Tried again 1, 2, 4 and 8 minutes later: 5 tries in about 17 minutes, then "no answer" |
 | Off meanwhile | Not held again until it is heard, however long it stays away: its next HELLO gets the key with no second approval |
 
+A try that sends nothing (the key read or the pair keys failed for a moment, as while the flash is busy with a save)
+is tried again 2 s on, up to 10 times in a row, before it says refused; refused at once only when the member is revoked or
+gone or this radio manages no keys. Found on the bench 2026-12-06: twice in four approves nothing went and the page
+said "Approved, key refused" though the member was fine (it kept "Held" until its next HELLO); `otar.dbg` showed
+act_send had sent nothing (0x40). `test_xp_approve_held_key` covers it.
+
 The member's screen shows "Approved, sending key", then "Approved, key sent", "Approved, key refused" or "Approved, no
 answer: key when it asks" (`ui_svc_net_approve_state`). The state and the "not held until heard" mark are kept in RAM:
 after a net control restart a member approved and not heard since counts its silence again as any other.
@@ -2462,6 +2468,11 @@ The debug link's `dmr_data_stats` section shows it, since a member's screen does
 | `otar.xp_held` / `otar.xp_held_mask` | a net control: members held for approval as saved, and the mask by rank (bit r: the member with the r-th lowest ID among those with a limit) |
 
 `debuglinkDmrDataTest` checks each.
+
+`otar.dbg` (four numbers, `otar_api.h` `OTAR_DBG_*`, 255 none yet) traces Approve keys: the ACK result it took (64: act_send
+sent nothing), a member's last REKEY answer, a net control's last unwanted ACK (128 when from the member being approved,
+plus the approve's state then), and act_send's last step (65 member, 66 pair keys, 0x5x the key read, 67 built, 68 no
+message number, 69 build, 70 outbox).
 
 **Cost** (an `hrc7000` board's Off Grid build: `csky-elf-size`, `nm -S`, `make stack-check`):
 

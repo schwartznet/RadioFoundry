@@ -183,6 +183,7 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 		"otar.ack_counted=%u\notar.ack_last_result=%u\n", os.ack[OTAR_AN_IN], os.ack[OTAR_AN_UNWANTED],
 		os.ack[OTAR_AN_NO_PAIR], os.ack[OTAR_AN_BAD_MAC], os.ack[OTAR_AN_NO_MATCH], os.ack[OTAR_AN_COUNTED],
 		os.ack_last_result);
+	dl_text(t, "otar.dbg=%u,%u,%u,%u\n", os.dbg[0], os.dbg[1], os.dbg[2], os.dbg[3]);	// otar_api.h OTAR_DBG_*
 #endif
 #if CONFIG_KEY_FILL
 	// The receiver's noise for key fill's randomness (key-fill.md 6.1): grabs, passed, failed by reason, stirred in
