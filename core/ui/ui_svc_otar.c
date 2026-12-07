@@ -1837,6 +1837,7 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 			time_ask_start(now);
 	}
 	eng.ack.result = res;
+	otar_note_dbg(OTAR_DBG_RK, res);	// traced (otar_api.h)
 	eng.ack.msgnum = next_msgnum(now);
 	otar_addr_t back = { v->dmr.own_id, src };
 	out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, &eng.ack));
@@ -3365,8 +3366,10 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 	if (msg[2] == OTAR_HELLO && (uint32_t)(now - eng.hello_at) >= HELLO_GAP_MS)
 		want = true;
 	if (!want) {
-		if (ack)
+		if (ack) {
 			otar_note_ack(OTAR_AN_UNWANTED, 0);
+			otar_note_dbg(OTAR_DBG_UNW, (uint8_t)((src == xp_apv_id() ? 0x80u : 0u) | xp_apv_st()));
+		}
 		return;
 	}
 	// A revoked radio's HELLO is dropped (7.12), unanswered: no REKEY of a run, no catch-up, no "up to date". And it

@@ -469,6 +469,8 @@ static void xp_release(uint32_t id, uint32_t now)
 // or never if nobody pressed Request rekey on it (found on air). One that never answers still gets it by its HELLO
 
 static bool xp_apv_waiting(void) { return xp.apv_wait; }
+static uint32_t xp_apv_id(void) { return xp.apv_id; }
+static uint8_t xp_apv_st(void) { return xp.apv_state; }
 
 // The engine's tick, with the air free (quiet) and the message numbers ready: a try due, or its ACK's wait over
 static bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool can_send)
@@ -490,6 +492,8 @@ static bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now
 	uint32_t num = act_send(v, n, xp.apv_id, false, now);
 	if (num == 0) {
 		xp.apv_state = UI_APV_REFUSED;	// no key here, or the member revoked or gone
+		otar_note_dbg(OTAR_DBG_APV, 0x40u);
+		otar_note_dbg(OTAR_DBG_APV_N, (uint8_t)(xp.apv_tries + 1u));
 		return true;
 	}
 	xp.apv_num = num;
@@ -509,6 +513,7 @@ static bool xp_apv_ack(const otar_msg_t *m, uint32_t src, uint32_t now)
 		return false;
 	xp.apv_wait = false;
 	xp.apv_state = m->result == OTAR_ACK_STORED || m->result == OTAR_ACK_HELD ? UI_APV_SENT : UI_APV_REFUSED;
+	otar_note_dbg(OTAR_DBG_APV, m->result);
 	for (uint8_t i = 0; eng.rk != NULL && i < eng.rk->n; i++)
 		if (eng.rk->m[i].id == src && eng.rk->m[i].state == UI_RK_WAIT)
 			eng.rk->m[i].due = now;
@@ -624,6 +629,8 @@ static inline void xp_heard(const radio_view_t *v, uint32_t src, uint32_t num, u
 }
 static inline bool xp_held(uint32_t id) { (void)id; return false; }
 static inline bool xp_take_quiet(uint32_t src, uint32_t msgnum, uint32_t now) { return take_msgnum(src, msgnum, now); }
+static inline uint32_t xp_apv_id(void) { return 0; }
+static inline uint8_t xp_apv_st(void) { return 0; }
 static inline void xp_release(uint32_t id, uint32_t now) { (void)id; (void)now; }
 static inline bool xp_apv_waiting(void) { return false; }
 static inline bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool can_send)

@@ -26,7 +26,15 @@ typedef struct {
 	// Zones over the air (otar.md 47): segments taken, malformed, refused while the buffer was busy; ZONEs
 	// reassembled; ZONEs sent whole and not
 	uint16_t zseg_rx, zseg_bad, zseg_busy, zone_rx, zone_sent, zone_failed;
+	// Approve keys (otar.md 46) traced: what its member answered and why it ended (OTAR_DBG_*; 0xFF none yet)
+	uint8_t dbg[4];
 } otar_svc_stats_t;
+
+// OTAR_DBG_APV: a net control's Approve, the ACK result taken (| 0x40: act_send sent nothing). OTAR_DBG_RK: a member's
+// last REKEY answer sent, its result. OTAR_DBG_UNW: a net control's last unwanted ACK: 0x80 when from the member being
+// approved, | the approve's state then. OTAR_DBG_APV_N: approves ended refused
+enum { OTAR_DBG_APV, OTAR_DBG_RK, OTAR_DBG_UNW, OTAR_DBG_APV_N };
+void otar_note_dbg(unsigned slot, uint8_t v);
 
 // The UI task notes an ACK (otar_ack_note_t); result is the ACK's own, for OTAR_AN_COUNTED
 void otar_note_ack(otar_ack_note_t what, uint8_t result);

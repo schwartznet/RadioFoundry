@@ -630,6 +630,7 @@ static int sayhellos_to(uint32_t id)
 static otar_send_state_t send_state = OTAR_SEND_SENT;	// what the transport says of the last message
 otar_send_state_t otar_send_state(void) { return send_state; }
 void otar_note_ack(otar_ack_note_t what, uint8_t result) { (void)what; (void)result; }
+void otar_note_dbg(unsigned slot, uint8_t v) { (void)slot; (void)v; }
 static int out_n_now(void) { return out_n; }
 int otar_take(uint8_t out[OTAR_MSG_MAX], uint32_t *src, uint32_t *dst, bool *group)
 {
