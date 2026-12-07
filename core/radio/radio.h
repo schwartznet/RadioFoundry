@@ -489,7 +489,11 @@ typedef struct {
 // radio_req_otar's operations
 enum { RADIO_OTAR_START, RADIO_OTAR_STOP, RADIO_OTAR_NEXT, RADIO_OTAR_CLEAR_NEXT, RADIO_OTAR_NOW, RADIO_OTAR_CLOCK,
        RADIO_OTAR_NEXT_AT, RADIO_OTAR_TIME, RADIO_OTAR_NEXT_KS, RADIO_OTAR_DROP_NEXT, RADIO_OTAR_DROP_PREV,
-       RADIO_OTAR_RESET, RADIO_OTAR_FORGET, RADIO_OTAR_GPS_TIME };
+       RADIO_OTAR_RESET, RADIO_OTAR_FORGET, RADIO_OTAR_GPS_TIME, RADIO_OTAR_NET_SLOT };
+// NET_SLOT: a net's data on a repeater's other slot (otar.md 60), value RADIO_NET_SLOT_*: listen (in a net), send (the
+// net's policy). Any time, never held over an over
+#define RADIO_NET_SLOT_LISTEN	0x01u
+#define RADIO_NET_SLOT_SEND	0x02u
 // GPS_TIME: a net control's UTC (unix seconds) marked from its GPS (otar.md 47): taken over any clock but this radio's
 // own GPS, with no limit to the move, and kept in the board's clock
 // FORGET: out of the net (Leave, removed; otar.md 39): key updates off, and every key the keysets name and every key

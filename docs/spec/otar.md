@@ -3376,3 +3376,27 @@ the silent member's six tries.
 **Review fix (2026-12-06).** A Get status asked by hand during a run was answered, then replaced on its member's
 screen a tick later by the run's next question. The run now waits a minute (`FL_HAND_MS`) after a question asked by
 hand, answered or not, before asking again. `otarEngineTest test_fleet` checks the answer is still shown.
+
+## 60. Net data on the repeater's other slot (as built, 2026-12-07)
+
+On a repeater both timeslots come in on one frequency, 30 ms bursts in turn. A net whose radios talk on TS1 can carry
+its own traffic (rekeys, roster, policy, status, positions) on TS2, and the other way round, so a rekey run never
+holds up a voice call and a member hears net traffic while it listens to a call. The owner's rules (2026-12-06,
+2026-12-07): a net policy the senior net control turns on or off, because some groups carry their own traffic on the
+second slot; off by default; voice stays on the channel's slot; no new setting for the user; simplex unchanged.
+
+| Part | What |
+|---|---|
+| Policy | Net > Policy > **Net data**: "Voice slot" (the default, as before) or "Other slot". POLICY's flags octet bit 4 (`OTAR_POL_DSLOT`), kept in the policy record's flags (58.5). A build before it drops the bit (bits 4-7 not read) |
+| Turned on only when all can | Each member's HELLO says its build can (`OTAR_HELLO_DSLOT`, 0x40); the net control keeps that in the member's roster flags (`OTAR_M_DSLOT`, bit 7, its own, never sent). Other slot is refused with "2 members need a newer build" while a member on the roster (not revoked, not this radio) hasn't said so. A backup net control taking over checks the same before it sends a policy with the bit |
+| Where it applies | A radio in a net (not removed) on a DMR repeater channel (duplex, not DMO). Simplex, a channel off the net, a radio in no net, zone share and IP over DMR outside the net: as before |
+| Sending | With the policy on, every OTAR packet this radio starts (UDP port 4103 in the clear: runs, pushes, HELLOs, answers) goes out on the other slot. Key fill (port 4101: a radio joining isn't in the net yet), zone share, IP over DMR, texts and anything else stay on the voice slot. A link-layer answer (a confirmed packet's ACK or selective ACK) goes on the slot of the packet it answers. With the policy off, as before |
+| Listening | A radio in the net (not removed) on a repeater channel takes data from both slots, the policy on or off, so a member that missed a change still hears the next message: the modem's slot lock is lifted (not a configuration change: a call in progress isn't touched); the other slot's voice and CSBKs are dropped as before; its data header is taken only when it is to this radio or to the channel's talkgroup (or a group it listens to), so another group's traffic on that slot is left alone. One packet is put together at a time: a burst from the other slot than the packet under way is left for its sender's retry |
+| Clear channel | The check before a send (listen before talk) looks at the slot it sends on: the other slot's own activity is kept apart, and a call on the voice slot doesn't hold back data on the other |
+| A member that missed the change | It listens on both slots in any case, so whatever slot the net control sends on reaches it; the policy follows every HELLO answer (58.4). A member on an older build never gets "Other slot": the net control refuses it first |
+| How the radio is told | The Net service tells the radio task (`RADIO_OTAR_NET_SLOT`: listen, send) on a change and every 10 s. Not on a trunked system (its engine gives the slots), not as an SFR user, not in simplex |
+| Transmitting itself | The DM-32 can't hear between its own bursts: what comes while it talks is caught by the sender's retries or the next check-in, as now |
+| Protocol | HELLO flag 0x40 and POLICY flag 0x10, both ignored by older builds. Version stays 4 |
+| Seen | Debug link `call.net_slot` (the other slot while listening there, else 0), `call.rx_ts_data` (data bursts taken from it), `data.rx_net_slot`, `data.rx_net_slot_dropped` (not to us, a CSBK, or the other slot's packet under way), `data.tx_net_slot` (lists sent there) |
+| Tests | `otarEngineTest` (the HELLO flag noted and cleared, the count of members missing, the policy bit sent and taken, the radio told listen and send), `uiFlowTest` (the Policy row: default, refused, on, back, a member's view), `dmrCallTest test_net_slot` (the modem unlocked without a reconfigure, the other slot's data passed with its slot, its voice no call, its activity apart, a list on the slot it names, simplex nothing), `dmrDataServiceTest testNetSlot` (to us taken and ACKed on that slot, to another radio and a CSBK left, one packet at a time, OTAR's port sent there and key fill's not, a channel without it). Each new rule fails its test when taken out (13 changes tried) |
+| Not done yet | Checked on air through a repeater that passes both slots (SNT TAC A: the bench note says it drops voice from the bench, so a nearer repeater may be needed) |

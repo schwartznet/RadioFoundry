@@ -166,6 +166,10 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "dslotmiss") == 0 && arg != NULL) {	// dslotmiss:<n>: members whose build can't take net data on TS2
+		pol_sim.dslot_miss = (uint16_t)atoi(arg);
+		return true;
+	}
 	if (strcmp(t, "netpolicy") == 0 && arg != NULL) {	// netpolicy:<flags>: the net's rules (OTAR_POL_*)
 		pol_sim.flags = (uint8_t)(atoi(arg) & OTAR_POL_FLAGS);
 		changed();

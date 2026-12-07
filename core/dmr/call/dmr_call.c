@@ -208,6 +208,10 @@ static struct {
 	dmr_rx_tap_fn rx_tap;
 	void *rx_tap_ctx;
 	rx_seen_t lc_seen;	// listen.accept_bad_crc: LCs that failed their check lately
+	// A net's data on a repeater's other slot (dmr_call_set_net_slot, otar.md 60), and that slot's last activity
+	bool net_slot;
+	bool other_seen;
+	uint32_t other_ms;
 } s;
 #if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
 // SFR user, dual-path RX: voice bursts taken but not played yet, oldest first (play order; s.vq_n of them). A burst waits
@@ -466,6 +470,8 @@ void dmr_call_set_tx_listen(bool on)
 {
 	tx_listen_on = on;
 }
+
+static uint8_t net_other(void);	// a net's other slot (otar.md 60)
 
 static bool transmitting(void)
 {
@@ -1232,6 +1238,20 @@ static void rx_burst(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 	}
 	bool other_slot = !sfr_user() && !s.cfg.listen.both_ts && slot_known && b->ts != s.cfg.ts;
 
+	// A net's data on the other slot (60): its activity kept apart, its data bursts to the data receiver; nothing
+	// else of it is looked at (its voice is dropped as before, the call on our slot never touched)
+	if (other_slot && b->ts == (int8_t)net_other()) {
+		if (b->kind != DMR_BURST_IDLE) {
+			s.other_ms = now;
+			s.other_seen = true;
+		}
+		if (b->kind >= DMR_BURST_CSBK && b->kind <= DMR_BURST_USBD && b->kind != DMR_BURST_IDLE && s.data_rx) {
+			stats.rx_ts_data++;
+			s.data_rx(b, now, s.data_rx_ctx);
+			return;
+		}
+	}
+
 	if (!sfr_both() &&
 	    (other_slot || (s.rx != RXC_NONE && b->ts != 0 && s.call_ts != 0 && b->ts != s.call_ts))) {
 		stats.rx_ts_dropped++;
@@ -1828,7 +1848,10 @@ static void tx_start_data(uint32_t now)
 		// slot timing of a reception only briefly (the HR_C6000 engine: 390 ms), so not DMR_CALL_ALIGN_MS here: an
 		// aligned start after that waits for a slot that never comes and is refused (found by dmrDataChainTest)
 		timing = dmo_timing(now, DMR_CALL_DATA_ALIGN_MS);
-	if (!s.modem->tx_begin(timing, (int8_t)s.cfg.ts, DMR_ACCESS_IMPOLITE)) {
+	// The list's own slot through a repeater (a net's data on the other slot, 60), else ours. The wake-up before it
+	// keeps ours: own timing, any slot wakes the repeater
+	int8_t ts = s.cfg.rmo && (s.data.ts == 1 || s.data.ts == 2) ? (int8_t)s.data.ts : (int8_t)s.cfg.ts;
+	if (!s.modem->tx_begin(timing, ts, DMR_ACCESS_IMPOLITE)) {
 		tx_deny(DMR_TX_ERR_REJECTED);
 		return;
 	}
@@ -2173,11 +2196,17 @@ void dmr_call_set_voice(const dmr_voice_sink_t *sink, const dmr_voice_source_t *
 	s.source = source;
 }
 
-// Through a repeater the modem keeps to our slot, unless the monitor hears both or a trunked control channel is
-// received on both
+// The other slot a net's data also comes on (otar.md 60): through a repeater, not as an SFR user, else 0
+static uint8_t net_other(void)
+{
+	return s.net_slot && s.cfg.rmo && !sfr_user() && (s.cfg.ts == 1 || s.cfg.ts == 2) ? (uint8_t)(3u - s.cfg.ts) : 0u;
+}
+
+// Through a repeater the modem keeps to our slot, unless the monitor hears both, a trunked control channel is
+// received on both, or a net's data comes on the other (60)
 static int8_t lock_slot(void)
 {
-	return s.cfg.rmo && !s.cfg.listen.both_ts && !s.cfg.both_slots ? (int8_t)s.cfg.ts : 0;
+	return s.cfg.rmo && !s.cfg.listen.both_ts && !s.cfg.both_slots && net_other() == 0 ? (int8_t)s.cfg.ts : 0;
 }
 
 static void modem_config(dmr_config_t *mc)
@@ -2465,6 +2494,32 @@ bool dmr_call_channel_clear(uint32_t now_ms)
 		return elapsed(now_ms, s.last_activity_ms, s.activity_seen, DMR_CALL_LBT_DMO_MS);
 	return elapsed(now_ms, s.last_activity_ms, s.activity_seen, DMR_CALL_LBT_RMO_MS) &&
 	       elapsed(now_ms, s.last_call_end_ms, s.call_end_seen, DMR_CALL_RMO_HANG_MS);
+}
+
+bool dmr_call_slot_clear(uint8_t ts, uint32_t now_ms)
+{
+	if (ts == 0 || !s.cfg.rmo || ts == s.cfg.ts)
+		return dmr_call_channel_clear(now_ms);
+	// The other slot: nothing of ours on air, and none of its own activity lately. A call on our slot doesn't hold
+	// it: the repeater carries both
+	if (transmitting())
+		return false;
+	return elapsed(now_ms, s.other_ms, s.other_seen, DMR_CALL_LBT_RMO_MS);
+}
+
+void dmr_call_set_net_slot(bool on)
+{
+	if (s.net_slot == on)
+		return;
+	s.net_slot = on;
+	s.other_seen = false;
+	if (s.modem && s.configured)
+		s.modem->rx_lock_slot(lock_slot());
+}
+
+uint8_t dmr_call_net_slot(void)
+{
+	return net_other();
 }
 
 bool dmr_call_last_activity(uint32_t *ms)

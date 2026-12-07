@@ -1878,6 +1878,103 @@ static void test_slot_change_keeps_modem(void)
 	CHECK(sim.configures == n + 1 && sim.cfg.cc == (int8_t)c.cc);
 }
 
+// A net's data on a repeater's other slot (otar.md 60): the modem passes both slots, the other slot's data goes to the
+// data receiver with its slot, its voice starts no call, its activity is its own, a list goes on the slot it names
+static int ns_rx_n;
+static int8_t ns_rx_ts;
+
+static void ns_data_rx(const dmr_burst_t *b, uint32_t now_ms, void *ctx)
+{
+	(void)now_ms;
+	(void)ctx;
+	ns_rx_n++;
+	ns_rx_ts = b->ts;
+}
+
+static void ns_burst(uint8_t kind, int8_t ts)
+{
+	dmr_burst_t b;
+	memset(&b, 0, sizeof(b));
+	b.kind = kind;
+	b.cc = 1;
+	b.ts = ts;
+	b.sync = DMR_SYNC_BS;
+	b.crc_ok = true;
+	b.len = 12;
+	if (kind == DMR_BURST_VOICE_LC_HEADER) {
+		uint8_t lc[9];
+		mk_lc(lc, 0, TG_LIST, 9997003);
+		dmr_lc_encode_full(lc, DMR_RS_MASK_VOICE_HEADER, b.payload);
+	}
+	sim_rx(&b);
+	run_ms(20);
+}
+
+static void test_net_slot(void)
+{
+	dmr_call_config_t c = base_cfg();
+	dmr_call_stats_t st;
+	c.rmo = true;
+	c.ts = 1;
+	setup(&c);
+	dmr_call_set_data_rx(ns_data_rx, NULL);
+	ns_rx_n = 0;
+	// Off: the other slot's data dropped, as before
+	CHECK(sim.locked_ts == 1 && dmr_call_net_slot() == 0);
+	ns_burst(DMR_BURST_DATA_HEADER, 2);
+	CHECK(ns_rx_n == 0);
+	// On: the modem passes both slots, without a configuration change
+	unsigned n = sim.configures;
+	dmr_call_set_net_slot(true);
+	CHECK(sim.locked_ts == 0 && dmr_call_net_slot() == 2 && sim.configures == n);
+	CHECK(dmr_call_slot_clear(2, now));
+	dmr_call_reset_stats();
+	ns_burst(DMR_BURST_DATA_HEADER, 2);
+	ns_burst(DMR_BURST_RATE_12_DATA, 2);
+	dmr_call_get_stats(&st);
+	CHECK(ns_rx_n == 2 && ns_rx_ts == 2 && st.rx_ts_data == 2);
+	// Its activity is the other slot's: our slot stays clear, the other doesn't for a while
+	CHECK(!dmr_call_slot_clear(2, now) && dmr_call_channel_clear(now) && dmr_call_slot_clear(1, now));
+	run_ms(DMR_CALL_LBT_RMO_MS + 10);
+	CHECK(dmr_call_slot_clear(2, now));
+	// Its voice starts no call, an idle burst is no activity
+	ns_burst(DMR_BURST_VOICE_LC_HEADER, 2);
+	CHECK(V()->state == DMR_CALL_STATE_IDLE && sink_log.begins == 0 && ns_rx_n == 2);
+	run_ms(DMR_CALL_LBT_RMO_MS + 10);
+	ns_burst(DMR_BURST_IDLE, 2);
+	CHECK(dmr_call_slot_clear(2, now) && ns_rx_n == 2);
+	// Our slot's data as before
+	ns_burst(DMR_BURST_DATA_HEADER, 1);
+	CHECK(ns_rx_n == 3 && ns_rx_ts == 1);
+	// A list naming the other slot goes there, one naming none on ours
+	sim.repeater = true;
+	run_ms(180);
+	data_left = 3;
+	dmr_data_source_t d = { .next = data_next, .count = 3, .ts = 2 };
+	CHECK(dmr_call_data_tx(&d));
+	run_ms(400);
+	CHECK(sim.last_ts == 2);
+	run_ms(1000);
+	CHECK(!dmr_call_data_busy());
+	data_left = 3;
+	d.ts = 0;
+	CHECK(dmr_call_data_tx(&d));
+	run_ms(400);
+	CHECK(sim.last_ts == 1);
+	run_ms(1000);
+	// Off again: our slot alone
+	dmr_call_set_net_slot(false);
+	CHECK(sim.locked_ts == 1 && dmr_call_net_slot() == 0);
+	ns_burst(DMR_BURST_DATA_HEADER, 2);
+	CHECK(ns_rx_n == 3);
+	// Simplex: nothing of it, a list naming a slot on ours
+	c.rmo = false;
+	setup(&c);
+	dmr_call_set_net_slot(true);
+	CHECK(dmr_call_net_slot() == 0 && sim.locked_ts == 0);
+	sim.repeater = false;
+}
+
 // The modem reports bursts in batches: the call's last voice bursts can come after its terminator. They must not start
 // a second call by late entry (HIL 2026-10-10: one bench call counted as two or three)
 static void test_rx_no_call_after_terminator(void)
@@ -4000,6 +4097,7 @@ int main(void)
 	test_rx_recheck_on_configure();
 	test_rx_no_call_after_terminator();
 	test_slot_change_keeps_modem();
+	test_net_slot();
 	test_rx_group_callback();
 	test_rx_own_id_parrot();
 	test_rx_resumed_call();

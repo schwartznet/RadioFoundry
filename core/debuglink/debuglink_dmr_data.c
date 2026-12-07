@@ -215,6 +215,9 @@ counters:
 		(unsigned)s.smsAcked, (unsigned)s.smsFailed);
 	dl_text(t, "data.tms_acks_sent=%u\ndata.responses_sent=%u\ndata.csbk_answers_sent=%u\n",
 		(unsigned)s.tmsAcksSent, (unsigned)s.responsesSent, (unsigned)s.csbkAnswersSent);
+	// A net's data on the other slot (otar.md 60)
+	dl_text(t, "data.rx_net_slot=%u\ndata.rx_net_slot_dropped=%u\ndata.tx_net_slot=%u\n", (unsigned)s.rxNetSlot,
+		(unsigned)s.rxNetSlotDropped, (unsigned)s.txNetSlot);
 	dl_text(t, "data.call_alerts_received=%u\ndata.radio_checks_received=%u\n", (unsigned)s.callAlertsReceived,
 		(unsigned)s.radioChecksReceived);
 	dl_text(t, "data.call_alerts_sent=%u\ndata.call_alerts_acked=%u\ndata.radio_checks_sent=%u\n"

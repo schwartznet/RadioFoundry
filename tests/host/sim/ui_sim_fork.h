@@ -64,6 +64,7 @@ static struct {
 static struct {
 	uint8_t flags, co;
 	uint8_t lw, sv;		// lone worker and survival mode (otar.md 58.6), netopts:<lw>,<sv>
+	uint16_t dslot_miss;	// members whose build can't take the net's data on the other slot (60), dslotmiss:<n>
 	bool pin_set;
 	char pin[OTAR_PIN_LEN];
 	uint8_t wrong;
@@ -139,7 +140,10 @@ void ui_svc_net_policy_view(ui_pol_view_t *p)
 	p->sched = net_sim.sched;
 	p->lw = pol_sim.lw;
 	p->sv = pol_sim.sv;
+	p->dslot = (pol_sim.flags & OTAR_POL_DSLOT) != 0;
 }
+uint16_t ui_svc_net_dslot_missing(uint32_t own) { (void)own; return net_sim.rank != 0 ? pol_sim.dslot_miss : 0u; }
+bool ui_svc_net_dslot(void) { return net_sim.in && (pol_sim.flags & OTAR_POL_DSLOT) != 0; }
 uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv)
 {
 	(void)v;

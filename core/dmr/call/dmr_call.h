@@ -318,6 +318,7 @@ typedef struct {
 	uint32_t rx_cc_dropped;		// bursts dropped for another color code (never voice A: it has no CC on air)
 	uint32_t rx_lc_taken;		// header / terminator LCs taken with a failed check (listen.accept_bad_crc)
 	uint32_t rx_ts_dropped;		// bursts of another slot than our call's / the channel's
+	uint32_t rx_ts_data;		// of them, data bursts taken from the net's other slot (dmr_call_set_net_slot)
 	uint32_t rx_term_dropped;	// late-entry starts refused: the call a terminator just ended (its late reports)
 	uint32_t rx_private_calls;	// rx_calls that were private (FLCO 3), to us or not
 	uint32_t rx_emergency_calls;	// rx_calls with the emergency service option
@@ -368,6 +369,16 @@ bool dmr_call_last_activity(uint32_t *ms);
 typedef void (*dmr_data_rx_fn)(const dmr_burst_t *b, uint32_t now_ms, void *ctx);
 void dmr_call_set_data_rx(dmr_data_rx_fn fn, void *ctx);
 
+// A net's data on a repeater's other slot (otar.md 60): on, through a repeater, the modem passes both slots and the
+// other slot's data bursts (CSBK to USBD, b->ts the slot) go to the data receiver too; its voice is dropped as before,
+// the call on our slot is never touched. Activity on it is kept apart (dmr_call_slot_clear). Off, or simplex: as
+// before. Not a configuration change: nothing in progress ends
+void dmr_call_set_net_slot(bool on);
+// The other slot while that is on through a repeater, else 0
+uint8_t dmr_call_net_slot(void);
+// Listen before talk for a list on slot ts (dmr_data_source_t.ts; 0 the channel's): the other slot's own activity
+bool dmr_call_slot_clear(uint8_t ts, uint32_t now_ms);
+
 // A burst list to send (dmr_call_data_tx): next() gives the bursts in order (false: the list is over), done() is
 // called once from dmr_call_poll() with a dmr_tx_error_t when the last burst has left the antenna (DMR_TX_OK) or the
 // list was dropped (the repeater didn't wake, the modem refused, the time-out, a channel change)
@@ -377,6 +388,8 @@ typedef struct {
 	void *ctx;
 	uint8_t count;		// bursts in the list, for the time-out
 	const char *tag;	// what the list is for, in the TX trace ("ars", "sms", "roam"); NULL = "data"
+	uint8_t ts;		// 0 the channel's slot; 1 or 2 that slot, through a repeater only (a net's data on the
+				// other slot, otar.md 60; dmr_call_set_net_slot)
 } dmr_data_source_t;
 
 // Send a burst list now: on our slot, one burst per frame, the repeater woken first through a repeater that isn't

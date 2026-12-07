@@ -96,6 +96,7 @@ uint32_t otar_build_id(bool *dirty);
 #define OTAR_HELLO_KCV		0x04u
 #define OTAR_HELLO_CLOCK	0x08u	// the sender's clock is from GPS or a net control's TIME, not set by hand (38)
 #define OTAR_HELLO_GPS		0x10u	// ... from its own GPS: it takes no TIME, so a rekey sends it none (48.1)
+#define OTAR_HELLO_DSLOT	0x40u	// the sender's build takes the net's data on a repeater's other slot (60)
 #define OTAR_HELLO_TIME		0x20u	// the sender asks for the time: a REKEY said OTAR_RK_NO_TIME, its clock isn't GPS
 // TIME flags (7.4). An older net control's 22-octet TIME carries none (48)
 #define OTAR_TIME_GPS	0x01u	// the net control's clock is from GPS
