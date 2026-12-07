@@ -4042,6 +4042,20 @@ static void hello_up_to_date(void)
 	run(1000);
 }
 
+// Its net control's answer to the HELLO just sent: held for approval (otar.md 46)
+static void hello_held(void)
+{
+	otar_msg_t r, m;
+	uint8_t buf[OTAR_MSG_MAX];
+	CHECK(last_out(&r) && r.type == OTAR_HELLO);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.result = OTAR_ACK_APPROVAL;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(1000);
+}
+
 static void test_auto_request(void)
 {
 	setup(0);
@@ -8839,11 +8853,72 @@ static void test_xp_member(void)
 	CHECK(req_forget == f0 + 3);
 	no_clock = false;
 
+	// Held by its net control: "held: needs approval" is shown and asked again later, but isn't a contact: the erase
+	// still comes 2 h after the last one (counted as one, it would come an hour later). The key back first (the last
+	// erase turned key updates off)
+	keys_on(77, 0x10, 4);
+	xp_contact(1);
+	uint32_t mins = 0;
+	bool asked = false;
+	while (!asked && mins < 100u) {
+		out_n = 0;
+		run(60000u);
+		mins++;
+		if (last_out(&r) && r.type == OTAR_HELLO) {
+			if (mins >= 59u)
+				asked = true;	// at half the limit
+			else {
+				hello_up_to_date();	// a try left from the silence before: answered, the last contact
+				mins = 0;
+			}
+		}
+	}
+	CHECK(asked);
+	hello_held();
+	CHECK(hello_state() == UI_HELLO_HELD);
+	run_long((115u - mins) * 60000u);
+	CHECK(req_forget == f0 + 3);
+	out_n = 0;
+	run_long(10u * 60000u);
+	CHECK(req_forget == f0 + 4 && xp_expired_n());
+
 	// No limit (Off): no erase however long
 	xp_contact(0);
 	CHECK(own_entry_flags(ENGINE_ID) == 0);
 	run_long(5u * 3600000u);
-	CHECK(req_forget == f0 + 3);
+	CHECK(req_forget == f0 + 4);
+}
+
+// A member told "held" (46): shown, the key asked for no faster; once a key comes (the net control approved it), "held"
+// is over
+static void test_xp_held_member(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	memset(&live.otar_chan, 0, sizeof live.otar_chan);
+	saved = live;
+	out_n = 0;
+	run(25000 + jit(2));
+	hello_held();
+	CHECK(hello_state() == UI_HELLO_HELD);
+	// Not asked again for a minute (hello_gap: 1, then 5, then 15 minutes)
+	out_n = 0;
+	run(50000u);
+	CHECK(count_to(PEER_ID, OTAR_HELLO) == 0 && hello_state() == UI_HELLO_HELD);
+	// Approved: the net control's key comes; stored, "held" is over
+	rekey_msg(&m, 5, 78, 0x22, 0);
+	m.changeover = 0;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
+	run(3000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_STORED);
+	CHECK(hello_state() == UI_HELLO_GOT);
 }
 
 static void xp_hello(uint32_t num, uint8_t *buf)
@@ -8929,7 +9004,14 @@ static void test_xp_nc(void)
 	run_long(2u * 60000u);
 	CHECK(ui_svc_net_held(PEER_ID) && ui_svc_net_held_count() == 1);
 	CHECK((ui_svc_net_member_flags(1) & UI_NET_M_HELD) || (ui_svc_net_member_flags(0) & UI_NET_M_HELD));
-	// Held: its HELLO gets nothing
+	// Held: its HELLO gets only "held: needs approval", no key and no catch-up
+	out_n = 0;
+	xp_hello(5002, buf);
+	run(3000);
+	CHECK(sent_to(PEER_ID) == 1 && last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_APPROVAL &&
+	      r.echo == 5002 && r.keyset == 0);
+	CHECK(count_to(PEER_ID, OTAR_REKEY) == 0);
+	// The same HELLO again (a recording) gets nothing more
 	out_n = 0;
 	xp_hello(5002, buf);
 	run(3000);
@@ -9260,6 +9342,52 @@ static void test_msgnum_idle(void)
 	for (int k = 0; k < 600 && out_n == 0; k++)
 		run(100);
 	CHECK(out_n > 0 && out_num(0) > top);
+}
+
+// As on the bench 2026-12-06: the held member asks (answered "held"), then is approved while it holds the net's key
+// already (it heard every changeover): the key goes, its ACK "held already", and Approve says "sent", not "refused"
+static void test_xp_approve_held_key(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t r, m;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 1) == UI_NET_OK);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_ROSTER);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(ACK_WAIT_TEST_MS);
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+	out_n = 0;
+	xp_hello(7001, buf);
+	run(3000);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_APPROVAL);
+	run(30000);
+	out_n = 0;
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);
+	run(3000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING);
+	CHECK(last_out(&r) && r.type == OTAR_REKEY && (r.flags & OTAR_RK_NOW) && r.keyset == 4);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_HELD;
+	m.keyset = 4;
+	m.ckr = 1;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(2000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENT);
 }
 
 static void test_xp_approve(void)
@@ -10216,6 +10344,8 @@ int main(void)
 	test_checkin();
 	test_checkin_nc();
 	test_xp_member();
+	test_xp_held_member();
+	test_xp_approve_held_key();
 	test_xp_nc();
 	test_rekey_time_gps();
 	test_msgnum_idle();

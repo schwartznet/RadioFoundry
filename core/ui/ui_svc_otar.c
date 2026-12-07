@@ -310,6 +310,7 @@ static void eng_view(ui_net_view_t *v);
 static uint32_t authority(void);
 static uint32_t authority_rank(uint8_t *rank);
 static bool xp_held(uint32_t id);	// key expiry (otar.md 46; ui_svc_otar_xp.h)
+static bool take_msgnum(uint32_t src, uint32_t msgnum, uint32_t now);
 
 void ui_svc_net_view(ui_net_view_t *v)
 {
@@ -1645,6 +1646,18 @@ static void hello_got(uint32_t src)
 	}
 }
 
+// A member: a key from net control src stored or held already. A member told it was held (46) isn't any more, from
+// whichever net control and whether or not it still asks (a check-in may have stopped asking; found in review)
+static void hello_key(uint32_t src)
+{
+	if (eng.hello.state == UI_HELLO_HELD) {
+		eng.hello.on = false;
+		eng.hello.asked = false;
+		eng.hello.state = UI_HELLO_GOT;
+	}
+	hello_got(src);
+}
+
 // A member: a HELLO asking for the time (OTAR_HELLO_TIME, 48.1), once the ACK has gone
 static void time_ask_start(uint32_t now)
 {
@@ -1819,7 +1832,7 @@ __attribute__((noinline)) static void on_rekey(const radio_view_t *v, const uint
 	}
 	crypto_wipe(&m, sizeof m);
 	if (res == OTAR_ACK_HELD) {
-		hello_got(src);		// the answer to its HELLO (9); a key it refuses isn't one: it asks again
+		hello_key(src);		// the answer to its HELLO (9); a key it refuses isn't one: it asks again
 		if (ask_time)
 			time_ask_start(now);
 	}
@@ -3021,11 +3034,32 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 {
 	if (radio_silent())
 		return;		// an answer: not under radio silence (radio-silence.md 3); the member asks again later
-	if (xp_held(src))
-		return;		// held for approval (46): no key, no catch-up, nothing said
 	int slot = hello_slot(src, m->msgnum, now);
 	if (slot < 0)
 		return;
+	if (xp_held(src)) {
+		// Held for approval (46): no key, no catch-up, only "held: needs approval", so its user knows to ask. Until
+		// 2026-12-06 nothing was said and its screen said "Requesting rekey" for ever. Within hello_slot's limit, as
+		// any answer; an older member drops the unknown result and goes on asking as before
+		if (eng.out_len == 0) {
+			otar_msg_t *a = &eng.ros_m;
+			memset(a, 0, sizeof *a);
+			a->net_id = n->net_id;
+			a->rank = n->rank;
+			a->result = OTAR_ACK_APPROVAL;
+			a->echo = m->msgnum;
+			a->msgnum = next_msgnum(now);
+			otar_addr_t back = { v->dmr.own_id, src };
+			out_set(src, false, otar_ack_build(eng.out, &back, kmac, a));
+			if (eng.out_len != 0) {
+				eng.hans[slot].id = src;
+				eng.hans[slot].at = now;
+				eng.hans[slot].num = m->msgnum;
+				eng.hans[slot].todo = 0;	// a reused slot's work was another member's (found in review)
+			}
+		}
+		return;
+	}
 	eng.hello_at = now;	// worked on: the next one HELLO_GAP_MS later (on_member)
 	bool gps = (m->flags & OTAR_HELLO_GPS) != 0, was_gps = gps_note(src, gps);
 #if CONFIG_ZONE_SHARE
@@ -4036,7 +4070,7 @@ static __attribute__((noinline)) void tek_stored(const radio_view_t *v, uint32_t
 	// The answer to its HELLO (9), now that the key is stored: one that couldn't be stored isn't, and it asks again.
 	// Until 2026-11-28 any REKEY from its net control ended the asking, a refused one too
 	if (eng.tek_ok)
-		hello_got(eng.ack_to);
+		hello_key(eng.ack_to);
 	eng.tek_now = false;
 	eng.tek_drop = false;
 	eng.tek_reset = 0;
@@ -4129,8 +4163,8 @@ static __attribute__((noinline)) bool ans_step(const radio_view_t *v, const otar
 		__typeof__(eng.hans[0]) *h = &eng.hans[i];
 		if (h->todo == 0)
 			continue;
-		if (silent || h->id == 0) {
-			h->todo = 0;
+		if (silent || h->id == 0 || xp_held(h->id)) {
+			h->todo = 0;	// ... nor to a member held since its answer (46): no key, time or channel
 			continue;
 		}
 		if (eng.out_len != 0 || eng.sending || eng.ros_due || !quiet())
@@ -4493,8 +4527,18 @@ static __attribute__((noinline)) bool on_hello_ack(const radio_view_t *v, const 
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || m->echo != eng.hello.num ||
-	    (m->result != OTAR_ACK_CURRENT && m->result != OTAR_ACK_NOT_MANAGED))
+	    (m->result != OTAR_ACK_CURRENT && m->result != OTAR_ACK_NOT_MANAGED && m->result != OTAR_ACK_APPROVAL))
 		return false;
+	// Held by the net control for approval (46): said, and asked again more slowly (hello_gap) so the key comes once
+	// it's approved. Not a contact: a held radio that took it as one would keep its keys past its own limit
+	if (m->result == OTAR_ACK_APPROVAL) {
+		if (xp_take_quiet(src, m->msgnum, now)) {
+			eng.hello.due = now + hello_gap(eng.hello.n);
+			eng.hello.state = UI_HELLO_HELD;
+			eng.hello_differ = false;
+		}
+		return true;
+	}
 	if (!take_msgnum(src, m->msgnum, now))
 		return true;
 	// "Up to date" is by the keyset number this radio named. With the net control's own number and its key's check
@@ -4847,7 +4891,7 @@ static void hop_back(const radio_view_t *v, uint32_t now)
 	bool late = hop_late(v);
 	if (!ok)
 		eng.hop.try_at = now + (late ? HOP_LATE_MS : HOP_RETRY_MS);
-	else if (v->otar.has_next || late || eng.hello.state == UI_HELLO_REJOIN)
+	else if (v->otar.has_next || late || eng.hello.state == UI_HELLO_REJOIN || eng.hello.state == UI_HELLO_HELD)
 		eng.hop.done = eng.hop.cyc;	// the key it needed, or the answer that says why not
 	else
 		eng.hop.try_at = now + HOP_EARLY_MS;	// "up to date", or the catch-up key alone: the run may be late
@@ -4904,8 +4948,8 @@ static bool hop_step(const radio_view_t *v, uint32_t now)
 	}
 	if (v->state == RS_TX && !v->tx_auto)
 		eng.hop.user = true;	// the user's PTT on the net's channel: back once it ends
-	if (eng.hop.answered == 0 && !eng.hello.on)
-		eng.hop.answered = now;
+	if (eng.hop.answered == 0 && (!eng.hello.on || eng.hello.state == UI_HELLO_HELD))
+		eng.hop.answered = now;	// ... "held" too (46): no key will come before it is approved
 	// A member a keyset behind, asking during a run, is sent the net's active key first (the catch-up) and the run's
 	// key ACK_WAIT_MS after: it waits for that too, or it changes over without it (found in review: it came back
 	// after the catch-up and was a keyset behind again at every changeover)
