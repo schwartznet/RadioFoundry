@@ -106,8 +106,7 @@ static __attribute__((noinline)) bool ls_step(const radio_view_t *v, const otar_
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
 	m->on = ls.secs;
-	otar_addr_t a = { v->dmr.own_id, ls.id };
-	out_set(ls.id, false, otar_listen_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, ls.id, eng.kmac, otar_listen_build, m);
 	ls.num = m->msgnum;
 	crypto_wipe(m, sizeof *m);
 	ls.tries++;

@@ -129,8 +129,7 @@ static __attribute__((noinline)) bool tp_step(const radio_view_t *v, const otar_
 	m->msgnum = next_msgnum(now);
 	m->on = tp.action;
 	m->target = tp.target;
-	otar_addr_t a = { v->dmr.own_id, tp.to };
-	out_set(tp.to, false, otar_consent_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, tp.to, eng.kmac, otar_consent_build, m);
 	tp.num = m->msgnum;
 	tp.tries++;
 	tp.waiting = true;
@@ -194,8 +193,7 @@ static __attribute__((noinline)) void tp_on_consent(const radio_view_t *v, const
 		m->result = OTAR_ACK_HELD;
 		m->echo = echo;
 		m->msgnum = next_msgnum(now);
-		otar_addr_t back = { v->dmr.own_id, src };
-		out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+		msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, m);
 	}
 	tp.q_echo = echo;	// the answer echoes the latest try
 	if (again)
@@ -251,8 +249,7 @@ uint8_t ui_svc_net_tp_answer(const radio_view_t *v, bool yes)
 		m->result = yes ? OTAR_ACK_STORED : OTAR_ACK_REFUSED;
 		m->echo = tp.q_echo;
 		m->msgnum = next_msgnum(now);
-		otar_addr_t back = { v->dmr.own_id, src };
-		out_set(src, false, otar_ack_build(eng.out, &back, eng.kmac, m));
+		msg_out(v->dmr.own_id, src, eng.kmac, otar_ack_build, m);
 	}
 	crypto_wipe(&n, sizeof n);
 	if (!ok)

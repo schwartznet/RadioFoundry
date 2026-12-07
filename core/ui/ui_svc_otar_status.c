@@ -167,8 +167,7 @@ static __attribute__((noinline)) void gs_on_query(const radio_view_t *v, const u
 	m->echo = echo;
 	gs_fill(v, m, now);
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, src };
-	out_set(src, false, otar_status_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, src, eng.kmac, otar_status_build, m);
 	crypto_wipe(m, sizeof *m);
 	if (eng.out_len != 0) {
 		gs.ans[slot].id = src;
@@ -192,8 +191,7 @@ static __attribute__((noinline)) void gs_send(const radio_view_t *v, const otar_
 	m->net_id = n->net_id;
 	m->rank = n->rank;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, otar_status_q_build(eng.out, &a, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_status_q_build, m);
 	gs.sent_num = m->msgnum;
 	gs.waiting = true;
 	gs.tries++;

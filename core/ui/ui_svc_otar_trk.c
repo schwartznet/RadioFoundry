@@ -311,8 +311,7 @@ static __attribute__((noinline)) bool trk_step(const radio_view_t *v, const otar
 		m->result = OTAR_POS_OUTSIDE;	// outside its area: said whatever else asked (53.1)
 	trk.m_owe = 0;
 	m->msgnum = next_msgnum(now);
-	otar_addr_t back = { v->dmr.own_id, to };
-	out_set(to, false, otar_position_build(eng.out, &back, eng.kmac, m));
+	msg_out(v->dmr.own_id, to, eng.kmac, otar_position_build, m);
 	crypto_wipe(m, sizeof *m);
 	trk.m_now = false;
 	if (trk.m_mins != 0)
