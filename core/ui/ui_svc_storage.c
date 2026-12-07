@@ -590,7 +590,8 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #if CONFIG_DMR_PRIVACY
 	case UI_SET_PRIVACY_TYPE:
-		privacy_store((uint8_t)clamp16(value, 0, DMR_PRIVACY_NUM_TYPES - 1),
+		// Past the end: the last type a slot holds (Hytera BP, the last of all, is a channel's own key only)
+		privacy_store((uint8_t)clamp16(value, 0, DMR_PRIVACY_HYTERA_BP - 1),
 			      (uint32_t)ui_svc_setting_get(UI_SET_PRIVACY_KEY));
 		return true;
 	case UI_SET_PRIVACY_KEY:

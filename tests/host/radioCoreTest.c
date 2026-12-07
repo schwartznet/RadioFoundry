@@ -5961,7 +5961,7 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_set(UI_SET_PRIVACY_KEY, 70000) && ui_svc_setting_get(UI_SET_PRIVACY_KEY) == 255);
 	CHECK(ui_svc_setting_set(UI_SET_PRIVACY_KEY, 42) && ui_svc_setting_get(UI_SET_PRIVACY_KEY) == 42);
 	CHECK(ui_svc_setting_set(UI_SET_PRIVACY_TYPE, 50) &&
-	      ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == DMR_PRIVACY_NUM_TYPES - 1);
+	      ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == DMR_PRIVACY_HYTERA_BP - 1);
 	CHECK(ui_svc_setting_set(UI_SET_PRIVACY_TYPE, DMR_PRIVACY_MOTOROLA_BP));
 	CHECK(ui_svc_setting_set(UI_SET_PRIVACY_KEY, 42));
 	st = settings_begin();
