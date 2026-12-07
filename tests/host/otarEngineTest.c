@@ -9377,7 +9377,13 @@ static void test_xp_approve_held_key(void)
 	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_APPROVAL);
 	run(30000);
 	out_n = 0;
+	// The key can't be read for a moment (found on the bench: "Approved, key refused" twice in four): still sending,
+	// nothing sent, and the key goes once it can be read
+	tek[77].used = false;
 	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);
+	run(5000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING && count_to(PEER_ID, OTAR_REKEY) == 0);
+	tek[77].used = true;
 	run(3000);
 	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING);
 	CHECK(last_out(&r) && r.type == OTAR_REKEY && (r.flags & OTAR_RK_NOW) && r.keyset == 4);
@@ -9389,6 +9395,16 @@ static void test_xp_approve_held_key(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
 	run(2000);
 	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENT);
+	// Held again, and the key can't be read at all: refused after XP_APV_FAILS tries, not at once
+	run_long(4u * 3600000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+	tek[77].used = false;
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);
+	run(10000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING);
+	run(20000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_REFUSED);
+	tek[77].used = true;
 }
 
 static void test_xp_approve(void)

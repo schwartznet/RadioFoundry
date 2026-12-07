@@ -20,6 +20,8 @@
 #define XP_KA_GAP_MS	300000u			// a member's own HELLO for its limit (xp_member_tick) at most this often
 #define XP_M_SENT	(OTAR_M_REVOKED | OTAR_M_XP_MASK)	// the flags a ROSTER carries
 #define XP_APV_TRIES	5u			// Approve keys: the active key sent this often, 1, 2, 4, 8 min apart
+#define XP_APV_FAILS	10u			// ... nothing sent this often in a row (a moment's failure) before it says refused
+#define XP_APV_RETRY_MS	2000u			// ... tried again this long after one
 
 static const uint16_t otar_xp_hours[OTAR_XP_CODES] = { 0u, 2u, 4u, 6u, 12u, 24u, 48u, 168u };
 
@@ -61,6 +63,7 @@ static struct {
 	// Approve keys: the net's active key to the member at once (apv_id, 0 none), until its ACK
 	uint32_t apv_id, apv_num, apv_due;
 	uint8_t apv_state, apv_tries;	// UI_APV_*
+	uint8_t apv_fails;	// act_send sent nothing this many times in a row (a moment's failure, XP_APV_FAILS)
 	bool apv_wait;
 	xp_slot_t nc[XP_N];
 	uint8_t st[XP_N];	// each slot's XS_* (beside it, not in it: no padding, no bit fields)
@@ -491,10 +494,20 @@ static bool xp_apv_step(const radio_view_t *v, const otar_net_t *n, uint32_t now
 		return false;
 	uint32_t num = act_send(v, n, xp.apv_id, false, now);
 	if (num == 0) {
-		xp.apv_state = UI_APV_REFUSED;	// no key here, or the member revoked or gone
+		// Refused only for good: the member revoked or gone, or this radio manages no keys. Anything else is a
+		// moment's failure (found on the bench 2026-12-06: twice in four approves nothing went, and "Approved, key
+		// refused" though the member was fine; the key read or the pair keys can fail while the flash is busy), tried
+		// again XP_APV_RETRY_MS on, up to XP_APV_FAILS times, before it says refused
+		otar_member_t mm;
 		otar_note_dbg(OTAR_DBG_APV, 0x40u);
+		if (!v->otar.on || !otar_roster_find(xp.apv_id, &mm) || (mm.flags & OTAR_M_REVOKED) ||
+		    ++xp.apv_fails > XP_APV_FAILS)
+			xp.apv_state = UI_APV_REFUSED;
+		else
+			xp.apv_due = now + XP_APV_RETRY_MS;
 		return true;
 	}
+	xp.apv_fails = 0;
 	xp.apv_num = num;
 	xp.apv_tries++;
 	xp.apv_wait = true;
@@ -590,6 +603,7 @@ uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id)
 	xp.apv_id = id;
 	xp.apv_state = UI_APV_SENDING;
 	xp.apv_tries = 0;
+	xp.apv_fails = 0;
 	xp.apv_wait = false;
 	xp.apv_due = now;
 	// In an open rekey run: its REKEY after the active key's ACK (xp_apv_ack), or an ACK's wait on. Taken out of held
