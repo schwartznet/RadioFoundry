@@ -9,7 +9,7 @@
 
 #include "dmr/dmrPrivacy.h"
 
-// A kind 6/7 tag into the channel's cached selection: priv_alg is the scheme (dmrPrivacyType_t 1/2/3) or 0 for no
+// A kind 6/7 tag into the channel's cached selection: priv_alg is the scheme (dmrPrivacyType_t 1-4) or 0 for no
 // key, priv_id the key ID. The block is the parameter block after the tag header (channel-modes.md 4)
 static void codeplug_tag_apply_priv(uint16_t number, channel_t *ch, const codeplug_tag_t *t)
 {
@@ -24,7 +24,8 @@ static void codeplug_tag_apply_priv(uint16_t number, channel_t *ch, const codepl
 	} else if (t->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY) {
 		uint8_t block[CODEPLUG_TAG_HEAD_MAX + 3];
 		int n = codeplug_tag_params(number, ch, block, 3);
-		if (n >= 3 && (block[2] == DMR_PRIVACY_MOTOROLA_BP || block[2] == DMR_PRIVACY_ANYTONE_BP)) {
+		if (n >= 3 && (block[2] == DMR_PRIVACY_MOTOROLA_BP || block[2] == DMR_PRIVACY_ANYTONE_BP ||
+			       block[2] == DMR_PRIVACY_HYTERA_BP)) {
 			ch->priv_id = rd16(block);
 			ch->priv_alg = block[2];
 		}
@@ -47,7 +48,8 @@ static bool codeplug_tag_priv_after_write(uint16_t number, const channel_t *ch, 
 		if (len != 0)
 			wr16(params, ch->priv_id);
 	} else if (ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY) {
-		bool keyed = ch->priv_alg == DMR_PRIVACY_MOTOROLA_BP || ch->priv_alg == DMR_PRIVACY_ANYTONE_BP;
+		bool keyed = ch->priv_alg == DMR_PRIVACY_MOTOROLA_BP || ch->priv_alg == DMR_PRIVACY_ANYTONE_BP ||
+			     ch->priv_alg == DMR_PRIVACY_HYTERA_BP;
 		len = keyed ? 3u : 0u;
 		if (keyed) {
 			wr16(params, ch->priv_id);

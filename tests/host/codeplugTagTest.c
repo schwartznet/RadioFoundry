@@ -718,6 +718,16 @@ static void test_priv_reference(void)
 	CHECK(tag_bytes(12, v, sizeof v) == CODEPLUG_TAG_HDR + 3 && v[7] == DMR_PRIVACY_ANYTONE_BP);
 	CHECK(get(12).priv_alg == DMR_PRIVACY_ANYTONE_BP && get(12).priv_id == 5000);
 
+	// And to Hytera (scheme octet 4): the same block, its key a wide traffic key of the system
+	c.priv_alg = DMR_PRIVACY_HYTERA_BP;
+	c.priv_id = 7;
+	CHECK(codeplug_set_channel(12, &c));
+	CHECK(tag_bytes(12, v, sizeof v) == CODEPLUG_TAG_HDR + 3 && v[5] == 7 && v[6] == 0 && v[7] == DMR_PRIVACY_HYTERA_BP);
+	CHECK(get(12).priv_alg == DMR_PRIVACY_HYTERA_BP && get(12).priv_id == 7);
+	c.priv_alg = DMR_PRIVACY_ANYTONE_BP;
+	c.priv_id = 5000;
+	CHECK(codeplug_set_channel(12, &c));
+
 	// A stored two-octet kind 7 block (no scheme octet) reads as no key, as the editor decodes it
 	uint16_t check = codeplug_name_check("BP");
 	uint8_t two[] = { CODEPLUG_KIND_DMR_BASIC_PRIVACY, 3, (uint8_t)check, (uint8_t)(check >> 8), 0, 9, 0 };

@@ -1200,7 +1200,8 @@ static int draw_padlock(int x, int top, int h, color_t c)
 }
 
 // A DMR privacy scheme's short badge name by its dmrPrivacyType_t code: BP8 for Motorola (1-255), BP16 for Anytone
-// (16-bit), KW-SCR for the Kenwood scrambler. Shared by the radio-wide setting and a channel's own priv_alg
+// (16-bit), KW-SCR for the Kenwood scrambler, HYT BP for Hytera. Shared by the radio-wide setting and a channel's own
+// priv_alg
 static const char *priv_scheme_badge(int32_t alg)
 {
 	if (alg == 1)
@@ -1209,6 +1210,8 @@ static const char *priv_scheme_badge(int32_t alg)
 		return "BP16";		// DMR_PRIVACY_ANYTONE_BP
 	if (alg == 3)
 		return "KW-SCR";	// DMR_PRIVACY_KENWOOD_SCR
+	if (alg == 4)
+		return "HYT BP";	// DMR_PRIVACY_HYTERA_BP
 	return "BP";
 }
 

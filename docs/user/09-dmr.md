@@ -399,7 +399,7 @@ scrambler keys, use per-channel privacy below.
 ### Per-channel privacy keys
 
 A DMR channel can carry its own privacy key instead of the one radio-wide key — a Kenwood scrambler key, or a
-Motorola or Anytone basic privacy key. Different channels then scramble with different keys, and the badge names each
+Motorola, Anytone or Hytera basic privacy key. Different channels then scramble with different keys, and the badge names each
 one. The key model matches the Kenwood-scrambler builds of other RadioFoundry forks, so codeplugs move between them
 and this one.
 
@@ -407,16 +407,20 @@ Provision the keys in the Codeplug Editor:
 
 1. Open **Systems** and add a **KW-SCR** system; name it (for example "Scrambler").
 2. In the system's **Traffic keys** table, add each key: its **Algorithm** — **Kenwood** (1-32767), **Motorola**
-   (8-bit, 1-255), or **Anytone** (16-bit, 0-65535) — a **key ID**, and the key value.
-3. On the channel, set the **Mode** to **KW-SCR** (Kenwood) or **DMR BP** (Motorola/Anytone basic privacy), choose the
+   (8-bit, 1-255), **Anytone** (16-bit, 0-65535), or **Hytera** (10, 32 or 64 hex digits: a 40, 128 or 256-bit key,
+   as the other radio shows it) — a **key ID**, and the key value.
+3. On the channel, set the **Mode** to **KW-SCR** (Kenwood) or **DMR BP** (Motorola/Anytone/Hytera basic privacy), choose the
    system and key ID, and write the codeplug to the radio.
 
 On the handset, open the DMR channel editor and press **OK** on **Privacy** to step through the system's keys;
 **None** removes the channel's key. Save the channel to keep the choice. Home shows the channel's own scheme in the
-badge — **KW-SCR**, **BP8**, or **BP16** — read from the channel's key, not the radio-wide **Settings > Privacy**
+badge — **KW-SCR**, **BP8**, **BP16**, or **HYT BP** — read from the channel's key, not the radio-wide **Settings > Privacy**
 setting. The channel runs its DMR normally: it is scanned and keyed like any channel, and it both sends and receives
 with the key you chose. A received call on the channel's key plays in the clear; a call made with a different key or
 scheme stays scrambled.
+
+A Hytera key is per channel only: **Settings > Privacy** holds one short key for the whole radio, and a Hytera key
+doesn't fit there. Hytera basic privacy, like the others, is a fixed keystream, not encryption.
 
 ### Checking that two radios have the same key
 

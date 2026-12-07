@@ -5,6 +5,7 @@
 #include "config.h"
 #if CONFIG_DMR_CHAN_PRIVACY
 #include "radio/radio_priv.h"
+#include <string.h>
 #include "codeplug/codeplug_records.h"
 
 // The last lookup and what it found. A lookup reads and checks the codeplug's whole key area in flash; the data layer
@@ -19,24 +20,31 @@ static struct {
 
 static bool lookup(const channel_t *ch, dmrPrivacyKey_t *key)
 {
-	// The key is the two little-endian octets of the traffic key the channel names in its system
-	uint8_t v[2];
-	if (codeplug_traffic_key(ch->system, ch->priv_alg, ch->priv_id, v, sizeof v) != (int)sizeof v) {
-		return false;	// not provisioned: the channel runs clear, PTT is not inhibited
-	}
 	dmrPrivacyType_t type = (dmrPrivacyType_t)ch->priv_alg;
-	uint16_t k = (uint16_t)(v[0] | (v[1] << 8));
-	if (!dmrPrivacyKeyIsValid(type, k)) {
+	memset(key, 0, sizeof *key);
+	key->type = type;
+	if (dmrPrivacyKeyIsWide(type)) {
+		// Hytera BP: the traffic key's octets as they are (5, 16 or 32), first octet first
+		int n = codeplug_traffic_key(ch->system, ch->priv_alg, ch->priv_id, key->wide, sizeof key->wide);
+		key->wide_len = n > 0 ? (uint8_t)n : 0;
+	} else {
+		// The key is the two little-endian octets of the traffic key the channel names in its system
+		uint8_t v[2];
+		if (codeplug_traffic_key(ch->system, ch->priv_alg, ch->priv_id, v, sizeof v) != (int)sizeof v) {
+			return false;	// not provisioned: the channel runs clear, PTT is not inhibited
+		}
+		key->key = (uint16_t)(v[0] | (v[1] << 8));
+	}
+	if (!dmrPrivacyKeyOk(key)) {
+		memset(key, 0, sizeof *key);	// no part of a refused key left in the caller's copy
 		return false;
 	}
-	key->type = type;
-	key->key = k;
 	return true;
 }
 
 static bool resolve(const channel_t *ch, dmrPrivacyKey_t *key, bool fresh)
 {
-	// Only a kind 6/7 channel that has chosen a scheme (priv_alg 1 Motorola, 2 Anytone, 3 Kenwood)
+	// Only a kind 6/7 channel that has chosen a scheme (priv_alg 1 Motorola, 2 Anytone, 3 Kenwood, 4 Hytera)
 	if (!radio_priv_channel(ch) || ch->priv_alg == 0) {
 		return false;
 	}

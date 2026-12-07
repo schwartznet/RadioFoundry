@@ -2487,6 +2487,20 @@ static void test_privacy_hook(void)
 	CHECK(sim.air[0].payload[0] == 0 && sim.air[0].payload[1] == 0x10 && sim.air[0].payload[2] == DMR_SVC_PRIVACY);
 	CHECK(sim.air[3].kind == DMR_BURST_VOICE && sim.air[3].payload[9] == (2 ^ 0x10));
 	CHECK(privacy_calls > 0);
+	// Burst F: a null single burst (all zero), never the chip's filler a decoder reads as an ARC4 late entry
+	CHECK(sim.burst_f_calls == 1 && sim.burst_f_set);
+	CHECK(sim.burst_f[0] == 0 && sim.burst_f[1] == 0 && sim.burst_f[2] == 0 && sim.burst_f[3] == 0);
+
+	// A clear over leaves burst F to the chip
+	c.privacy = NULL;
+	c.tx_fid = 0;
+	c.tx_svc = 0;
+	setup(&c);
+	dmr_call_ptt(true);
+	run_ms(500);
+	dmr_call_ptt(false);
+	run_ms(600);
+	CHECK(sim.burst_f_calls == 1 && !sim.burst_f_set);
 }
 
 // An emergency call (docs/spec/dmr-emergency.md 3): the emergency service option in the voice LC headers, the embedded
@@ -3341,7 +3355,7 @@ static void test_private_calls(void)
 // the encoder's frames back, one without it never plays them
 static void test_basic_privacy(void)
 {
-	static dmrPrivacyKey_t key = { DMR_PRIVACY_MOTOROLA_BP, 7 };
+	static dmrPrivacyKey_t key = { .type = DMR_PRIVACY_MOTOROLA_BP, .key = 7 };
 	dmr_call_config_t c = base_cfg();
 
 	c.privacy = dmrPrivacyCallHook;

@@ -224,7 +224,8 @@ static const char *key_type_name(const key_entry_t *e)
 		break;
 	case CODEPLUG_SYSTYPE_DMR_KW_SCR:	// dmrPrivacyType_t (channel-modes.md 4)
 		t = e->alg == 1 ? TRN(KD_TYPE_MOTO_BP, "Motorola BP") : e->alg == 2 ? TRN(KD_TYPE_ANY_BP, "Anytone BP") :
-		    e->alg == 3 ? TRN(KD_TYPE_KW_SCR, "Kenwood SCR") : TR_NONE;
+		    e->alg == 3 ? TRN(KD_TYPE_KW_SCR, "Kenwood SCR") : e->alg == 4 ? TRN(KD_TYPE_HYT_BP, "Hytera BP") :
+		    TR_NONE;
 		break;
 	case CODEPLUG_SYSTYPE_P25:	// p25_codeplug.h's P25_CP_ALG_*
 		t = e->alg == 0x84 ? TRN(KD_TYPE_AES256, "AES-256") : e->alg == 0xAA ? TRN(KD_TYPE_ADP, "ADP") : TR_NONE;

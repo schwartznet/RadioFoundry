@@ -214,8 +214,8 @@ same call is back, that takes one superframe instead of two, and it counts as on
 
 ## 5. Privacy
 
-Basic privacy (`CONFIG_DMR_PRIVACY`): Motorola BP (key 1-255), Anytone 16-bit BP, and the Kenwood 15-bit Digital Bit
-Scrambler (key 1-32767) (`dmrPrivacy.c`). The keystream
+Basic privacy (`CONFIG_DMR_PRIVACY`): Motorola BP (key 1-255), Anytone 16-bit BP, the Kenwood 15-bit Digital Bit
+Scrambler (key 1-32767) and Hytera Basic Privacy (a 40, 128 or 256-bit key) (`dmrPrivacy.c`). The keystream
 is XORed onto the 49 AMBE+2 parameter bits of each frame by superframe position: on TX as the burst is queued (the
 encoder's bits as they are), on RX before the voice sink (after the FEC decode, `core/dmr/ambe/ambeFec.c`). With a key
 loaded our calls carry FID 0x10 and the privacy service option (0x40), and received calls with the privacy service
@@ -226,6 +226,16 @@ The Kenwood scrambler (NX-series radios, RadioFoundry issue #1034) is the NXDN T
 at the key each superframe; frame f (0-17 across bursts A-F) takes its keystream from offset `f*49`, so a lost burst
 never shifts the next. Kenwood radios select the scrambler from a voice LC with the protect flag set, FID 0x20 and
 service option 0x40; a wrong key gives scrambled audio rather than an error, and no packet-data form is defined.
+
+Hytera Basic Privacy uses the key's own bits as the keystream, as DSD-FME decodes it: the key (5, 16 or 32 octets),
+first octet's most significant bit first, repeats over the superframe's 882 bits, frame f (0-17) taking its 49 bits
+from bit `f*49` modulo the key's length, restarting at each burst A. A silence frame stays clear. Our calls carry FID
+0x68 and service option 0x40. A Hytera key never fits the radio-wide 16-bit slot, so it is a channel's only (kind 7,
+[channel-modes.md](channel-modes.md)). No packet-data form is defined.
+
+Burst F of a basic privacy over is a null single burst (all zero). Left to the HR-C7000's own filler, it decoded as a
+late entry naming ALG 0x21 and key ID 0xCE, and DSD-FME then took the call for ARC4 and stopped applying the key
+(measured on air, 2026-12-07). An AES or ARC4 over sends its own late-entry field there.
 
 The same key covers packet data where its scheme defines a data form (Motorola BP encrypts it, Anytone BP blocks
 data TX): [dmr-data.md](dmr-data.md) 13.
