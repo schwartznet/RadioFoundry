@@ -3,6 +3,7 @@
 // The OTAR screens: Rekey, Net, its members, status and roll call. Part of ui_menus.c, which #includes this file where the code stood,
 // so it shares that file's static helpers; compiled on its own (the build compiles every .c here) it is empty
 #ifdef UI_MENUS_PART
+#include "ui_menus_sb.h"	// the fork's string helpers
 
 #if CONFIG_OTAR
 #include "support/utc_clock.h"	// UTC_SRC_*: Get status's clock row (otar.md 57)
@@ -161,16 +162,14 @@ static const char *nk_body(void)
 	}
 	if (nk_entry == NK_CLOCK) {
 		sb_str(&b, TR(NK_TYPE_CLOCK, "UTC as YYMMDDhhmm:"));
-		sb_chr(&b, '\n');
-		sb_str(&b, nk_digits);
+		sb_line(&b, nk_digits);
 		sb_chr(&b, '_');
 		return id_body;
 	}
 	if (!o->on) {
 		sb_str(&b, TR(NK_OFF, "OTAR off"));
 		if (nk_why != NULL) {
-			sb_chr(&b, '\n');
-			sb_str(&b, nk_why);
+			sb_line(&b, nk_why);
 		}
 		return id_body;
 	}
@@ -180,20 +179,16 @@ static const char *nk_body(void)
 	}
 	if (nk_ask != 0) {
 		// This radio alone: not the Net screen's question, which switches every member (NET_ASK_CO)
-		sb_str(&b, nk_ask == NK_NOW ? TR(NK_ASK_NOW, "Change this radio over to key ") : TR(NK_ASK_DROP, "Drop next key "));
-		sb_u32(&b, o->next_kid, 1);
+		sb_str_u(&b, nk_ask == NK_NOW ? TR(NK_ASK_NOW, "Change this radio over to key ") : TR(NK_ASK_DROP, "Drop next key "), o->next_kid);
 		sb_str(&b, TR(NET_ASK_CO_END, "?"));
 		return id_body;
 	}
 	// "In use: key 77, no. 2": the key ID, then the keyset number (otar.md 8), the net's running count of its keys
-	sb_str(&b, TR(NK_KEY, "In use: key "));
-	sb_u32(&b, o->kid, 1);
-	sb_str(&b, TR(NK_KEYSET, ", keyset "));
-	sb_u32(&b, o->keyset, 1);
+	sb_str_u(&b, TR(NK_KEY, "In use: key "), o->kid);
+	sb_str_u(&b, TR(NK_KEYSET, ", keyset "), o->keyset);
 	sb_chr(&b, '\n');
 	if (o->has_next) {
-		sb_str(&b, TR(NK_NEXT_KEY, "Next: key "));
-		sb_u32(&b, o->next_kid, 1);
+		sb_str_u(&b, TR(NK_NEXT_KEY, "Next: key "), o->next_kid);
 		if (o->changeover != 0) {
 			sb_str(&b, TR(NK_AT, " at "));
 			nk_time(&b, o->changeover, false);
@@ -204,8 +199,7 @@ static const char *nk_body(void)
 		sb_str(&b, TR(NK_NO_NEXT, "No next key"));
 	}
 	if (o->has_prev) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NK_PREV, "Old key heard: "));
+		sb_line(&b, TR(NK_PREV, "Old key heard: "));
 		sb_u32(&b, o->prev_kid, 1);
 	}
 	sb_chr(&b, '\n');
@@ -575,8 +569,7 @@ static void net_age(sbuf_t *b, uint32_t age_s)
 {
 	if (age_s < 60u)
 		return;
-	sb_str(b, TR(NET_AGO_SEP, ", "));
-	sb_u32(b, age_s / 60u, 1);
+	sb_str_u(b, TR(NET_AGO_SEP, ", "), age_s / 60u);
 	sb_str(b, TR(NET_AGO_MIN, " min ago"));
 }
 
@@ -595,8 +588,7 @@ static bool net_ask_body(sbuf_t *b)
 		return false;
 	if (net_ask == ASK_CO) {
 		const radio_view_t *v = ui_view();
-		sb_str(b, TR(NET_ASK_CO, "Change over to key "));
-		sb_u32(b, v->otar.next_kid, 1);
+		sb_str_u(b, TR(NET_ASK_CO, "Change over to key "), v->otar.next_kid);
 		sb_str(b, TR(NET_ASK_CO_END, "?"));
 		sb_chr(b, '\n');
 		// Who has it: the rekey run's count when it is the run's key, else not known here
@@ -604,12 +596,10 @@ static bool net_ask_body(sbuf_t *b)
 		ui_svc_net_rekey_view(&r);
 		if (r.on && r.kid == v->otar.next_kid && r.members > 0) {
 			sb_u32(b, r.done, 1);
-			sb_str(b, TR(NET_REKEY_OF, " of "));
-			sb_u32(b, r.members, 1);
+			sb_str_u(b, TR(NET_REKEY_OF, " of "), r.members);
 			sb_str(b, TR(NET_REKEY_HAVE_IT, " have it"));
 			if (r.done < r.members) {
-				sb_chr(b, '\n');
-				sb_str(b, TR(NET_ASK_CO_LOSE, "Others can't hear the net"));
+				sb_line(b, TR(NET_ASK_CO_LOSE, "Others can't hear the net"));
 			}
 		} else {
 			sb_str(b, TR(NET_ASK_CO_UNSURE, "Keys not checked: no roll call"));
@@ -618,8 +608,7 @@ static bool net_ask_body(sbuf_t *b)
 		sb_str(b, TR(NET_ASK_LEAVE, "Leave the net? Rejoining needs a key fill"));
 	} else if (net_ask == ASK_TAKE_OVER) {	// "Take over? NC 1 is revoked for good"
 		sb_str(b, TR(NET_ASK_TAKE, "Take over? "));
-		sb_str(b, TR(NET_PEND_NC, "NC "));
-		sb_u32(b, net_ask_n, 1);
+		sb_str_u(b, TR(NET_PEND_NC, "NC "), net_ask_n);
 		sb_str(b, TR(NET_ASK_REVOKED, " is revoked for good"));
 	} else if (net_ask == ASK_WIPE_NET) {
 		// Sanitize the net (otar.md 40): what goes, said plainly; Up/Down picks. Then this radio's own wipe, with who
@@ -650,8 +639,7 @@ static bool net_ask_body(sbuf_t *b)
 	} else if (net_ask == ASK_MOVE || net_ask == ASK_CANCEL) {
 		ui_rekey_view_t r;
 		ui_svc_net_rekey_view(&r);
-		sb_str(b, TR(NET_REKEY_TO, "Key "));
-		sb_u32(b, r.kid, 1);
+		sb_str_u(b, TR(NET_REKEY_TO, "Key "), r.kid);
 		if (net_ask == ASK_MOVE) {
 			ui_pol_view_t p;
 			ui_svc_net_policy_view(&p);
@@ -701,13 +689,10 @@ static void net_zone_text(sbuf_t *b)
 	ui_nz_view_t zv;
 	ui_svc_net_zone_view(&zv);
 	if (zv.on) {
-		sb_chr(b, '\n');
-		sb_str(b, TR(NZ_SENDING_ZONE, "Sending zone "));
+		sb_line(b, TR(NZ_SENDING_ZONE, "Sending zone "));
 		sb_str(b, zv.name);
-		sb_str(b, ": ");
-		sb_u32(b, zv.done, 1);
-		sb_str(b, TR(NET_REKEY_OF, " of "));
-		sb_u32(b, zv.total, 1);
+		sb_str_u(b, ": ", zv.done);
+		sb_str_u(b, TR(NET_REKEY_OF, " of "), zv.total);
 	}
 #else
 	(void)b;
@@ -734,16 +719,13 @@ static void net_runs_text(sbuf_t *b)
 		sb_u32(b, r.sent, 1);
 		sb_str(b, r.move ? TR(NET_GO_MOVED, " moved") : TR(NET_ROSTER_SENT, " sent"));
 		if (r.failed != 0) {
-			sb_str(b, TR(NET_ROSTER_FAILED, ", no answer "));
-			sb_u32(b, r.failed, 1);
+			sb_str_u(b, TR(NET_ROSTER_FAILED, ", no answer "), r.failed);
 		}
 		if (r.asked != 0) {
-			sb_str(b, TR(NET_ROSTER_ASKED, ", asked "));
-			sb_u32(b, r.asked, 1);
+			sb_str_u(b, TR(NET_ROSTER_ASKED, ", asked "), r.asked);
 		}
 		if (r.no_chan != 0) {
-			sb_str(b, TR(NET_GO_NO_CHAN, ", no channel there "));
-			sb_u32(b, r.no_chan, 1);
+			sb_str_u(b, TR(NET_GO_NO_CHAN, ", no channel there "), r.no_chan);
 		}
 		if (!r.on)
 			net_age(b, r.age_s);
@@ -752,12 +734,10 @@ static void net_runs_text(sbuf_t *b)
 	ui_svc_net_time_view(&tv);
 	if (tv.shown) {	// Send the time: how many members' radios took it
 		sb_chr(b, '\n');
-		sb_str(b, tv.on ? TR(NET_TIME_ON, "Time: sending, ") : TR(NET_TIME_DONE, "Time: "));
-		sb_u32(b, tv.sent, 1);
+		sb_str_u(b, tv.on ? TR(NET_TIME_ON, "Time: sending, ") : TR(NET_TIME_DONE, "Time: "), tv.sent);
 		sb_str(b, TR(NET_TIME_SENT_N, " delivered"));
 		if (tv.failed != 0) {
-			sb_str(b, TR(NET_TIME_FAILED, ", not delivered "));
-			sb_u32(b, tv.failed, 1);
+			sb_str_u(b, TR(NET_TIME_FAILED, ", not delivered "), tv.failed);
 		}
 		if (!tv.on)
 			net_age(b, tv.age_s);
@@ -771,8 +751,7 @@ static const char *net_body(void)
 	sbuf_t b;
 	sb_init(&b, id_body, sizeof id_body);
 	if (n.starting) {
-		sb_str(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "));
-		sb_u32(&b, n.presses, 1);
+		sb_str_u(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "), n.presses);
 		return id_body;
 	}
 	if (net_ask_body(&b))
@@ -782,8 +761,7 @@ static const char *net_body(void)
 		sb_str(&b, TR(NET_NET, "Net "));
 		sb_hex(&b, n.net_id, 4);
 		if (n.rank != 0) {
-			sb_str(&b, TR(NET_AS_NC, ": net control "));
-			sb_u32(&b, n.rank, 1);
+			sb_str_u(&b, TR(NET_AS_NC, ": net control "), n.rank);
 		} else {
 			sb_str(&b, TR(NET_AS_MEMBER, ": member"));
 		}
@@ -794,8 +772,7 @@ static const char *net_body(void)
 			// Tuned away from the net's channel (otar.md 7.8): nothing of the net is heard here, so say where it is,
 			// first (a small screen shows two lines of this)
 			if (!ui_svc_net_on_chan(rv)) {
-				sb_chr(&b, '\n');
-				sb_str(&b, TR(NET_AWAY, "The net is on "));
+				sb_line(&b, TR(NET_AWAY, "The net is on "));
 				net_chan_name(&b, &n.chan);
 			}
 			// A member without its net's key (key updates off, or the key not stored, on the net's channel): said,
@@ -808,11 +785,9 @@ static const char *net_body(void)
 				sb_chr(&b, '\n');
 				sb_str(&b, TR(NET_REJOIN, "Join the net again"));
 			} else if (n.rank == 0 && n.hello == UI_HELLO_HELD) {	// key expiry's hold (otar.md 46)
-				sb_chr(&b, '\n');
-				sb_str(&b, TR(NET_HELLO_HELD, "Held: ask NC to approve"));
+				sb_line(&b, TR(NET_HELLO_HELD, "Held: ask NC to approve"));
 			} else if (no_key) {
-				sb_chr(&b, '\n');
-				sb_str(&b, n.has_key ? TR(NET_NO_TRAFFIC_KEY, "No key: request rekey") : TR(NET_REJOIN, "Join the net again"));
+				sb_line(&b, n.has_key ? TR(NET_NO_TRAFFIC_KEY, "No key: request rekey") : TR(NET_REJOIN, "Join the net again"));
 			} else if (n.rank == 0 && n.hello != UI_HELLO_NONE) {	// its request for keys (otar.md 9)
 				sb_chr(&b, '\n');
 				sb_str(&b, n.hello == UI_HELLO_ASKING ? TR(NET_HELLO_ASKING, "Requesting rekey") :
@@ -836,22 +811,18 @@ static const char *net_body(void)
 	// or for Change over now; until 2026-11-29 nothing said so (the review's O1)
 	const radio_otar_view_t *ov = &rv->otar;
 	if (nc && ov->has_next && ov->by_clock && !ov->clock_ok) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_WAIT_CLOCK, "Waiting for a clock"));
+		sb_line(&b, TR(NET_WAIT_CLOCK, "Waiting for a clock"));
 	}
 	// Sanitize the net's progress (otar.md 40): "Sanitizing: 2 of 3 done", then who didn't answer
 	ui_wn_view_t w;
 	ui_svc_net_wipe_net_view(&w);
 	if (nc && (w.on || w.tried)) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_WN_DONE, "Sanitizing: "));
+		sb_line(&b, TR(NET_WN_DONE, "Sanitizing: "));
 		sb_u32(&b, w.wiped, 1);
-		sb_str(&b, TR(NET_REKEY_OF, " of "));
-		sb_u32(&b, w.total, 1);
+		sb_str_u(&b, TR(NET_REKEY_OF, " of "), w.total);
 		sb_str(&b, TR(NET_WN_OF_DONE, " done"));
 		if (w.failed != 0) {
-			sb_str(&b, TR(NET_WN_UNCONFIRMED, ", unconfirmed "));
-			sb_u32(&b, w.failed, 1);
+			sb_str_u(&b, TR(NET_WN_UNCONFIRMED, ", unconfirmed "), w.failed);
 		}
 		for (unsigned j = 0; j < UI_WN_SHOW && j < w.failed; j++) {
 			sb_chr(&b, '\n');
@@ -862,17 +833,14 @@ static const char *net_body(void)
 	if (nc)
 		net_runs_text(&b);
 	if (nc && rv->otar.on) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NK_KEY, "In use: key "));
+		sb_line(&b, TR(NK_KEY, "In use: key "));
 		sb_u32(&b, rv->otar.kid, 1);
 	}
 	if (nc && n.sched_held) {
 		// Due, and held back by a next key not changed over yet (otar.md 32): the schedule stood still, nothing said
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_SCHED_HELD, "Rekey due: change over first"));
+		sb_line(&b, TR(NET_SCHED_HELD, "Rekey due: change over first"));
 	} else if (nc && n.sched_days != 0 && n.sched_at != 0) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_SCHED_NEXT, "Next rekey: "));
+		sb_line(&b, TR(NET_SCHED_NEXT, "Next rekey: "));
 		nk_time(&b, n.sched_at, true);
 	}
 	if (n.in_net && !nc)
@@ -1150,12 +1118,9 @@ static const char *rk_body(void)
 	if (!r.on) {
 		sb_str(&b, TR(NET_NO_REKEY, "No rekey in progress"));
 	} else {
-		sb_str(&b, TR(NET_REKEY_TO, "Key "));
-		sb_u32(&b, r.kid, 1);
-		sb_str(&b, TR(NET_REKEY_HAVE, ": "));
-		sb_u32(&b, r.done, 1);
-		sb_str(&b, TR(NET_REKEY_OF, " of "));
-		sb_u32(&b, r.members, 1);
+		sb_str_u(&b, TR(NET_REKEY_TO, "Key "), r.kid);
+		sb_str_u(&b, TR(NET_REKEY_HAVE, ": "), r.done);
+		sb_str_u(&b, TR(NET_REKEY_OF, " of "), r.members);
 		sb_str(&b, TR(NET_REKEY_HAVE_IT, " have it"));
 	}
 	return id_body;
@@ -1719,17 +1684,13 @@ static const char *tko_body(void)
 	if (!n.pend)
 		return id_body;
 	// "NC 2 says NC 1 is lost. NC 2 takes over? NC 1 is revoked for good"
-	sb_str(&b, TR(NET_PEND_NC, "NC "));
-	sb_u32(&b, n.pend_from, 1);
-	sb_str(&b, TR(NET_PEND_SAYS, " says NC "));
-	sb_u32(&b, n.pend_lost, 1);
+	sb_str_u(&b, TR(NET_PEND_NC, "NC "), n.pend_from);
+	sb_str_u(&b, TR(NET_PEND_SAYS, " says NC "), n.pend_lost);
 	sb_str(&b, TR(TO_LOST, " is lost."));
-	sb_chr(&b, '\n');
-	sb_str(&b, TR(NET_PEND_NC, "NC "));
+	sb_line(&b, TR(NET_PEND_NC, "NC "));
 	sb_u32(&b, n.pend_from, 1);
 	sb_str(&b, TR(NET_ASK_ACCEPT, " takes over? "));
-	sb_str(&b, TR(NET_PEND_NC, "NC "));
-	sb_u32(&b, n.pend_lost, 1);
+	sb_str_u(&b, TR(NET_PEND_NC, "NC "), n.pend_lost);
 	sb_str(&b, TR(NET_ASK_REVOKED, " is revoked for good"));
 	return id_body;
 }
@@ -1936,8 +1897,7 @@ static void members_item(uint16_t at, ui_item_t *it)
 	sb_init(&b, it->label, sizeof it->label);
 	net_name(&b, id);
 	if (rank != 0) {
-		sb_str(&b, TR(NET_NC_SHORT, " NC"));
-		sb_u32(&b, rank, 1);
+		sb_str_u(&b, TR(NET_NC_SHORT, " NC"), rank);
 	}
 	uint8_t mf = ui_svc_net_member_flags(i);
 	if (mf & UI_NET_M_REVOKED)
@@ -2140,8 +2100,7 @@ static void mst_span(sbuf_t *b, uint32_t s)
 		sb_chr(b, 'm');
 	} else {
 		sb_u32(b, s / 86400u, 1);
-		sb_str(b, "d ");
-		sb_u32(b, s / 3600u % 24u, 1);
+		sb_str_u(b, "d ", s / 3600u % 24u);
 		sb_chr(b, 'h');
 	}
 }
@@ -2174,8 +2133,7 @@ static void nm_item(uint16_t at, ui_item_t *it)
 		if (r == 0) {
 			sb_str(&b, TR(NM_MEMBER, "member"));
 		} else {
-			sb_str(&b, TR(NM_NC, "NC "));
-			sb_u32(&b, r, 1);
+			sb_str_u(&b, TR(NM_NC, "NC "), r);
 		}
 	} else if (i == NM_REVOKE && (f & UI_NET_M_REVOKED)) {
 		// On Remove alone: beside Remove silently it left no room for the label on a 160x128 display ("Remove ...lently");
@@ -2243,8 +2201,7 @@ static void nm_location(sbuf_t *b, uint32_t id)
 	ui_svc_net_locate_view(id, &l);
 	if (l.state == UI_LOC_NONE)
 		return;
-	sb_chr(b, '\n');
-	sb_str(b, TR(NM_LOC_IS, "Location: "));
+	sb_line(b, TR(NM_LOC_IS, "Location: "));
 	if (l.state != UI_LOC_GOT) {
 		sb_str(b, l.state == UI_LOC_ASKING ? TR(NM_KEYS_ASKING, "asking") :
 			  l.state == UI_LOC_NO_FIX ? TR(NM_LOC_NO_FIX, "no fix") :
@@ -2290,8 +2247,7 @@ static const char *nm_body(void)
 		if (nm_rank == 0) {
 			sb_str(&b, TR(NM_MEMBER, "member"));
 		} else {
-			sb_str(&b, TR(NM_NC, "NC "));
-			sb_u32(&b, nm_rank, 1);
+			sb_str_u(&b, TR(NM_NC, "NC "), nm_rank);
 		}
 		sb_str(&b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
 		return id_body;
@@ -2329,8 +2285,7 @@ static const char *nm_body(void)
 	// Removed, told or silently: out for good, whatever key it is sent. Said for as long as it is listed, with the
 	// toast's advice and after it has gone (a removed radio was expected back by itself). One line on every display
 	if (f & UI_NET_M_REVOKED) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NM_REJOIN, "Must join again"));
+		sb_line(&b, TR(NM_REJOIN, "Must join again"));
 	}
 	if (f & UI_NET_M_LEFT) {	// it said so itself (otar.md 43.4)
 		sb_chr(&b, '\n');
@@ -2378,8 +2333,7 @@ static const char *nm_body(void)
 	bool asked;
 	uint8_t sil = ui_svc_net_silence_state(id, &asked);
 	if (sil != UI_SIL_NONE) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NM_SIL_IS, "Silence: "));
+		sb_line(&b, TR(NM_SIL_IS, "Silence: "));
 		sb_str(&b, sil == UI_SIL_SENDING ? TR(NM_WIPE_SENDING, "sending") :
 			   sil == UI_SIL_ON ? TR(NET_ON, "On") : sil == UI_SIL_OFF ? TR(NET_OFF, "Off") :
 			   sil == UI_SIL_REFUSED ? TR(NM_WIPE_REFUSED, "refused") :
@@ -2398,8 +2352,7 @@ static const char *nm_body(void)
 	ui_inv_view_t q;
 	ui_svc_net_inventory_view(id, &q);
 	if (q.state != UI_INV_NONE) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NM_KEYS, "Its key: "));
+		sb_line(&b, TR(NM_KEYS, "Its key: "));
 		if (q.state == UI_INV_ASKING) {
 			sb_str(&b, TR(NM_KEYS_ASKING, "asking"));
 		} else if (q.state == UI_INV_NO_ANSWER) {
@@ -2410,8 +2363,7 @@ static const char *nm_body(void)
 			for (uint8_t k = 0; k < q.n && k < 2u; k++) {
 				if (k != 0)
 					sb_str(&b, ", ");
-				sb_str(&b, TR(NM_KEYSET, "keyset "));
-				sb_u32(&b, q.keyset[k], 1);
+				sb_str_u(&b, TR(NM_KEYSET, "keyset "), q.keyset[k]);
 				sb_str(&b, q.same[k] ? TR(NM_KEY_SAME, " OK") : TR(NM_KEY_OTHER, " differs"));
 			}
 		}
@@ -2876,8 +2828,7 @@ static void mst_item(uint16_t i, ui_item_t *it)
 			sb_str(&b, TR(NM_KEYS_NONE, "none"));
 		} else {
 			sb_u32(&b, s->keyset, 1);
-			sb_str(&b, " / ");
-			sb_u32(&b, s->kid, 1);
+			sb_str_u(&b, " / ", s->kid);
 		}
 		break;
 	case MST_NEXT:
@@ -3038,25 +2989,19 @@ static const char *status_body(void)
 		return id_body;
 	}
 	if (r.presses > 0) {
-		sb_str(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "));
-		sb_u32(&b, r.presses, 1);
+		sb_str_u(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "), r.presses);
 		return id_body;
 	}
-	sb_str(&b, TR(NET_REKEY_TO, "Key "));
-	sb_u32(&b, r.kid, 1);
+	sb_str_u(&b, TR(NET_REKEY_TO, "Key "), r.kid);
 	if (r.cancel) {
 		// A cancel run (otar.md 7.9): how many dropped it
-		sb_str(&b, TR(NET_CANCELLED, " cancelled: "));
-		sb_u32(&b, r.done, 1);
-		sb_str(&b, TR(NET_REKEY_OF, " of "));
-		sb_u32(&b, r.members, 1);
+		sb_str_u(&b, TR(NET_CANCELLED, " cancelled: "), r.done);
+		sb_str_u(&b, TR(NET_REKEY_OF, " of "), r.members);
 		sb_str(&b, TR(NET_DROPPED_IT, " dropped it"));
 		return id_body;
 	}
-	sb_str(&b, TR(NET_REKEY_HAVE, ": "));
-	sb_u32(&b, r.done, 1);
-	sb_str(&b, TR(NET_REKEY_OF, " of "));
-	sb_u32(&b, r.members, 1);
+	sb_str_u(&b, TR(NET_REKEY_HAVE, ": "), r.done);
+	sb_str_u(&b, TR(NET_REKEY_OF, " of "), r.members);
 	sb_str(&b, TR(NET_REKEY_HAVE_IT, " have it"));
 	sb_chr(&b, '\n');
 	if (r.changeover != 0) {
@@ -3108,16 +3053,14 @@ static void rc_item(uint16_t i, ui_item_t *it)
 	// (keyset 17)"). OK is this radio's keyset, which the body names
 	case UI_RC_OK:
 		if (m.next != 0) {
-			sb_str(&b, TR(NET_RC_OK_NEXT, "OK, next "));
-			sb_u32(&b, m.next, 1);
+			sb_str_u(&b, TR(NET_RC_OK_NEXT, "OK, next "), m.next);
 		} else {
 			sb_str(&b, TR(NET_RC_OK, "OK"));
 		}
 		break;
 	case UI_RC_BEHIND:
 	case UI_RC_OTHER:
-		sb_str(&b, m.state == UI_RC_BEHIND ? TR(NET_RC_BEHIND_AT, "behind: ") : TR(NET_RC_OTHER_AT, "other key: "));
-		sb_u32(&b, m.keyset, 1);
+		sb_str_u(&b, m.state == UI_RC_BEHIND ? TR(NET_RC_BEHIND_AT, "behind: ") : TR(NET_RC_OTHER_AT, "other key: "), m.keyset);
 		break;
 	case UI_RC_NO_KEYS: sb_str(&b, TR(NET_RC_NO_KEYS, "no keys")); break;
 	case UI_RC_REJOIN: sb_str(&b, TR(NET_RC_REJOIN, "must join again")); break;	// 32,767 rekeys or more behind
@@ -3144,17 +3087,14 @@ static const char *rc_body(void)
 	if (r.members == 0)
 		return id_body;
 	sb_u32(&b, r.ok, 1);
-	sb_str(&b, TR(NET_REKEY_OF, " of "));
-	sb_u32(&b, r.members, 1);
+	sb_str_u(&b, TR(NET_REKEY_OF, " of "), r.members);
 	sb_str(&b, TR(NET_RC_OF_OK, " OK"));
 	if (r.on)
 		sb_str(&b, TR(NET_RC_CHECKING, ", checking"));
 	const radio_view_t *v = ui_view();
 	if (v->otar.on) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(NET_THIS_RADIO, "This radio: "));
-		sb_str(&b, TR(NM_KEYSET, "keyset "));
-		sb_u32(&b, v->otar.keyset, 1);
+		sb_line(&b, TR(NET_THIS_RADIO, "This radio: "));
+		sb_str_u(&b, TR(NM_KEYSET, "keyset "), v->otar.keyset);
 	}
 	return id_body;
 }
@@ -3191,8 +3131,7 @@ static void fl_item(uint16_t i, ui_item_t *it)
 			sb_str(&b, "% ");
 		}
 		if (m.keyset != 0) {
-			sb_str(&b, TR(NET_FL_KEY, "key "));
-			sb_u32(&b, m.kid, 1);
+			sb_str_u(&b, TR(NET_FL_KEY, "key "), m.kid);
 		} else {
 			sb_str(&b, TR(NET_RC_NO_KEYS, "no keys"));
 		}
@@ -3220,8 +3159,7 @@ static const char *fl_body(void)
 	if (r.members == 0)
 		return id_body;
 	sb_u32(&b, r.got, 1);
-	sb_str(&b, TR(NET_REKEY_OF, " of "));
-	sb_u32(&b, r.members, 1);
+	sb_str_u(&b, TR(NET_REKEY_OF, " of "), r.members);
 	sb_str(&b, TR(NET_FL_ANSWERED, " answered"));
 	if (r.on)
 		sb_str(&b, TR(NET_FL_ASKING, ", asking"));
