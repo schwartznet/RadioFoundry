@@ -220,11 +220,7 @@ void ui_svc_net_fence_view(uint16_t *km, bool *wipe)
 
 static void trk_send(const radio_view_t *v, const otar_net_t *n, uint32_t to, uint8_t what, uint32_t now)
 {
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok)
 		return;
 	otar_msg_t *m = &eng.ros_m;
@@ -302,11 +298,7 @@ static __attribute__((noinline)) bool trk_step(const radio_view_t *v, const otar
 		trk.m_to = fen.nc;	// the area's net control is told
 	otar_msg_t *m = &eng.ros_m;
 	uint32_t to = trk.m_to;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok)
 		return false;
 	memset(m, 0, sizeof *m);
@@ -382,13 +374,8 @@ static __attribute__((noinline)) void on_fence(const radio_view_t *v, const uint
 	otar_member_t nc;
 	if (n->rank != 0 || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -421,13 +408,8 @@ static __attribute__((noinline)) void on_track(const radio_view_t *v, const uint
 	otar_member_t nc;
 	if (n->rank != 0 || !otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))

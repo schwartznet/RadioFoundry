@@ -588,11 +588,7 @@ static __attribute__((noinline)) bool nz_rx(const radio_view_t *v, const otar_ne
 	otar_addr_t a = { src, dst };
 	bool pair = false;
 	if (!group && snd.rank != 0) {
-		if (!pair_fresh(src)) {
-			eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-			eng.pair_id = src;
-			eng.pair_serial = codeplug_kv_serial();
-		}
+		(void)pair_get(v->dmr.own_id, src, n->net_id);
 		pair = eng.pair_ok && otar_zone_open(buf, len, &a, eng.kmac, &z);
 		if (pair && !(z.flags & OTAR_ZONE_PAIR)) {
 			otar_zone_done(false);	// opened under the pair's keys but says it isn't: refused

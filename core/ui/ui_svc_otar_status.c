@@ -154,13 +154,8 @@ static __attribute__((noinline)) void gs_on_query(const radio_view_t *v, const u
 	int slot = gs_slot(src, now);
 	if (slot < 0)
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
@@ -186,11 +181,7 @@ static __attribute__((noinline)) void gs_send(const radio_view_t *v, const otar_
 {
 	uint32_t to = gs.id;
 	gs.send = false;
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok) {
 		gs.state = UI_GS_NO_ANSWER;
 		gs.got_at = now;

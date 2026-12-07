@@ -115,11 +115,7 @@ static __attribute__((noinline)) bool em_step(const radio_view_t *v, const otar_
 		em.on = false;	// the net control itself: nobody to tell
 		return false;
 	}
-	if (!pair_fresh(to)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, to, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = to;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, to, n->net_id);
 	if (!eng.pair_ok)
 		return false;
 	otar_msg_t *m = &eng.ros_m;

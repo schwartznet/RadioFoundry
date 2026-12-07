@@ -95,11 +95,7 @@ static __attribute__((noinline)) bool ls_step(const radio_view_t *v, const otar_
 	if (!ls.send || !air || eng.out_len != 0 || eng.sending || !msgnum_ready())
 		return changed;
 	ls.send = false;
-	if (!pair_fresh(ls.id)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, ls.id, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = ls.id;
-		eng.pair_serial = codeplug_kv_serial();
-	}
+	(void)pair_get(v->dmr.own_id, ls.id, n->net_id);
 	if (!eng.pair_ok) {
 		ls.state = UI_LS_NO_ANSWER;
 		return true;
@@ -148,13 +144,8 @@ static __attribute__((noinline)) void on_listen(const radio_view_t *v, const uin
 	if (!otar_roster_find(src, &nc) || nc.rank == 0 || (nc.flags & OTAR_M_REVOKED) ||
 	    (n->rank != 0 && nc.rank >= n->rank))
 		return;
-	if (!pair_fresh(src)) {
-		eng.pair_ok = pair_keys(v->dmr.own_id, src, n->net_id, eng.ukek, eng.kmac);
-		eng.pair_id = src;
-		eng.pair_serial = codeplug_kv_serial();
-		if (!eng.pair_ok)
-			return;
-	}
+	if (!pair_get(v->dmr.own_id, src, n->net_id))
+		return;
 	otar_addr_t a = { src, v->dmr.own_id };
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
