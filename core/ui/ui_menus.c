@@ -8024,8 +8024,17 @@ static const char *group_title(void)
 	return g < GROUPS ? tr(groups[g].title) : "";
 }
 
+// A row that can't be changed here (set_why_not: not in this build, set by the net, otar.md 58.6) offers no change:
+// OK says why (found on the bench: the net's lone worker row said "OK change")
+static const char *group_hint(void)
+{
+	const set_item_t *s = set_item_at(ui_frame()->focus);
+	return s != NULL && set_why_not(s) != NULL ? TR(HINT_OK_WHY_BACK, "OK why  Back") :
+	       TR(HINT_OK_CHANGE_BACK, "OK change  Back");
+}
+
 static const ui_scr_def_t group_screen = {
-	.name = "group", .flags = SF_LIST, .hint = TRN(HINT_OK_CHANGE_BACK, "OK change  Back"),
+	.name = "group", .flags = SF_LIST | SF_HINT_FN, .hint_fn = group_hint,
 	.count = group_count, .item = group_item, .select = group_select, .key = group_key, .enter = group_enter,
 	.title = group_title,
 };
