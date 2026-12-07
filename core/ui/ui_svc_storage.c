@@ -455,12 +455,16 @@ int32_t ui_svc_setting_get(uint8_t id)
 	}
 #endif
 #if CONFIG_LONE_WORKER
-	if (id == UI_SET_LONE)
-		return ui_svc_lone_get();	// the fork's record (ui_svc_opts.c)
+	if (id == UI_SET_LONE) {
+		int32_t n = ui_svc_net_lone();	// the net's while it sets it (otar.md 58.6)
+		return n >= 0 ? n : ui_svc_lone_get();	// else the fork's record (ui_svc_opts.c)
+	}
 #endif
 #if CONFIG_SURVIVAL
-	if (id == UI_SET_SURVIVAL)
-		return ui_svc_surv_get();
+	if (id == UI_SET_SURVIVAL) {
+		int32_t n = ui_svc_net_surv();
+		return n >= 0 ? n : ui_svc_surv_get();
+	}
 #endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {	// not under setting_get_flash's frame: key_apply is deep
@@ -486,11 +490,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 #endif
 #if CONFIG_LONE_WORKER
 	if (id == UI_SET_LONE)
-		return ui_svc_lone_set(value);
+		return ui_svc_net_lone() < 0 && ui_svc_lone_set(value);	// not while the net sets it
 #endif
 #if CONFIG_SURVIVAL
 	if (id == UI_SET_SURVIVAL)
-		return ui_svc_surv_set(value);
+		return ui_svc_net_surv() < 0 && ui_svc_surv_set(value);
 #endif
 #if CONFIG_OTAR
 	// Radio silence a net control turned on is its to end, while the radio is in its net (otar.md 40): its SILENCE off
@@ -586,7 +590,8 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #if CONFIG_DMR_PRIVACY
 	case UI_SET_PRIVACY_TYPE:
-		privacy_store((uint8_t)clamp16(value, 0, DMR_PRIVACY_NUM_TYPES - 1),
+		// Past the end: the last type a slot holds (Hytera BP, the last of all, is a channel's own key only)
+		privacy_store((uint8_t)clamp16(value, 0, DMR_PRIVACY_HYTERA_BP - 1),
 			      (uint32_t)ui_svc_setting_get(UI_SET_PRIVACY_KEY));
 		return true;
 	case UI_SET_PRIVACY_KEY:

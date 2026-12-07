@@ -402,7 +402,7 @@ enum { NET_START, NET_JOIN, NET_THIS, NET_ROSTER, NET_ROLLCALL, NET_REKEYM, NET_
 // show the choice OK sets, which Up and Down step (each press of the row used to set the next choice: a stray digit
 // changed the schedule). ASK_NONE: none
 enum { ASK_NONE, ASK_CO, ASK_LEAVE, ASK_TAKE_OVER, ASK_WIPE_NET, ASK_SCHED, ASK_CO_DELAY, ASK_MOVE, ASK_CANCEL,
-       ASK_GO, ASK_CHAN, ASK_TP_YES, ASK_TP_NO };
+       ASK_GO, ASK_CHAN, ASK_TP_YES, ASK_TP_NO, ASK_LONE, ASK_SURV };
 static const uint8_t net_sched_days[] = { 0, OTAR_SCHED_HOURS | 1u, OTAR_SCHED_HOURS | 6u, OTAR_SCHED_HOURS | 12u, 1, 7,
 					   30 };	// Rekey every (otar.md 9)
 static uint8_t net_ask = ASK_NONE;
@@ -581,6 +581,23 @@ static void net_co_text(sbuf_t *b, uint8_t co)
 	nk_when_text(b, otar_policy_co_min(co));
 }
 
+// Lone worker and survival mode as the net's policy sets them (otar.md 58.6): "Own" (each radio's own setting), "15
+// min"; "On", "Low batt". Short: on the DM-32's 240 pixels a longer value cuts the row's name ("Lone …rker")
+static void po_lw_text(sbuf_t *b, uint8_t i)
+{
+	if (i == 0) {
+		sb_str(b, TR(PO_OWN, "Own"));
+		return;
+	}
+	sb_u32(b, otar_policy_lw_min(i), 1);
+	sb_str(b, TR(PO_MIN, " min"));
+}
+
+static void po_sv_text(sbuf_t *b, uint8_t sv)
+{
+	sb_str(b, sv == 0 ? TR(PO_OWN, "Own") : sv == 1 ? TR(NET_ON, "On") : TR(PO_LOW_BATT, "Low batt"));
+}
+
 // The open question's text, in place of the body's other lines (ui.md 2.6). False: none open
 static bool net_ask_body(sbuf_t *b)
 {
@@ -635,6 +652,16 @@ static bool net_ask_body(sbuf_t *b)
 		sb_str(b, TR(PO_CHANGEOVER, "Changeover"));
 		sb_str(b, ": ");
 		net_co_text(b, net_ask_n);
+		sb_str(b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
+	} else if (net_ask == ASK_LONE || net_ask == ASK_SURV) {	// "Lone worker: 15 min? Up/Down changes it"
+		sb_str(b, net_ask == ASK_LONE ? TR(SET_LABEL_LONE, "Lone worker") : TR(SET_LABEL_SURVIVAL, "Survival mode"));
+		sb_str(b, ": ");
+		if (net_ask_n == 0)
+			sb_str(b, TR(PO_OWN_LONG, "each radio's own"));
+		else if (net_ask == ASK_LONE)
+			po_lw_text(b, net_ask_n);
+		else
+			sb_str(b, net_ask_n == 1 ? TR(NET_ON, "On") : TR(SET_VALUE_SURV_AUTO, "At low battery"));
 		sb_str(b, TR(NM_ASK_RANK_END, "? Up/Down changes it"));
 	} else if (net_ask == ASK_MOVE || net_ask == ASK_CANCEL) {
 		ui_rekey_view_t r;
@@ -901,6 +928,13 @@ static void net_confirmed(uint8_t ask)
 			ui_toast(TR(NET_CHAN_SENDING, "Telling every member"));
 		else
 			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
+	} else if (ask == ASK_LONE || ask == ASK_SURV) {
+		ui_pol_view_t p;
+		ui_svc_net_policy_view(&p);
+		if (ui_svc_net_set_opts(v, ask == ASK_LONE ? net_ask_n : p.lw, ask == ASK_SURV ? net_ask_n : p.sv) == UI_NET_OK)
+			ui_toast(TR(NET_CHAN_SENDING, "Telling every member"));
+		else
+			ui_toast(TR(NET_WHY_SENIOR, "Only the senior net control"));
 	} else if (ask == ASK_MOVE || ask == ASK_CANCEL) {
 		ui_pol_view_t p;
 		ui_svc_net_policy_view(&p);
@@ -945,12 +979,17 @@ static bool net_ask_handle(const input_event_t *ev)
 		return false;
 	bool step = ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP;
 	bool press = ev->gesture == GESTURE_PRESS || ev->action == ACT_ENC_STEP;
-	if (step && (net_ask == ASK_SCHED || net_ask == ASK_CO_DELAY || (net_ask == ASK_WIPE_NET && net_ask_n < 2u))) {
+	if (step && (net_ask == ASK_SCHED || net_ask == ASK_CO_DELAY || net_ask == ASK_LONE || net_ask == ASK_SURV ||
+		     (net_ask == ASK_WIPE_NET && net_ask_n < 2u))) {
 		if (press) {
 			if (net_ask == ASK_SCHED)
 				net_ask_n = (uint8_t)((net_ask_n + 1u) % sizeof net_sched_days);
 			else if (net_ask == ASK_CO_DELAY)
 				net_ask_n = (uint8_t)((net_ask_n + 1u) % OTAR_POL_CO_N);
+			else if (net_ask == ASK_LONE)
+				net_ask_n = (uint8_t)((net_ask_n + 1u) % OTAR_POL_LW_N);
+			else if (net_ask == ASK_SURV)
+				net_ask_n = (uint8_t)((net_ask_n + 1u) % OTAR_POL_SV_N);
 			else
 				net_ask_n ^= 1u;	// Sanitize the net: keys only or everything (otar.md 40)
 			ui_dirty();
@@ -1415,8 +1454,10 @@ static const ui_scr_def_t net_pin_screen = {
 // back on the Net screen it locks again); Sanitize the net asks it again every time. A backup net control's rows show
 // the rules, and OK says who sets them. A member's (Net policy) is read only: the net's channel, its schedule and what
 // a net control may do to this radio
-enum { PO_CHAN, PO_SCHED, PO_CO, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_GPS, PO_PIN, PO_WIPE_NET, PO_ROWS };
-static const uint8_t po_member_rows[] = { PO_CHAN, PO_SCHED, PO_ZEROIZE, PO_SILENCE, PO_LOCATE };
+// Lone worker and survival mode (58.6) came after Change PIN and Sanitize the net, which keep their digits
+enum { PO_CHAN, PO_SCHED, PO_CO, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_GPS, PO_PIN, PO_WIPE_NET, PO_LONE, PO_SURV,
+       PO_ROWS };
+static const uint8_t po_member_rows[] = { PO_CHAN, PO_SCHED, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_LONE, PO_SURV };
 static bool po_open;		// the PIN typed right on this visit
 static uint8_t po_pending;	// the row the PIN was asked for
 
@@ -1445,7 +1486,8 @@ static void po_item(uint16_t i, ui_item_t *it)
 						TRN(PO_CHANGEOVER, "Changeover"), TRN(NET_REMOTE_WIPE, "Remote zeroize"),
 						TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_SHARE_LOC, "Remote locate"),
 						TRN(PO_GPS_TIME, "Send GPS time"), TRN(KP_ROW_CHANGE, "Change PIN"),
-						TRN(NET_WIPE_NET, "Sanitize the net") };
+						TRN(NET_WIPE_NET, "Sanitize the net"), TRN(SET_LABEL_LONE, "Lone worker"),
+						TRN(SET_LABEL_SURVIVAL, "Survival mode") };
 	uint8_t row = po_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	item_num(it, (uint16_t)(i + 1u));
@@ -1469,6 +1511,8 @@ static void po_item(uint16_t i, ui_item_t *it)
 		break;
 	}
 	case PO_GPS: sb_str(&b, (p.flags & OTAR_POL_NO_GPS_TIME) ? TR(NET_OFF, "Off") : TR(NET_ON, "On")); break;
+	case PO_LONE: po_lw_text(&b, p.lw); break;
+	case PO_SURV: po_sv_text(&b, p.sv); break;
 	case PO_WIPE_NET: {
 		ui_wn_view_t w;
 		ui_svc_net_wipe_net_view(&w);
@@ -1551,6 +1595,14 @@ static void po_do(uint8_t row)
 	case PO_CO:
 		net_ask_n = (uint8_t)((p.co + 1u) % OTAR_POL_CO_N);
 		net_ask = ASK_CO_DELAY;
+		break;
+	case PO_LONE:
+		net_ask_n = (uint8_t)((p.lw + 1u) % OTAR_POL_LW_N);
+		net_ask = ASK_LONE;
+		break;
+	case PO_SURV:
+		net_ask_n = (uint8_t)((p.sv + 1u) % OTAR_POL_SV_N);
+		net_ask = ASK_SURV;
 		break;
 	case PO_ZEROIZE:
 	case PO_SILENCE:

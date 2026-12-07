@@ -14,6 +14,7 @@ closest a radio without a motion sensor comes to "man down": it can't tell a fal
 | Answered | Any key on the screen: the screen closes, the key does nothing else, "OK: lone worker timer restarted", and the time starts again. PTT answers too (after 2 s, so a key on the screen is its handler's) |
 | Not answered | After 30 s: what holding the emergency key sends (otar.md 54): the DMR emergency alarm, and in a net the encrypted EMERGENCY with the fix to the net control, repeated until it answers. "Lone worker: EMERGENCY sent: hold Emergency to cancel" (or "alarm sent to net control" when only the net's went, or why neither could). Cancelled as any emergency: the emergency key held |
 | Afterwards | Nothing more while the emergency is on. When it ends (cancelled here, by a key or the debug link), the watch starts again from then: a full time, not at once because the last key was long ago |
+| Set by the net | In a net whose senior net control sets it (otar.md 58.6): the net's minutes, the Talk row dimmed ("Set by the net"); the radio's own setting again when the net hands it back or the radio leaves |
 | Paused | Under radio silence: the user chose silence, and an automatic transmission could give the radio's position away. While an emergency is already on. With the setting Off. Every pause's end (and every answer) starts the watch from then |
 
 ## 2. Why these choices
@@ -47,8 +48,6 @@ sets it and `emergency=` reads the alarm.
 
 - **No movement.** A GPS fix that hasn't moved for the minutes set, as well as no key: closer to man-down for a user
   who carries the radio but can't press anything.
-- **Set by the net.** A net control turning lone worker on for its members (net policy, otar.md 58), as commercial
-  fleets configure it centrally.
 
 ## 7. Bench, 2026-12-06
 

@@ -3219,6 +3219,8 @@ when it reaches every radio: Move net, Rekey now, Change over now, Send, and Loc
 | 7 Send GPS time | Whether the net control sends its GPS time by itself: after a HELLO it answers and at a rekey by the clocks (48). Send ▸ Send the time sends it either way | POLICY |
 | 8 Change PIN | The old PIN, then the new one twice | the new PIN's hash, to the backup net controls (58.3) |
 | 9 Sanitize the net | As 40.2, after the PIN asked again | |
+| 0 Lone worker | Own (each radio's own setting, the default), or 5, 10, 15, 30 or 60 min for every radio of the net (58.6) | POLICY |
+| Survival mode | No digit, the last row: Own (the default), On, or Low batt, on at each radio's low battery warning (58.6) | POLICY |
 
 Key expiry's default for a new member (46) is not a Policy row yet: POLICY carries its octet, sent 0 (off) and not
 read.
@@ -3235,7 +3237,8 @@ off. A member's Net policy page shows the three as the net set them, dimmed, and
 silence turned off while a net control holds a radio silent makes that silence the user's: the net control could no
 longer end it, so the user can.
 
-**A member sees** Net policy: 1 Net channel, 2 Rekey every, 3 Remote zeroize, 4 Remote silence, 5 Remote locate. No
+**A member sees** Net policy: 1 Net channel, 2 Rekey every, 3 Remote zeroize, 4 Remote silence, 5 Remote locate,
+6 Lone worker, 7 Survival mode. No
 message is shown when the policy changes (the owner's decision 2026-12-05): a member looks there.
 
 ### 58.3 The net PIN
@@ -3263,7 +3266,7 @@ before it drops type 29 unread: its net control counts "no answer", nothing else
 |---|---|
 | 0 | Flags: bit 0 no remote zeroize, bit 1 no remote silence, bit 2 no remote locate, bit 3 no GPS time sent; bits 4-7 sent 0 and not read |
 | 1-2 | Changeover delay in minutes, 0 by hand |
-| 3 | Key expiry's default (46): 0 off; sent 0 and not read until key expiry is merged |
+| 3 | Bits 0-2 key expiry's default (46): 0 off; sent 0 and not read until it is a Policy row. Bits 3-5 lone worker, bits 6-7 survival mode (58.6) |
 | 4-7 | To a net control only: the PIN's salt |
 | 8-23 | ... the PIN's hash |
 
@@ -3287,7 +3290,7 @@ The Net screen counts it as it counts the channel: "Policy: sending, 2 sent, no 
 
 One codeplug record, key 0x7E66 (the fork's keys, 45; 0x7E60-0x7E65 are taken on other branches), on every radio of
 the net: format (1, now 1), flags (1), the changeover delay as an index (1: 0 5 min, 1 1 h, 2 6 h, 3 24 h, 4 by hand),
-key expiry's default (1), PIN flags (1: bit 0 set, bits 4-7 the wrong tries), salt (4), hash (16): 25 octets. No record
+octet 3 as POLICY's (1: key expiry's default, lone worker, survival mode), PIN flags (1: bit 0 set, bits 4-7 the wrong tries), salt (4), hash (16): 25 octets. No record
 is the default policy and no PIN. Not in the settings: the fork's settings record is full once key expiry is merged,
 and a second page would cost every settings save. Written as a storage job, as the roster is; the wrong count is held
 in RAM at once and saved after, so a power cut within the second after a wrong try may lose that try. Emptied with the
@@ -3306,6 +3309,30 @@ Send roster, a backup made member dropping the PIN), `uiFlowTest` (every new scr
 `net-send`, `net-policy`, `net-pin`, `net-takeover`; the PIN set at Start a net, asked once per visit, wrong and the
 wait, Change PIN, Sanitize asking it again, an old net asked to set one, a backup's Policy read only, a member's Net
 policy, the take over pop-up).
+
+### 58.6 Lone worker and survival mode set by the net (as built, 2026-12-07)
+
+Commercial fleets set lone worker and battery saving centrally; here the senior net control does, from Policy, for
+every radio of the net. The rule is the net's (the owner's "the net decides", as for 58.2's three permissions): while
+a radio is in the net and the net sets one, the radio can't change it.
+
+| Part | As built |
+|---|---|
+| Rows | Policy: 0 Lone worker (Own, 5, 10, 15, 30, 60 min), and the last row, no digit, Survival mode (Own, On, Low batt). Added after Sanitize the net, so the rows before keep their digits. The values are short so the row names fit the DM-32's 240 pixels. Each asks as Changeover does: "Lone worker: 15 min? Up/Down changes it", "Survival mode: each radio's own? ...", and OK sets it and tells every radio |
+| Own | The default, and a net made before this: each radio keeps its own Settings > Talk > Lone worker and Settings > Power > Survival mode. The net can't force either off: Own is the least it sets |
+| On the radio | While it is in the net and not removed, a value the net sets is used in place of the radio's own (`ui_svc_net_lone`, `ui_svc_net_surv`, asked by `ui_svc_setting_get`). The Settings row shows the net's value, dimmed; OK says "Set by the net" and changes nothing. The radio's own value stays stored and is used again when the net sets Own, or the radio leaves or is removed |
+| Who | Every radio of the net, net controls too |
+| What follows | Each feature as before (lone-worker.md, survival-mode.md). Lone worker turned on by the net counts its minutes from then, not from the last key; survival mode turned on shows its toast and SAVE |
+| A member sees | Net policy rows 6 and 7, read only ("Set by the net control") |
+| On the air | POLICY's octet 3 (58.4): bits 3-5 lone worker (0 own, 1-5 the minutes in order), bits 6-7 survival mode (0 own, 1 on, 2 at low battery). Bits 0-2 stay key expiry's default. A code this build doesn't know (lone worker 6 or 7, survival 3) is the radio's own. POLICY keeps its lengths; a build before this stores the octet whole and sends it on as it got it (a backup net control on such a build that takes over keeps the choices), but doesn't act on them |
+| Stored | The policy record's octet 3 (58.5), as sent |
+| Cost | DM-32 standard image: flash +888 B (846,368 -> 847,256 B of 880 KB), RAM unchanged, 0 warnings. Off-grid image: flash +880 B (755,672 -> 756,552 B), RAM +8 B; every task's least free stack unchanged (UI 156 B) |
+
+Tests: `otarEngineTest` `test_policy` (set and sent with the rules kept, this net control following them, an out of
+range choice the radio's own) and `test_policy_member` (taken from the authority, the octet kept whole, unknown codes
+and a removed radio the radio's own); `uiFlowTest` ("O lone worker ...", "O survival mode ...": the rows, the
+questions, a backup refused, a member's view; "W lone worker set by the net ...", "V survival set by the net ...": the
+net's minutes over the radio's own, the Settings rows read only, survival on and off from the net); `uiSim --layout`.
 
 ## 59. Fleet status: every member's battery, key and build (as built, 2026-12-06)
 

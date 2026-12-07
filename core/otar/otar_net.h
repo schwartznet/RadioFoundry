@@ -98,6 +98,37 @@ bool otar_name_put(uint32_t id, const char *name);
 #define OTAR_POL_NO_LOCATE	0x04u	// ... may not ask where one radio is (LOCATE)
 #define OTAR_POL_NO_GPS_TIME	0x08u	// the net control sends no GPS time by itself (Send the time still does)
 #define OTAR_POL_FLAGS		0x0Fu	// the flags a policy has; the others are sent 0 and not read
+// Octet 3 of the policy, in the record and in POLICY (otar.md 58.6): bits 0-2 key expiry's default (46), bits 3-5 lone
+// worker (0 each radio's own setting, else the minutes of otar_policy_lw_min by index), bits 6-7 survival mode (0 each
+// radio's own, 1 on, 2 at low battery, as the setting's values). A build before it keeps the octet and sends it on
+// as it got it
+#define OTAR_POL_LW_SHIFT	3u
+#define OTAR_POL_LW_MASK	0x38u
+#define OTAR_POL_LW_N		6u	// the radio's own, 5, 10, 15, 30, 60 min
+#define OTAR_POL_SV_SHIFT	6u
+#define OTAR_POL_SV_MASK	0xC0u
+#define OTAR_POL_SV_N		3u	// the radio's own, on, at low battery
+static inline uint8_t otar_policy_lw(uint8_t xp)
+{
+	uint8_t i = (uint8_t)((xp & OTAR_POL_LW_MASK) >> OTAR_POL_LW_SHIFT);
+	return i < OTAR_POL_LW_N ? i : 0u;
+}
+static inline uint8_t otar_policy_lw_min(uint8_t i)
+{
+	static const uint8_t mins[OTAR_POL_LW_N] = { 0, 5, 10, 15, 30, 60 };
+	return mins[i < OTAR_POL_LW_N ? i : 0u];
+}
+static inline uint8_t otar_policy_sv(uint8_t xp)
+{
+	uint8_t s = (uint8_t)(xp >> OTAR_POL_SV_SHIFT);
+	return s < OTAR_POL_SV_N ? s : 0u;
+}
+static inline uint8_t otar_policy_xp_with(uint8_t xp, uint8_t lw, uint8_t sv)
+{
+	return (uint8_t)((xp & ~(OTAR_POL_LW_MASK | OTAR_POL_SV_MASK)) |
+			 ((lw < OTAR_POL_LW_N ? lw : 0u) << OTAR_POL_LW_SHIFT) |
+			 ((sv < OTAR_POL_SV_N ? sv : 0u) << OTAR_POL_SV_SHIFT));
+}
 // The changeover delay's choices (an index, 0 the default): 5 min, 1 h, 6 h, 24 h, by hand
 enum { OTAR_POL_CO_5MIN, OTAR_POL_CO_1H, OTAR_POL_CO_6H, OTAR_POL_CO_24H, OTAR_POL_CO_HAND, OTAR_POL_CO_N };
 #define OTAR_PIN_LEN		8u
@@ -113,7 +144,8 @@ enum { OTAR_POL_CO_5MIN, OTAR_POL_CO_1H, OTAR_POL_CO_6H, OTAR_POL_CO_24H, OTAR_P
 typedef struct {
 	uint8_t flags;		// OTAR_POL_*
 	uint8_t co;		// the changeover delay, OTAR_POL_CO_*
-	uint8_t xp;		// key expiry's default (46): 0 off; kept, not used yet
+	uint8_t xp;		// bits 0-2 key expiry's default (46; kept, not used yet), lone worker and survival mode
+				// (OTAR_POL_LW_*, OTAR_POL_SV_*)
 	bool pin_set;
 	uint8_t wrong;		// consecutive wrong PINs, saturating at OTAR_PIN_WRONG_MAX
 	uint8_t salt[OTAR_PIN_SALT_LEN];

@@ -441,6 +441,21 @@
 	// A member's Net policy (58.2): the net's rules, read only
 	{ "O a member's net policy shows the net's rules", NET_JOINED " netpolicy:5", "3",
 	  "screen=net-policy shows=Remote_zeroize shows=Off shows=Remote_silence", 1, false },
+	// Lone worker and survival mode for the whole net (58.6): the senior net control's rows 0 and the last
+	{ "O lone worker asks with Up/Down", NET_STARTED " 6", "0 " PIN8 " ok", "toast=none shows=Lone_worker:_5_min?", 10,
+	  false },
+	{ "O lone worker set for the net", NET_STARTED " 6", "0 " PIN8 " ok up ok",
+	  "toast=Telling_every_member shows=Policy:_sending", 12, false },
+	{ "O survival mode asks with Up/Down", "utc:2611231405 " NET_STARTED " 6 2 " PIN8 " ok down down ok up up", "ok", "toast=none shows=Survival_mode:_On?", 1, false },
+	{ "O survival mode set for the net", "utc:2611231405 " NET_STARTED " 6 2 " PIN8 " ok down down ok up up", "ok up ok", "toast=Telling_every_member", 3, false },
+	{ "O a backup can't set lone worker", NET_NC2 " 6", "0", "toast=Only_the_senior_net_control", 1, false },
+	{ "O a member sees the net's lone worker", NET_JOINED " netopts:3,2 3", "up up",
+	  "screen=net-policy focus=Lone_worker shows=15_min", 2, false },
+	{ "O a member sees the net's survival mode", NET_JOINED " netopts:3,2 3", "up",
+	  "focus=Survival_mode shows=Low_batt", 1, false },
+	{ "O a member's lone worker row is read only", NET_JOINED " netopts:3,2 3 up up", "ok",
+	  "toast=Set_by_the_net_control", 1, false },
+	{ "O the radio's own, by default", NET_JOINED " 3", "up", "focus=Survival_mode shows=Own", 1, false },
 	// Move the net (otar.md 7.13): net control 1 picks an AES channel on the net's keys (the sim's chkind:n,aes ones),
 	// OK asks first; a member's radio goes there and says so, or says it has none
 	{ "O move the net lists the AES channels", MV_NC, "5",
@@ -861,9 +876,11 @@
 	{ "O label: Remote zeroize", NC_POL(" down down"), "", "shows=Remote_zeroize", 0, false },
 	{ "O label: Remote silence", NC_POL(" down down down"), "", "shows=Remote_silence", 0, false },
 	{ "O label: Remote locate", NC_POL(" down down down down"), "", "shows=Remote_locate", 0, false },
-	{ "O label: Send GPS time", NC_POL(" up up up up"), "", "shows=Send_GPS_time", 0, false },
-	{ "O label: Change PIN", NC_POL(" up up up"), "", "shows=Change_PIN", 0, false },
-	{ "O label: Sanitize the net", NC_POL(" up up"), "", "shows=Sanitize_the_net", 0, false },
+	{ "O label: Send GPS time", NC_POL(" up up up up up up"), "", "shows=Send_GPS_time", 0, false },
+	{ "O label: Change PIN", NC_POL(" up up up up up"), "", "shows=Change_PIN", 0, false },
+	{ "O label: Sanitize the net", NC_POL(" up up up up"), "", "shows=Sanitize_the_net", 0, false },
+	{ "O label: Lone worker", NC_POL(" up up up"), "", "shows=Lone_worker", 0, false },
+	{ "O label: Survival mode", NC_POL(" up up"), "", "shows=Survival_mode", 0, false },
 	{ "O label: a member's Request rekey", NET_JOINED, "", "shows=Request_rekey", 0, false },
 	{ "O label: a member's Net policy", NET_JOINED " down down", "", "shows=Net_policy", 0, false },
 	{ "O label: a member's Remote zeroize", NET_JOINED " 3 down down", "", "shows=Remote_zeroize", 0, false },
@@ -937,6 +954,21 @@
 	  "emergency=0 vibes=16", 1, false },
 	{ "W lone worker paused by radio silence", "lone:5 silencekey", "wait:400000", "emergency=0 hides=Are_you_OK?", 0,
 	  false },
+#if CONFIG_OTAR
+	// Set by the net (otar.md 58.6): its minutes over the radio's own, the Talk row dimmed and read only
+	{ "W lone worker set by the net asks", NET_JOINED " netopts:1,0 long:back", "wait:300500",
+	  "screen=lone-worker shows=Are_you_OK?", 0, false },
+	{ "W the net's minutes over the radio's own", NET_JOINED " lone:30 netopts:1,0 long:back", "wait:300500",
+	  "screen=lone-worker", 0, false },
+	{ "W the net back to the radio's own", NET_JOINED " lone:30 netopts:1,0 long:back netopts:0,0", "wait:300500",
+	  "screen=home emergency=0", 0, false },
+	{ "W the Talk row shows the net's", NET_JOINED " netopts:1,0 long:back", "ok 7 3 up",
+	  "focus=Lone_worker shows=5_min", 4, false },
+	{ "W the Talk row is the net's", NET_JOINED " netopts:1,0 long:back ok 7 3 up", "ok",
+	  "toast=Set_by_the_net", 1, false },
+	{ "W lone:<min> refused while the net sets it", NET_JOINED " netopts:2,0 long:back lone:60", "wait:600500",
+	  "screen=lone-worker", 0, false },
+#endif
 #endif
 #if CONFIG_SURVIVAL
 	// Survival mode (docs/spec/survival-mode.md): Settings > Power's last row; on, SAVE on the strip and the GPS off
@@ -955,6 +987,17 @@
 	{ "V survival auto: 0 % with it off, not turned on", "gpsset:1 surv:2", "battery:0", "hides=SAVE gpspower=1", 0, false },
 	{ "V survival auto: charged, off again", "gpsset:1 surv:2 battery:10", "battery:35", "hides=SAVE gpspower=1", 0, false },
 	{ "V survival stops a scan", "gpsset:1 ok 6 1", "surv:1", "scanning=0 shows=SAVE", 0, false },
+#if CONFIG_OTAR
+	// Set by the net (otar.md 58.6)
+	{ "V survival set by the net", "gpsset:1 " NET_JOINED, "netopts:0,1", "toast=Survival_mode_on gpspower=0", 0,
+	  false },
+	{ "V survival: the net back to the radio's own", "gpsset:1 " NET_JOINED " netopts:0,1", "netopts:0,0",
+	  "toast=Survival_mode_off gpspower=1", 0, false },
+	{ "V survival at low battery set by the net", "gpsset:1 " NET_JOINED " netopts:0,2", "battery:10",
+	  "gpspower=0", 0, false },
+	{ "V the Power row is the net's", "gpsset:1 " NET_JOINED " netopts:0,1 long:back ok 7 7 up", "ok",
+	  "focus=Survival_mode shows=On toast=Set_by_the_net", 1, false },
+#endif
 #endif
 #if CONFIG_OTAR
 	// Fleet status (otar.md 59): a net control's last Net row (no digit, after Positions); every member's battery and

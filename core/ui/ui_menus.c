@@ -7699,6 +7699,14 @@ static const char *set_why_not(const set_item_t *s)
 		return s->id >= SA_SIG_BEGIN && s->id <= SA_SIG_IDLE && !(CONFIG_BEEP && CONFIG_SIG_TONES) ?
 			TR(WHY_TONES_NOT_IN_BUILD, "Tones: not in this build") : NULL;
 	switch (s->id) {
+#if CONFIG_LONE_WORKER
+	case UI_SET_LONE:	// the net's while it sets it (otar.md 58.6): the row shows its value
+		return ui_svc_net_lone() >= 0 ? TR(NET_SET_BY_NET, "Set by the net") : NULL;
+#endif
+#if CONFIG_SURVIVAL
+	case UI_SET_SURVIVAL:
+		return ui_svc_net_surv() >= 0 ? TR(NET_SET_BY_NET, "Set by the net") : NULL;
+#endif
 	case UI_SET_VOICE_PROMPTS:
 		return TR(WHY_VOICE_PROMPTS_NOT_IN_BUILD, "Voice prompts: not in this build");
 	case UI_SET_TALK_PERMIT:

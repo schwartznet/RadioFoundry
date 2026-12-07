@@ -158,6 +158,14 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "netopts") == 0 && arg != NULL) {	// netopts:<lw>,<sv>: lone worker and survival mode set by the net
+		pol_sim.lw = (uint8_t)(atoi(arg) % OTAR_POL_LW_N);
+		const char *c = strchr(arg, ',');
+		pol_sim.sv = c != NULL ? (uint8_t)(atoi(c + 1) % OTAR_POL_SV_N) : 0u;
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netpolicy") == 0 && arg != NULL) {	// netpolicy:<flags>: the net's rules (OTAR_POL_*)
 		pol_sim.flags = (uint8_t)(atoi(arg) & OTAR_POL_FLAGS);
 		changed();

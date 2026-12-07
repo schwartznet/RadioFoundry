@@ -154,6 +154,8 @@ hour, with its age ("5 sent, 12 min ago").
 | Send GPS time | Whether this radio sends its GPS time by itself (after a member asks for the key, and at a rekey by the clock). **Send the time** works either way |
 | Change PIN | The old PIN, then the new one twice |
 | Sanitize the net | Erases every radio's keys, or everything (below). Asks for the PIN every time |
+| Lone worker (0) | **Own** (each radio's own setting, the default), or 5, 10, 15, 30 or 60 minutes for every radio of the net ([Lone worker](11-lone-worker-survival.md)) |
+| Survival mode (last row) | **Own** (the default), **On**, or **Low batt** (on at each radio's low battery warning) for every radio of the net |
 
 - The first change on each visit asks for the **net PIN**; leaving Policy locks it again. Each choice shows what OK
   will set; **Up** and **Down** change it before **OK**.
@@ -224,7 +226,7 @@ the net again"), then:
 |---|---|
 | Roster | The net's radios and their ranks |
 | Request rekey | Asks the net control for the net's key now |
-| Net policy | What the net set: its channel, its rekey schedule, and what a net control may do to this radio (Remote zeroize, Remote silence, Remote locate). Read only |
+| Net policy | What the net set: its channel, its rekey schedule, what a net control may do to this radio (Remote zeroize, Remote silence, Remote locate), and lone worker and survival mode. Read only |
 | This radio | This radio's keys and clock |
 | Leave the net | Tells the net control, then erases the radio's key pair and leaves. The net control shows it "Left the net" and tells the rest of the net, as for a revoke. Rejoining needs the code check again. Hold **OK** |
 
