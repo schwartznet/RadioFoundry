@@ -424,11 +424,18 @@ typedef struct {
 	bool pin_set;
 	uint32_t pin_wait_ms;
 	uint8_t sched;		// the net's rekey schedule (otar_sched's coding): a net control's own, a member's copy (44)
+	uint8_t lw;		// lone worker: 0 each radio's own, else otar_policy_lw_min's index (58.6)
+	uint8_t sv;		// survival mode: 0 each radio's own, 1 on, 2 at low battery
 } ui_pol_view_t;
 void ui_svc_net_policy_view(ui_pol_view_t *p);
 // The senior net control: the rules and the changeover delay stored and sent to every radio of the net; the PIN (8
 // digits) set, its salted hash sent to the backup net controls. UI_NET_OK, NOT_NC, NOT_FIRST, BAD_PIN
 uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co);
+// ... lone worker (lw: OTAR_POL_LW_N choices) and survival mode (sv: OTAR_POL_SV_N) for every radio of the net (58.6)
+uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv);
+// Lone worker's minutes and survival mode (1 on, 2 at low battery) the net sets on this radio; -1 its own setting
+int32_t ui_svc_net_lone(void);
+int32_t ui_svc_net_surv(void);
 uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len);
 // A try of the net PIN: RIGHT, WRONG (counted; *wait_ms the wait now before the next), WAIT (not tried: *wait_ms
 // left), NONE (no PIN set)

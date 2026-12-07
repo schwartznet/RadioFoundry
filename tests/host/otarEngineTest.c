@@ -10067,6 +10067,29 @@ static void test_policy_nc(void)
 	ui_net_view_t nv;
 	ui_svc_net_view(&nv);
 	CHECK(!nv.share_location && nv.remote_wipe && nv.remote_silence);
+	// Lone worker and survival mode (58.6): in octet 3 beside key expiry's default, the rules kept, to every radio;
+	// this radio follows them too
+	CHECK(ui_svc_net_lone() == -1 && ui_svc_net_surv() == -1);
+	out_n = 0;
+	CHECK(ui_svc_net_set_opts(v_now(), 3, 2) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_POLICY && r.flags == OTAR_POL_NO_LOCATE &&
+	      r.pol.co_min == 60u && r.pol.xp == (uint8_t)((3u << OTAR_POL_LW_SHIFT) | (2u << OTAR_POL_SV_SHIFT)));
+	ack_last(OTAR_ACK_STORED);
+	CHECK(otar_policy_get(&p) && otar_policy_lw(p.xp) == 3 && otar_policy_sv(p.xp) == 2 && p.flags == OTAR_POL_NO_LOCATE);
+	CHECK(ui_svc_net_lone() == 15 && ui_svc_net_surv() == 2);
+	ui_pol_view_t pv2;
+	ui_svc_net_policy_view(&pv2);
+	CHECK(pv2.lw == 3 && pv2.sv == 2);
+	// ... a rule changed after keeps them; out of range, the radio's own
+	CHECK(ui_svc_net_set_policy(v_now(), OTAR_POL_NO_LOCATE, OTAR_POL_CO_1H) == UI_NET_OK);
+	run(1000);
+	ack_last(OTAR_ACK_STORED);
+	CHECK(ui_svc_net_lone() == 15 && ui_svc_net_surv() == 2);
+	CHECK(ui_svc_net_set_opts(v_now(), 9, 7) == UI_NET_OK);
+	run(1000);
+	ack_last(OTAR_ACK_STORED);
+	CHECK(ui_svc_net_lone() == -1 && ui_svc_net_surv() == -1);
 	// No answer: 3 tries, then counted
 	out_n = 0;
 	CHECK(ui_svc_net_set_policy(v_now(), 0, OTAR_POL_CO_1H) == UI_NET_OK);
@@ -10230,6 +10253,36 @@ static void test_policy_member(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, n);
 	run(1000);
 	CHECK(kv_ser == ser && otar_policy_get(&p) && p.flags == 0);
+	// Lone worker and survival mode (58.6) from the authority: the net's over the radio's own, the octet kept whole
+	// (key expiry's bits too)
+	CHECK(ui_svc_net_lone() == -1 && ui_svc_net_surv() == -1);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.pol.co_min = 5;
+	m.pol.xp = (uint8_t)(5u | (1u << OTAR_POL_LW_SHIFT) | (1u << OTAR_POL_SV_SHIFT));
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POLICY, &m, buf));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_policy_get(&p) && p.xp == m.pol.xp);
+	CHECK(ui_svc_net_lone() == 5 && ui_svc_net_surv() == 1);
+	// Codes this build doesn't know (lone worker 6 and 7, survival 3): the radio's own
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.pol.co_min = 5;
+	m.pol.xp = (uint8_t)((6u << OTAR_POL_LW_SHIFT) | (3u << OTAR_POL_SV_SHIFT));
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POLICY, &m, buf));
+	run(1000);
+	CHECK(ui_svc_net_lone() == -1 && ui_svc_net_surv() == -1);
+	// Removed from the net: its own again
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.pol.co_min = 5;
+	m.pol.xp = (uint8_t)(2u << OTAR_POL_LW_SHIFT);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POLICY, &m, buf));
+	run(1000);
+	CHECK(ui_svc_net_lone() == 10);
+	live.otar_net.flags |= OTAR_NET_REMOVED;
+	CHECK(ui_svc_net_lone() == -1);
+	live.otar_net.flags &= (uint8_t)~OTAR_NET_REMOVED;
 
 	// From a backup net control: refused, nothing stored
 	setup(0);

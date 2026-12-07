@@ -6812,6 +6812,8 @@ void ui_svc_net_policy_view(ui_pol_view_t *r)
 	r->co = p->co;
 	r->co_min = otar_policy_co_min(p->co);
 	r->pin_set = p->pin_set;
+	r->lw = otar_policy_lw(p->xp);
+	r->sv = otar_policy_sv(p->xp);
 	r->pin_wait_ms = ui_svc_net_pin_wait_ms();
 	uint32_t at;
 	r->sched = own_rank() != 0 ? sched_get(&at) : msched_get(&at);
@@ -6837,6 +6839,37 @@ uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co)
 	crypto_wipe(&p, sizeof p);
 	pol.run_due = true;	// to every radio (pol_step)
 	return UI_NET_OK;
+}
+
+uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv)
+{
+	uint8_t r = pol_setter(v);
+	if (r != UI_NET_OK)
+		return r;
+	otar_policy_t p = *pol_cur();
+	p.xp = otar_policy_xp_with(p.xp, lw, sv);
+	pol_store(&p);
+	crypto_wipe(&p, sizeof p);
+	pol.run_due = true;
+	return UI_NET_OK;
+}
+
+// Lone worker and survival mode as the net sets them (58.6), for every radio of it, net controls too, while it is in
+// the net and not removed. -1: the radio's own setting
+int32_t ui_svc_net_lone(void)
+{
+	if (!in_net_decides())
+		return -1;
+	uint8_t i = otar_policy_lw(pol_cur()->xp);
+	return i != 0 ? (int32_t)otar_policy_lw_min(i) : -1;
+}
+
+int32_t ui_svc_net_surv(void)
+{
+	if (!in_net_decides())
+		return -1;
+	uint8_t s = otar_policy_sv(pol_cur()->xp);
+	return s != 0 ? (int32_t)s : -1;
 }
 
 uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len)

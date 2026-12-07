@@ -4578,6 +4578,8 @@ int32_t ui_svc_lone_get(void) { return 0; }
 bool ui_svc_lone_set(int32_t min) { (void)min; return false; }
 int32_t ui_svc_surv_get(void) { return 0; }
 bool ui_svc_surv_set(int32_t v) { (void)v; return false; }
+int32_t ui_svc_net_lone(void) { return -1; }
+int32_t ui_svc_net_surv(void) { return -1; }
 static ui_event_t last_ev;
 static int n_ev;
 bool ui_notify(const ui_event_t *ev) { last_ev = *ev; n_ev++; return true; }

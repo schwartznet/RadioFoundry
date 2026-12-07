@@ -776,11 +776,18 @@ static int32_t sim_late[UI_SET_COUNT - UI_SET_RAM_COUNT];
 
 int32_t ui_svc_setting_get(uint8_t id)
 {
+	// Lone worker and survival mode: the net's while it sets them (otar.md 58.6), as ui_svc_storage.c
+	if (id == UI_SET_LONE && ui_svc_net_lone() >= 0)
+		return ui_svc_net_lone();
+	if (id == UI_SET_SURVIVAL && ui_svc_net_surv() >= 0)
+		return ui_svc_net_surv();
 	return id >= UI_SET_RAM_COUNT && id < UI_SET_COUNT ? sim_late[id - UI_SET_RAM_COUNT] : ui_svc_ram_get(id);
 }
 
 bool ui_svc_setting_set(uint8_t id, int32_t value)
 {
+	if ((id == UI_SET_LONE && ui_svc_net_lone() >= 0) || (id == UI_SET_SURVIVAL && ui_svc_net_surv() >= 0))
+		return false;	// not while the net sets it
 	if (id < UI_SET_RAM_COUNT || id >= UI_SET_COUNT)
 		return ui_svc_ram_set(id, value);
 	if (id == UI_SET_SIG_STEP) {	// a whole step: the firmware writes one record, here its two settings

@@ -63,6 +63,7 @@ static struct {
 // The net's policy and PIN (otar.md 58): set from the screens, or netpin:<8 digits> (a PIN set), netpolicy:<flags>
 static struct {
 	uint8_t flags, co;
+	uint8_t lw, sv;		// lone worker and survival mode (otar.md 58.6), netopts:<lw>,<sv>
 	bool pin_set;
 	char pin[OTAR_PIN_LEN];
 	uint8_t wrong;
@@ -136,7 +137,24 @@ void ui_svc_net_policy_view(ui_pol_view_t *p)
 	p->pin_set = pol_sim.pin_set;
 	p->pin_wait_ms = ui_svc_net_pin_wait_ms();
 	p->sched = net_sim.sched;
+	p->lw = pol_sim.lw;
+	p->sv = pol_sim.sv;
 }
+uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	pol_sim.lw = lw < OTAR_POL_LW_N ? lw : 0u;
+	pol_sim.sv = sv < OTAR_POL_SV_N ? sv : 0u;
+	ros_sim = (ui_roster_view_t){ .on = true, .pol_only = true };
+	return UI_NET_OK;
+}
+// What the net sets on this radio while in it (the firmware's ui_svc_otar.c); ui_sim.c's settings ask them
+int32_t ui_svc_net_lone(void) { return net_sim.in && pol_sim.lw != 0 ? (int32_t)otar_policy_lw_min(pol_sim.lw) : -1; }
+int32_t ui_svc_net_surv(void) { return net_sim.in && pol_sim.sv != 0 ? (int32_t)pol_sim.sv : -1; }
 uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co)
 {
 	(void)v;
