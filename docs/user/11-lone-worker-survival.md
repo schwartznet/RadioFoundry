@@ -16,6 +16,9 @@ If nobody touches the radio for a while, it asks whether you are all right, and 
   net control also gets the encrypted alarm with your position ([Emergency](11-emergency.md),
   [Encrypted nets](09-encrypted-nets.md)). Cancel it the usual way: hold the emergency key.
 - It waits while radio silence is on (so it never gives you away by itself) and while an emergency is already on.
+- In an encrypted net, the senior net control can set it for every radio (Net > Policy > Lone worker). Your Settings
+  row then shows the net's minutes and says "Set by the net"; your own setting comes back when the net hands it back
+  or you leave the net.
 
 ## Survival mode
 
@@ -28,6 +31,8 @@ One setting that makes the battery last. It changes nothing you have set: everyt
   - the GPS is off, unless your net control tracks this radio or it keeps an area (the net needs its position);
   - a scan or dual watch stops as it starts (you can start them again);
   - **SAVE** shows on the status strip.
+- In an encrypted net, the senior net control can turn it on, or on at low battery, for every radio (Net > Policy >
+  Survival mode). Your Settings row then says "Set by the net" until the net hands it back or you leave.
 - It leaves alone your transmit power, the emergency alarm, lone worker and the net's traffic: it never makes the
   radio less able to call for help.
 - Settings > Power > Battery saver (the receiver sleeping) works on FM channels only on some radios

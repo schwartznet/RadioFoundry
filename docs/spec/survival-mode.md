@@ -9,6 +9,7 @@ settings say.
 | What | As built |
 |---|---|
 | Setting | Settings > Power > **Survival mode**: Off (the default), On, or At low battery. Kept in fork codeplug record 0x7E67, byte 1 (byte 0 is lone worker's minutes; a one-byte record from lone worker's first build reads Off here) |
+| Set by the net | In a net whose senior net control sets it (otar.md 58.6): On or at low battery for every radio, the Power row dimmed ("Set by the net"); the radio's own setting again when the net hands it back or the radio leaves |
 | At low battery | On when the battery reads at or below Settings > Power > Low battery warning (5-30%), off again once it reads 15 points above that (a charger). Never with no battery reading |
 | The screen | At most 20% brightness, and dark 10 s after the last key or the last radio activity (the setting's own dim and off times still apply when shorter). Asked by `ui.c` (`ui_surv_backlight`), so the stored brightness and timers never change |
 | The GPS | Off for now (`ui_svc_apply(UI_SET_GPS, 0)`, never stored) unless the net needs this radio's position: its net control tracks it, or it keeps an area (otar.md 53). Watched on every pass: tracking turned on later brings the GPS back, its end turns it off. Back as its setting says when survival mode ends |
@@ -49,7 +50,6 @@ at the warning, not above it, stays on just above it, and turns off once charged
 ## 6. Later, maybe
 
 - **"About N h left".** From the battery's fall over time, marked as an estimate (the radio measures voltage only).
-- **Set by the net.** A net control putting its members in survival mode for a long operation.
 
 ## 7. Bench, 2026-12-06
 
