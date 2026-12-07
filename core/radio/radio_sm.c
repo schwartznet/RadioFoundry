@@ -2895,6 +2895,9 @@ static void data_rx(const dmr_burst_t *b, uint32_t now_ms, void *ctx)
 	d.dataType = b->kind;
 	d.length = b->len <= DMR_BURST_PAYLOAD_MAX ? b->len : DMR_BURST_PAYLOAD_MAX;
 	d.flags = b->crc_ok ? 0 : DMR_BURST_FLAG_RX_CRC_ERROR;
+	uint8_t other = dmr_call_net_slot();
+	if (other != 0 && b->ts == (int8_t)other)
+		d.flags |= DMR_BURST_FLAG_RX_NET_SLOT;	// a net's data on the other slot (otar.md 60)
 	memcpy(d.payload, b->payload, d.length);
 #if CONFIG_DMR_TRUNK_TX
 	if (b->kind != DMR_BURST_CSBK) {
@@ -2982,7 +2985,8 @@ static bool data_send(radio_sm_t *sm, const dmrBurst_t *bursts, int count)
 	data_tx.count = count;
 	data_tx.next = 0;
 	dmr_data_source_t src = { .next = data_next, .done = data_done, .ctx = sm,
-				  .count = (uint8_t)(count > 255 ? 255 : count), .tag = dmrDataServiceTxStartingName() };
+				  .count = (uint8_t)(count > 255 ? 255 : count), .tag = dmrDataServiceTxStartingName(),
+				  .ts = dmrDataServiceTxSlot() };
 	if (!dmr_call_data_tx(&src)) {
 		data_tx.list = NULL;
 		return false;	// the keying is released by dmr_follow (the stack isn't transmitting)
@@ -3206,7 +3210,7 @@ static bool data_channel_clear(uint32_t now_ms, void *ctx)
 #else
 	(void)ctx;
 #endif
-	return dmr_call_channel_clear(now_ms);
+	return dmr_call_slot_clear(dmrDataServiceTxSlot(), now_ms);	// the list's own slot (otar.md 60)
 }
 
 #if CONFIG_APRS_RX
@@ -3493,6 +3497,17 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 		.canTransmit = deny == TXDENY_NONE,
 		.canSendClear = data_can_send_clear(sm),
 	};
+#if CONFIG_OTAR
+	// A net's data on a repeater's other slot (otar.md 60): heard while in a net, sent there by the net's policy. Not on
+	// a trunked system: its engine gives the slots
+	bool ns = (sm->net_slot & RADIO_NET_SLOT_LISTEN) != 0;
+#if CONFIG_DMR_TRUNK
+	ns = ns && !sm->t3_on;
+#endif
+	dmr_call_set_net_slot(ns);
+	c.netSlot = dmr_call_net_slot();
+	c.netSlotTx = (sm->net_slot & RADIO_NET_SLOT_SEND) != 0;
+#endif
 	uint32_t h = 2166136261u;	// FNV-1a of what a registration is for
 	uint32_t vals[] = { ch->rx_hz, ch->tx_hz, sm->view.dmr.ts, sm->view.dmr.cc };
 #if CONFIG_DMR_TRUNK
@@ -9746,6 +9761,10 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #endif
 #if CONFIG_OTAR
 	case RREQ_OTAR:
+		if (req->arg == RADIO_OTAR_NET_SLOT) {
+			sm->net_slot = (uint8_t)req->arg2;	// taken at the next data tick (otar.md 60)
+			break;
+		}
 		// Never in the middle of an over: the keys change between overs (otar.md 8), so a request then is held and made
 		// once the over has ended (radio_aes_poll). The clock may be set any time
 		if ((busy || sm->ptt) && req->arg != RADIO_OTAR_CLOCK && req->arg != RADIO_OTAR_TIME &&

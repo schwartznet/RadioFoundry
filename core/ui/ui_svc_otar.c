@@ -469,12 +469,29 @@ static bool pool_wanted(void);
 
 // noinline: inlined into the UI's tick with the other services' ticks, their frames added up on the UI task's stack
 // (the STM32 boards overran it)
+// A net's data on a repeater's other slot (otar.md 60): the radio listens there while in the net, and sends the net's
+// data there by its policy. Told on a change, and again every NS_AGAIN_MS (a request lost to a full queue)
+#define NS_AGAIN_MS	10000u
+static __attribute__((noinline)) void ns_tick(uint32_t now)
+{
+	static uint8_t sent = 0xFFu;
+	static uint32_t at;
+	uint8_t want = in_net_decides() ? (uint8_t)(RADIO_NET_SLOT_LISTEN |
+				(ui_svc_net_dslot() ? RADIO_NET_SLOT_SEND : 0u)) : 0u;
+	if (want == sent && now - at < NS_AGAIN_MS)
+		return;
+	sent = want;
+	at = now;
+	radio_req_otar(RADIO_OTAR_NET_SLOT, want);
+}
+
 __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t now)
 {
 	// A rekey's key or a new net's key pair waits for randomness: the receiver's noise (here, not deep in the run)
 	if (pool_wanted())
 		ui_svc_noise_want(now);
 	bool changed = false;
+	ns_tick(now);
 	nl_tick(v, now);
 	stun_tick();	// a stun kept over a restart (otar.md 52)	// net log (otar.md 50): a changeover seen, entries saved
 	// A scrub owed from before a restart (OTAR_NET_SCRUB, saved with the zeroed key pair): taken up at the start,

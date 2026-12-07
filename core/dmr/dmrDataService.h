@@ -64,6 +64,12 @@ typedef struct
 	bool     trunked;						// default SMS uses the trunked short data service
 	uint32_t channelKey;					// changes with the frequency, slot or color code (ARS registers again)
 	dmrDataPrivacy_t privacy;				// the channel's data privacy (dmrData.h): data encrypted or held back
+	// A net's data on a repeater's other slot (otar.md 60): the slot (0 none) its bursts come on too, marked
+	// DMR_BURST_FLAG_RX_NET_SLOT, of which only packets to us or our talkgroup are taken, one packet at a time across
+	// both slots. With netSlotTx the net's own packets (OTAR's port, in the clear) go on it; a link response goes on
+	// the slot of what it answers (dmrDataServiceTxSlot)
+	uint8_t  netSlot;
+	bool     netSlotTx;
 } dmrDataChannel_t;
 
 // The service's user settings. Only committed settings, never an edit in progress (gotcha 3.7)
@@ -176,6 +182,9 @@ typedef struct
 	uint32_t tmsAcksSent;
 	uint32_t responsesSent;					// ETSI responses to confirmed data
 	uint32_t csbkAnswersSent;				// call alert acks and radio check answers
+	uint32_t rxNetSlot;						// bursts taken from a net's other slot (otar.md 60)
+	uint32_t rxNetSlotDropped;				// ... left: not to us, a CSBK, or the other slot's packet under way
+	uint32_t txNetSlot;						// lists sent on it
 	uint32_t silenceHeld;					// answers and acknowledgements radio silence dropped
 	uint32_t callAlertsReceived;
 	uint32_t radioChecksReceived;			// radio checks to us (answered when the setting allows)
@@ -385,6 +394,8 @@ void dmrDataServiceGetStats(dmrDataStats_t *stats);
 const char *dmrDataServiceTxKindName(uint8_t kind);
 // What the list being started now is for, as dmrDataServiceTxKindName gives it (the host's txStart may log it)
 const char *dmrDataServiceTxStartingName(void);
+// The slot the list being started goes on: 0 the channel's, else a net's other slot (dmrDataChannel_t.netSlot)
+uint8_t dmrDataServiceTxSlot(void);
 void dmrDataServiceResetStats(void);
 
 #endif

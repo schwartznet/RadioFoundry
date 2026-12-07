@@ -561,6 +561,9 @@ typedef struct {
 	radio_cwid_t cwid;		// the SFR repeater's ID schedule (the counts are in view.dmr)
 #endif
 #endif
+#if CONFIG_OTAR
+	uint8_t net_slot;		// RADIO_NET_SLOT_*: a net's data on a repeater's other slot (otar.md 60)
+#endif
 #if CONFIG_DMR_TRUNK
 	// A Tier III trunked system (radio_trunk.h): the engine drives the channel the radio is on
 	bool t3_on;

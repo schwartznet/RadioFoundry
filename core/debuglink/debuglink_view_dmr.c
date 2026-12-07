@@ -159,6 +159,8 @@ void debuglink_view_dmr(uint8_t part, const radio_view_t *v, dl_text_t *t)
 			dl_text(t, "call.rx_ts_dropped=%u\ncall.rx_cc_dropped=%u\ncall.rx_lc_taken=%u\n",
 				(unsigned)c.rx_ts_dropped, (unsigned)c.rx_cc_dropped, (unsigned)c.rx_lc_taken);
 			dl_text(t, "call.rx_clear_ignored=%u\n", (unsigned)c.rx_clear_ignored);	// encrypted only
+			// A net's data on the other slot (otar.md 60): that slot (0 none), its data bursts taken
+			dl_text(t, "call.net_slot=%u\ncall.rx_ts_data=%u\n", (unsigned)dmr_call_net_slot(), (unsigned)c.rx_ts_data);
 			// The reverse channel heard while sending: here, as dmr_stats fills a reply
 			dl_text(t, "call.rc_good=%u\ncall.rc_bad=%u\ncall.rc_ceased=%u\ncall.rc_last=%u\n", (unsigned)c.rc_good,
 				(unsigned)c.rc_bad, (unsigned)c.rc_ceased, (unsigned)c.rc_last);

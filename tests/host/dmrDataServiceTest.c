@@ -82,6 +82,7 @@ static bool txOpen = false;
 static dmrBurst_t lastTx[DMR_DATA_MAX_BURSTS];
 static int lastTxCount, txLists;
 static bool decodeTx = true;
+static uint8_t lastTxSlot;		// dmrDataServiceTxSlot() as the last list started (otar.md 60)
 
 static bool fakeTxStart(const dmrBurst_t *bursts, int count, void *ctx)
 {
@@ -95,6 +96,7 @@ static bool fakeTxStart(const dmrBurst_t *bursts, int count, void *ctx)
 	}
 	memcpy(lastTx, bursts, (size_t)count * sizeof(dmrBurst_t));
 	lastTxCount = count;
+	lastTxSlot = dmrDataServiceTxSlot();
 	txLists++;
 	if (!decodeTx)
 	{
@@ -1657,6 +1659,107 @@ static void testIpAddresses(void)
 	reset();
 }
 
+// A net's data on a repeater's other slot (otar.md 60): a packet to us taken from it, its link response sent back
+// there; one to another radio and a CSBK left; one packet at a time across the slots; the net's own packets (OTAR's
+// port, clear) sent there when the net says so, anything else on the channel's slot
+static void netSlotMark(dmrBurst_t *b, int n)
+{
+	for (int i = 0; i < n; i++)
+	{
+		b[i].flags |= DMR_BURST_FLAG_RX_NET_SLOT;
+	}
+}
+
+static void testNetSlot(void)
+{
+	dmrBurst_t b[DMR_DATA_MAX_BURSTS], b2[DMR_DATA_MAX_BURSTS];
+	uint8_t pdu[30];
+	dmrDataStats_t st0, st;
+
+	reset();
+	decodeTx = false;
+	ch.rmo = true;
+	ch.netSlot = 2;
+	ch.netSlotTx = false;
+	runMainTask(100);
+	for (int i = 0; i < (int)sizeof(pdu); i++) pdu[i] = (uint8_t)(i + 7);
+	dmrDataServiceGetStats(&st0);
+	int heard = packetsHeard;
+
+	int n = dmrDataBuildConfirmed(DMR_SAP_IP, OUR_ID, RADIO_A, pdu, sizeof(pdu), DMR_TYPE_RATE_1_2, 3, true, 0, 1, b, DMR_DATA_MAX_BURSTS);
+	netSlotMark(b, n);
+	rxBursts(b, n);
+	runMainTask(200);
+	CHECK(packetsHeard == heard + 1 && lastTx[0].payload[9] == DMR_RESPONSE_ACK(3) && lastTxSlot == 2);
+
+	int lists = txLists;
+	n = dmrDataBuildConfirmed(DMR_SAP_IP, RADIO_B, RADIO_A, pdu, sizeof(pdu), DMR_TYPE_RATE_1_2, 1, true, 0, 1, b, DMR_DATA_MAX_BURSTS);
+	netSlotMark(b, n);
+	rxBursts(b, n);
+	runMainTask(600);
+	dmrDataServiceGetStats(&st);
+	CHECK(packetsHeard == heard + 1 && txLists == lists && st.rxNetSlotDropped > st0.rxNetSlotDropped);
+
+	n = dmrDataBuildConfirmed(DMR_SAP_IP, OUR_ID, RADIO_A, pdu, sizeof(pdu), DMR_TYPE_RATE_1_2, 4, true, 0, 1, b, DMR_DATA_MAX_BURSTS);
+	rxBursts(b, n);
+	runMainTask(200);
+	CHECK(packetsHeard == heard + 2 && lastTx[0].payload[9] == DMR_RESPONSE_ACK(4) && lastTxSlot == 0);
+
+	// Our slot's packet under way: the other slot's header in its middle is left, ours completes
+	runMainTask(600);
+	n = dmrDataBuildConfirmed(DMR_SAP_IP, OUR_ID, RADIO_A, pdu, sizeof(pdu), DMR_TYPE_RATE_1_2, 5, true, 0, 1, b, DMR_DATA_MAX_BURSTS);
+	int m = dmrDataBuildConfirmed(DMR_SAP_IP, OUR_ID, RADIO_C, pdu, sizeof(pdu), DMR_TYPE_RATE_1_2, 0, true, 0, 1, b2, DMR_DATA_MAX_BURSTS);
+	netSlotMark(b2, m);
+	dmrDataServiceGetStats(&st0);
+	rxBursts(b, 3);// its preamble, header and first block
+	rxBursts(&b2[1], 1);// the other slot's header (after its preamble)
+	rxBursts(&b[3], n - 3);
+	runMainTask(200);
+	dmrDataServiceGetStats(&st);
+	CHECK(packetsHeard == heard + 3 && lastTx[0].payload[9] == DMR_RESPONSE_ACK(5) && lastTxSlot == 0 &&
+	      st.rxNetSlotDropped == st0.rxNetSlotDropped + 1);
+
+	// A CSBK on it: left
+	runMainTask(600);
+	uint8_t c[10] = { (uint8_t)(0x80 | DMR_CSBKO_RADIO_CHECK), 0x10, 0, 0x80, (uint8_t)(OUR_ID >> 16), (uint8_t)(OUR_ID >> 8),
+					  (uint8_t)OUR_ID, (uint8_t)(RADIO_A >> 16), (uint8_t)(RADIO_A >> 8), (uint8_t)RADIO_A };
+	dmrDataBuildCSBK(c, &b[0]);
+	b[0].flags = DMR_BURST_FLAG_RX_NET_SLOT;
+	lists = txLists;
+	dmrDataServiceGetStats(&st0);
+	rxBursts(b, 1);
+	runMainTask(600);
+	dmrDataServiceGetStats(&st);
+	CHECK(txLists == lists && st.rxNetSlotDropped == st0.rxNetSlotDropped + 1);
+
+	// Sending: the net's own packet on the other slot when the net says so, another port on ours
+	uint8_t l4[12] = { 0x10, 0x07, 0x10, 0x07, 0x00, 0x0C, 0x00, 0x00, 1, 2, 3, 4 };
+	CHECK(dmrDataServiceSendIPDelivery(false, RADIO_A, DMR_IP_PROTO_UDP, l4, sizeof(l4), DMR_IPS_UNCONFIRMED | DMR_IPS_SELF_PROTECTED));
+	runMainTask(1000);
+	CHECK(lastTxSlot == 0);
+	ch.netSlotTx = true;
+	dmrDataServiceGetStats(&st0);
+	CHECK(dmrDataServiceSendIPDelivery(false, RADIO_A, DMR_IP_PROTO_UDP, l4, sizeof(l4), DMR_IPS_UNCONFIRMED | DMR_IPS_SELF_PROTECTED));
+	runMainTask(1000);
+	dmrDataServiceGetStats(&st);
+	CHECK(lastTxSlot == 2 && st.txNetSlot == st0.txNetSlot + 1);
+	l4[1] = l4[3] = 0x05;// port 4101, key fill: clear too, but not the net's (a radio joining isn't in it yet)
+	CHECK(dmrDataServiceSendIPDelivery(false, RADIO_A, DMR_IP_PROTO_UDP, l4, sizeof(l4), DMR_IPS_UNCONFIRMED | DMR_IPS_SELF_PROTECTED));
+	runMainTask(1000);
+	CHECK(lastTxSlot == 0);
+	// The channel moved on (no other slot): the list's slot is the channel's
+	l4[1] = l4[3] = 0x07;
+	ch.netSlot = 0;
+	CHECK(dmrDataServiceSendIPDelivery(false, RADIO_A, DMR_IP_PROTO_UDP, l4, sizeof(l4), DMR_IPS_UNCONFIRMED | DMR_IPS_SELF_PROTECTED));
+	runMainTask(1000);
+	CHECK(lastTxSlot == 0);
+
+	ch.rmo = false;
+	ch.netSlotTx = false;
+	decodeTx = true;
+	reset();
+}
+
 // Confirmed data to us: a bad block asked for again with a selective ACK, the retry completes the packet (passed on
 // once), the same packet again is ACKed but not passed on; lost bursts asked for after CNF_RX_STALL_MS; a CRC-32
 // failure with good blocks NACKed
@@ -2822,6 +2925,7 @@ int main(void)
 	testIpAirMtu();
 	testIpAddresses();
 	testConfirmedRx();
+	testNetSlot();
 	testIpText();
 	testNmeaPosition();
 	testNotForUsIsolation();

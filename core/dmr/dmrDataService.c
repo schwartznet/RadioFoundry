@@ -123,6 +123,8 @@ static bool txRunning = false;			// given to the host, waiting for dmrDataServic
 static uint32_t txPendingSince;
 static bool txIsReply;
 static bool txClearOk;					// the list may go on canTransmitClear: a clear self-protected packet, a link response
+static uint8_t txSlot;					// the list's slot: 0 the channel's, else a net's other slot (otar.md 60)
+static bool rxOther;					// the packet being put together came on a net's other slot
 static uint8_t txKind;
 static uint16_t txGuardMs = DMR_DATA_TX_GUARD_MS;
 static bool txChain = true;
@@ -153,6 +155,7 @@ typedef struct
 	uint8_t tmsSeq;
 	bool sack;							// a selective ACK: flags follow
 	uint8_t flags[8];
+	uint8_t slot;						// the slot of what it answers: 0 the channel's, else a net's other one
 } pendingReply_t;
 static pendingReply_t replyQueue[REPLY_QUEUE_SIZE];
 static uint8_t replyWriteIdx = 0;
@@ -316,6 +319,7 @@ static bool queueTx(int count, uint8_t kind)
 	txPendingSince = now;
 	txIsReply = false;
 	txClearOk = false;
+	txSlot = 0;
 	txKind = kind;
 	txPending = true;
 	txGuardCounted = false;
@@ -461,6 +465,7 @@ static struct
 	bool sms;							// our own text, ETSI IP or TMS (smsFinish at the end), not the gateway's
 	bool tmsAck;						// our TMS ACK: nothing to report at the end
 	bool clear;							// goes in the clear on a channel that encrypts data (dmrDataUdpClear)
+	bool net;							// ... and is a net's own (OTAR's port): it may go on the net's other slot
 	bool firstTry;						// the next transmission is the packet's first (F set, every block)
 	uint8_t protocol;
 	uint8_t sap;
@@ -777,6 +782,11 @@ static void ipBuildAndQueue(void)
 		return;
 	}
 	txClearOk = ipx.clear;
+	if (ipx.net && channel.netSlotTx && (channel.netSlot != 0))
+	{
+		txSlot = channel.netSlot;// a net's own packet on its other slot (otar.md 60)
+		stats.txNetSlot++;
+	}
 	if (ipx.tries == 0)
 	{
 		dmrDataCountIpTx(ipx.sap, pdu, n, ipx.confirmed ? ipConfirmedRate : IP_UNCONFIRMED_RATE, ipx.confirmed);
@@ -857,6 +867,7 @@ static bool ipSend(bool group, uint32_t dst, uint32_t srcIp, uint32_t dstIp, uin
 
 	ipStart(group, dst, protocol, l4, length, (protocol == DMR_IP_PROTO_UDP) && dmrDataUdpCompress(srcPort, dstPort), confirmed);
 	ipx.clear = clear;
+	ipx.net = clear && (srcPort == DMR_UDP_PORT_OTAR);
 	ipx.srcIp = srcIp;
 	ipx.dstIp = dstIp;
 	ipx.ttl = ttl;
@@ -2261,6 +2272,7 @@ void dmrDataServiceTick(uint32_t nowMs, const dmrDataChannel_t *ch)
 			queueReply(dmrDataBuildResponse(reply.sap, reply.dst, channel.ownId, reply.response, reply.sack ? reply.flags : NULL,
 											txBursts));
 			txClearOk = txPending && txIsReply;	// a link response carries no user data (dmrDataChannel_t)
+			txSlot = (txPending && txIsReply && (reply.slot == channel.netSlot)) ? reply.slot : 0;	// back where it came
 			stats.responsesSent++;
 		}
 		break;
@@ -2421,6 +2433,7 @@ static void queueReplyEntry(const pendingReply_t *reply)
 	if (next != replyReadIdx)// full: the sender will retry
 	{
 		replyQueue[replyWriteIdx] = *reply;
+		replyQueue[replyWriteIdx].slot = rxOther ? channel.netSlot : 0;
 		replyWriteIdx = next;
 	}
 }
@@ -2927,10 +2940,37 @@ static void handleCSBK(const uint8_t *csbk)
 	}
 }
 
+// A data header on a net's other slot is taken only when it is to us or our talkgroup (otar.md 60): the slot may
+// carry another group's traffic
+static bool netHeaderOurs(const uint8_t *h)
+{
+	uint32_t dst = ((uint32_t)h[2] << 16) | ((uint32_t)h[3] << 8) | h[4];
+
+	if ((h[0] & 0x80) == 0)
+	{
+		return (dst == channel.ownId) && (dst != 0);
+	}
+	return ((channel.talkGroup != 0) && (dst == channel.talkGroup)) || ((env.inRxGroup != NULL) && env.inRxGroup(dst, env.ctx));
+}
+
 void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs)
 {
 	now = nowMs;
 	stats.rxBursts++;
+
+	// One packet is put together at a time: a burst from the other slot than the packet under way's waits for its
+	// sender's retry (otar.md 60)
+	bool other = (burst->flags & DMR_BURST_FLAG_RX_NET_SLOT) != 0;
+	if ((other != rxOther) && blockWindowValid && ((now - lastBlockWindow) <= BLOCK_WINDOW_MS))
+	{
+		stats.rxNetSlotDropped += other ? 1 : 0;
+		return;
+	}
+	if (other && (burst->dataType == DMR_TYPE_CSBK))
+	{
+		stats.rxNetSlotDropped++;// a net's packets come as data; its CSBKs are another group's
+		return;
+	}
 
 	bool block = (burst->dataType == DMR_TYPE_RATE_1_2) || (burst->dataType == DMR_TYPE_RATE_3_4) || (burst->dataType == DMR_TYPE_RATE_1);
 
@@ -2963,9 +3003,25 @@ void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs)
 		}
 		else
 		{
+			if (other && !netHeaderOurs(burst->payload))
+			{
+				stats.rxNetSlotDropped++;
+				return;
+			}
 			stats.rxHeaders++;
 		}
 	}
+	else if (other && !block)
+	{
+		stats.rxNetSlotDropped++;// MBC and the like: not a net's
+		return;
+	}
+	if (other != rxOther)
+	{
+		dmrDataRxReset();// a stale packet's blocks from one slot never meet the other's
+	}
+	stats.rxNetSlot += other ? 1 : 0;
+	rxOther = other;
 	lastBlockWindow = now;
 	blockWindowValid = true;
 
@@ -3101,6 +3157,11 @@ const char *dmrDataServiceTxKindName(uint8_t kind)
 const char *dmrDataServiceTxStartingName(void)
 {
 	return dmrDataServiceTxKindName(txKind);
+}
+
+uint8_t dmrDataServiceTxSlot(void)
+{
+	return (txSlot == channel.netSlot) ? txSlot : 0;// the channel moved on: its own slot
 }
 
 // --- dmr_data_api.h: any task ---

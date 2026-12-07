@@ -365,8 +365,13 @@ input_inject_t input_inject_ptt(bool down, uint32_t max_ms)
 }
 void radio_req_dmr_target(uint32_t id, bool private_call) { ptt_target = id; ptt_private = private_call; }
 void radio_req_dmr_target_clear(void) { ptt_target = 0; ptt_private = false; }
+static uint8_t net_slot_req = 0xFFu;	// the last RADIO_OTAR_NET_SLOT (otar.md 60)
 void radio_req_otar(uint8_t op, uint32_t value)
 {
+	if (op == RADIO_OTAR_NET_SLOT) {
+		net_slot_req = (uint8_t)value;
+		return;
+	}
 	if (req_hold && op != RADIO_OTAR_TIME && op != RADIO_OTAR_GPS_TIME) {
 		if (req_held_n < 8)
 			req_held[req_held_n++] = (__typeof__(req_held[0])){ op, value };
@@ -10111,6 +10116,8 @@ static void test_policy_nc(void)
 	CHECK(otar_policy_get(&p) && (p.flags & OTAR_POL_DSLOT) && ui_svc_net_dslot());
 	ui_svc_net_policy_view(&pv2);
 	CHECK(pv2.dslot);
+	run(11000);	// the radio told: listen there, and send the net's data there
+	CHECK(net_slot_req == (RADIO_NET_SLOT_LISTEN | RADIO_NET_SLOT_SEND));
 	run(200000);
 	memset(&m, 0, sizeof m);
 	m.keyset = 4;
@@ -10122,6 +10129,8 @@ static void test_policy_nc(void)
 	run(1000);
 	ack_last(OTAR_ACK_STORED);
 	CHECK(!ui_svc_net_dslot());
+	run(11000);	// still listening there while in the net: a member that missed the change hears the next one
+	CHECK(net_slot_req == RADIO_NET_SLOT_LISTEN);
 	// No answer: 3 tries, then counted
 	out_n = 0;
 	CHECK(ui_svc_net_set_policy(v_now(), 0, OTAR_POL_CO_1H) == UI_NET_OK);
