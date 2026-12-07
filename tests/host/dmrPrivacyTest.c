@@ -487,8 +487,8 @@ static void testSignaling(void)
 static void testData(void)
 {
 	dmrDataPrivacy_t d;
-	dmrPrivacyKey_t moto = { DMR_PRIVACY_MOTOROLA_BP, 4 }, anytone = { DMR_PRIVACY_ANYTONE_BP, 0x1234 };
-	dmrPrivacyKey_t off = { DMR_PRIVACY_OFF, 0 }, bad = { DMR_PRIVACY_MOTOROLA_BP, 0 };
+	dmrPrivacyKey_t moto = { .type = DMR_PRIVACY_MOTOROLA_BP, .key = 4 }, anytone = { .type = DMR_PRIVACY_ANYTONE_BP, .key = 0x1234 };
+	dmrPrivacyKey_t off = { .type = DMR_PRIVACY_OFF, .key = 0 }, bad = { .type = DMR_PRIVACY_MOTOROLA_BP, .key = 0 };
 
 	dmrPrivacyDataConfig(&moto, &d);
 	CHECK(d.mode == DMR_DATA_PRIVACY_ENCRYPT && d.alg == DMR_DATA_ALG_BASIC && d.crypt != NULL && d.ctx == &moto,
@@ -511,7 +511,7 @@ static void testData(void)
 	// Each key 1-4 is its table value, whatever the message indicator
 	for (uint16_t key = 1; key <= 4; key++)
 	{
-		dmrPrivacyKey_t k = { DMR_PRIVACY_MOTOROLA_BP, key };
+		dmrPrivacyKey_t k = { .type = DMR_PRIVACY_MOTOROLA_BP, .key = key };
 		uint8_t z[4] = { 0, 0, 0, 0 };
 
 		CHECK(dmrPrivacyDataCrypt(&k, DMR_DATA_ALG_BASIC, 0x12345678, z, 4) && z[0] == (BPK_1_TO_4[key] >> 8) &&

@@ -7,7 +7,6 @@
 #include "radio/radio_priv.h"
 #include <string.h>
 #include "codeplug/codeplug_records.h"
-#include "support/hkdf.h"	// crypto_wipe
 
 // The last lookup and what it found. A lookup reads and checks the codeplug's whole key area in flash; the data layer
 // asks every radio tick (data_tick), which kept the radio task busy most of the time on a kind 6/7 channel and let a
@@ -37,7 +36,7 @@ static bool lookup(const channel_t *ch, dmrPrivacyKey_t *key)
 		key->key = (uint16_t)(v[0] | (v[1] << 8));
 	}
 	if (!dmrPrivacyKeyOk(key)) {
-		crypto_wipe(key, sizeof *key);
+		memset(key, 0, sizeof *key);	// no part of a refused key left in the caller's copy
 		return false;
 	}
 	return true;
