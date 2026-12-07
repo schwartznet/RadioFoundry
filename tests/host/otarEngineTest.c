@@ -880,7 +880,7 @@ static void test_member(void)
 	// way, and that its clock is the GPS's (otar.md 38), its own (48.1)
 	uint8_t kcv4[3];
 	CHECK(kcv_traffic(CODEPLUG_SYSTYPE_DMR_AES, DMR_AES_ALG_AES256, tek[77].k, 32, kcv4));
-	CHECK(r.flags == (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK | OTAR_HELLO_GPS) && memcmp(r.kcv, kcv4, 3) == 0 &&
+	CHECK(r.flags == (OTAR_HELLO_KCV | OTAR_HELLO_CLOCK | OTAR_HELLO_GPS | OTAR_HELLO_DSLOT) && memcmp(r.kcv, kcv4, 3) == 0 &&
 	      r.next_keyset == 0);
 
 	// A REKEY to keyset 5: stored under the net's number 5, ACKed with its check value
@@ -5727,7 +5727,7 @@ static void test_missed_changeover(void)
 	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_HELLO && r.keyset == 4 && r.next_keyset == 5 &&
 	      (r.flags & OTAR_HELLO_NEXT) && (r.flags & OTAR_HELLO_NO_CLOCK));
 	// ... and no check value (the next keyset's number has that place), no clock to go by
-	CHECK(r.flags == (OTAR_HELLO_NEXT | OTAR_HELLO_NO_CLOCK));
+	CHECK(r.flags == (OTAR_HELLO_NEXT | OTAR_HELLO_NO_CLOCK | OTAR_HELLO_DSLOT));
 	// Its net control's answer, the active key flagged now: it changes over
 	rekey_msg(&m, 5, 78, 0x58, OTAR_RK_NOW);
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_REKEY, &m, buf));
@@ -10090,6 +10090,38 @@ static void test_policy_nc(void)
 	run(1000);
 	ack_last(OTAR_ACK_STORED);
 	CHECK(ui_svc_net_lone() == -1 && ui_svc_net_surv() == -1);
+	// Net data on a repeater's other slot (60): a member counts as missing until its HELLO says its build can; the
+	// note is stored in its roster entry (this radio's own, never sent), and cleared by a HELLO without it
+	otar_member_t dm;
+	CHECK(ui_svc_net_dslot_missing(ENGINE_ID) == 1 && !ui_svc_net_dslot());
+	CHECK(otar_roster_find(PEER_ID, &dm) && !(dm.flags & OTAR_M_DSLOT));
+	run(200000);
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	m.flags = OTAR_HELLO_DSLOT;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(3000);
+	CHECK(otar_roster_find(PEER_ID, &dm) && (dm.flags & OTAR_M_DSLOT) && ui_svc_net_dslot_missing(ENGINE_ID) == 0);
+	ack_last(OTAR_ACK_STORED);	// the policy after the HELLO's answer
+	out_n = 0;
+	CHECK(ui_svc_net_set_policy(v_now(), OTAR_POL_NO_LOCATE | OTAR_POL_DSLOT, OTAR_POL_CO_1H) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_POLICY && r.flags == (OTAR_POL_NO_LOCATE | OTAR_POL_DSLOT));
+	ack_last(OTAR_ACK_STORED);
+	CHECK(otar_policy_get(&p) && (p.flags & OTAR_POL_DSLOT) && ui_svc_net_dslot());
+	ui_svc_net_policy_view(&pv2);
+	CHECK(pv2.dslot);
+	run(200000);
+	memset(&m, 0, sizeof m);
+	m.keyset = 4;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
+	run(3000);
+	CHECK(otar_roster_find(PEER_ID, &dm) && !(dm.flags & OTAR_M_DSLOT) && ui_svc_net_dslot_missing(ENGINE_ID) == 1);
+	ack_last(OTAR_ACK_STORED);
+	CHECK(ui_svc_net_set_policy(v_now(), OTAR_POL_NO_LOCATE, OTAR_POL_CO_1H) == UI_NET_OK);
+	run(1000);
+	ack_last(OTAR_ACK_STORED);
+	CHECK(!ui_svc_net_dslot());
 	// No answer: 3 tries, then counted
 	out_n = 0;
 	CHECK(ui_svc_net_set_policy(v_now(), 0, OTAR_POL_CO_1H) == UI_NET_OK);
@@ -10272,6 +10304,15 @@ static void test_policy_member(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POLICY, &m, buf));
 	run(1000);
 	CHECK(ui_svc_net_lone() == -1 && ui_svc_net_surv() == -1);
+	// Net data on the other slot (60), from the authority; a flag past it not taken
+	CHECK(!ui_svc_net_dslot());
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.pol.co_min = 5;
+	m.flags = OTAR_POL_DSLOT | 0x20u;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POLICY, &m, buf));
+	run(1000);
+	CHECK(otar_policy_get(&p) && p.flags == OTAR_POL_DSLOT && ui_svc_net_dslot());
 	// Removed from the net: its own again
 	memset(&m, 0, sizeof m);
 	m.rank = 1;

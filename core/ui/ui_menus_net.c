@@ -582,7 +582,7 @@ static void net_co_text(sbuf_t *b, uint8_t co)
 }
 
 // Lone worker and survival mode as the net's policy sets them (otar.md 58.6): "Own" (each radio's own setting), "15
-// min"; "On", "Low batt". Short: on the DM-32's 240 pixels a longer value cuts the row's name ("Lone …rker")
+// min"; "On", "Low batt". Short: on the DM-32's 240 pixels a longer value cuts the row's name ("Lone ...rker")
 static void po_lw_text(sbuf_t *b, uint8_t i)
 {
 	if (i == 0) {
@@ -1455,9 +1455,11 @@ static const ui_scr_def_t net_pin_screen = {
 // the rules, and OK says who sets them. A member's (Net policy) is read only: the net's channel, its schedule and what
 // a net control may do to this radio
 // Lone worker and survival mode (58.6) came after Change PIN and Sanitize the net, which keep their digits
+// Net data (60) came after them
 enum { PO_CHAN, PO_SCHED, PO_CO, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_GPS, PO_PIN, PO_WIPE_NET, PO_LONE, PO_SURV,
-       PO_ROWS };
-static const uint8_t po_member_rows[] = { PO_CHAN, PO_SCHED, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_LONE, PO_SURV };
+       PO_DSLOT, PO_ROWS };
+static const uint8_t po_member_rows[] = { PO_CHAN, PO_SCHED, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_LONE, PO_SURV,
+					  PO_DSLOT };
 static bool po_open;		// the PIN typed right on this visit
 static uint8_t po_pending;	// the row the PIN was asked for
 
@@ -1487,7 +1489,7 @@ static void po_item(uint16_t i, ui_item_t *it)
 						TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_SHARE_LOC, "Remote locate"),
 						TRN(PO_GPS_TIME, "Send GPS time"), TRN(KP_ROW_CHANGE, "Change PIN"),
 						TRN(NET_WIPE_NET, "Sanitize the net"), TRN(SET_LABEL_LONE, "Lone worker"),
-						TRN(SET_LABEL_SURVIVAL, "Survival mode") };
+						TRN(SET_LABEL_SURVIVAL, "Survival mode"), TRN(PO_DSLOT, "Net data") };
 	uint8_t row = po_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	item_num(it, (uint16_t)(i + 1u));
@@ -1513,6 +1515,7 @@ static void po_item(uint16_t i, ui_item_t *it)
 	case PO_GPS: sb_str(&b, (p.flags & OTAR_POL_NO_GPS_TIME) ? TR(NET_OFF, "Off") : TR(NET_ON, "On")); break;
 	case PO_LONE: po_lw_text(&b, p.lw); break;
 	case PO_SURV: po_sv_text(&b, p.sv); break;
+	case PO_DSLOT: sb_str(&b, p.dslot ? TR(PO_DSLOT_OTHER, "Other slot") : TR(PO_DSLOT_VOICE, "Voice slot")); break;
 	case PO_WIPE_NET: {
 		ui_wn_view_t w;
 		ui_svc_net_wipe_net_view(&w);
@@ -1604,6 +1607,21 @@ static void po_do(uint8_t row)
 		net_ask_n = (uint8_t)((p.sv + 1u) % OTAR_POL_SV_N);
 		net_ask = ASK_SURV;
 		break;
+	case PO_DSLOT: {
+		// The net's data on a repeater's other slot (otar.md 60): on only once every member's build can take it
+		uint16_t miss = p.dslot ? 0u : ui_svc_net_dslot_missing(v->dmr.own_id);
+		if (miss != 0) {
+			sbuf_t b;
+			sb_init(&b, np_toast, sizeof np_toast);
+			sb_u32(&b, miss, 1);
+			sb_str(&b, miss == 1 ? TR(PO_DSLOT_MISS_1, " member needs a newer build") :
+			       TR(PO_DSLOT_MISS_N, " members need a newer build"));
+			ui_toast(np_toast);
+		} else if (ui_svc_net_set_policy(v, (uint8_t)(p.flags ^ OTAR_POL_DSLOT), p.co) == UI_NET_OK) {
+			ui_toast(TR(NET_CHAN_SENDING, "Telling every member"));
+		}
+		break;
+	}
 	case PO_ZEROIZE:
 	case PO_SILENCE:
 	case PO_LOCATE:

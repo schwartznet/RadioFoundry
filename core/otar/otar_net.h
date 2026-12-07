@@ -26,6 +26,9 @@
 // the hours of otar_xp_hours (ui_svc_otar_xp.h) by index. Bit 3 is OTAR_M_OWED
 #define OTAR_M_XP_SHIFT		4u
 #define OTAR_M_XP_MASK		0x70u
+// Bit 7, a net control's own: this member's HELLO said its build takes the net's data on a repeater's other slot
+// (OTAR_HELLO_DSLOT, otar.md 60). Never sent; kept over a ROSTER from another net control
+#define OTAR_M_DSLOT		0x80u
 #define OTAR_XP_CODES		8u
 
 #define KF_CLASS_NET		3u	// key fill payload class 3 (key-fill.md 4.3): joining a net
@@ -97,7 +100,8 @@ bool otar_name_put(uint32_t id, const char *name);
 #define OTAR_POL_NO_SILENCE	0x02u	// ... may not turn one radio's radio silence on or off (SILENCE)
 #define OTAR_POL_NO_LOCATE	0x04u	// ... may not ask where one radio is (LOCATE)
 #define OTAR_POL_NO_GPS_TIME	0x08u	// the net control sends no GPS time by itself (Send the time still does)
-#define OTAR_POL_FLAGS		0x0Fu	// the flags a policy has; the others are sent 0 and not read
+#define OTAR_POL_DSLOT		0x10u	// the net's data on a repeater's other slot (otar.md 60)
+#define OTAR_POL_FLAGS		0x1Fu	// the flags a policy has; the others are sent 0 and not read
 // Octet 3 of the policy, in the record and in POLICY (otar.md 58.6): bits 0-2 key expiry's default (46), bits 3-5 lone
 // worker (0 each radio's own setting, else the minutes of otar_policy_lw_min by index), bits 6-7 survival mode (0 each
 // radio's own, 1 on, 2 at low battery, as the setting's values). A build before it keeps the octet and sends it on

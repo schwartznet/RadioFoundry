@@ -242,6 +242,8 @@ WEAK bool ui_svc_key_erase(uint16_t record) { (void)record; return false; }
 WEAK bool ui_svc_net_decides(void) { return false; }
 WEAK int32_t ui_svc_net_lone(void) { return -1; }
 WEAK int32_t ui_svc_net_surv(void) { return -1; }
+WEAK uint16_t ui_svc_net_dslot_missing(uint32_t own) { (void)own; return 0; }
+WEAK bool ui_svc_net_dslot(void) { return false; }
 WEAK bool ui_svc_net_silence_held(void) { return false; }
 WEAK bool ui_svc_codeplug_answer(uint8_t answer) { (void)answer; return false; }
 

@@ -832,6 +832,7 @@ static struct {
 	// between runs and roster writes (owed_step)
 	struct {
 		uint32_t id;
+		uint8_t bit;	// OTAR_M_OWED or OTAR_M_DSLOT
 		bool set;
 	} owed_q[4];
 	uint8_t owed_n;
@@ -1191,7 +1192,7 @@ static void put_and_tell(const otar_member_t *m, bool to_it);
 static bool untold_step(void);
 static bool owed_step(void);
 static bool pol_step(void);
-static void owed_note(uint32_t id, bool set);
+static void owed_note(uint32_t id, uint8_t bit, bool set);
 static void ros_fail(uint32_t dst);
 static uint8_t time_start(const radio_view_t *v);
 // The time sent by itself (a rekey by the clocks), unless the net's policy says none (otar.md 58.2)
@@ -2007,6 +2008,8 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 		otar_fingerprint(e->pub, eng.ack.kcv);
 	}
 	bool found = ok && otar_roster_find(e->id, old);
+	if (found)
+		e->flags |= (uint8_t)(old->flags & OTAR_M_DSLOT);	// this radio's own note (60)
 	bool same = found && old->rank == e->rank && old->flags == e->flags && memcmp(old->pub, e->pub, X25519_LEN) == 0;
 	bool higher = found && !same && old->rank != 0 && old->rank < nc.rank;
 	// A lower net control saying a higher one is lost: revoking it, nothing else changed. Asked on this radio
@@ -3004,6 +3007,13 @@ static __attribute__((noinline)) void hello_answer(const radio_view_t *v, const 
 	}
 	eng.hello_at = now;	// worked on: the next one HELLO_GAP_MS later (on_member)
 	bool gps = (m->flags & OTAR_HELLO_GPS) != 0, was_gps = gps_note(src, gps);
+	{
+		// Whether its build takes the net's data on the other slot (60), stored when it changed
+		bool ds = (m->flags & OTAR_HELLO_DSLOT) != 0;
+		otar_member_t d;
+		if (otar_roster_find(src, &d) && ((d.flags & OTAR_M_DSLOT) != 0) != ds)
+			owed_note(src, OTAR_M_DSLOT, ds);
+	}
 #if CONFIG_ZONE_SHARE
 	if (v->dmr.own_id == authority())
 		nz_hello(src, now);	// a zone it is owed goes after this answer (47.4)
@@ -3803,17 +3813,18 @@ static bool ros_pol_wanted(const otar_member_t *d, uint32_t own)
 	return eng.ros.only == 0 || d->id == eng.ros.only;
 }
 
-// Member id's OTAR_M_OWED to be set or cleared (owed_step). The last word for a member wins; a full queue drops the
-// note (its next miss notes it again)
-static void owed_note(uint32_t id, bool set)
+// Member id's flag bit (OTAR_M_OWED, OTAR_M_DSLOT) to be set or cleared (owed_step). The last word for a member's bit
+// wins; a full queue drops the note (its next miss or HELLO notes it again)
+static void owed_note(uint32_t id, uint8_t bit, bool set)
 {
 	for (uint8_t i = 0; i < eng.owed_n; i++)
-		if (eng.owed_q[i].id == id) {
+		if (eng.owed_q[i].id == id && eng.owed_q[i].bit == bit) {
 			eng.owed_q[i].set = set;
 			return;
 		}
 	if (eng.owed_n < sizeof eng.owed_q / sizeof eng.owed_q[0]) {
 		eng.owed_q[eng.owed_n].id = id;
+		eng.owed_q[eng.owed_n].bit = bit;
 		eng.owed_q[eng.owed_n++].set = set;
 	}
 }
@@ -3823,7 +3834,7 @@ static void ros_fail(uint32_t dst)
 {
 	eng.ros.failed++;
 	if (eng.ros.named)
-		owed_note(dst, true);
+		owed_note(dst, OTAR_M_OWED, true);
 }
 
 // ros_step's search: the first entry from index at on that member d wants, from one walk of the roster. Until
@@ -3894,7 +3905,7 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 			if (eng.ros.one)
 				eng.untold_done = eng.ros.only;	// a revoke's run: told (untold_step)
 			if (eng.ros.names_to != 0 && eng.ros.failed == 0)
-				owed_note(eng.ros.names_to, false);	// every named entry taken
+				owed_note(eng.ros.names_to, OTAR_M_OWED, false);	// every named entry taken
 			if (eng.ros.move) {	// 7.13: every member told, this radio follows last
 				otar_chan_t c;
 				chan_get(&c);
@@ -4435,6 +4446,7 @@ static __attribute__((noinline)) void say_hello(const radio_view_t *v, const ota
 		m.flags |= OTAR_HELLO_GPS;	// a rekey's TIME is nothing to it (48.1)
 	if (eng.time_ask)
 		m.flags |= OTAR_HELLO_TIME;
+	m.flags |= OTAR_HELLO_DSLOT;	// this build takes the net's data on a repeater's other slot (60)
 	msg_out(v->dmr.own_id, to, eng.kmac, otar_hello_build, &m);
 	eng.hello.to = to;
 	eng.hello.num = m.msgnum;
@@ -6157,18 +6169,19 @@ static void ros_start(uint32_t only, bool one, bool to_it)
 	eng.ros.to_it = to_it;
 }
 
-// A member's OTAR_M_OWED stored (owed_note): one roster write, between runs and other roster writes
+// A member's OTAR_M_OWED or OTAR_M_DSLOT stored (owed_note): one roster write, between runs and other roster writes
 static bool owed_step(void)
 {
 	if (eng.owed_n == 0 || eng.ros.on || net.want_put || net.job_running)
 		return false;
 	uint32_t id = eng.owed_q[0].id;
+	uint8_t bit = eng.owed_q[0].bit;
 	bool set = eng.owed_q[0].set;
 	memmove(&eng.owed_q[0], &eng.owed_q[1], sizeof eng.owed_q[0] * (size_t)(--eng.owed_n));
 	otar_member_t m;
-	if (!otar_roster_find(id, &m) || ((m.flags & OTAR_M_OWED) != 0) == set)
+	if (!otar_roster_find(id, &m) || ((m.flags & bit) != 0) == set)
 		return false;
-	m.flags = set ? (uint8_t)(m.flags | OTAR_M_OWED) : (uint8_t)(m.flags & ~OTAR_M_OWED);
+	m.flags = set ? (uint8_t)(m.flags | bit) : (uint8_t)(m.flags & ~bit);
 	net.member = m;
 	net.put_done = false;
 	net.want_put = true;
@@ -6814,6 +6827,7 @@ void ui_svc_net_policy_view(ui_pol_view_t *r)
 	r->pin_set = p->pin_set;
 	r->lw = otar_policy_lw(p->xp);
 	r->sv = otar_policy_sv(p->xp);
+	r->dslot = (p->flags & OTAR_POL_DSLOT) != 0;
 	r->pin_wait_ms = ui_svc_net_pin_wait_ms();
 	uint32_t at;
 	r->sched = own_rank() != 0 ? sched_get(&at) : msched_get(&at);
@@ -6870,6 +6884,34 @@ int32_t ui_svc_net_surv(void)
 		return -1;
 	uint8_t s = otar_policy_sv(pol_cur()->xp);
 	return s != 0 ? (int32_t)s : -1;
+}
+
+// The net's data on a repeater's other slot (otar.md 60)
+typedef struct {
+	uint32_t own;
+	uint16_t n;
+} dsm_t;
+
+static bool dslot_scan(const otar_member_t *m, void *ctx)
+{
+	dsm_t *f = ctx;
+	if (m->id != f->own && !(m->flags & (OTAR_M_REVOKED | OTAR_M_DSLOT)))
+		f->n++;
+	return true;
+}
+
+uint16_t ui_svc_net_dslot_missing(uint32_t own)
+{
+	if (own_rank() == 0)
+		return 0;
+	dsm_t f = { .own = own };
+	(void)otar_roster_each(dslot_scan, &f);
+	return f.n;
+}
+
+bool ui_svc_net_dslot(void)
+{
+	return in_net_decides() && (pol_cur()->flags & OTAR_POL_DSLOT) != 0;
 }
 
 uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len)
