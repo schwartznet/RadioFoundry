@@ -9344,6 +9344,52 @@ static void test_msgnum_idle(void)
 	CHECK(out_n > 0 && out_num(0) > top);
 }
 
+// As on the bench 2026-12-06: the held member asks (answered "held"), then is approved while it holds the net's key
+// already (it heard every changeover): the key goes, its ACK "held already", and Approve says "sent", not "refused"
+static void test_xp_approve_held_key(void)
+{
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t r, m;
+
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	keys_on(77, 0x10, 4);
+	radio_sim = false;
+	no_clock = clock_rtc = false;
+	clock_ahead_min = 0;
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_set_expiry(v_now(), PEER_ID, 1) == UI_NET_OK);
+	run(2000);
+	CHECK(last_out(&r) && r.type == OTAR_ROSTER);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_STORED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(ACK_WAIT_TEST_MS);
+	run_long(121u * 60000u);
+	CHECK(ui_svc_net_held(PEER_ID));
+	out_n = 0;
+	xp_hello(7001, buf);
+	run(3000);
+	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_APPROVAL);
+	run(30000);
+	out_n = 0;
+	CHECK(ui_svc_net_approve(v_now(), PEER_ID) == UI_NET_OK);
+	run(3000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENDING);
+	CHECK(last_out(&r) && r.type == OTAR_REKEY && (r.flags & OTAR_RK_NOW) && r.keyset == 4);
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_HELD;
+	m.keyset = 4;
+	m.ckr = 1;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(2000);
+	CHECK(ui_svc_net_approve_state(PEER_ID) == UI_APV_SENT);
+}
+
 static void test_xp_approve(void)
 {
 	uint8_t buf[OTAR_MSG_MAX];
@@ -10299,6 +10345,7 @@ int main(void)
 	test_checkin_nc();
 	test_xp_member();
 	test_xp_held_member();
+	test_xp_approve_held_key();
 	test_xp_nc();
 	test_rekey_time_gps();
 	test_msgnum_idle();
