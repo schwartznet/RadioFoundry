@@ -151,7 +151,9 @@ write always.
 `superhet_rx_plan` (shared with the QA4818N class, `drivers/rf/superhet/superhet.h`) places the LO for receiving a
 frequency at an IF: below (frequency - IF) when that is at least 300 MHz, else above. Each IF has a spur band where the LO below lands on a spur: inside that band the LO goes above,
 and the board swaps the digital polarity (section 4). The board gives the IF and the spur band; the IF can depend on
-the revision code (section 3) and on which class holds the transceiver slot.
+the revision code (section 3) and on which classes hold the transceiver and LO slots. A unit can mix the classes, with
+QA4818N transceivers behind WX4818N LOs. The IF follows the LO's class: behind a WX4818N LO the transceiver runs at the
+WX4818N IFs whatever its own class. At the QA4818N's own IFs such a unit receives about 57 dB low.
 
 ## 9. Jobs
 
@@ -165,11 +167,22 @@ from the board in `wx4818n_board_t` (the band table, 0x48 by channel, the microp
 | `wx4818n_tx_run` | the frequency, band table, transmit path, mode, channel words, 0x5C = 1, microphone, sub-audio, drive (0x31), keyed |
 
 Analog transmit takes the calibrated drive with the tone's level. Digital transmit writes 0x31 = 0, as the QA4818N
-class does for DMR: the baseband modulates.
+class does for DMR: the baseband modulates. P25 and NXDN transmit the same way, with the soft modem's samples on the
+baseband's DAC.
 
-Not written yet for this class: the tone generator in FM transmit (1750 Hz, keyed tones), the audio input pin (DTMF,
-APRS, P25 and NXDN transmit) and the voice level for VOX. A board refuses those with a WX4818N in the
-slot instead of sending a carrier without its audio.
+The audio input pin (`wx4818n_line_in`) replaces the microphone in FM transmit:
+
+| Register | Line in | Line out |
+|---|---|---|
+| 0x10 | 0xA0A3, the line's gain at its linear top | kept until the next microphone set-up: the gain settles over hundreds of ms |
+| 0x11 | 0x000A | 0x0000 |
+| 0x18 | 0x2068: bit 13 takes the pin around the voice filters | 0x0068 |
+| 0x19 | 0x03A5, the analog mode word with bit 2 | 0x03A1 |
+
+FM transmit's tones (1750 Hz, keyed tones), DTMF and APRS go into the pin from the MCU. The tone generator (0x14) is
+not used in transmit. APRS takes one coarse drive step up (0x31 + 0x0100) while the tones play.
+
+Not written yet for this class: the voice level for VOX. VOX never keys with a WX4818N transceiver.
 
 As an air band LO, `wx4818n_lo_run` runs above the signal (137-166 MHz, inside the range its VHF LOs use). Below
 it (79-108 MHz) is untested on this class.

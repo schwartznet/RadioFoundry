@@ -786,8 +786,10 @@ microphone works on a radio; the plain one is untested.
 | **D** (EXIT) | **Back** |
 
 In text entry **\*** (**P1** too) types a space, as on AnyTone's own microphones; held, it deletes. The **Key Lock**
-switch on the side has no effect yet. On the keypad microphone, **R/T** shows each side receiving or
-transmitting and **MAIN** the selected side.
+switch on the side of the keypad microphone locks the microphone's own keys: they send nothing while it is on, and
+**PTT** still transmits. The microphone doesn't tell the radio, so the radio's
+[key lock](05-keys-and-navigation.md#key-lock) is separate. On the keypad microphone, **R/T** shows each side
+receiving or transmitting and **MAIN** the selected side.
 
 A keypad microphone unplugged while the radio is on stops its PTT within 3 seconds.
 
@@ -853,13 +855,9 @@ Please report what works and what doesn't.
 
 **Radios with the WX4818N RF chip.** Some AT32 radios have WX4818N RF chips in place of the QA4818N. RadioFoundry
 finds the chip in each of the four slots at start-up (line 13 of the diagnostics screen: `qa`, `wx` or `no` per
-slot). Some functions aren't written for the WX4818N yet, and the radio refuses them instead of sending a carrier
-without audio:
-
-| WX4818N in | Refused |
-|---|---|
-| Side A's transceiver (slot 0) | 1750 Hz and other keyed tones, DTMF, APRS transmit, P25 and NXDN transmit. VOX doesn't key |
-| Side B's receiver or local oscillator (slot 1 or 3) | Air band AM |
+slot). Everything works with either chip except VOX, which doesn't key with a WX4818N in side A's transceiver slot
+(slot 0). With the WX4818N, the 1750 Hz burst, DTMF and APRS transmit are new and haven't been checked on the air yet.
+The air band's signal scale and AM squelch aren't calibrated for the WX4818N yet.
 
 An AT32 radio can still get its original firmware back: `rfoundry restore-stock FW.CDD --board d578uva`, where the
 `.CDD` is an AT32 build, or the installer's restore task on the AT-D578UV.
