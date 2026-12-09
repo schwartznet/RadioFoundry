@@ -2275,7 +2275,7 @@ counts it as no answer for that entry. A net that names nobody works as before. 
 radio of the net with this build.
 
 **Not covered.** Two radios can be given the same name. A name isn't shown on the voice screen for a call (the
-contact list's names are; a net's names are the roster's).
+contact list's names are; a net's names are the roster's). Since 2026-12-08 the names go into the contact list too (62).
 
 **Edit name is the first row (found on the bench, 2026-12-03).** As first built it was the last, row 9, so no other row
 moved. But the member screen puts the member's answers above its rows (its key, radio silence, its location), and with
@@ -3400,3 +3400,21 @@ second slot; off by default; voice stays on the channel's slot; no new setting f
 | Seen | Debug link `call.net_slot` (the other slot while listening there, else 0), `call.rx_ts_data` (data bursts taken from it), `data.rx_net_slot`, `data.rx_net_slot_dropped` (not to us, a CSBK, or the other slot's packet under way), `data.tx_net_slot` (lists sent there) |
 | Tests | `otarEngineTest` (the HELLO flag noted and cleared, the count of members missing, the policy bit sent and taken, the radio told listen and send), `uiFlowTest` (the Policy row: default, refused, on, back, a member's view), `dmrCallTest test_net_slot` (the modem unlocked without a reconfigure, the other slot's data passed with its slot, its voice no call, its activity apart, a list on the slot it names, simplex nothing), `dmrDataServiceTest testNetSlot` (to us taken and ACKed on that slot, to another radio and a CSBK left, one packet at a time, OTAR's port sent there and key fill's not, a channel without it). Each new rule fails its test when taken out (13 changes tried) |
 | Not done yet | Checked on air through a repeater that passes both slots (SNT TAC A: the bench note says it drops voice from the bench, so a nearer repeater may be needed) |
+
+## 62. The net's names in the contact list (as built, 2026-12-08)
+
+The user's ask (2026-12-08): each radio gets a callsign ("Charlie 5"), and every radio of the net shows it in place
+of the DMR ID, as a global address list does: the net control sends the roster, each radio adds the names to its
+contacts or updates the ones it has, so when the net control renames every station (for security, say) every radio
+follows.
+
+| | |
+|---|---|
+| What | Each member the senior net control named (45) becomes a private contact of its DMR ID and its name, on every radio of the net, the net control's included; not this radio's own entry. Calls, texts, the call log and every screen that names a contact show it, and it can be picked from Contacts for a private call or a text |
+| A contact already there | A private contact of that DMR ID takes the net's name, in its slot, its timeslot kept: the net's name wins, as a global address list's. A talkgroup of the same number is never touched. None: one is added in the lowest free slot. A full list: the rest stay their DMR IDs |
+| Named back to its DMR ID | The contact goes, if it still has the net's name. One the user renamed since is theirs and stays |
+| Leave, Start a net, Join a net | The contacts that still have the net's names go with the names (before the roster is cleared); the user's own stay. A keys-only wipe (zeroize) keeps contacts, as it keeps names' contacts in the user's list; Sanitize erases the codeplug, contacts and all |
+| When | A contact write makes the radio task read the codeplug again, so they are written once, not one per name: 15 s after the last name came (a join's or a run's names come 1.7 s apart), on a quiet radio (squelch closed), not on a key check-in, after the net's other storage jobs. Checked once 15 s after each start (a power cut before they were written). A contact already right isn't written: the hourly rekey writes none |
+| Cost | DM-32 off-grid: flash +616 B, RAM unchanged, UI task stack 8 B less (140 B free), the rest unchanged |
+| Code | `otar_names_contacts`, `otar_name_contact_drop`, `otar_names_contacts_drop` (otar_net.c), net_job 5 and the drops in jobs 1 and 2 (ui_svc_otar.c) |
+| Tests | `otarEngineTest` `test_names_contacts`: none added before a name; added after the wait in the lowest free slot, private, the talkgroup untouched; nothing written when right; no contact for this radio's own name; a rename taken in its slot, not while receiving; the user's contact of that ID renamed, not doubled, its timeslot kept; named back removes it, but not one the user renamed; a full list and an unreadable one; Leave removes the net's and keeps the user's. Nine of ten deliberate faults are caught; the check-in guard isn't (the 15 s wait covers it in every case the test makes) |
