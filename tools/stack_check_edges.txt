@@ -46,3 +46,6 @@ lib _dtoa_r 0
 # both were counted as nothing. A screen's leave() as the UI pops it (ui_app.c left), and a privacy scheme's keystream
 file core/ui/ui_app.c core/ui/ui_satellite.c:satellite_leave core/ui/ui_menus.c:bt_leave
 file core/dmr/dmrPrivacy.c core/dmr/dmrPrivacy.c:motorolaVoiceFrame core/dmr/dmrPrivacy.c:anytoneVoiceFrame
+# The SCT modem's PCM stream (sct_dmr.c pcm_start) calls the P25 voice path's block callback, on the board's task
+# (sct_dmr_pcm_run) or the modem's
+ptr pcm_cb p25VoiceAudioBlock

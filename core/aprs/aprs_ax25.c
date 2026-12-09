@@ -693,6 +693,8 @@ void aprs_ax25_service(void)
 		aprs_changed();
 		return;
 	}
+	// Blocked (no call, no frequency ...): the next try waits; the message's end above doesn't, or a message whose
+	// last ack wait ran out while blocked stays pending for good
 	if (aprs_s.block != APRS_OK) {
 		return;
 	}
