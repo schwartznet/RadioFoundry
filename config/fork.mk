@@ -25,9 +25,9 @@ CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_
 CONFIG_OTAR_EXPIRY ?= $(CONFIG_OTAR)
 # Auto DMR ID: Tools > Auto DMR ID sets this radio's DMR ID from its chip unique ID, BASE + a hash of the UID % SPAN
 # (docs/spec/auto-dmr-id.md; tools/dmrid_from_uid.py computes the same). Off by default; needs DMR
-# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id). Off on the MD-9600, whose full build
-# overflowed its 720 KB by 616 B (2026-12-05; this frees 776 B there)
-CONFIG_AUTO_DMR_ID ?= $(if $(filter md9600,$(BOARD)),n,y)
+# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id). On the MD-9600 too: it was off there
+# for 776 B (7e48b9dc5) until satellite tracking left that radio's default build (boards/md9600/config.mk)
+CONFIG_AUTO_DMR_ID ?= y
 # emergency wipe: a 4-digit wipe code and # on Home or while locked erases the keys (and by default the codeplug) from
 # the flash and RAM, then restarts (Settings > Privacy; docs/spec/zeroize.md). Needs UI_SETTINGS (the code is set there)
 CONFIG_ZEROIZE ?= $(CONFIG_UI_SETTINGS)
