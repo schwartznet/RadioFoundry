@@ -130,7 +130,9 @@ def also_names(b):
 
 
 def ordered(boards):
-    return sorted(boards.values(), key=lambda b: b.data["order"])
+    """The radios in the site's order. A board that is part_of another (a second SoC's firmware) is that radio's, not
+    a radio of its own."""
+    return sorted((b for b in boards.values() if b.data.get("part_of") is None), key=lambda b: b.data["order"])
 
 
 def names_board(radio, boards):
