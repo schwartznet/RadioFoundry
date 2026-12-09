@@ -97,3 +97,10 @@ CONFIG_DMR_AES_KEYS ?= 4
 FORK_VALUES := AUTO_DMR_ID_BASE AUTO_DMR_ID_SPAN DMR_AES_KEYS
 VALUES += $(FORK_VALUES)
 FEATURE_DEFS += $(foreach v,$(FORK_VALUES),-DCONFIG_$(v)=$(strip $(CONFIG_$(v))))
+
+# The AT-D578UV's Artery build sizes its UI task stack to upstream's deepest chain (boards/d578uva/board.mk, 524
+# words). OTAR's net service is deeper there (ui_svc_net_tick > engine_tick > on_member > pair_keys > key_of, 1,840
+# bytes): 548 words with make stack-check's overhead and margin, 16 bytes to spare, from the RTOS heap's spare
+ifeq ($(BOARD)$(CONFIG_OTAR),d578uvay)
+MCU_DEFS += -UUI_TASK_STACK_WORDS -DUI_TASK_STACK_WORDS=548
+endif

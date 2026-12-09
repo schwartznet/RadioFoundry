@@ -37,6 +37,12 @@ CONFIG_NAND_STORAGE ?= y
 CONFIG_BT_PTT ?= y
 CONFIG_SATELLITE_TLE ?= n	# RAM: about 1.2 KB, and this build is about 0.9 KB short with APRS receive on
 CONFIG_SIG_TONES ?= n	# RAM: about 0.7 KB, which P25 and NXDN take here
+# The fork's key features (config/fork.mk: key check, key fill, group key fill, OTAR, the emergency wipe, the key PIN)
+# with everything else were 8,352 B of RAM past the region (measured 2026-12-08). The USB network adapter and the IP
+# gateway behind it (about 9.5 KB) are off by default instead: the key features stay on, OTAR included, and about
+# 1.1 KB is left
+CONFIG_USB_NETWORK ?= n
+BOARD_DEFAULT_OFF += USB_NETWORK	# Off by default on this radio: its RAM holds the USB network adapter or the key features (key fill, OTAR), not both. Choose it here and turn OTAR off.
 # Air band AM and broadcast FM receive run on the KTMicro receiver on PB6/PB7, AM behind side B's chips.
 # APRS receive samples the receive audio on PC0 (boards/d578uv/afsk_d578uv.c)
 # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
@@ -50,6 +56,9 @@ BOARD_UNSUPPORTED += VIBRATE	# no vibration motor (a mobile)
 # stands in for the USB network adapter on radios without one
 MAXIMAL_SKIP := NET_PPP NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS SATELLITE_TLE \
 	SNMP P25_TRUNK SIG_TONES VOICE_CAPTURE MDNS
+# ... and the USB network adapter with what runs on it (the IP gateway, TFTP, the control station), off by default
+# for the fork's key features (above)
+MAXIMAL_SKIP += USB_NETWORK DMR_IP_GATEWAY TFTP TFTP_IDDB DMR_CONTROL_STATION
 # (they follow the USB network, the IP gateway, the debug link and beeps by default, so the maximal configuration
 # turns them off by name)
 MAXIMAL_VARS := CONFIG_SATELLITE_TLE=n CONFIG_SIG_TONES=n CONFIG_MDNS=n

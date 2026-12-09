@@ -434,9 +434,6 @@ void ui_svc_net_policy_view(ui_pol_view_t *p);
 uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co);
 // ... lone worker (lw: OTAR_POL_LW_N choices) and survival mode (sv: OTAR_POL_SV_N) for every radio of the net (58.6)
 uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv);
-// Lone worker's minutes and survival mode (1 on, 2 at low battery) the net sets on this radio; -1 its own setting
-int32_t ui_svc_net_lone(void);
-int32_t ui_svc_net_surv(void);
 // The net's data on a repeater's other slot (otar.md 60): the members on the roster (not revoked, not this radio)
 // whose build hasn't said it can, on a net control; the policy can't be turned on while any
 uint16_t ui_svc_net_dslot_missing(uint32_t own);
@@ -507,6 +504,10 @@ void ui_svc_net_joined(void);
 // The net controls' message number counters cleared (otar.md 7.6): a new key pair, so nothing recorded checks again
 void ui_svc_net_seen_clear(uint32_t now);
 #endif
+// Lone worker's minutes and survival mode (1 on, 2 at low battery) the net sets on this radio; -1 its own setting.
+// Outside CONFIG_OTAR: the settings ask it in every build (ui_svc_stub.c answers -1 without OTAR)
+int32_t ui_svc_net_lone(void);
+int32_t ui_svc_net_surv(void);
 #if CONFIG_GROUP_KEY_FILL
 // Group key fill (ui_svc_groupkey.c, docs/spec/group-key-fill.md): one session while the Group key screen is open.
 // What the screen shows

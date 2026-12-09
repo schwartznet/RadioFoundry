@@ -41,6 +41,20 @@ CONFIG_BT_PTT ?= y
 # it takes about 11.6 KB (the demodulator, the station list and the 2 KB sample ring) and about 6.4 KB is free. With
 # DMR off it fits with about 3.9 KB to spare, so it stays off there too unless asked for
 CONFIG_APRS_RX ?= n
+# The fork's key features (config/fork.mk) don't fit beside P25 and NXDN in 96 KB: with them on the default image was
+# 12,440 B of RAM past the region (measured 2026-12-08), and still 2,760 B with key fill, group key fill and OTAR off.
+# Off by default here: key fill (OTAR and group key fill go with it), APRS (about 2.6 KB) and P25 encryption (about
+# 0.6 KB). Key check, the emergency wipe, the key PIN, DMR AES and P25 stay on, with about 480 B left
+CONFIG_KEY_FILL ?= n
+CONFIG_GROUP_KEY_FILL ?= n
+CONFIG_OTAR ?= n
+CONFIG_APRS ?= n
+CONFIG_P25_ADP ?= n
+BOARD_DEFAULT_OFF += KEY_FILL	# Off by default on this radio: its 96 KB of RAM has no room for key fill beside P25 and NXDN. Key check, the emergency wipe and the key PIN stay on.
+BOARD_DEFAULT_OFF += GROUP_KEY_FILL	# Off by default on this radio: it needs key fill, which its 96 KB of RAM has no room for beside P25 and NXDN.
+BOARD_DEFAULT_OFF += OTAR	# Off by default on this radio: it needs key fill, which its 96 KB of RAM has no room for beside P25 and NXDN.
+BOARD_DEFAULT_OFF += APRS	# Off by default on this radio: its 96 KB of RAM has no room for APRS beside P25, NXDN and the privacy features.
+BOARD_DEFAULT_OFF += P25_ADP	# Off by default on this radio: its 96 KB of RAM has no room for P25 encryption beside the rest. P25 itself stays on.
 # USRP needs PCM both ways (below)
 CONFIG_NET_USRP ?= n
 # What the radio's hardware can't do, one switch per line with the reason (tools/boards.py checks there is one;
@@ -53,6 +67,8 @@ BOARD_UNSUPPORTED += VIBRATE	# no vibration motor (a mobile)
 MAXIMAL_SKIP := USB_NETWORK NET_PPP DMR_IP_GATEWAY NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL \
 	NET_APRSIS MDNS TFTP TFTP_IDDB SNMP DMR_CONTROL_STATION ZONE_SHARE APRS_RX APRS_IGATE DMR_TRUNK DMR_TRUNK_TX \
 	DMR_TRUNK_SUPL DMR_TRUNK_GW P25_TRUNK SATELLITE_TLE SIG_TONES VOICE_CAPTURE
+# ... and the fork's key fill, group key fill, OTAR, APRS and P25 encryption, off by default for RAM (above)
+MAXIMAL_SKIP += KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY APRS APRS_AFSK APRS_DMR P25_ADP P25_AES256
 # (those two follow the debug link and beeps by default, so the maximal configuration turns them off by name)
 MAXIMAL_VARS := CONFIG_SATELLITE_TLE=n CONFIG_SIG_TONES=n
 # What the hardware can do but this radio's driver or glue doesn't yet
