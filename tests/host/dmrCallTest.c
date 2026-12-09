@@ -1514,7 +1514,7 @@ static void test_wake_listen(void)
 	setup(&c);
 	listen_on = listen_off = 0;
 	dmr_call_ptt(true);
-	run_ms(3000);
+	run_ms(DMR_CALL_WAKEUP_PATIENCE_MS + 500);	// the tries, then a slow repeater's wait
 	CHECK(V()->phase == DMR_CALL_PHASE_TX_DENIED);
 	CHECK(listen_on == DMR_CALL_WAKEUP_ATTEMPTS && listen_off == DMR_CALL_WAKEUP_ATTEMPTS - 1);
 	dmr_call_ptt(false);
