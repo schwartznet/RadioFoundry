@@ -110,6 +110,14 @@ def derived_switches():
     return m.group(1).split() if m else []
 
 
+def derived_switches():
+    """The switches config/features.mk derives from others (CONFIG_IMBE from CONFIG_P25 and BOARD_NO_PCM): the build
+    defines them beside FEATURES (FEATURE_DEFS), and a test may need one (needs_switch)."""
+    text = open(os.path.join(ROOT, "config", "features.mk")).read()
+    m = re.search(r"^FEATURE_DEFS\s*:=\s*\$\(foreach f,\$\(FEATURES\)([^,]*),", text, re.M)
+    return m.group(1).split() if m else []
+
+
 def load_features(path=FEATURES_TOML):
     """The checklist as a list of entries, each with its id ([feature.<id>])."""
     with open(path, "rb") as f:

@@ -11,9 +11,10 @@ ENTRY(Reset_Handler)
 /* The initial stack pointer: the top of the board's RAM region, which ends where KEPT starts */
 _estack = ORIGIN(RAM) + LENGTH(RAM);
 _Min_Heap_Size = 0;	/* no C heap: _sbrk refuses (syscalls.c); FreeRTOS has its own */
-/* Main stack: start-up and interrupts. 320 bytes were used on a radio after P25 calls (debug link tasks.irq_free); the
- * link fails if less than this is left above .bss */
-_Min_Stack_Size = 0x400;
+/* Main stack: start-up and interrupts. 304-320 bytes were used on a radio after P25 calls (debug link tasks.irq_free);
+ * the link fails if less than this is left above .bss, and the stack gets all that is left. 768 leaves room for
+ * the maximal configuration */
+_Min_Stack_Size = 0x300;
 
 SECTIONS
 {
@@ -22,8 +23,7 @@ SECTIONS
 	.text :
 	{
 		. = ALIGN(4);
-		/* Hot code first: only the first 256 KB of flash run without wait states */
-		*(.text.hot .text.hot.*)
+		INCLUDE text_hot.ld	/* only the first 256 KB of flash run without wait states */
 		*(.text) *(.text*) *(.glue_7) *(.glue_7t) *(.eh_frame)
 		KEEP(*(.init)) KEEP(*(.fini))
 		. = ALIGN(4);
@@ -80,5 +80,6 @@ SECTIONS
 	.ARM.attributes 0 : { *(.ARM.attributes) }
 
 	ASSERT(ORIGIN(KEPT) == ORIGIN(RAM) + LENGTH(RAM), "KEPT must follow RAM: the main stack starts below it")
+	ASSERT(__text_hot_end <= 0x08040000, "hot code past the zero-wait 256 KB of flash")
 	ASSERT(_sidata + SIZEOF(.data) <= ORIGIN(FLASH) + LENGTH(FLASH), "the image is larger than the board's FLASH region")
 }

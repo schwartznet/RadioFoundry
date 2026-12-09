@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // DL_CMD_CHIP_REG (core/debuglink/debuglink_chipreg.c, docs/spec/debuglink.md 3.24): an RF chip register through
 // board.chip_reg, a SoC register through board.system->reg, the request lengths, a SoC write refused on the air, and
-// boards without the hooks. A read with a length, and a write of bytes, through board.chip_reg_bytes; chip DL_CHIP_MEM
+// boards without the hooks. A read with a length, and a write of bytes, through board.chip_reg_bytes. Chip DL_CHIP_MEM
 // handed to dl_mem with its writes and pin changes refused on the air and logged. The board, the transmit check, the
 // log and dl_mem are faked (dlMemTest has dl_mem itself)
 #include <stdarg.h>

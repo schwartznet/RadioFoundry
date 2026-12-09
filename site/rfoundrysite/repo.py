@@ -272,6 +272,7 @@ def boards(feature_names, variant_ids):
 	# a second chip's board (built with its radio) is queried with them
 	ids = [r["id"] for r in reg["boards"]]
 	ids += sorted({r["flash"]["second"]["board"] for r in reg["boards"] if r["flash"].get("second")} - set(ids))
+	ids += sorted({vb["id"] for r in reg["boards"] for vb in r.get("variant_boards", [])} - set(ids))
 	with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
 		required = {bid: pool.submit(make, bid, "print-required") for bid in ids}
 		configs = {(bid, v): pool.submit(make, bid, "print-config", None if v == "full" else v)

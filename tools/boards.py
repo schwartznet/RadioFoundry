@@ -311,7 +311,8 @@ BOARD_SCHEMA = {
     # firmware version whose file carries the codec, as the web flasher asks for the file.
     # from: boards whose codec this board runs too, preferred to its own stock files (a second SoC that takes the first
     # SoC's codec, so the user supplies one SoC's file): the same codec tool, slot and code window, and each one's
-    # table window inside this board's, so the slot is the same bytes on both
+    # table window inside this board's, so the slot is the same bytes on both.
+    # No [codec]: the radio needs no codec in flash (its DMR modem codes the voice itself)
     "codec": _opt({"tool": _req(CODEC_TOOLS), "stock": _opt(STR_LIST), "profile": _opt(str), "sources": _opt(STR_LIST),
                    "installed": _opt(STR_LIST), "stock_version": _opt(str), "from": _opt(STR_LIST)}),
     "frame": _req({"shape": _req(str), "body": _req(str), "accent": _req(str), "lens": _req(RANGE)}),
@@ -1158,7 +1159,7 @@ def codec_from_problems(bid, b, boards):
     lies inside this board's (the tables go to the donor's stock addresses). Then a slot built for it is a valid slot
     here, byte for byte."""
     out = []
-    names = b.data["codec"].get("from", [])
+    names = (b.data.get("codec") or {}).get("from", [])
     if len(set(names)) != len(names):
         out.append("codec.from lists each board once")
     for other in names:
@@ -1166,8 +1167,9 @@ def codec_from_problems(bid, b, boards):
         if o is None or other == bid:
             out.append("codec.from %r is not another board" % other)
             continue
-        if o.data["codec"]["tool"] != b.data["codec"]["tool"]:
-            out.append("codec.from %r: another codec tool (%s)" % (other, o.data["codec"]["tool"]))
+        otool = (o.data.get("codec") or {}).get("tool")
+        if otool != b.data["codec"]["tool"]:
+            out.append("codec.from %r: another codec tool (%s)" % (other, otool))
             continue
         run, orun = b.window("__codec_run_lo", "__codec_run_hi"), o.window("__codec_run_lo", "__codec_run_hi")
         tab, otab = b.window("__codec_tab_lo", "__codec_tab_hi"), o.window("__codec_tab_lo", "__codec_tab_hi")
@@ -1788,9 +1790,9 @@ def _site_flash(b):
 
 def site_view(boards, root=ROOT):
     """What the web site and the web flasher read (site/rfoundrysite/repo.py), in the boards' order. The radio entries keep
-    the keys the pages' scripts use (site/data/radios.json). A board that is part_of another is that radio's second
-    receiver: not listed on its own, but its flash entry is its radio's flash.second (flashed through the radio's
-    bridge)."""
+    the keys the pages' scripts use (site/data/radios.json). A board that is part_of another and has a stub bridge is
+    that radio's second receiver: not listed on its own, but its flash entry is its radio's flash.second (flashed
+    through the radio's bridge)."""
     out, siblings = [], {}
     parts = {}
     for bid, b in sorted(boards.items()):
@@ -1798,9 +1800,21 @@ def site_view(boards, root=ROOT):
             parts.setdefault(b.data["part_of"], []).append(b)
     for bid, b in sorted(boards.items(), key=lambda kv: kv[1].data["order"]):
         d, fl, hw = b.data, b.data["flash"], b.data["hardware"]
+        flash = _site_flash(b)
+        if d.get("variant_of"):
+            # one radio, one card (the parent's): this board is the image of one of its hardware variants. Only what
+            # differs per board goes with the parent, for the flasher to switch to once the variant is known
+            # (site/static/js/flasher/app.js useVariantBoard)
+            siblings.setdefault(d["variant_of"], []).append({
+                "id": bid, "cpu": b.cpu, "flash": flash, "unsupported": dict(b.unsupported),
+                "not_written": dict(b.not_written), "unconfirmed": dict(hw.get("unconfirmed", {})),
+                "default_off": dict(b.default_off), "volts": b.volts,
+                # the names this variant reports on the debug link: the codeplug is shared by the radio's builds, so
+                # the editor matches a variant's name to the parent's codeplug (the flasher keeps the boards apart)
+                "debuglink_names": b.debuglink_names()})
+            continue
         if d.get("part_of") is not None:
             continue
-        flash = _site_flash(b)
         second = [p for p in parts.get(bid, []) if (p.data["flash"].get("stub") or {}).get("bridge")]
         if second:
             flash["second"] = _site_flash(second[0])

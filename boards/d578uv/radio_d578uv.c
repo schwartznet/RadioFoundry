@@ -1897,7 +1897,7 @@ static void b_status(rx2_status_t *st)
 			qa4818_status_t s;
 			chip_status(1, &chip_b, &s);
 			bool was = b_open;
-			uint8_t open_below = radio_sm_squelch_open_below(b_squelch);
+			uint8_t open_below = radio_squelch_open_below(b_squelch);
 			bool tone = qa4818_tone_heard(qa4818_tone_heard_as((qa4818_tone_t)chip_tone(b_tone.type), b_inverted),
 						      s.tone_flags);
 			uint8_t noise = qa4818_noise(s.noise);
@@ -2634,6 +2634,7 @@ static void mic_again(void)
 	if (IS_WX(0)) {
 		if (mode == RADIO_MODE_FM) {	// an air session keys with no voice set-up
 			wx4818n_line_in(&wx[0], false);
+			wx4818n_mic(&wx[0], false, wx_board.mic_word);	// line_in left 0x10 at the line's gain
 			wx4818n_tx_drive(&wx[0], wx_drive, wx_level);	// the APRS step (d578uv_line_in) undone
 		}
 	} else
@@ -2862,6 +2863,10 @@ static void tx_off(void)
 // radio could not hear the repeater answer
 static void dmr_wake_listen(bool listen)
 {
+	if (!listen && dmr_listen_first) {
+		dmr_listen_first = false;	// the key-up was refused before tx() (dmr_call_key_refused): nothing to key
+		return;
+	}
 	if (listen && !transmitting && !dmr_armed) {
 		dmr_listen_first = true;	// before tx() (dmr_call_key_listening): that tx() only arms
 		return;

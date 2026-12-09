@@ -175,6 +175,8 @@ typedef struct {
 	uint32_t fallbacks;	// splits given up (never ready): this modem transmitted instead
 } dmr_split_stats_t;
 
+// tx_release, play_*, voice_frames, slot_verified, clears_crc9 and cach_ticks are read only where board.mk says
+// BOARD_PACKET_MODEM := y (hal_traits.h)
 typedef struct {
 	// Chip on and in DMR mode (after the board's RF side is in DMR mode); events start flowing to cb
 	bool (*start)(const dmr_config_t *cfg, dmr_event_cb_t cb, void *ctx);

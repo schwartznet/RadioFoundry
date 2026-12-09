@@ -100,7 +100,7 @@ static void slot_give(void)
 static const sct_ident_slot_t ident_slot = { slot_take, slot_give };
 
 // Out of line: the engine's poll inlined here has a large frame, which the board's hooks (own, each) would stack on
-static __attribute__((noinline)) void booted_pass(void)
+static __attribute__((noinline, hot)) void booted_pass(void)
 {
 	sct_board_lock(NULL);
 	if (brd->poll_pre != NULL) {
@@ -115,7 +115,7 @@ static __attribute__((noinline)) void booted_pass(void)
 	sct_ident_step(&ident_slot, hal_millis());
 }
 
-void sct_board_task(void *arg)
+__attribute__((hot)) void sct_board_task(void *arg)
 {
 	(void)arg;
 	task_priority = uxTaskPriorityGet(NULL);

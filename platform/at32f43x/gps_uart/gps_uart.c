@@ -31,7 +31,9 @@ void at32_gps_irq(void)
 	at32_usart_t *u = cfg->uart;
 	uint32_t st = u->STS;
 	uint8_t c = (uint8_t)u->DT;	// reading STS then DT clears RDBF and the error flags
-	if (st & (USART_STS_ROERR | USART_STS_FERR | USART_STS_NERR)) {
+	// A framing or noise error spoils the byte. An overrun doesn't: the byte in DT is good. Clean NMEA can arrive with
+	// the overrun flag up on most bytes, so dropping them lost every sentence.
+	if (st & (USART_STS_FERR | USART_STS_NERR)) {
 		gps_rx_error(&rx);
 		return;
 	}

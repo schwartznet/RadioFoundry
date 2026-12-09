@@ -2891,6 +2891,7 @@ static void dmr_ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		static const subtone_t none = { TONE_NONE, 0 };
 		dmr_call_key_listening();
 		if (!key_tx(sm, ch->tx_hz, (radio_bw_t)ch->bw, sm->view.power, &none)) {
+			dmr_call_key_refused();
 			deny(sm, board_refusal());
 			return;
 		}
@@ -3068,6 +3069,7 @@ static bool data_send(radio_sm_t *sm, const dmrBurst_t *bursts, int count)
 		const channel_t *ch = &sm->view.ch;
 		dmr_call_key_listening();
 		if (!key_tx(sm, ch->tx_hz, (radio_bw_t)ch->bw, sm->view.power, &none)) {
+			dmr_call_key_refused();
 			return false;
 		}
 		sm->dmr_keyed = true;
@@ -9083,7 +9085,7 @@ __attribute__((noinline)) static void sm_init_settings(radio_sm_t *sm, uint32_t 
 	dmr_call_init(board.dmr);	// board.dmr NULL: DMR channels receive nothing and refuse PTT
 	dmrDataSetClearedBitsRepair(board.dmr != NULL && board.dmr->clears_crc9);
 	ambeVoiceInit(pcm_audio(), board.vocoder);
-	ambeVoiceSetSpkGainQ8(radio_voice_gain_q8());
+	ambeVoiceSetSpkGainQ8(radio_voice_gain_q8());	// no effect on a modem that decodes the voice itself
 	if (modem_voice) {
 		dmr_call_set_voice(&modem_voice_sink, &modem_voice_source);
 	} else {

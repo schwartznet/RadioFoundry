@@ -8,6 +8,7 @@
 // With a length byte instead of a value, a read of up to DL_CHIP_REG_BYTES_MAX bytes through board.chip_reg_bytes;
 // with the length's DL_CHIP_REG_WRITE bit set and that many bytes after it, a write of them through the same hook.
 #include <string.h>
+
 #include "board.h"
 #include "config.h"
 #include "debuglink/debuglink.h"

@@ -717,8 +717,9 @@ def test_nxdn_scan_from_bench(radio, sdr_bench, backup_dir, pytestconfig, kind):
                         x = radio.link.view(["core", "features", "nxdn"])
                         # Dual watch on a radio with a second receiver (dual.both=1): that one takes the other
                         # channel and the main receiver stays on the selected one, which hears the call with no hold
-                        stop = x.get("scan_phase") == "hold" or (x.get("dual.both") == "1" and
-                                                               as_int(x.get("nxdn.rx_calls"), 0) > calls0)
+                        both = x.get("dual.both") == "1"
+                        stop = x.get("scan_phase") == "hold" or (both and (x.get("nxdn.rx") == "1" or
+                                                                    as_int(x.get("nxdn.rx_calls"), 0) > calls0))
                         if stop and x.get("channel_number") == str(number):
                             held = x
                     tx.wait(reps * n / baud + 30)

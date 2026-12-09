@@ -57,12 +57,11 @@ void debuglink_view_audio(dl_text_t *t)
 	if (beep_tone_route()) {
 		dl_text(t, "beep.lead_ms=%u\n", (unsigned)beep_tone_lead_ms());
 	}
+	// 0: no amplifier hang, and no beep.warm (a speaker test then has no cold start to wait for)
+	dl_text(t, "beep.hang_s=%u\n", beep_has_hang() ? (unsigned)board.audio->speaker_hang_s : 0u);
 	if (beep_has_hang()) {
 		dl_text(t, "beep.warm=%u\nbeep.warms=%u\n", beep_warm_on(), (unsigned)b.warms);
 	}
-	// 0: no amplifier hang, beep.warm stays 0 (a speaker test then has no cold start to wait for)
-	dl_text(t, "beep.hang_s=%u\n", board.audio != NULL && board.audio->speaker_warm != NULL ?
-		(unsigned)board.audio->speaker_hang_s : 0u);
 	radio_settings_t rs;	// the features section is full: the Sound tones' switches go here
 	radio_get_settings(&rs);
 	dl_text(t, "beep.tones_off=%u\n", rs.tones_off);

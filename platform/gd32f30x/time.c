@@ -21,7 +21,7 @@
 static time_fold_t clk;
 
 // Folded up to now; the caller's reads under the same mask
-static void fold(void)
+__attribute__((hot)) static void fold(void)
 {
 	time_fold(&clk, dwt_cycles(clk.last), SystemCoreClock / 1000000u);	// restarted if a debugger stopped it
 }
@@ -34,7 +34,7 @@ void gd32_time_init(void)
 	time_fold_init(&clk, 0);
 }
 
-uint32_t hal_millis(void)
+__attribute__((hot)) uint32_t hal_millis(void)
 {
 	uint32_t primask = __get_PRIMASK();
 	__disable_irq();
@@ -44,7 +44,7 @@ uint32_t hal_millis(void)
 	return ms;
 }
 
-uint32_t hal_micros(void)
+__attribute__((hot)) uint32_t hal_micros(void)
 {
 	uint32_t primask = __get_PRIMASK();
 	__disable_irq();
@@ -58,7 +58,7 @@ uint32_t hal_micros(void)
 // wait with the interrupts off (no tick hook) could pass a counter wrap
 #define DELAY_PIECE_US	1000000u
 
-void hal_delay_us(uint32_t us)
+__attribute__((hot)) void hal_delay_us(uint32_t us)
 {
 	uint32_t per_us = SystemCoreClock / 1000000u;
 	while (us > 0) {
@@ -90,7 +90,7 @@ void hal_delay_ms(uint32_t ms)
 	}
 }
 
-void vApplicationTickHook(void)
+__attribute__((hot)) void vApplicationTickHook(void)
 {
 	// The interrupt handlers' stack (../cortexm/msp_stack.h): from the tick, which runs on it with room to spare
 	if (!msp_stack_canary_ok()) {
@@ -102,7 +102,7 @@ void vApplicationTickHook(void)
 // The tick interrupt: the hang check first (crash-log.md 1.1), as on the STM32F4 (platform/stm32f4/time.c has why)
 void xPortSysTickHandler(void);
 void SysTick_Handler(void);
-void SysTick_Handler(void)
+__attribute__((hot)) void SysTick_Handler(void)
 {
 #if CONFIG_WATCHDOG && CONFIG_CRASH_LOG
 	watchdog_tick();

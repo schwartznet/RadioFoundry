@@ -311,9 +311,7 @@ def test_speaker_beep_cold(radio, microphone):
     _beep_ready(radio)
     a = _audio(radio)
     if "beep.warm" not in a:
-        skip("not_built", "no amplifier hang on this firmware (no beep.warm view key)")
-    if a.get("beep.hang_s") == "0":
-        skip("no_hw", "the board keeps no amplifier hang (beep.hang_s 0): every beep starts it cold")
+        skip("no_hw", "no amplifier hang on this radio (no beep.warm view key)")
     if a["beep.warm"] != "0":
         end = time.monotonic() + 90
         print("waiting for the amplifier hang to run out")
