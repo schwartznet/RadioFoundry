@@ -2341,7 +2341,7 @@ static const char *nm_body(void)
 			return id_body;
 		}
 #endif
-		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize first") :
+		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize\037first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
 			   nm_ask == NM_STUN && nm_stun_on ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived. Up/Down: revive") :
 			   nm_ask == NM_STUN ? TR(NM_ASK_REVIVE, "Revive it? Its voice and screen back. Up/Down: stun") :

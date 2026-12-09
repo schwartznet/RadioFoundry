@@ -104,7 +104,7 @@
 		sb_init(&tb, text, sizeof text);
 		sb_str(&tb, TR(NET_XP_TEXT, "Erased after "));
 		sb_u32(&tb, ev->index, 1);
-		sb_str(&tb, TR(NET_XP_TEXT_END, " h out of touch. Ask your NC"));
+		sb_str(&tb, TR(NET_XP_TEXT_END, " h out of touch. Ask\037your\037NC"));
 		banner(UI_BANNER_INFO, true, 0, title, text);
 		ui_st.banner.hold = true;
 		vibrate(UI_VIBE_MESSAGE);

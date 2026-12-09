@@ -3525,7 +3525,10 @@ static const char *wrap_line(const font_t *f, const char *t, int max_w, char *li
 		uint32_t cp = gfx_utf8_next(t + n, &seq);
 		if (n + seq > (int)cap - 1)
 			break;
-		memcpy(line + n, t + n, (size_t)seq);
+		if (cp == UI_NB_CHAR)
+			line[n] = ' ';			// a non-breaking space draws as a space
+		else
+			memcpy(line + n, t + n, (size_t)seq);
 		n += seq;
 		line[n] = 0;
 		if (gfx_text_width(f, line) > max_w) {
@@ -3533,7 +3536,7 @@ static const char *wrap_line(const font_t *f, const char *t, int max_w, char *li
 			line[n] = 0;
 			break;
 		}
-		if (t[n - seq] == ' ' || cp > 0xFF)
+		if (t[n - seq] == ' ' || cp > 0xFF)	// a real space or a CJK character breaks (UI_NB_CHAR does not)
 			cut = n;
 	}
 	bool fits_all = t[n] == 0 || t[n] == '\n';
@@ -3555,11 +3558,11 @@ static const char *wrap_line(const font_t *f, const char *t, int max_w, char *li
 #else
 	int n = 0, cut = 0;
 	while (t[n] && t[n] != '\n' && n < (int)cap - 1) {
-		line[n] = t[n];
+		line[n] = t[n] == UI_NB_CHAR ? ' ' : t[n];	// a non-breaking space draws as a space
 		line[n + 1] = 0;
 		if (gfx_text_width(f, line) > max_w)
 			break;
-		if (t[n] == ' ')
+		if (t[n] == ' ')	// only a real space is a break point (UI_NB_CHAR holds a phrase together)
 			cut = n;
 		n++;
 	}

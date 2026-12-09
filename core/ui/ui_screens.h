@@ -21,6 +21,10 @@
 #define UI_QUICK_TILES	9
 #define UI_TALL_PX	200	// displays at least this high keep the whole status strip above a screen's title row
 #define UI_BANNER_TEXT	64	// two lines at the widest display class
+// A non-breaking space (rendered as a space, never a line break): the words either side stay on one line, so a phrase
+// that must read as a unit ("Ask your NC", "zeroize first") is never split by word wrap on a wide big-font panel. In a
+// TR() string write the byte inline as "\037" (TR() takes literals only); wrap_line renders it as a space.
+#define UI_NB_CHAR	'\037'
 
 // Banners (information-architecture.md 3, "Banners and interruptions"): over any screen, no focus change
 typedef enum {
