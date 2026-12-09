@@ -162,7 +162,16 @@ static struct {
 	uint16_t page_first, page_n, page_total;
 	otar_member_t page[6];
 	bool chan_due;		// started or joined a net: the channel on view becomes the net's (otar.md 7.8)
+#if CONFIG_DMR
+	// The net's names into the contact list (otar.md 62, net_job 5): a name stored (gal_new, set by the job), then
+	// after GAL_SETTLE_MS with no other, on a quiet radio not on a check-in
+	volatile bool gal_new;
+	bool gal_due;
+	uint32_t gal_at, gal_own;
+#endif
 } net;
+
+#define GAL_SETTLE_MS	15000u	// the names of a run or a join come 1.7 s apart: the contacts written once, after
 
 // ---- The net's policy and its PIN (otar.md 58) ----
 // The codeplug record (otar_net.h) as of the codeplug's serial, read again when the codeplug changed and no change of
@@ -401,10 +410,22 @@ static void net_job(void *ctx)
 	(void)ctx;
 	if (net.job == 1) {
 		// The entry, then its name: a write that changes nothing writes nothing (a name alone changed)
+#if CONFIG_DMR
+		// Named back to its DMR ID: the contact the net gave it goes first, while its old name says which (otar.md 62)
+		if (net.name_put && net.name[0] == 0)
+			(void)otar_name_contact_drop(net.member.id);
+#endif
 		net.put_ok = otar_roster_put(&net.member) && (!net.name_put || otar_name_put(net.member.id, net.name));
+#if CONFIG_DMR
+		if (net.name_put && net.name[0] != 0)
+			net.gal_new = true;
+#endif
 		net.name_put = false;
 		net.put_done = true;
 	} else if (net.job == 2) {
+#if CONFIG_DMR
+		otar_names_contacts_drop();	// the contacts the net's names made go with them (otar.md 62)
+#endif
 		(void)otar_roster_clear();
 #if CONFIG_ZONE_SHARE
 		nz_forget();	// the zones owed go with the net (47.4)
@@ -426,6 +447,10 @@ static void net_job(void *ctx)
 	} else if (net.job == 4) {
 		pol.put_failed = !otar_policy_put(&pol.job);	// the policy (otar.md 58.5)
 		crypto_wipe(&pol.job, sizeof pol.job);
+#if CONFIG_DMR
+	} else if (net.job == 5) {
+		(void)otar_names_contacts(net.gal_own);	// the net's names in the contact list (otar.md 62)
+#endif
 	}
 	net.job = 0;
 	net.job_running = false;
@@ -503,7 +528,18 @@ __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t n
 			net.want_scrub = SCRUB_TRIES;
 			net.scrub_at = now;
 		}
+#if CONFIG_DMR
+		net.gal_due = true;	// ... and the contacts checked against the names once (a power cut before they were)
+		net.gal_at = now;
+#endif
 	}
+#if CONFIG_DMR
+	if (net.gal_new) {
+		net.gal_new = false;
+		net.gal_due = true;
+		net.gal_at = now;
+	}
+#endif
 	// ... and stays owed while a try is wanted: a join or a new net started before the scrub ran writes the net's
 	// flags anew (key fill, start_now)
 	if (net.want_scrub != 0 && !(SETTINGS_FIELD(otar_net.flags) & OTAR_NET_SCRUB)) {
@@ -556,6 +592,14 @@ __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t n
 			pol.want_put = true;
 		}
 		uint8_t next = net.want_clear ? 2u : scrub ? 3u : net.want_put ? 1u : pol.want_put ? 4u : 0u;
+#if CONFIG_DMR
+		// Last, on a radio left alone: a contact write makes the radio task read the codeplug again
+		if (next == 0 && net.gal_due && now - net.gal_at >= GAL_SETTLE_MS && !ui_svc_net_hopping(NULL) &&
+		    v->state == RS_IDLE && in_net_decides() && v->dmr.own_id != 0) {
+			net.gal_own = v->dmr.own_id;
+			next = 5u;
+		}
+#endif
 		if (next == 4u)
 			pol.job = pol.p;
 		if (next != 0) {
@@ -569,6 +613,10 @@ __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t n
 				net.want_scrub--;	// a try gone; none left once the job says the scrub went (scrub_ok)
 			} else if (next == 4u) {
 				pol.want_put = false;
+#if CONFIG_DMR
+			} else if (next == 5u) {
+				net.gal_due = false;
+#endif
 			} else {
 				net.want_put = false;
 			}

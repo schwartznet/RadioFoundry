@@ -330,6 +330,79 @@ bool otar_name_put(uint32_t id, const char *name)
 	return codeplug_kv_set(k, rec, (uint16_t)(3u + n));
 }
 
+#if CONFIG_DMR
+// Name record key k: its DMR ID and name (0 when it isn't one with a name)
+static uint32_t name_at(uint16_t k, char out[OTAR_NAME_LEN + 1])
+{
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	int n = codeplug_kv_get(k, rec, sizeof rec);
+	if (n < 4 || n > (int)OTAR_NAME_REC_MAX)
+		return 0;
+	uint32_t id = ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2];
+	memcpy(out, &rec[3], (size_t)(n - 3));
+	out[n - 3] = 0;
+	return id != 0 && id <= CODEPLUG_DMR_ID_MAX && otar_name_ok(out) ? id : 0u;
+}
+
+static bool free_one(uint16_t index, const contact_t *c, void *ctx)
+{
+	if (c != NULL)
+		return true;
+	*(uint16_t *)ctx = index;
+	return false;
+}
+
+unsigned otar_names_contacts(uint32_t own)
+{
+	unsigned wrote = 0;
+	char name[OTAR_NAME_LEN + 1];
+	// Key by key, not a cursor: a contact write between two records reads nothing stale
+	for (uint16_t k = NAME_LO; k <= NAME_HI; k++) {
+		uint32_t id = name_at(k, name);
+		if (id == 0 || id == own)
+			continue;
+		contact_t c;
+		uint16_t slot = codeplug_contact_find_index(id, false, &c);
+		if (slot != 0 && strcmp(c.name, name) == 0)
+			continue;	// already right: nothing written
+		if (slot == 0) {
+			if (!codeplug_contacts_each(free_one, &slot) || slot == 0)
+				break;	// the contact list full (or unread): the rest stay their DMR IDs
+			memset(&c, 0, sizeof c);
+			c.id = id;
+			c.type = CONTACT_PRIVATE;
+		}
+		memset(c.name, 0, sizeof c.name);
+		memcpy(c.name, name, strlen(name));
+		if (codeplug_set_contact(slot, &c))
+			wrote++;
+	}
+	return wrote;
+}
+
+bool otar_name_contact_drop(uint32_t id)
+{
+	char name[OTAR_NAME_LEN + 1];
+	contact_t c;
+	if (otar_name_get(id, name) <= 0)
+		return true;	// no name held: no contact of the net's
+	uint16_t slot = codeplug_contact_find_index(id, false, &c);
+	if (slot == 0 || strcmp(c.name, name) != 0)
+		return true;
+	return codeplug_delete_contact(slot);
+}
+
+void otar_names_contacts_drop(void)
+{
+	char name[OTAR_NAME_LEN + 1];
+	for (uint16_t k = NAME_LO; k <= NAME_HI; k++) {
+		uint32_t id = name_at(k, name);
+		if (id != 0)
+			(void)otar_name_contact_drop(id);
+	}
+}
+#endif
+
 bool otar_roster_join(const otar_member_t *nc)
 {
 	// The clear first, and nothing stored unless it was whole. The net itself goes into the settings only after this

@@ -193,6 +193,68 @@ bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
 	kv_n++;
 	return true;
 }
+// The contact list (otar.md 62): CT_MAX slots, 1-based; ct_writes counts the writes and deletes
+#define CT_MAX 6
+static struct { bool used; contact_t c; } ct[CT_MAX + 1];
+static int ct_writes;
+static bool ct_unread;	// the list can't be read
+bool codeplug_contacts_each(codeplug_contact_fn fn, void *ctx)
+{
+	if (ct_unread)
+		return false;
+	for (uint16_t i = 1; i <= CT_MAX; i++)
+		if (!fn(i, ct[i].used ? &ct[i].c : NULL, ctx))
+			break;
+	return true;
+}
+uint16_t codeplug_contact_find_index(uint32_t id, bool group, contact_t *out)
+{
+	for (uint16_t i = 1; i <= CT_MAX; i++)
+		if (ct[i].used && ct[i].c.id == id && (ct[i].c.type != CONTACT_PRIVATE) == group) {
+			if (out != NULL)
+				*out = ct[i].c;
+			return i;
+		}
+	return 0;
+}
+bool codeplug_set_contact(uint16_t index, const contact_t *c)
+{
+	if (index == 0 || index > CT_MAX)
+		return false;
+	ct_writes++;
+	ct[index].used = true;
+	ct[index].c = *c;
+	return true;
+}
+bool codeplug_delete_contact(uint16_t index)
+{
+	if (index == 0 || index > CT_MAX)
+		return false;
+	ct_writes++;
+	ct[index].used = false;
+	return true;
+}
+static void ct_put(uint16_t i, const char *name, uint32_t id, uint8_t type)
+{
+	ct[i].used = true;
+	memset(&ct[i].c, 0, sizeof ct[i].c);
+	strcpy(ct[i].c.name, name);
+	ct[i].c.id = id;
+	ct[i].c.type = type;
+}
+static const char *ct_name(uint32_t id)
+{
+	uint16_t i = codeplug_contact_find_index(id, false, NULL);
+	return i != 0 ? ct[i].c.name : NULL;
+}
+static int ct_count(void)
+{
+	int n = 0;
+	for (int i = 1; i <= CT_MAX; i++)
+		n += ct[i].used;
+	return n;
+}
+
 static void pol_flags(uint8_t flags)
 {
 	otar_policy_t p;
@@ -9762,6 +9824,103 @@ static bool owed(uint32_t id)
 
 // The net control: a rename the member didn't take is owed to it; its next HELLO brings every named entry, at once,
 // during an open rekey run too; taken, nothing is owed and the next HELLO brings none
+// The net's names in the contact list (otar.md 62)
+static void test_names_contacts(void)
+{
+	otar_msg_t r;
+	memset(ct, 0, sizeof ct);
+	ct_put(1, "Local TG", 3100u, CONTACT_GROUP);	// a talkgroup of the same number space: never touched
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(20000);
+	CHECK(ct_count() == 1);			// no names: nothing added
+	// Named: not at once (the names of a run come 1.7 s apart), then added in the lowest free slot
+	int w = ct_writes;
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Charlie 5") == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.has_name);
+	ack_roster(&r);
+	run(3000);
+	CHECK(ct_writes == w && ct_name(PEER_ID) == NULL);
+	run(15000);
+	CHECK(ct_writes == w + 1 && ct[2].used && ct[2].c.id == PEER_ID && ct[2].c.type == CONTACT_PRIVATE &&
+	      strcmp(ct[2].c.name, "Charlie 5") == 0 && ct[2].c.timeslot == 0);
+	CHECK(ct[1].used && strcmp(ct[1].c.name, "Local TG") == 0 && ct[1].c.id == 3100u);
+	// Already right: nothing written again
+	CHECK(otar_names_contacts(ENGINE_ID) == 0 && ct_writes == w + 1);
+	// This radio's own name makes no contact
+	CHECK(ui_svc_net_set_name(v_now(), ENGINE_ID, "Net Ctl") == UI_NET_OK);
+	run(1000);
+	if (last_out(&r))
+		ack_roster(&r);
+	run(20000);
+	CHECK(codeplug_contact_find_index(ENGINE_ID, false, NULL) == 0 && ct_count() == 2);
+	// A rename (the net control renames every location): the contact takes it, in its slot. Not while the radio
+	// receives, nor on a check-in: when it is quiet again
+	w = ct_writes;
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Echo 2") == UI_NET_OK);
+	run(1000);
+	if (last_out(&r))
+		ack_roster(&r);
+	view.state = RS_RX;
+	run(30000);
+	CHECK(ct_writes == w && strcmp(ct_name(PEER_ID), "Charlie 5") == 0);
+	view.state = RS_IDLE;
+	run(1000);
+	CHECK(ct_writes == w + 1 && strcmp(ct[2].c.name, "Echo 2") == 0 && ct_count() == 2);
+	// A contact the user had for that radio takes the net's name too (a global address list's), and is not doubled
+	ct[2].used = false;
+	ct_put(4, "Joe", PEER_ID, CONTACT_PRIVATE);
+	ct[4].c.timeslot = 2;
+	CHECK(otar_names_contacts(ENGINE_ID) == 1 && strcmp(ct[4].c.name, "Echo 2") == 0 && ct[4].c.timeslot == 2 &&
+	      ct_count() == 2);
+	// Named back to its DMR ID: the net's contact goes
+	w = ct_writes;
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "") == UI_NET_OK);
+	run(1000);
+	if (last_out(&r))
+		ack_roster(&r);
+	run(20000);
+	CHECK(ct_name(PEER_ID) == NULL && ct_count() == 1 && ct_writes == w + 1);
+	// ... but one the user renamed since is theirs, and kept
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Delta") == UI_NET_OK);
+	run(1000);
+	if (last_out(&r))
+		ack_roster(&r);
+	run(20000);
+	CHECK(strcmp(ct_name(PEER_ID), "Delta") == 0);
+	strcpy(ct[codeplug_contact_find_index(PEER_ID, false, NULL)].c.name, "My buddy");
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "") == UI_NET_OK);
+	run(1000);
+	if (last_out(&r))
+		ack_roster(&r);
+	run(20000);
+	CHECK(ct_name(PEER_ID) != NULL && strcmp(ct_name(PEER_ID), "My buddy") == 0);
+	// A full contact list: nothing written, nothing lost
+	for (int i = 1; i <= CT_MAX; i++)
+		if (!ct[i].used)
+			ct_put((uint16_t)i, "Filler", 4000000u + (uint32_t)i, CONTACT_PRIVATE);
+	codeplug_delete_contact(codeplug_contact_find_index(PEER_ID, false, NULL));
+	ct_put(2, "Filler", 4000002u, CONTACT_PRIVATE);
+	CHECK(ui_svc_net_set_name(v_now(), PEER_ID, "Foxtrot") == UI_NET_OK);
+	run(1000);
+	if (last_out(&r))
+		ack_roster(&r);
+	run(20000);
+	CHECK(ct_name(PEER_ID) == NULL && ct_count() == CT_MAX);
+	ct_unread = true;
+	CHECK(otar_names_contacts(ENGINE_ID) == 0);
+	ct_unread = false;
+	// Leaving the net: the contacts the net's names made go with them, the user's stay
+	ct[3].used = false;
+	CHECK(otar_names_contacts(ENGINE_ID) == 1 && strcmp(ct[3].c.name, "Foxtrot") == 0);
+	ui_svc_net_leave(v_now());
+	run(3000);
+	CHECK(ct_name(PEER_ID) == NULL && ct_count() == CT_MAX - 1 && strcmp(ct[1].c.name, "Local TG") == 0);
+	view.state = RS_IDLE;
+}
+
 static void test_names_owed_nc(void)
 {
 	uint8_t buf[OTAR_MSG_MAX];
@@ -10494,6 +10653,7 @@ int main(void)
 	test_names_clean();
 	test_names();
 	test_names_owed_nc();
+	test_names_contacts();
 	test_names_checkin();
 	test_status_msg();
 	test_status_member();

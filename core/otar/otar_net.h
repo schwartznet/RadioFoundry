@@ -88,6 +88,18 @@ int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1]);
 // Store member id's name ("" for none: its DMR ID): over its record, else in the first free one. False when the
 // name isn't one (otar_name_ok), the names are full or the write fails. Housekeeping task (a storage job)
 bool otar_name_put(uint32_t id, const char *name);
+#if CONFIG_DMR
+// The net's names in the contact list (otar.md 62): each named member but this radio (own) as a private contact of its
+// DMR ID and its name. A private contact of that ID already there takes the name (the net's name wins, as a global
+// address list's); none, one is added in the lowest free slot. A contact already right is not written. How many were
+// written; housekeeping task (a storage job)
+unsigned otar_names_contacts(uint32_t own);
+// Member id's private contact removed when it still has the name the net gave it (named back to its DMR ID, or the
+// net left): one the user renamed since is theirs and kept. Before the name record changes; housekeeping task
+bool otar_name_contact_drop(uint32_t id);
+// ... every named member's (Leave, Start a net, Join a net: before otar_roster_clear)
+void otar_names_contacts_drop(void);
+#endif
 
 // The net's policy and its PIN (otar.md 58): the senior net control's standing rules for every radio of the net, and
 // the salted hash of the 8-digit PIN that guards them. One codeplug record on every radio (CODEPLUG_KEY_OTAR_POLICY):
