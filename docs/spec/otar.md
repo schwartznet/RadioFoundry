@@ -3418,3 +3418,22 @@ follows.
 | Cost | DM-32 off-grid: flash +616 B, RAM unchanged, UI task stack 8 B less (140 B free), the rest unchanged |
 | Code | `otar_names_contacts`, `otar_name_contact_drop`, `otar_names_contacts_drop` (otar_net.c), net_job 5 and the drops in jobs 1 and 2 (ui_svc_otar.c) |
 | Tests | `otarEngineTest` `test_names_contacts`: none added before a name; added after the wait in the lowest free slot, private, the talkgroup untouched; nothing written when right; no contact for this radio's own name; a rename taken in its slot, not while receiving; the user's contact of that ID renamed, not doubled, its timeslot kept; named back removes it, but not one the user renamed; a full list and an unreadable one; Leave removes the net's and keeps the user's. Nine of ten deliberate faults are caught; the check-in guard isn't (the 15 s wait covers it in every case the test makes) |
+
+## 63. An AT-D578UV in the net (bench, 2026-12-09)
+
+The first radio other than a DM-32 in a net: an AT-D578UVIII (AT32 build, with the BT01 hand mic support) joined net
+0E95 on 469.550 from net control 1, a DM-32. Its DMR ID came from Tools > Auto DMR ID (4679709; it had none).
+
+| Step | Result |
+|---|---|
+| Key fill's exchange (6), the D578 on a DMR VFO on the net's frequency | The six-digit code matched on both every time |
+| The D578 pressed OK first | Failed: its READY needs a link response, and the D578 heard none ("Couldn't send: check the channel"). Net control first: worked |
+| The first join that got through | The D578 reset (out of heap in the net log's save, task start): a member on the D578, not on the net control's roster. Leave and join again set it right. Fixed: its heap is 23 KB with OTAR (was 21) |
+| Net control's Send a zone > One member | Refused the D578 ("Not for this radio"). Fixed: the roster's first row on a net control is Add to roster, and the pick took the row for the member's index, so every other row sent the zone to the member below it |
+| The zone sent (AES TEST) | The D578 took it; on its "AES 469.55" channel it manages the net's keys and caught up at once: keyset 166, key 243, the net's |
+
+The D578 hears a reply only from about 60 ms after its own last burst (its modem decodes a one-burst reply 62.5 ms
+after it, not 32.5 ms: modem-sct.md). A DM-32 answers confirmed data at once, so the D578's HELLO, ACKs and READY got
+their link response about one time in four: on one HELLO the net control decoded 5 of its 7 transmissions and answered
+each, and the D578 heard none. Every radio now holds a link response 100 ms after the packet it answers
+(`DMR_DATA_REPLY_GAP_MS`, dmr-data.md); the sender waits 3 s for it.
