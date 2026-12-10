@@ -296,9 +296,14 @@ static uint8_t rssi_bars(int16_t dbm)
 }
 
 // The mode word: AM where an FM channel or the VFO is received in AM (the air band); a channel of another kind
-// (docs/spec/channel-modes.md) its kind's short name
+// (docs/spec/channel-modes.md) its kind's short name. A DMR channel with AES-256 says DMR, as one with basic privacy
+// does: the badge on the channel's line names the encryption
 static const char *mode_word(const radio_view_t *v)
 {
+#if CONFIG_DMR_AES
+	if (v->ch.kind == CODEPLUG_KIND_DMR_AES && codeplug_kind_built(v->ch.kind))
+		return ui_mode_name(RADIO_MODE_DMR);
+#endif
 	if (v->ch.kind != CODEPLUG_KIND_NONE) {
 		return codeplug_kind_name(v->ch.kind);
 	}
@@ -1032,12 +1037,171 @@ static void draw_talk_dmr(const radio_view_t *v, bool label_first);
 static void draw_chips_dmr(const radio_view_t *v, const ui_state_t *s);
 #endif
 
+// The channel transmits encrypted (Home's badge or padlock): an AES channel whose key the radio loaded
+// (CONFIG_DMR_AES), or basic privacy on for DMR. The VFO counts the same way
+bool ui_home_encrypted(const radio_view_t *v)
+{
+#if CONFIG_DMR
+	if (v->ch.mode == RADIO_MODE_DMR) {
+#if CONFIG_DMR_AES
+		if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
+			return v->ch.aes_ref != 0 && v->dmr.privacy;	// the key loaded (radio_aes_configure), else ui_home_no_key
+#endif
+		return v->dmr.privacy;
+	}
+#endif
+	(void)v;	// otherwise nothing on Home is encrypted
+	return false;
+}
+
+// An AES channel the radio has no key for: none bound, or the bound one not in the key store (wiped, erased, or a
+// codeplug from another radio). The radio refuses to transmit there and plays nothing encrypted, so Home says so
+// rather than promising a lock
+bool ui_home_no_key(const radio_view_t *v)
+{
+#if CONFIG_DMR_AES
+	if (v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES)
+		return !ui_home_encrypted(v);
+#endif
+	(void)v;
+	return false;
+}
+
+// The padlock, hand drawn at three sizes (a row a word, the leftmost pixel in bit w - 1): a round-topped shackle, a
+// body with rounded corners and a keyhole (a round hole over a slot). The largest that fits the height asked for is
+// used
+static const uint16_t lock_s[] = {	// 7 x 8
+	0b0011100,
+	0b0100010,
+	0b0100010,
+	0b1111111,
+	0b1110111,
+	0b1110111,
+	0b1111111,
+	0b0111110,
+};
+static const uint16_t lock_m[] = {	// 9 x 12
+	0b000111000,
+	0b001000100,
+	0b010000010,
+	0b010000010,
+	0b010000010,
+	0b111111111,
+	0b111111111,
+	0b111101111,
+	0b111000111,
+	0b111101111,
+	0b111101111,
+	0b011111110,
+};
+static const uint16_t lock_l[] = {	// 12 x 16
+	0b000011110000,
+	0b000111111000,
+	0b001100001100,
+	0b001100001100,
+	0b001100001100,
+	0b001100001100,
+	0b011111111110,
+	0b111111111111,
+	0b111111111111,
+	0b111110011111,
+	0b111100001111,
+	0b111100001111,
+	0b111110011111,
+	0b111110011111,
+	0b111111111111,
+	0b011111111110,
+};
+
+// The padlock in a box h pixels high whose bottom is at top + h, at x. Returns its width
+static int draw_padlock(int x, int top, int h, color_t c)
+{
+	const uint16_t *rows = lock_s;
+	int w = 7, n = 8;
+	if (h >= 16) {
+		rows = lock_l;
+		w = 12;
+		n = 16;
+	} else if (h >= 12) {
+		rows = lock_m;
+		w = 9;
+		n = 12;
+	}
+	int y0 = top + h - n;			// on the text's baseline
+	for (int r = 0; r < n; r++)
+		for (int k = 0; k < w; k++)
+			if (rows[r] & (1u << (w - 1 - k)))
+				gfx_pixel(x + k, y0 + r, c);
+	return w;
+}
+
+// The padlock's width for a height (draw_padlock's choice)
+static int padlock_width(int h)
+{
+	return h >= 16 ? 12 : h >= 12 ? 9 : 7;
+}
+
+#if CONFIG_DMR_PRIVACY
+// The radio-wide basic-privacy scheme's short badge name by key size (Settings > Privacy > Key type): BP8 for
+// Motorola (1-255), BP16 for Anytone (16-bit). Not translated
+static const char *bp_name(void)
+{
+	// UI_SET_PRIVACY_TYPE holds a dmrPrivacyType_t: 1 Motorola (8-bit key), 2 Anytone (16-bit key)
+	return ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 2 ? "BP16" : "BP8";
+}
+#endif
+
+// The encryption's short name for Home's badge: AES256, or BP8 / BP16 for basic privacy (by key size, not
+// translated); NULL when the channel is clear
+static const char *enc_badge_text(const radio_view_t *v)
+{
+	if (ui_home_no_key(v))
+		return TR(HOME_BADGE_NO_KEY, "NO KEY");	// in the warning color (draw_place)
+	if (!ui_home_encrypted(v))
+		return NULL;
+#if CONFIG_DMR_AES
+	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
+		return "AES256";	// the only DMR cipher
+#endif
+#if CONFIG_DMR_PRIVACY
+	return bp_name();	// radio-wide basic privacy
+#else
+	return NULL;
+#endif
+}
+
+static bool home_badge_drawn;	// this frame's name line has the type badge (the chips line then leaves the type out)
+static bool home_lock_drawn;	// this frame's name line has the padlock
+
+bool ui_home_badge_drawn(void) { return home_badge_drawn; }
+bool ui_home_lock_drawn(void) { return home_lock_drawn; }
+
+// The type badge: the text in the background color on a filled block of color (the privacy color, the warning color
+// for NO KEY), its bottom on base (the name's baseline on normal Home). Returns its width
+static int draw_enc_badge(const font_t *f, int x, int base, const char *text, color_t color)
+{
+	int w = gfx_text_width(f, text) + 4, h = f->ascent + 3;
+	gfx_round_fill(x, base - h + 1, w, h, color);
+	gfx_text(f, x + 2, base - f->ascent - 1, text, ui_col.bg);
+	return w;
+}
+
 static void draw_place(const radio_view_t *v, const ui_state_t *s)
 {
 	const ui_layout_t *L = &ui_layout;
 	int w = gfx_width();
 	char buf[40], fit[40];
 	sbuf_t b;
+
+	// The encryption badge (AES256 / BP8 / BP16 / NO KEY) rides the zone line when Home has one, so the channel
+	// name line below keeps its full width (channel-modes.md). Computed once here; drawn on the zone line, or with
+	// no zone line (narrow boards) on the name line instead.
+	const char *badge = enc_badge_text(v);
+	bool no_key = ui_home_no_key(v);
+	int badge_w = badge != NULL ? gfx_text_width(L->small, badge) + 4 : 0;
+	bool badge_on_zone = false;
+	home_badge_drawn = false;
+	home_lock_drawn = false;
 
 	if (L->zone_y >= 0) {
 		// Zone (or VFO and its step) left, position in the zone right
@@ -1075,7 +1239,24 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		}
 		if (rw)
 			gfx_text(L->small, w - rw, L->zone_y, right, ui_col.dim);
-		gfx_text_fit(L->small, left, w - rw - L->small->w, fit, sizeof fit);
+		int name_w = w - rw - L->small->w;	// the room left of the position for the zone name
+		// The badge rides the zone line only where the whole zone name still fits beside it (right-aligned, just
+		// left of the position); otherwise it falls through to the name line, as on boards with no zone line, so a
+		// zone name is never shortened to make room for it (narrow panels keep the name-line badge/padlock)
+		if (badge != NULL && !v->vfo && gfx_text_width(L->small, left) <= name_w - badge_w - L->small->w) {
+			// inside the zone line's own rows (the status strip above, the name box below): the block is the
+			// usual ascent + 3 tall where the line has room, else the line's height, and the text sits on the
+			// zone name's baseline
+			int bh = L->small->ascent + 3;
+			if (bh > L->small->h)
+				bh = L->small->h;
+			gfx_round_fill(name_w - badge_w, L->zone_y, badge_w, bh, no_key ? ui_col.warn : ui_col.priv);
+			gfx_text(L->small, name_w - badge_w + 2, L->zone_y, badge, ui_col.bg);
+			badge_on_zone = true;
+			home_badge_drawn = true;
+			name_w -= badge_w + L->small->w;
+		}
+		gfx_text_fit(L->small, left, name_w, fit, sizeof fit);
 		gfx_text(L->small, 0, L->zone_y, fit, v->vfo ? ui_col.warn : ui_col.fg);
 	}
 
@@ -1107,6 +1288,19 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 	int avail = w - x;
 	if (v->temporary)
 		avail -= L->medium->w;
+	// The badge usually rode the zone line above (badge_on_zone), leaving the name its full width. With no zone
+	// line it goes here instead: its type in a reverse badge at the right end (AES256, BP8, BP16), or a padlock
+	// where the badge would squeeze the name below the small font; the medium font's height either way
+	bool lock = badge != NULL && !no_key && !badge_on_zone;	// no padlock without a key: chips line says "No key"
+	int lock_h = L->medium->ascent;
+	if (!badge_on_zone) {
+		if (badge != NULL && gfx_text_width(L->small, v->ch.name) <= avail - badge_w - L->medium->w / 2) {
+			avail -= badge_w + L->medium->w / 2;
+			home_badge_drawn = true;
+		} else if (lock) {
+			avail -= padlock_width(lock_h) + L->medium->w / 2;
+		}
+	}
 	const font_t *nf = L->large;
 	if (gfx_text_width(nf, v->ch.name) > avail)
 		nf = L->medium;
@@ -1114,6 +1308,13 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		nf = L->small;
 	gfx_text_fit(nf, v->ch.name, avail, fit, sizeof fit);
 	x = gfx_text(nf, x, nf == L->large ? y : base - nf->ascent, fit, ui_col.fg);
+	if (!badge_on_zone) {
+		if (home_badge_drawn)
+			draw_enc_badge(L->small, w - badge_w, base, badge, no_key ? ui_col.warn : ui_col.priv);	// right aligned
+		else if (lock)
+			draw_padlock(w - padlock_width(lock_h), base - lock_h, lock_h, ui_col.priv);
+	}
+	home_lock_drawn = lock && !home_badge_drawn;
 	if (v->temporary)
 		gfx_text(L->medium, x, base - L->medium->ascent, GLYPH_DOT, ui_col.warn);
 }
@@ -1898,11 +2099,32 @@ static void draw_chips_dmr(const radio_view_t *v, const ui_state_t *s)
 			x = gfx_text(f, x, L->chips_y, buf, ui_col.warn) + f->w;
 	}
 	// Measured, not counted: a translation may be longer
-	const char *dmon = TR(HOME_CHIP_DMON, "DMon"), *priv = TR(HOME_CHIP_PRIVACY, "Priv");
+	const char *dmon = TR(HOME_CHIP_DMON, "DMon");
 	if ((v->dmr.hear_all || s->hear_all) && x + gfx_text_width(f, dmon) <= gfx_width())
 		x = gfx_text(f, x, L->chips_y, dmon, ui_col.warn) + f->w;	// digital monitor (FM's is "Mon")
-	if ((s->privacy || v->dmr.privacy) && x + gfx_text_width(f, priv) <= gfx_width())
-		gfx_text(f, x, L->chips_y, priv, ui_col.priv);
+	// The encryption in force, by name, where the channel's name had no room for its badge (which names it already):
+	// AES256, BP8 or BP16 (by key size, not translated)
+	const char *enc = NULL;
+#if CONFIG_DMR_AES
+	if (ui_home_no_key(v)) {
+		const char *nk = TR(HOME_CHIP_NO_KEY, "No key");
+		if (!home_badge_drawn && x + gfx_text_width(f, nk) <= gfx_width())
+			gfx_text(f, x, L->chips_y, nk, ui_col.warn);
+		return;
+	}
+	if (v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0)
+		enc = home_badge_drawn ? NULL : "AES256";	// the name's badge says it already
+	else
+#endif
+	if (s->privacy || v->dmr.privacy) {
+#if CONFIG_DMR_PRIVACY
+		enc = home_badge_drawn ? NULL : bp_name();	// the badge names it already
+#else
+		enc = home_badge_drawn ? NULL : TR(HOME_CHIP_PRIVACY, "Priv");
+#endif
+	}
+	if (enc != NULL && x + gfx_text_width(f, enc) <= gfx_width())
+		gfx_text(f, x, L->chips_y, enc, ui_col.priv);
 }
 
 #if CONFIG_DMR_TRUNK

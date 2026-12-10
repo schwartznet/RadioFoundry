@@ -4813,6 +4813,11 @@ msgid "ROAM"
 msgstr "ROAM"
 
 #: core/ui/ui_screens.c
+msgctxt "HOME_BADGE_NO_KEY"
+msgid "NO KEY"
+msgstr "NO CHIAVE"
+
+#: core/ui/ui_screens.c
 msgctxt "HOME_STATE_P25T_HUNT"
 msgid "Finding system"
 msgstr "Ricerca sistema"
@@ -5236,6 +5241,11 @@ msgstr "Roam"
 msgctxt "HOME_CHIP_DMON"
 msgid "DMon"
 msgstr "DMon"
+
+#: core/ui/ui_screens.c
+msgctxt "HOME_CHIP_NO_KEY"
+msgid "No key"
+msgstr "No chiave"
 
 #: core/ui/ui_screens.c
 msgctxt "HOME_CHIP_PRIVACY"

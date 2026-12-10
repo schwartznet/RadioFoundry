@@ -3007,6 +3007,18 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "banner") == 0) { snprintf(got, sizeof got, "%s", s.banner[0] ? s.banner : "none"); prefix = true; }
 	else if (strcmp(key, "toast") == 0) { snprintf(got, sizeof got, "%s", s.toast[0] ? s.toast : "none"); prefix = true; }
 	else if (strcmp(key, "power") == 0) snprintf(got, sizeof got, "%u", view.power);
+	else if (strcmp(key, "encbadge") == 0) snprintf(got, sizeof got, "%u", ui_home_badge_drawn());	// Home's type badge
+	else if (strcmp(key, "padlock") == 0) snprintf(got, sizeof got, "%u", ui_home_encrypted(&view));	// the channel is encrypted
+	else if (strcmp(key, "encmark") == 0)	// the badge or the padlock drawn on the name line
+		snprintf(got, sizeof got, "%u", ui_home_badge_drawn() || ui_home_lock_drawn());
+	else if (strcmp(key, "word") == 0) {	// a drawn text is the value, whole (the top bar's mode word)
+		snprintf(got, sizeof got, "not a whole text");
+		for (int i = 0; i < live_n; i++)
+			if (strcmp(live[i].s, want) == 0) {
+				snprintf(got, sizeof got, "%s", want);
+				break;
+			}
+	}
 	else if (strcmp(key, "sq") == 0) snprintf(got, sizeof got, "%u", view.squelch);
 	else if (strcmp(key, "ts") == 0) snprintf(got, sizeof got, "%u", view.dmr.ts);
 	else if (strcmp(key, "cc") == 0) snprintf(got, sizeof got, "%u", view.dmr.cc);
@@ -4028,6 +4040,9 @@ static bool run_token(char *t, char *err, size_t len)
 			return true;
 		}
 	}
+#if CONFIG_DMR_AES
+#include "ui_sim_tokens_aes.h"	// aeschan, aeschan0, aeschangone
+#endif
 	if (strcmp(t, "expect") == 0 && arg != NULL)
 		return check(arg, err, len);
 	return press(t, false, err, len);
