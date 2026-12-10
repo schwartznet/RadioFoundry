@@ -9832,6 +9832,33 @@ static void test_names(void)
 	run(1000);
 	CHECK(out_n == before && otar_name_get(ENGINE_ID, nm) == 0);
 
+	// A radio revoked, then joined again (otar.md 43.8). The authority revokes 4677003
+	x.id = 4677003u;
+	memset(x.pub, 0x43, 32);
+	x.flags = OTAR_M_REVOKED;
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &x, 1, NULL));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_roster_find(4677003u, &x) && (x.flags & OTAR_M_REVOKED));
+	// ... back with its old key, even from the authority: refused (a lost radio is never let back over the air)
+	x.flags = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &x, 1, "Base 5"));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_REFUSED && otar_roster_find(4677003u, &x) &&
+	      (x.flags & OTAR_M_REVOKED) && x.pub[0] == 0x43 && otar_name_get(4677003u, nm) == -1);
+	// ... a new key from a net control below the authority: refused (only the authority adds or changes a key)
+	x.flags = 0;
+	memset(x.pub, 0x44, 32);
+	deliver(OTHER_NC, ENGINE_ID, false, buf, roster_named(buf, &x, 2, "Base 5"));
+	run(1000);
+	CHECK(otar_roster_find(4677003u, &x) && (x.flags & OTAR_M_REVOKED) && x.pub[0] == 0x43);
+	// ... joined again: a new key pair, from the authority. Taken: not revoked, the new key, its name
+	x.flags = 0;
+	memset(x.pub, 0x44, 32);
+	deliver(PEER_ID, ENGINE_ID, false, buf, roster_named(buf, &x, 1, "Base 5"));
+	run(1000);
+	CHECK(last_out(&r) && r.result == OTAR_ACK_STORED && otar_roster_find(4677003u, &x) &&
+	      !(x.flags & OTAR_M_REVOKED) && x.pub[0] == 0x44 && otar_name_get(4677003u, nm) == 6 && strcmp(nm, "Base 5") == 0);
+
 	// ---- a net control below the authority sends a name: not taken (the entry itself as before: held)
 	setup(0);
 	x25519_ws_t ws;

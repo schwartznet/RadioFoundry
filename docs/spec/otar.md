@@ -2115,6 +2115,23 @@ blamed for this on a member: the member was never at fault.
 Tests: `otarEngineTest` (`test_rejoin_pair_keys`: an INVENTORY to a member before and after its entry gets a new public
 key opens under the new pair keys). It fails with the fix taken out.
 
+### 43.8 A revoked radio that joins again (found on air, 2026-12-10)
+
+A radio revoked and later joined again in person comes back under the same DMR ID with a new key pair. The net
+control's own roster shows it as a member again, but every other member refused its new entry: "nobody un-revokes over
+the air" (23.2) made no exception. The members kept it revoked under its old public key, and took neither its new key
+nor its name. On air, a D578 rejoined at net control 1 was named "BASE 5" and the roster sent; ALPHA 1 and DELTA 4
+answered REFUSED and still listed "4679709 revoked" with the old fingerprint.
+
+A member now takes an entry that clears the revoked flag only when the authority sends it **and** its public key is new.
+A new key pair only comes from a join in person (6), so a lost radio, which still holds its old key, is never let back
+over the air. A revoke cleared under the old key is refused as before, from anyone. A new key from a net control below
+the authority is refused as before (10).
+
+Tests: `otarEngineTest` (`test_names`: the authority revokes a member; the old key un-revoked is refused; a new key from
+net control 2 is refused; the new key from the authority is stored, not revoked, with its name). Both halves fail with
+the rule taken out.
+
 ## 44. Key check-in: a member off the net's channel gets each new key by itself (as built, 2026-12-01)
 
 The user's goal is a new key every hour, permanently, with members free to scan and work other channels. A member off

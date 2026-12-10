@@ -2095,7 +2095,11 @@ static __attribute__((noinline)) void on_roster(const radio_view_t *v, const uin
 	bool auth = src == authority();
 	bool rank_set = ok && !same && !auth && ((found && old->rank != e->rank) || (!found && e->rank != 0));
 	bool new_or_key = ok && !auth && (!found || memcmp(old->pub, e->pub, X25519_LEN) != 0);
-	bool unrevoke = found && (old->flags & OTAR_M_REVOKED) && !(e->flags & OTAR_M_REVOKED);
+	// A revoked radio comes back only as a new radio: joined again in person, with a new key pair, and sent by the
+	// authority (otar.md 43.8). Its old key stays revoked, so a lost radio is never let back over the air. Until
+	// 2026-12-10 every member refused a radio that joined again: its name, roster entry and pair keys never reached them
+	bool rejoined = found && auth && memcmp(old->pub, e->pub, X25519_LEN) != 0;
+	bool unrevoke = found && (old->flags & OTAR_M_REVOKED) && !(e->flags & OTAR_M_REVOKED) && !rejoined;
 	// The entry's name (otar.md 45): from the authority alone, as ranks, and only a name that changes what this radio
 	// holds (none held and none sent is the same). Another net control's, or the 55-octet form, leaves it as it is
 	bool name_new = false;
