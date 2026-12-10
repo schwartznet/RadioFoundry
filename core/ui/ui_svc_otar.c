@@ -489,6 +489,7 @@ static void start_now(uint32_t now)
 }
 
 static bool engine_tick(const radio_view_t *v, uint32_t now);
+static void move_tick(const radio_view_t *v);
 
 static bool pool_wanted(void);
 
@@ -555,6 +556,7 @@ __attribute__((noinline)) bool ui_svc_net_tick(const radio_view_t *v, uint32_t n
 		changed = true;
 	}
 	changed = engine_tick(v, now) || changed;
+	move_tick(v);	// out of engine_tick: a channel made here writes the codeplug, deep (MD-380 stack)
 	if (net.starting && entropy_bits() >= ENTROPY_FULL) {
 		start_now(now);
 		changed = true;
@@ -5278,6 +5280,27 @@ static __attribute__((noinline)) bool rc_step(const radio_view_t *v, uint32_t no
 
 static void wn_step(const radio_view_t *v);
 
+// A MOVE taken (7.13): once its ACK has gone (or can't, under radio silence), the UI goes there and says so. A channel
+// the move makes (move_make) is written here, beside engine_tick rather than under its frame: the codeplug's zone and
+// channel writes are deep, and the MD-380's UI task had no room for them there
+static __attribute__((noinline)) void move_tick(const radio_view_t *v)
+{
+	if (!eng.mv.due || !((eng.out_len == 0 && !eng.sending) || radio_silent()))
+		return;
+	eng.mv.due = false;
+	if (eng.mv.from != 0) {
+		eng.mv.num = move_make(v, eng.mv.from, &eng.mv.chan);
+		eng.mv.from = 0;
+	}
+	ui_event_t ev;
+	memset(&ev, 0, sizeof ev);
+	ev.kind = UI_EV_NET_MOVED;
+	ev.ok = eng.mv.num != 0;
+	ev.index = eng.mv.num;
+	memcpy(ev.name, eng.mv.name, sizeof ev.name);
+	(void)ui_notify(&ev);
+}
+
 static bool engine_tick(const radio_view_t *v, uint32_t now)
 {
 	bool changed = false;
@@ -5599,21 +5622,6 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		} else if ((uint32_t)(now - eng.rk_after_at) >= 10000u) {
 			eng.rk_after_start = false;	// the radio didn't start them (another channel meanwhile): not asked again
 		}
-	}
-	// A MOVE taken (7.13): once its ACK has gone (or can't, under radio silence), the UI goes there and says so
-	if (eng.mv.due && ((eng.out_len == 0 && !eng.sending) || radio_silent())) {
-		eng.mv.due = false;
-		if (eng.mv.from != 0) {
-			eng.mv.num = move_make(v, eng.mv.from, &eng.mv.chan);
-			eng.mv.from = 0;
-		}
-		ui_event_t ev;
-		memset(&ev, 0, sizeof ev);
-		ev.kind = UI_EV_NET_MOVED;
-		ev.ok = eng.mv.num != 0;
-		ev.index = eng.mv.num;
-		memcpy(ev.name, eng.mv.name, sizeof ev.name);
-		(void)ui_notify(&ev);
 	}
 	// A member back on asks its net control for keys with HELLO (9), again until it is answered; not once it is
 	// removed from the net
