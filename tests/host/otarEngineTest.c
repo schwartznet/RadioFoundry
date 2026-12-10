@@ -4909,14 +4909,23 @@ static void test_join_run_skips_revoked(void)
 	run(3000);
 	out_n = 0;
 	CHECK(ui_svc_net_roster_send(PEER_ID) == UI_NET_OK);
-	run(300000);
+	// The member ACKs each ROSTER (one it didn't would end the run for it: test_roster_no_answer)
 	bool got_b = false, got_c = false, got_d = false;
-	for (int i = 0; i < out_n; i++) {
-		if (!out_open(i, &r) || r.type != OTAR_ROSTER || !otar_member_unpack(r.rec, OTAR_ROSTER_REC, &e))
-			continue;
-		got_b |= e.id == b;
-		got_c |= e.id == c;
-		got_d |= e.id == d;
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m;
+	for (int t = 0, seen = 0; t < 300; t++) {
+		run(1000);
+		for (; seen < out_n; seen++) {
+			if (!out_open(seen, &r) || r.type != OTAR_ROSTER || !otar_member_unpack(r.rec, OTAR_ROSTER_REC, &e))
+				continue;
+			got_b |= e.id == b;
+			got_c |= e.id == c;
+			got_d |= e.id == d;
+			memset(&m, 0, sizeof m);
+			m.result = OTAR_ACK_STORED;
+			m.echo = r.msgnum;
+			deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+		}
 	}
 	CHECK(!got_b && got_c && got_d);
 	ui_roster_view_t rv;
@@ -4994,6 +5003,31 @@ static void roster_walks_keys(void)
 	tek[77].used = true;
 	keys.ks_active = 4;
 }
+// A member that answers no ROSTER (off, out of reach): its first entry's tries, then the next member, not the same
+// tries for each of its entries. Two members off held the channel for 20 minutes after a revoke (bench, 2026-12-09)
+#define ROS_TRIES_T	3	// ROS_TRIES (ui_svc_otar.c)
+static void test_roster_no_answer(void)
+{
+	static const uint32_t off[3] = { PEER_ID, 4670001u, 4670002u };
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	for (int i = 0; i < 3; i++)
+		roster_add(off[i], 0, peer_pub);
+	roster_walks_keys();
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_roster_send(0) == UI_NET_OK);
+	run(4u * ROS_TRIES_T * 21000u);
+	ui_roster_view_t rv;
+	ui_svc_net_roster_view(&rv);
+	int to[3] = { 0, 0, 0 };
+	for (int i = 0; i < out_n; i++)
+		for (int k = 0; k < 3; k++)
+			to[k] += outbox[i].dst == off[k];
+	CHECK(!rv.on && rv.done && rv.sent == 0 && rv.failed == 3);
+	CHECK(to[0] == ROS_TRIES_T && to[1] == ROS_TRIES_T && to[2] == ROS_TRIES_T && out_n == 3 * ROS_TRIES_T);
+}
+
 static void test_roster_walks(void)
 {
 	setup(1);
@@ -10663,6 +10697,7 @@ int main(void)
 	test_net_pin();
 	test_policy_nc();
 	test_policy_member();
+	test_roster_no_answer();
 	printf("otarEngineTest: %d checks, %d failures\n", checks, failures);
 	return failures != 0;
 }

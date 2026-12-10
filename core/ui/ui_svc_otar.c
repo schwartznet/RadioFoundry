@@ -3952,8 +3952,12 @@ static __attribute__((noinline)) bool ros_step(const radio_view_t *v, const otar
 		// must learn of the revoke, get all their tries
 		uint8_t tries = eng.ros.one && eng.ros.to_it && eng.ros.dst == eng.ros.only ? 1u : ROS_TRIES;
 		if (++eng.ros.tries >= tries) {
+			// A member that didn't answer this entry is off or out of reach: the next member, not the same tries for
+			// each of its entries (two members off held the channel 20 minutes after a revoke, bench 2026-12-09).
+			// What it missed it gets as any member back does (owed names, its HELLO)
 			ros_fail(eng.ros.dst);
-			eng.ros.ent_i++;
+			eng.ros.dst_i++;
+			eng.ros.ent_i = 0;
 			eng.ros.tries = 0;
 		}
 		return true;
