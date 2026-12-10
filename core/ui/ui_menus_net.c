@@ -3332,12 +3332,15 @@ static const ui_scr_def_t net_zone_to_screen = {
 	.count = nzt_count, .item = nzt_item, .select = nzt_select, .title = nzt_title,
 };
 
-static void nzp_select(uint16_t i, bool hold)
+// The roster's list, Add to roster first on a net control (members_item): its row to the member's index
+static void nzp_select(uint16_t at, bool hold)
 {
 	(void)hold;
 	uint32_t id;
 	uint8_t rank, fp[3];
-	if (!ui_svc_net_member(i, &id, &rank, fp) || id == ui_view()->dmr.own_id ||
+	bool nc = members_nc();
+	uint16_t i = (uint16_t)(nc ? at - 1u : at);
+	if ((nc && at == 0) || !ui_svc_net_member(i, &id, &rank, fp) || id == ui_view()->dmr.own_id ||
 	    (ui_svc_net_member_flags(i) & UI_NET_M_REVOKED)) {
 		ui_toast(TR(NM_WHY_MEMBER, "Not for this radio"));
 		return;

@@ -798,6 +798,11 @@
 	  false },
 	{ "O ... or to one member from the roster", NET_JOINED " 6 ok", "2", "screen=net-zone-pick", 1, false },
 	{ "O ... or in the clear to a contact", NET_JOINED " 6 ok", "3", "shows=Share_To", 1, false },
+	// On a net control the roster lists Add to roster first: its last member is still one (bench 2026-12-09: the row
+	// was taken as the member's index, so the last one was "Not for this radio" and the others got the next one's)
+	{ "O a net control sends a zone to its last member", NET_ADDED " 4 3 ok 2", "up ok",
+	  "toast=Sending_to_the_member", 2, false },
+	{ "O ... not to Add to roster", NET_ADDED " 4 3 ok 2", "ok", "toast=Not_for_this_radio", 1, false },
 	{ "O a net control sends a zone to every member", NET_STARTED " 4 3 ok", "1",
 	  "toast=Sending_to_every_member shows=Sending_zone_OPS:_1_of_3", 1, false },
 	// Net log (otar.md 50) and Positions (53), moved from Tools > Keys (58.1): a net control's rows 10 and 11 (Up from the
