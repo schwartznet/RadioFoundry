@@ -620,9 +620,14 @@ there, or one in no zone, it stays where it is, and the banner says why: "No AES
 An answer to a HELLO after a move is NETCHAN, as ever, not MOVE: only the move's own run sends MOVE (found on the
 bench: the HELLO's answer was a MOVE again, and the member went there again and showed its banner again).
 
-A move doesn't change keys: the net's keyset is the same on the new channel. It moves only radios whose codeplug
-already has the channel on the net's keys; sending a channel's whole record over the air, to create it, is left for
-later (zone sharing does it by hand).
+A move doesn't change keys: the net's keyset is the same on the new channel. **A member without the channel makes**
+**it** (as built 2026-12-10; found on the bench: a member without the new channel stayed behind on the old one and
+missed the next rekey there): a copy of its first DMR AES channel on the managed system and the net's key (contact,
+power and key reference kept) with the MOVE's name, frequencies, color code and timeslot, added at the end of the
+zone in use, and the ACK says MOVING. In the VFO, or with that zone full, the channel is made in no zone (the banner
+says so). A MOVE sent again finds the made channel: no second copy. The user can go elsewhere afterwards, as from any
+channel. NO_CHANNEL is left for a radio with no AES channel on the net's key to copy (keys not managed here), no free
+channel number, or a failed flash write.
 
 ## 8. Keys in use
 

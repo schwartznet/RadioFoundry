@@ -2161,6 +2161,47 @@ static uint16_t move_find(const radio_view_t *v, const otar_chan_t *c)
 	return 0;
 }
 
+// No channel for a MOVE here (7.13): this radio makes one, so every member follows the net (found on the bench
+// 2026-12-10: a member without the new channel stayed behind, and missed the next rekey). A copy of its first DMR AES
+// channel on the managed system and the net's key (contact, power and key reference kept) with the net channel's name,
+// frequencies, color code and timeslot, added at the end of the zone in use (left in no zone when that is full or the
+// radio is in the VFO: the banner then says so). The user can go elsewhere afterwards. 0: none to copy (keys not
+// managed here), no free channel number, or the flash write failed
+static __attribute__((noinline)) uint16_t move_make(const radio_view_t *v, const otar_chan_t *c)
+{
+	static channel_t ch;	// large: not on the UI task's stack
+	static zone_t z;
+	if (!v->otar.on || c->rx_hz == 0 || c->tx_hz == 0)
+		return 0;
+	uint16_t from = 0, count = codeplug_channel_count();
+	for (uint16_t k = 1; k <= count && from == 0; k++) {
+		if (codeplug_channel_used(k) && codeplug_channel(k, &ch) && ch.mode == RADIO_MODE_DMR &&
+		    ch.kind == CODEPLUG_KIND_DMR_AES && ch.system == v->otar.system && ch.aes_ref != 0 &&
+		    otar_ckr(ch.aes_ref) == 1u)
+			from = k;
+	}
+	uint16_t num = from != 0 ? codeplug_free_channel() : 0u;
+	if (num == 0)
+		return 0;
+	memset(ch.name, 0, sizeof ch.name);
+	for (unsigned i = 0; i < OTAR_CHAN_NAME && c->name[i] != 0 && (uint8_t)c->name[i] != 0xFFu; i++)
+		ch.name[i] = c->name[i];
+	if (ch.name[0] == 0)
+		memcpy(ch.name, "NET", 4);
+	ch.rx_hz = c->rx_hz;
+	ch.tx_hz = c->tx_hz;
+	ch.color_code = (uint8_t)(c->cc_ts & 0x0Fu);
+	ch.timeslot = (c->cc_ts & OTAR_CHAN_TS2) ? 2u : 1u;
+	if (!codeplug_set_channel(num, &ch))
+		return 0;
+	if (!v->vfo && codeplug_zones_stored() && codeplug_zone(v->zone_index, &z) &&
+	    z.count < codeplug_zone_capacity()) {
+		z.channels[z.count++] = num;
+		(void)codeplug_set_zone(v->zone_index, &z);
+	}
+	return num;
+}
+
 // A NETCHAN (7.8) from a net control: the net's channel, stored and ACKed. Taken only from the authority (the
 // best-ranked net control not revoked, 10), as ranks are: a backup net control can't move where the net is shown
 static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
@@ -2183,6 +2224,8 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 			msched_put(m->sched, m->sched_at, now);	// the key check-in goes by it (44)
 		if (m->type == OTAR_MOVE) {	// 7.13: go there once the ACK is out
 			eng.mv.num = move_find(v, &m->chan);
+			if (eng.mv.num == 0)
+				eng.mv.num = move_make(v, &m->chan);
 			memcpy(eng.mv.name, m->chan.name, OTAR_CHAN_NAME);
 			eng.mv.name[OTAR_CHAN_NAME] = 0;
 			eng.mv.due = true;

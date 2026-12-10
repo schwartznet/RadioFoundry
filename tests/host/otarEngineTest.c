@@ -596,6 +596,25 @@ bool codeplug_set_channel(uint16_t n, const channel_t *c)
 		chans_n = n;
 	return true;
 }
+// The zone in use (index 0), for a channel a MOVE makes (otar.md 7.13); zone_on false: the virtual zone only
+static zone_t zone0;
+static bool zone_on;
+bool codeplug_zones_stored(void) { return zone_on; }
+bool codeplug_zone(uint16_t i, zone_t *out)
+{
+	if (!zone_on || i != 0)
+		return false;
+	*out = zone0;
+	return true;
+}
+bool codeplug_set_zone(uint16_t i, const zone_t *z)
+{
+	if (i != 0)
+		return false;
+	zone0 = *z;
+	return true;
+}
+uint16_t codeplug_zone_capacity(void) { return 4; }
 // The UI's events: the last one and how many
 static ui_event_t ev_last;
 static int ev_n;
@@ -3197,20 +3216,45 @@ static void test_move_member(void)
 	run(1000);
 	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING && ev_n == 2 && ev_last.index == rpt);
 
-	// The AES channel there on another timeslot, or another color code: not the net's channel, NO_CHANNEL
+	// The AES channel there on another timeslot, or another color code: not the net's channel. The radio makes one
+	// (found on the bench 2026-12-10: a member without the channel stayed behind): a copy of its first AES channel on
+	// the net's key with the net channel's name, frequencies, color code and timeslot, at the end of the zone in use,
+	// and goes there. Once made, a second MOVE finds it: no second copy
 	view.channel_number = here;
 	dmr_channel("SIMPLEX", 446000000u, 1, 1);
+	zone_on = true;
+	memset(&zone0, 0, sizeof zone0);
+	zone0.count = 1;
+	zone0.channels[0] = here;
 	chans[rpt].timeslot = 1;
+	uint16_t before_n = chans_n;
 	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
 	run(1000);
-	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && !ev_last.ok);
+	uint16_t made = (uint16_t)(before_n + 1u);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING && ev_last.ok && ev_last.index == made);
+	CHECK(chans_n == made && chans[made].kind == CODEPLUG_KIND_DMR_AES && chans[made].system == chans[here].system &&
+	      chans[made].aes_ref == chans[here].aes_ref && chans[made].rx_hz == RPT_RX && chans[made].tx_hz == RPT_TX &&
+	      chans[made].color_code == 1 && chans[made].timeslot == 2 && strcmp(chans[made].name, "RPT") == 0);
+	CHECK(zone0.count == 2 && zone0.channels[1] == made);
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING && ev_last.index == made && chans_n == made &&
+	      zone0.count == 2);
+	chans[made].rx_hz = 0;	// gone again
+	chans_n = before_n;
+	// The zone full: the channel is made all the same, in no zone (the UI then says "in no zone")
 	chans[rpt].timeslot = 2;
 	chans[rpt].color_code = 2;
+	zone0.count = 4;
 	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
 	run(1000);
-	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && !ev_last.ok);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING && ev_last.ok && ev_last.index == made &&
+	      chans[made].color_code == 1 && zone0.count == 4);
+	chans[made].rx_hz = 0;
+	chans_n = before_n;
+	zone_on = false;
 	chans[rpt].color_code = 1;
 	int ev_before = ev_n;
 
