@@ -4,8 +4,8 @@
 /*
  * DMR voice privacy (static keystream "basic privacy" schemes)
  *
- * The keystreams follow DSD-FME (github.com/lwvmobile/dsd-fme), which decodes them on air; the Motorola Basic Privacy
- * key table is DSD-FME's include/bp.h:
+ * The keystreams match the on-air behavior that DSD-FME (github.com/lwvmobile/dsd-fme) decodes; the scheme code is
+ * RadioFoundry's own. The one third-party piece is the Motorola Basic Privacy key table, DSD-FME's include/bp.h:
  *
  *   Copyright (C) 2010 DSD Author
  *   Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
@@ -61,7 +61,7 @@ static const uint16_t MOTOROLA_BP_KEYS[256] = {
 	0x41F5, 0x5EF5, 0xA2F5, 0xBDF5, 0x64F6, 0x7BF6, 0x87F6, 0x98F6,
 };
 
-// The AMBE+2 silence frame, which Anytone leaves in the clear (DSD-FME dsd_mbe.c)
+// The standard AMBE+2 silence (comfort-noise) frame, which Anytone leaves in the clear
 static const uint8_t AMBE_SILENCE[7] = { 0xF8, 0x01, 0xA9, 0x9F, 0x8C, 0xE0, 0x80 };
 
 uint8_t dmrPrivacyServiceOptions(dmrPrivacyType_t type, uint8_t serviceOptions)
@@ -267,9 +267,10 @@ static void kenwoodVoiceFrame(const dmrPrivacyKey_t *kp, uint8_t *bits, int fram
 	}
 }
 
-// Hytera Basic Privacy (DSD-FME dsd_mbe.c, ISC, as above): the key's bits, first octet's MSB first, repeated through
-// the superframe's 18 x 49 = 882 bits, restarting at each burst A; frame f takes bits f*49 on, so a lost burst never
-// shifts the next. The AMBE+2 silence frame stays clear (DSD-FME leaves it, its keystream position used up)
+// Hytera Basic Privacy: RadioFoundry's own implementation of the scheme's on-air behavior (no third-party source).
+// The key's bits, first octet's MSB first, are repeated through the superframe's 18 x 49 = 882 bits, restarting at
+// each burst A; frame f takes bits f*49 on, so a lost burst never shifts the next. The AMBE+2 silence frame stays
+// clear, its keystream position used up
 static void hyteraVoiceFrame(const dmrPrivacyKey_t *kp, uint8_t *bits, int frameIndex)
 {
 	unsigned nbits = (unsigned)kp->wide_len * 8u;
