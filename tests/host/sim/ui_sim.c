@@ -33,8 +33,8 @@
 //                       (both not played); p25rxend ends it
 //   nxdnrx:<src>,<dst>[,e|p]    an NXDN call: e scrambled and muted, p scrambled and played
 //   airname:<name>              the P25 or NXDN caller's contact name (radio_view_t.air_src_name; '_' for a space)
-//   chkind:<n>,p25|nxdn|dmr_aes|aes[,<name>]  a stored P25 channel, NXDN channel or DMR channel with AES-256, with an
-//                                         optional name (_ = space)
+//   chkind:<n>,p25|nxdn|dmr_aes|aes[,<name>]  a stored P25 channel, NXDN channel or DMR channel with AES-256 (n 0 =
+//                                         the current channel), with an optional name (_ = space)
 //   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK builds),
 //                       its follower in state 1 finding the system, 2 on the control channel, 3 following talk group
 //                       tg; reg the registration state (p25_reg_t, 8 blocked); tx 1 turns the transmit side on; why
@@ -3726,8 +3726,10 @@ static bool run_token(char *t, char *err, size_t len)
 		char k[8] = "";
 		channel_t c;
 		int end = 0;
-		if (arg == NULL || sscanf(arg, "%u,%7[^,]%n", &n, k, &end) != 2 ||
-		    !codeplug_channel((uint16_t)n, &c)) {
+		bool parsed = arg != NULL && sscanf(arg, "%u,%7[^,]%n", &n, k, &end) == 2;
+		if (n == 0)	// #1069: 0 is the current channel (so a worst-case flow can tag whatever it is on)
+			n = view.channel_number;
+		if (!parsed || !codeplug_channel((uint16_t)n, &c)) {
 			snprintf(err, len, "bad %s", t);
 			return false;
 		}

@@ -13,7 +13,10 @@ A voice call on our timeslot and color code starts from a voice LC header or by 
 when it passes the filters, and shown either way. Digital monitor (hear all, below) also takes calls on any color code
 and either timeslot (`dmr_listen_filter_t.any_cc`, `.both_ts`; the modem gets no color code filter and, through a
 repeater, no slot lock). The first call heard keeps the voice until it ends: bursts on the other slot meanwhile are
-dropped. Turning it on or off changes only the modem's filters: the call being heard and the reply window stay, and
+dropped. On a TDMA direct-mode channel, voice bursts B-F keep the slot established by burst A's TS1 or TS2 sync, even
+though their center field carries embedded signaling instead of sync. Once a call is active, the modem's slot-counter
+phase keeps that slot if a later burst's slot label changes; a burst on the intervening phase is still dropped. Turning
+digital monitor on or off changes only the modem's filters: the call being heard and the reply window stay, and
 a call heard as not ours plays at once. The view gives the call's color code and slot (`rx_cc`, `rx_ts`; the slot 0
 when unknown, the code from the first burst that carries one, never burst A) beside the channel's (`cc`, `ts`), which
 PTT always uses.
@@ -62,6 +65,8 @@ PTT sends to, in order:
    talkgroup 9. `codeplug_channel_talk_contact()` is the one place this is decided.
 
 The call is unit to unit (FLCO 3) for a private target, else group (FLCO 0).
+Choosing, clearing, or calling back a talk target is refused while transmitting, so the target in the voice LC stays
+fixed for the whole over. Release PTT before choosing the target for the next over.
 
 For now changes (Quick settings, P7): `radio_req_dmr_timeslot` and `radio_req_dmr_color_code` set the timeslot
 (temp bit 0x20; it overrides a contact's timeslot) and the color code (0x40) without touching the channel;
@@ -226,7 +231,7 @@ Scrambler (key 1-32767) and Hytera Basic Privacy (a 40, 128 or 256-bit key) (`dm
 is XORed onto the 49 AMBE+2 parameter bits of each frame by superframe position: on TX as the burst is queued (the
 encoder's bits as they are), on RX before the voice sink (after the FEC decode, `core/dmr/ambe/ambeFec.c`). With a key
 loaded our calls carry FID 0x10 and the privacy service option (0x40), and received calls with the privacy service
-option (or PI) are descrambled. Without a key such bursts are never played; they count as `rx_enc_dropped`.
+option are descrambled. Without a key such bursts are never played; they count as `rx_enc_dropped`.
 
 The Kenwood scrambler (NX-series radios, RadioFoundry issue #1034) is the NXDN TS 1-D 15-bit scrambler
 (`core/nxdn/nxdn_scramble.c`) applied to DMR, as DSD-FME decodes it (lwvmobile/dsd-fme#303). The 15-bit LFSR restarts
@@ -392,8 +397,10 @@ reservation rules hold. Superframes after the first walk this section's LFSR, no
 key can meet on an MI (and repeat keystream) by chance. With a 32-bit MI that takes many hours of talk, and the
 key length is the weaker point anyway.
 
-The HR_C6000 reports the EMB PI bit unreliably for voice, so its driver clears it (`modem-hrc6000.md`); on that modem
-privacy is recognized from the service options and PI headers only.
+Privacy is recognized from the service options and PI headers only. The EMB PI bit a modem reports is the pre-emption
+and power control indicator (ETSI TS 102 361-1 9.3.2): a repeater sets it on burst F of a clear call when that burst
+carries a reverse channel, so the call stack never reads it as privacy ([dmr-modem.md](dmr-modem.md) 3). The HR_C6000
+driver clears it for voice (`modem-hrc6000.md`).
 
 ### 5.3 Encrypted only
 

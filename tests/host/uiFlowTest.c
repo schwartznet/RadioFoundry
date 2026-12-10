@@ -453,6 +453,8 @@ static const flow_t flows[] = {
 #if CONFIG_DMR_AES
 	{ "11 dual watch modes: AES channel stays DMR", "chkind:3,aes up down quick 7", "",
 	  "dual=1 sel=A shows=DMR hides=P25 hides=NXDN", 0, false },
+	{ "11 dual watch modes: AES with worst-case channel numbers", "worst chkind:0,aes up down quick 7 tune:a", "fmrx",
+	  "dual=1 shows=DMR_call hides=P25_call hides=FM_signal", 0, false },
 	{ "11 dual watch modes: AES call stays DMR", "chkind:3,aes up down quick 7 tune:a", "fmrx",
 	  "dual=1 shows=DMR_call hides=P25_call hides=FM_signal", 0, false },
 	{ "11 dual watch modes: AES on B stays DMR", "chkind:4,aes quick 7 tune:b", "fmrx",
