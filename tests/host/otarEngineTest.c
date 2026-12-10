@@ -3263,6 +3263,7 @@ static void test_move_member(void)
 	chans[2].timeslot = 1;
 	chans[3].timeslot = 1;
 	chans[rpt].kind = CODEPLUG_KIND_NONE;	// the AES one made clear
+	chans[here].kind = CODEPLUG_KIND_NONE;	// ... and the one on view: no AES channel on the net's key to copy either
 	move_msg(&m, RPT_RX, RPT_TX, 1u, "RPT TS1");
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
 	run(1000);
@@ -3282,6 +3283,7 @@ static void test_move_member(void)
 		run(1000);
 		CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_NO_CHANNEL && ev_n == evs + 1 && !ev_last.ok);
 		chans[other_ckr].rx_hz = 0;	// gone again
+		chans[here].kind = CODEPLUG_KIND_DMR_AES;
 		live.otar_chan = saved_chan;	// the checks below count from before this one
 		ev_before++;
 	}

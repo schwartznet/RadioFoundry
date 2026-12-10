@@ -1052,6 +1052,8 @@ static struct {
 	struct {
 		bool due;
 		uint16_t num;
+		uint16_t from;		// no channel there: the one move_make copies once the ACK is out (0: none)
+		otar_chan_t chan;	// ... and the net's channel it makes
 		char name[OTAR_CHAN_NAME + 1];
 	} mv;
 	bool co_hand;		// Change over the net by hand: the run's end sends no CHANGEOVER of its own
@@ -2162,37 +2164,43 @@ static uint16_t move_find(const radio_view_t *v, const otar_chan_t *c)
 }
 
 // No channel for a MOVE here (7.13): this radio makes one, so every member follows the net (found on the bench
-// 2026-12-10: a member without the new channel stayed behind, and missed the next rekey). A copy of its first DMR AES
-// channel on the managed system and the net's key (contact, power and key reference kept) with the net channel's name,
-// frequencies, color code and timeslot, added at the end of the zone in use (left in no zone when that is full or the
-// radio is in the VFO: the banner then says so). The user can go elsewhere afterwards. 0: none to copy (keys not
-// managed here), no free channel number, or the flash write failed
-static __attribute__((noinline)) uint16_t move_make(const radio_view_t *v, const otar_chan_t *c)
+// 2026-12-10: a member without the new channel stayed behind, and missed the next rekey). move_from picks what it copies
+// when the MOVE comes (its ACK says MOVING), move_make writes it once the ACK is out, outside the receive path's deep
+// stack. The copy: the radio's first DMR AES channel on the managed system and the net's key (contact, power and key
+// reference kept) with the net channel's name, frequencies, color code and timeslot, added at the end of the zone in
+// use (left in no zone when that is full or the radio is in the VFO: the banner then says so). The user can go
+// elsewhere afterwards. 0: none to copy (keys not managed here), no free channel number, or the flash write failed
+static channel_t mk_ch;	// large: not on the UI task's stack
+static uint16_t move_from(const radio_view_t *v, const otar_chan_t *c)
 {
-	static channel_t ch;	// large: not on the UI task's stack
-	static zone_t z;
-	if (!v->otar.on || c->rx_hz == 0 || c->tx_hz == 0)
+	if (!v->otar.on || c->rx_hz == 0 || c->tx_hz == 0 || codeplug_free_channel() == 0)
 		return 0;
-	uint16_t from = 0, count = codeplug_channel_count();
-	for (uint16_t k = 1; k <= count && from == 0; k++) {
-		if (codeplug_channel_used(k) && codeplug_channel(k, &ch) && ch.mode == RADIO_MODE_DMR &&
-		    ch.kind == CODEPLUG_KIND_DMR_AES && ch.system == v->otar.system && ch.aes_ref != 0 &&
-		    otar_ckr(ch.aes_ref) == 1u)
-			from = k;
+	uint16_t count = codeplug_channel_count();
+	for (uint16_t k = 1; k <= count; k++) {
+		if (codeplug_channel_used(k) && codeplug_channel(k, &mk_ch) && mk_ch.mode == RADIO_MODE_DMR &&
+		    mk_ch.kind == CODEPLUG_KIND_DMR_AES && mk_ch.system == v->otar.system && mk_ch.aes_ref != 0 &&
+		    otar_ckr(mk_ch.aes_ref) == 1u)
+			return k;
 	}
-	uint16_t num = from != 0 ? codeplug_free_channel() : 0u;
-	if (num == 0)
+	return 0;
+}
+
+static __attribute__((noinline)) uint16_t move_make(const radio_view_t *v, uint16_t from, const otar_chan_t *c)
+{
+	static zone_t z;
+	uint16_t num = codeplug_free_channel();
+	if (num == 0 || !codeplug_channel(from, &mk_ch))
 		return 0;
-	memset(ch.name, 0, sizeof ch.name);
+	memset(mk_ch.name, 0, sizeof mk_ch.name);
 	for (unsigned i = 0; i < OTAR_CHAN_NAME && c->name[i] != 0 && (uint8_t)c->name[i] != 0xFFu; i++)
-		ch.name[i] = c->name[i];
-	if (ch.name[0] == 0)
-		memcpy(ch.name, "NET", 4);
-	ch.rx_hz = c->rx_hz;
-	ch.tx_hz = c->tx_hz;
-	ch.color_code = (uint8_t)(c->cc_ts & 0x0Fu);
-	ch.timeslot = (c->cc_ts & OTAR_CHAN_TS2) ? 2u : 1u;
-	if (!codeplug_set_channel(num, &ch))
+		mk_ch.name[i] = c->name[i];
+	if (mk_ch.name[0] == 0)
+		memcpy(mk_ch.name, "NET", 4);
+	mk_ch.rx_hz = c->rx_hz;
+	mk_ch.tx_hz = c->tx_hz;
+	mk_ch.color_code = (uint8_t)(c->cc_ts & 0x0Fu);
+	mk_ch.timeslot = (c->cc_ts & OTAR_CHAN_TS2) ? 2u : 1u;
+	if (!codeplug_set_channel(num, &mk_ch))
 		return 0;
 	if (!v->vfo && codeplug_zones_stored() && codeplug_zone(v->zone_index, &z) &&
 	    z.count < codeplug_zone_capacity()) {
@@ -2224,12 +2232,12 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 			msched_put(m->sched, m->sched_at, now);	// the key check-in goes by it (44)
 		if (m->type == OTAR_MOVE) {	// 7.13: go there once the ACK is out
 			eng.mv.num = move_find(v, &m->chan);
-			if (eng.mv.num == 0)
-				eng.mv.num = move_make(v, &m->chan);
+			eng.mv.from = eng.mv.num == 0 ? move_from(v, &m->chan) : 0u;
+			eng.mv.chan = m->chan;
 			memcpy(eng.mv.name, m->chan.name, OTAR_CHAN_NAME);
 			eng.mv.name[OTAR_CHAN_NAME] = 0;
 			eng.mv.due = true;
-			result = eng.mv.num != 0 ? OTAR_ACK_MOVING : OTAR_ACK_NO_CHANNEL;
+			result = eng.mv.num != 0 || eng.mv.from != 0 ? OTAR_ACK_MOVING : OTAR_ACK_NO_CHANNEL;
 			// The move says where the net went, and why this radio stays when it does: "Off the net channel" isn't
 			// said over it (away_tick)
 			eng.away = 2;
@@ -5595,6 +5603,10 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	// A MOVE taken (7.13): once its ACK has gone (or can't, under radio silence), the UI goes there and says so
 	if (eng.mv.due && ((eng.out_len == 0 && !eng.sending) || radio_silent())) {
 		eng.mv.due = false;
+		if (eng.mv.from != 0) {
+			eng.mv.num = move_make(v, eng.mv.from, &eng.mv.chan);
+			eng.mv.from = 0;
+		}
 		ui_event_t ev;
 		memset(&ev, 0, sizeof ev);
 		ev.kind = UI_EV_NET_MOVED;
