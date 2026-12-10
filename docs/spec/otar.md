@@ -3432,8 +3432,12 @@ The first radio other than a DM-32 in a net: an AT-D578UVIII (AT32 build, with t
 | Net control's Send a zone > One member | Refused the D578 ("Not for this radio"). Fixed: the roster's first row on a net control is Add to roster, and the pick took the row for the member's index, so every other row sent the zone to the member below it |
 | The zone sent (AES TEST) | The D578 took it; on its "AES 469.55" channel it manages the net's keys and caught up at once: keyset 166, key 243, the net's |
 
-The D578 hears a reply only from about 60 ms after its own last burst (its modem decodes a one-burst reply 62.5 ms
-after it, not 32.5 ms: modem-sct.md). A DM-32 answers confirmed data at once, so the D578's HELLO, ACKs and READY got
-their link response about one time in four: on one HELLO the net control decoded 5 of its 7 transmissions and answered
-each, and the D578 heard none. Every radio now holds a link response 100 ms after the packet it answers
-(`DMR_DATA_REPLY_GAP_MS`, dmr-data.md); the sender waits 3 s for it.
+The D578's HELLO, ACKs and READY got their link response about one time in four: on one HELLO the net control
+decoded 5 of its 7 transmissions and answered each, and the D578 heard none. Two causes:
+
+- Power. The zone gave the D578 the channel at 45 W and the net control was at 8 W, a metre apart: the D578 heard
+  the net control at -24 dBm, and both lost bursts (the first of each transmission garbled, blocks missing, the
+  net control's packets sent again and again for one block). At 1 W and 500 mW, 9 packets each way, all ACKed.
+- The D578's modem misses a lone response header after its own transmission, sent 120-300 ms after it: 4 ACKs heard
+  for 8 packets at low power. Every response now goes with one preamble CSBK in front (`DMR_DATA_REPLY_PREAMBLES`,
+  dmr-data.md 12.3): 9 of 9. Holding the response 100 ms longer did not help and was taken out.
