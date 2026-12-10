@@ -23,4 +23,12 @@
 #define configTOTAL_HEAP_SIZE	(20 * 1024 + 256)
 #endif
 
+// The fork's key features (key fill, OTAR): a join runs key fill's, OTAR's and the net log's jobs at once, and 21 KB
+// ran out (pvPortMalloc in the net log's save, bench 2026-12-09: 1.5 KB free at idle). 2 KB more, from the 5 KB left
+// between the variables and the top of RAM, of which interrupts used about 300 bytes
+#if CONFIG_OTAR && CONFIG_DMR && CONFIG_AIR
+#undef configTOTAL_HEAP_SIZE
+#define configTOTAL_HEAP_SIZE	(23 * 1024)
+#endif
+
 #endif
