@@ -1071,12 +1071,12 @@ static const flow_t flows[] = {
 	{ "S privacy key typed", "", "ok 7 4 ok down ok 1 2 3 ok", "set31=1 set32=123", 10, false },
 	// Radio silence (docs/spec/radio-silence.md 4): Settings > Privacy, its last row (Up from the first); a side key;
 	// Home says SIL
-	{ "S radio silence on", "", "ok 7 4 up ok", "set168=1 shows=On", 6, false },
+	{ "S radio silence on", "", "ok 7 4 up ok", "set167=1 shows=On", 6, false },
 	{ "S radio silence shows on Home", "ok 7 4 up ok", "long:back", "screen=home shows=SIL", 1, false },
-	{ "S radio silence off again", "ok 7 4 up ok", "ok", "set168=0", 1, false },
-	{ "S radio silence from a side key", "", "silencekey", "set168=1 toast=Radio_silence:_only_PTT screen=home shows=SIL",
+	{ "S radio silence off again", "ok 7 4 up ok", "ok", "set167=0", 1, false },
+	{ "S radio silence from a side key", "", "silencekey", "set167=1 toast=Radio_silence:_only_PTT screen=home shows=SIL",
 	  1, false },
-	{ "S radio silence side key again: off", "silencekey", "silencekey", "set168=0 toast=Radio_silence_off hides=SIL", 1,
+	{ "S radio silence side key again: off", "silencekey", "silencekey", "set167=0 toast=Radio_silence_off hides=SIL", 1,
 	  false },
 	{ "S privacy key out of range", "ok 7 4 ok down", "ok 3 0 0 ok", "toast=Not_changed set32=0", 5, false },
 	{ "S privacy key needs a type", "ok 7 4 down", "ok", "toast=Pick_a_key", 1, false },
