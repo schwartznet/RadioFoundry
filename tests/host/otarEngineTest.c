@@ -10373,6 +10373,17 @@ static void test_policy_nc(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_HELLO, &m, buf));
 	run(3000);
 	CHECK(otar_roster_find(PEER_ID, &dm) && (dm.flags & OTAR_M_DSLOT) && ui_svc_net_dslot_missing(ENGINE_ID) == 0);
+	{	// ... and it isn't shown held: OTAR_M_DSLOT is bit 7, as UI_NET_M_HELD is (the whole roster "held", 2026-12-11)
+		uint32_t did;
+		uint8_t drank, dfp[3];
+		bool seen = false;
+		for (uint16_t k = 0; ui_svc_net_member(k, &did, &drank, dfp); k++)
+			if (did == PEER_ID) {
+				seen = true;
+				CHECK(!ui_svc_net_held(PEER_ID) && !(ui_svc_net_member_flags(k) & UI_NET_M_HELD));
+			}
+		CHECK(seen);
+	}
 	ack_last(OTAR_ACK_STORED);	// the policy after the HELLO's answer
 	out_n = 0;
 	CHECK(ui_svc_net_set_policy(v_now(), OTAR_POL_NO_LOCATE | OTAR_POL_DSLOT, OTAR_POL_CO_1H) == UI_NET_OK);
