@@ -668,7 +668,12 @@ uint8_t ui_svc_net_member_flags(uint16_t i)
 	uint8_t rank, fp[3];
 	if (!ui_svc_net_member(i, &id, &rank, fp))
 		return 0;
-	return (uint8_t)(net.page[i - net.page_first].flags | (xp_held(id) ? UI_NET_M_HELD : 0u));
+	// The roster's own bits the UI knows, by name: OTAR_M_DSLOT is bit 7 too, and until 2026-12-11 every member whose
+	// HELLO said DSLOT showed "held" (found on the bench: the whole roster held, keys still going)
+	uint8_t f = net.page[i - net.page_first].flags;
+	return (uint8_t)(((f & OTAR_M_REVOKED) ? UI_NET_M_REVOKED : 0u) | ((f & OTAR_M_UNTOLD) ? UI_NET_M_UNTOLD : 0u) |
+			 ((f & OTAR_M_LEFT) ? UI_NET_M_LEFT : 0u) |
+			 (((f & OTAR_M_XP_MASK) >> OTAR_M_XP_SHIFT) << UI_NET_M_XP_SHIFT) | (xp_held(id) ? UI_NET_M_HELD : 0u));
 }
 
 // ======================= Rekeying (otar.md 7, 9; phase 3) =======================

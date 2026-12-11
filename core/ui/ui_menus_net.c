@@ -3413,7 +3413,7 @@ static const ui_scr_def_t net_zone_pick_screen = {
 };
 #endif
 
-// Net log (otar.md 50): newest first, what happened and with whom, then the time today ("22:35", UTC) or the date
+// Net log (otar.md 50): newest first, what happened and with whom, then when ("12/11/2026 17:11" UTC, shorter if need be)
 static uint16_t netlog_count(void)
 {
 	ui_nl_entry_t e;
@@ -3479,16 +3479,35 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 	if (e.utc == 0 || e.utc < (uint32_t)OTAR_EPOCH_UNIX) {
 		sb_str(&b, "--");
 	} else {
-		// Today (UTC, as the radio's clock screens): the time; before: the date. Both leave the row room for its
-		// name
+		// UTC, as the radio's clock screens: "12/11/2026 17:11" where the row has room beside its name, else
+		// "12/11 17:11", else the time today or the date before (text alternates, longest first: row_text)
 		uint16_t y;
 		uint8_t mo, d, h, mi;
 		uint32_t min = (e.utc - (uint32_t)OTAR_EPOCH_UNIX) / 60u, now = ui_view()->otar.now_min;
 		otar_civil(min, &y, &mo, &d, &h, &mi);
 		bool today = now != 0 && now / 1440u == min / 1440u;
-		sb_u32(&b, today ? h : mo, 2);
-		sb_chr(&b, today ? ':' : '-');
-		sb_u32(&b, today ? mi : d, 2);
+		sb_str(&b, TEXT_ALT_OPEN);
+		for (uint8_t form = 0; form < 3; form++) {
+			if (form != 0)
+				sb_str(&b, TEXT_ALT_NEXT);
+			if (form < 2 || !today) {
+				sb_u32(&b, mo, 2);
+				sb_chr(&b, '/');
+				sb_u32(&b, d, 2);
+			}
+			if (form == 0) {
+				sb_chr(&b, '/');
+				sb_u32(&b, y, 4);
+			}
+			if (form < 2)
+				sb_chr(&b, ' ');
+			if (form < 2 || today) {
+				sb_u32(&b, h, 2);
+				sb_chr(&b, ':');
+				sb_u32(&b, mi, 2);
+			}
+		}
+		sb_str(&b, TEXT_ALT_CLOSE);
 	}
 }
 

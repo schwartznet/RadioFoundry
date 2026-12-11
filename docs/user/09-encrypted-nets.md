@@ -25,9 +25,9 @@ group key, Generate a key) are its last row, **Net > Key fill**, in a net or not
 
 | Tools > Net | Rows |
 |---|---|
-| Not in a net | 1 Start a net, 2 Join a net, 3 This radio, 4 Net log |
-| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net, then Net log, Positions and Fleet status (press **Up** from the first row) |
-| Member | 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone, 7 Net log |
+| Not in a net | 1 Start a net, 2 Join a net, 3 This radio, 4 Net log, 5 Key fill |
+| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net, then Net log, Positions, Fleet status and Key fill (press **Up** from the first row) |
+| Member | 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone, 7 Net log, 8 Key fill |
 
 **This radio** is the radio's own keys: the key in use, the next one and when it takes over, Turn on OTAR, Change over
 now, Set the clock (UTC), and on a member New key pair.

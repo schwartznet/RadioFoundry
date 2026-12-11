@@ -2838,8 +2838,9 @@ roster on the bench).
 ## 50. Net log (as built, 2026-12-04)
 
 A record of what this radio did in its net and what was done to it, as a commercial key management facility keeps an
-audit trail. Tools > Keys > 7 Net log, on every radio in a net or once in one: newest first, what happened and with
-whom (a member's name, else its DMR ID), and the time today (UTC, as the radio's other clock screens) or the date.
+audit trail. Tools > Net > Net log, on every radio in a net or once in one: newest first, what happened and with
+whom (a member's name, else its DMR ID), and when, as a date and time in UTC like the radio's other clock screens: `12/11/2026 17:11`, or `12/11 17:11`
+where the row has less room, or only the time today or the date before.
 
 | Entry | When |
 |---|---|
