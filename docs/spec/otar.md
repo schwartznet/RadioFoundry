@@ -3667,3 +3667,144 @@ decoded 5 of its 7 transmissions and answered each, and the D578 heard none. Two
 - The D578's modem misses a lone response header after its own transmission, sent 120-300 ms after it: 4 ACKs heard
   for 8 packets at low power. Every response now goes with one preamble CSBK in front (`DMR_DATA_REPLY_PREAMBLES`,
   dmr-data.md 12.3): 9 of 9. Holding the response 100 ms longer did not help and was taken out.
+
+## 64. Channel rotation (idea, parked; design, not built)
+
+The owner's question (2026-12-08): could the net move itself from channel to channel on a schedule, so that someone
+who finds it on one frequency and leaves a recorder there captures only a short piece? Parked by the owner the same
+day as an idea: nothing below is built, and no task is open for it. This section keeps the design so it can be picked
+up later.
+
+**What it is worth.** A modest deterrent, not a strong one. Content is already protected by the net's keys (8);
+rotation hides only where and when the net talks.
+
+| Against | Rotation |
+|---|---|
+| A scanner or recorder left on one frequency | Helps: it hears one slot in N |
+| Knowing where the net will be tomorrow | Helps: random order needs the key (64.2) |
+| A wideband receiver (SDR) watching the band | Doesn't help: every transmission is seen on whatever channel it uses |
+| Direction finding while a radio talks | Doesn't help |
+| The net's own radios | Costs: a radio that misses a move is lost until it finds the net again (64.5) |
+
+The frequencies in the set must be ones the net's operators are licensed to use.
+
+### 64.1 Policy
+
+One Policy row (58.2), **Channel rotation**, behind the net PIN, the senior net control alone, opens a screen of its
+own (`net-rotate`):
+
+| Row | Choices | Default |
+|---|---|---|
+| 1 Rotation | Off, On | Off |
+| 2 Channels | A zone of this radio: its DMR AES channels on the net's key (CKR 1, as Move net's list, 7.13), 2 to 16 of them. Other channels in the zone are skipped and counted ("3 channels skipped: not on the net's key") | none: Rotation On is refused without 2 |
+| 3 Order | As listed, Random | As listed |
+| 4 Every | 15, 30 min, 1, 2, 4 h | 1 h |
+| 5 Rally channel | One channel of the set, or the net's channel (7.8) | the net's channel |
+
+15 minutes is the floor: shorter, and the time spent finding lost radios (64.5) outgrows the time on any channel. The
+set's channels must reach every member with the same frequencies, color code and timeslot, as MOVE's (7.13): the
+senior net control sends the zone first (Send a zone, 47.1), and Rotation On asks "Send the zone to every member
+first?" when it hasn't been sent since it changed.
+
+**On the air.** POLICY's flags octet bit 5 (rotation on; bits 5-7 are free, not read by older builds) and a new
+message, **ROTSET** (type 30), the senior net control to one radio, individual, confirmed, under the pair's keys, as
+POLICY: order and every (1), the rally channel's index (1, 0xFF the net's channel), count (1), then per channel
+receive and transmit frequency (4 + 4), color code and timeslot (1): 3 + 9 * 16 = 147 octets at most. It goes where
+POLICY goes (58.4), after it. A member matches each entry to a channel of its codeplug as MOVE does; it answers
+MOVING when it holds all of them, NO_CHANNEL with the count it lacks, and its net control's Net screen counts those
+("Rotation: 2 lack channels"). Rotation On is refused while a member on the roster lacks one, or hasn't said in its
+HELLO that its build can rotate (a HELLO flag, as Net data's, 60).
+
+**Stored** in a second codeplug record next to the policy's (58.5): the ROTSET body as received. Emptied with the
+roster.
+
+### 64.2 Where the net is now
+
+Every radio works out the channel itself from the time; nothing is sent at each move.
+
+- Time is cut into **slots** of the Every length, counted in UTC from the start of the rekey cycle (44): slot q runs
+  from cycle start + q * every. A rotation slot never crosses a rekey: when the cycle is not a whole number of slots,
+  the last slot is shorter.
+- **As listed:** slot q of cycle c is on channel (c * slots per cycle + q) mod count.
+- **Random:** the index is the first two octets of HMAC-SHA256(the active keyset's TEK, "RFROT1" | net ID | cycle start
+  in UTC minutes | q), mod count. When it equals the slot before's, the next index is taken, so the net always moves.
+- Without a rekey schedule, the cycle is the UTC day.
+
+Using the active TEK means the order changes at every changeover, and a revoked radio loses it at the next changeover
+with no extra message. A radio that lacks the new key at the changeover can't work out the next slots: it goes to the
+rally channel (64.5), where it would be lost anyway, since it can't read the net.
+
+### 64.3 Staying clear of key changes
+
+The rekey's messages and the 44 check-ins need every radio in one place. So from the rekey minute until 10 minutes
+after the changeover (**the key window**), the net stays on one channel: the channel of slot 0. Slots that fall in the
+key window are folded into slot 0, not skipped: the order after it is unchanged. With an hourly rekey, a 5-minute
+changeover and Every 15 min, the net is on slot 0's channel from :00 to :15, then moves at :15, :30 and :45.
+
+The 44 check-in's "net's channel" becomes the channel of the current slot: a member away from the net and holding a
+clock goes to where the net is now. The check-in comes inside the key window, so it always finds the net on slot 0's
+channel.
+
+A Move net (7.13) or a new Net channel turns rotation off and says so. The senior net control turns it on again from
+Policy.
+
+### 64.4 The move itself
+
+- At a slot boundary, each radio that is on the net's current channel goes to the next one, as a MOVE does (the UI's
+  move, a toast "Net moved to SAFE 3", no held banner: it happens every slot).
+- It waits while it receives a call, while PTT is held, or while an OTAR message of its own is in flight, at most 60 s.
+  After 60 s it moves anyway, ending the call it is in.
+- A spread of up to 5 s by DMR ID, so the radios don't all retune in the same burst. Nobody transmits in the first 5 s
+  of a slot except a call already going.
+- A radio away from the net's channel (the user on another channel, scanning) is not moved. Its "Off the net channel"
+  banner (35) names the current channel, and its check-in finds it (64.3).
+- A radio without a clock from GPS or a net control's TIME (48) doesn't rotate. It goes to the rally channel and says
+  "No clock: on the rally channel".
+
+### 64.5 A radio that missed a move
+
+A one-receiver handheld can't search for its net while it listens on a channel. The design keeps recovery simple:
+
+| Case | What happens |
+|---|---|
+| Off or out of range during a move, clock still good | When it comes back it works out the current slot and goes there; its "back on the channel" HELLO (35) checks in |
+| No clock | Rally channel. The senior net control (or a member it names) listens there once per slot, for 10 s after the move, and answers a HELLO with TIME and the net's channel: the radio rejoins the rotation |
+| No new key after a changeover | Rally channel, as above; the answer to its HELLO gives it the catch-up key (35) |
+| Clock wrong by more than 30 s | It arrives early or late. A HELLO not answered within 20 s of a move sends it to the rally channel |
+
+The rally channel is one fixed, predictable place: someone watching it sees only the lost radios' HELLOs and their
+answers, not the net's calls. The 10 s visit costs the net control its share of each slot; Rally channel "the net's
+channel" puts it where the net already is between rotations.
+
+### 64.6 What it doesn't cover
+
+- **Repeaters.** A repeater stays on its own frequency. Rotation works in direct mode (DMO), or when every channel
+  of the set is a repeater the net can use. Net data on the other slot (60) is unchanged.
+- **Dual watch and scan** on the net's channel: rotation turns them off while the radio is on the net, and says so.
+- **Zone sharing and IP over DMR** follow the radio's channel as now.
+- **Air time.** None for the moves themselves; only the lost radios' HELLOs and the net control's rally visits.
+
+### 64.7 Tests to come
+
+- Host: a pure function from (time, schedule, set, TEK) to the channel index (`otar_rot_index`): the order, the key
+  window folded into slot 0, the short last slot, a changeover changing the random order, no repeat of the slot
+  before. ROTSET's build and parse in `otarCryptoTest`; the member's match and answer, Rotation On refused, and a
+  revoked radio losing the order in `otarEngineTest`.
+- `uiFlowTest`: `net-rotate` by its name, each row, Rotation On refused without channels and with a member lacking
+  them, a member's read-only view, a move at a slot boundary, the wait during a call and its 60 s cap.
+- HIL, opt-in: three radios on simplex, Every 15 min, each slot's channel read from a debug link key
+  (`otar.rot_ch`, `otar.rot_slot`), one radio powered off over a move and finding the net again.
+
+### 64.8 Size
+
+About the Net policy work (58): one Policy screen, one message, one stored record, the slot function and the move
+logic in the Net service. Estimated 2-3 KB of flash. Behind a switch of its own, `CONFIG_OTAR_ROTATE`, off by
+default, so an image short of flash doesn't pay for it.
+
+### 64.9 Open questions for the owner
+
+1. The floor: 15 minutes, or longer to lose fewer radios?
+2. Random order from the TEK (it changes at every changeover), or a separate seed sent in ROTSET (it survives a missed
+   changeover, but a revoked radio keeps it until a new seed is sent)?
+3. Who listens on the rally channel: the senior net control, or a member it names?
+4. After a 60 s wait during a call, should the move end the call or skip that radio until the call ends?
