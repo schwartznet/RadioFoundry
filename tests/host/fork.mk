@@ -171,7 +171,8 @@ run-keypin: keypinTest keypinTestNoOtar
 # depends on them all, and an edit to one rebuilds whatever may use it
 FORK_PARTS := $(wildcard $(CORE)/ui/ui_svc_fork.h $(CORE)/ui/ui_menus_*.c $(CORE)/ui/ui_menus_*.h $(CORE)/ui/ui_app_*.c \
 	      $(CORE)/ui/ui_app_*.h $(CORE)/radio/radio_aes_otar.c $(CORE)/codeplug/codeplug_kv_*.c \
-	      $(CORE)/codeplug/codeplug_tag_priv.c \
+	      $(CORE)/codeplug/codeplug_tag_priv.c $(CORE)/ui/ui_svc_storage_*.h $(CORE)/radio/radio_keys_fork.h \
+	      $(CORE)/codeplug/codeplug_kv_fork.h \
 	      $(CORE)/settings/settings_*.c *Test_*.h sim/ui_sim_*.h)
 $(TESTS): $(FORK_PARTS)
 # The net's zone through zone sharing's import and export (otar.md 47.5): zoneImportTest's fixtures and its own tests,

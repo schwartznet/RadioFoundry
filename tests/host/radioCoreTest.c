@@ -746,7 +746,7 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 	kv_writes++;
 	for (uint8_t i = 0; i < n; i++) {
 		// A traffic key stored or removed (codeplug_traffic_key_set, with the keys owed an erase: otar.md 37)
-		if (ops[i].key >= CODEPLUG_KEY_TRAFFIC && ops[i].key < 0x1D00u) {
+		if ((ops[i].key >= CODEPLUG_KEY_TRAFFIC && ops[i].key < 0x1D00u) || ops[i].key >= 0x7E00u) {	// and the fork's keys
 			if (ops[i].len == CODEPLUG_KV_REMOVE) {
 				kv_in_write = true;
 				(void)codeplug_kv_remove(ops[i].key);
@@ -12980,6 +12980,8 @@ static void test_detour(void)
 }
 #endif
 
+#include "radioCoreTest_scan.h"	// the fork's
+
 int main(void)
 {
 #if FAKE_MODEM_VOICE
@@ -13145,6 +13147,9 @@ int main(void)
 	test_detour();
 #endif
 	test_volume_step_of();
+#if CONFIG_SCAN
+	test_fork_scan_keys();	// the fork's (last: see the file)
+#endif
 	CHECK(rekeys == 0);	// every keying in every test above was ended before the next
 	printf("# radioCoreTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;

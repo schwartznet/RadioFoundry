@@ -763,8 +763,16 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 		}
 		radio_settings_t s;
 		radio_get_settings(&s);
+		radio_scan_t scan_was;
+		radio_scan_get(&s, &scan_was);
 		if (!set_one(&s, a[0], v)) {
 			return DL_ST_BAD_ARG;
+		}
+		switch (radio_scan_store(&s, &scan_was)) {	// the fork's scan keys, stored as the tones' are
+		case 1:
+			return DL_ST_BAD_ARG;
+		case 2:
+			return DL_ST_BUSY;
 		}
 		radio_set_settings(&s);
 		return DL_ST_OK;

@@ -3588,3 +3588,14 @@ msgstr "无密钥"
 msgctxt "SHARE_ERR_KEY_PIN"
 msgid "Type the key PIN first"
 msgstr "请先输入密钥密码"
+
+
+#: core/ui/ui_menus_talk_rows.h
+msgctxt "SET_LABEL_SCAN_SPEED"
+msgid "Scan listen time"
+msgstr "扫描监听时间"
+
+#: core/ui/ui_menus_talk_rows.h
+msgctxt "SET_LABEL_SCAN_RESUME_DELAY"
+msgid "Scan resume delay"
+msgstr "扫描恢复等待"

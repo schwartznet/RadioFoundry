@@ -3586,3 +3586,14 @@ msgstr "Sans clé"
 msgctxt "SHARE_ERR_KEY_PIN"
 msgid "Type the key PIN first"
 msgstr "Tapez d'abord le PIN des clés"
+
+
+#: core/ui/ui_menus_talk_rows.h
+msgctxt "SET_LABEL_SCAN_SPEED"
+msgid "Scan listen time"
+msgstr "Durée d'écoute scan"
+
+#: core/ui/ui_menus_talk_rows.h
+msgctxt "SET_LABEL_SCAN_RESUME_DELAY"
+msgid "Scan resume delay"
+msgstr "Délai de reprise scan"

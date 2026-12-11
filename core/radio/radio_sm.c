@@ -396,6 +396,7 @@ static void kv_load(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_SIG_TONES
 	sig = sig_apply(&sm->set);
 #endif
+	sig |= radio_scan_apply(&sm->set);	// the fork's scan keys
 	if (tones_apply(&sm->set) || sig) {
 		changed(sm);	// published with the settings (radio_get_settings): the menu shows it
 		radio_to_settings(&sm->set, now_ms);	// the radio's own copy follows the key
@@ -8607,6 +8608,7 @@ static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now
 void radio_sm_set_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now_ms)
 {
 	use_settings(sm, s, now_ms);
+	radio_scan_apply(&sm->set);	// the fork's scan keys, as the tones'
 	tones_apply(&sm->set);	// a tone's key that is present holds against the change (codeplug-settings.md 5.2)
 	radio_to_settings(&sm->set, now_ms);
 }

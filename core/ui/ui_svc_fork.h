@@ -669,9 +669,11 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_SET_TX_EXT: TX past bands (Settings > Advanced, settings_t.tx_ext, docs/spec/tx-ext.md): 0 off, 1 on
 // UI_SET_LONE: lone worker (Settings > Talk, CONFIG_LONE_WORKER, docs/spec/lone-worker.md): minutes without a key, 0 off
 // UI_SET_SURVIVAL: survival mode (Settings > Power, CONFIG_SURVIVAL, docs/spec/survival-mode.md): 0 off, 1 on, 2 auto
+// UI_SET_SCAN_DWELL, UI_SET_SCAN_DELAY: the scan's speed (radio_keys_fork.h): ms on a quiet channel, ms after a signal ends
 #define UI_SET_FORK \
 	UI_SET_WIPE_CODE, UI_SET_WIPE_SCOPE, UI_SET_WIPE_CONFIRM, UI_SET_WIPE_TRIES, UI_SET_SILENCE, UI_SET_KP_WIPE, \
-	UI_SET_TX_EXT, UI_SET_LONE, UI_SET_SURVIVAL,
+	UI_SET_TX_EXT, UI_SET_LONE, UI_SET_SURVIVAL, \
+	UI_SET_SCAN_DWELL, UI_SET_SCAN_DELAY,
 
 // ui_event_kind_t's fork members, after UI_EV_APRS_MESSAGE (ui_svc.h):
 // UI_EV_NET_MOVED: the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to

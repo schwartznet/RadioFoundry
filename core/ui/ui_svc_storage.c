@@ -158,6 +158,8 @@ static uint16_t tone_row_key(uint8_t id)
 		id == UI_SET_BATTERY_TONE ? CODEPLUG_KEY_BATTERY_TONE : CODEPLUG_KEY_TX_DENY_TONE;
 }
 static bool tone_post(uint16_t key, bool on);
+static int32_t scan_get(uint8_t id);	// the fork's scan speed (ui_svc_storage_scan.h)
+static bool scan_post(uint8_t id, int32_t value);
 #if CONFIG_SIG_TONES
 static bool sig_post(uint8_t id, int32_t value);	// a job: the record's write is the housekeeping task's
 #endif
@@ -216,6 +218,9 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 		radio_get_settings(&rs);
 		return rs.bcast_step == RADIO_BCAST_STEP_100 ? 100 : 200;
 #endif
+	case UI_SET_SCAN_DWELL:	// the fork's
+	case UI_SET_SCAN_DELAY:
+		return scan_get(id);
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:
 		radio_get_settings(&rs);
@@ -773,6 +778,9 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_BATTERY_TONE:
 	case UI_SET_TX_DENY_TONE:
 		return tone_post(tone_row_key(id), value != 0);
+	case UI_SET_SCAN_DWELL:	// the fork's
+	case UI_SET_SCAN_DELAY:
+		return scan_post(id, value);
 	case UI_SET_EMERGENCY_TONE: {
 		dmr_emergency_settings_t es;
 		dmr_emergency_get_settings(&es);
@@ -1236,6 +1244,8 @@ static bool tone_post(uint16_t key, bool on)
 	job.temp = on ? 1u : 0u;
 	return storage_job_post(tone_job, NULL);
 }
+
+#include "ui_svc_storage_scan.h"	// the fork's
 
 #if CONFIG_SIG_TONES
 // A signaling tone setting (Settings > Signaling tones), set as every keyed setting is (docs/spec/codeplug-settings.md
