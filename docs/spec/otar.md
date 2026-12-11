@@ -3423,6 +3423,210 @@ second slot; off by default; voice stays on the channel's slot; no new setting f
 | Tests | `otarEngineTest` (the HELLO flag noted and cleared, the count of members missing, the policy bit sent and taken, the radio told listen and send), `uiFlowTest` (the Policy row: default, refused, on, back, a member's view), `dmrCallTest test_net_slot` (the modem unlocked without a reconfigure, the other slot's data passed with its slot, its voice no call, its activity apart, a list on the slot it names, simplex nothing), `dmrDataServiceTest testNetSlot` (to us taken and ACKed on that slot, to another radio and a CSBK left, one packet at a time, OTAR's port sent there and key fill's not, a channel without it). Each new rule fails its test when taken out (13 changes tried) |
 | Not done yet | Checked on air through a repeater that passes both slots (SNT TAC A: the bench note says it drops voice from the bench, so a nearer repeater may be needed) |
 
+## 61. Relay: a member passes the net control's messages on (design, 2026-12-08)
+
+The owner's case: on an hourly net, five radios on a mission are out of the net control's simplex range, but one
+member is still in range of the net control and of all five. Today the five miss every rekey until they come back
+(9, 44). With a relay the in-range member passes the net control's messages on to them and their answers back. The
+messages are sealed end to end under the net control's and the end member's pair keys (5, 7, 7.6), so the relay
+carries bytes it can neither read nor change: it never sees a key, and anything it alters fails the end's MAC.
+
+### 61.1 What commercial systems do, and what we take
+
+| Commercial | How an out-of-range radio gets its keys | Here |
+|---|---|---|
+| Trunked systems (P25, TETRA, MOTOTRBO trunking) | Through the network's sites; a radio out of coverage gets nothing, and the KMF keeps its update queued and sends it when the radio registers again | The net control's retries and the member's HELLO (9) are that queue. The relay adds a path, not a queue |
+| Conventional repeater | The repeater repeats everything on its output, key management messages included | Already works (42, 60) |
+| Vehicular repeaters (a mobile in the vehicle repeats for the portables near it) and TETRA's direct-mode repeater and gateway | A radio set up as a repeater relays *all* traffic, voice and data, in real time, on a second frequency or in a second timeslot. Needs a radio built for it (two receivers, or a duplexer) | Not possible on a one-receiver simplex handheld, and not needed for keys: key messages are short packets that can wait seconds |
+| Key loading before a deployment (several crypto periods loaded by the KVL) | The radio leaves with the keys it will need | The proposed "mission mode" (61.10) |
+| APRS digipeaters (amateur, not crypto) | Any station set up for it stores each packet and sends it again, one hop or a few | The model: store and send again, one message at a time, one hop |
+
+So the relay is a **store-and-forward digipeater for the net's sealed messages only**: no voice, no real-time
+repeating, no second receiver. Any member can be it, on the net's own channel, picked by the net control when it is
+needed, and only while the net's policy allows it (61.6). Commercial systems trust the relay hardware (the vehicular
+repeater sees the clear key messages' outer layer as any repeater does); here the relay is trusted with nothing.
+
+### 61.2 CARRY (type 30): the end's message, unchanged, in a wrapper
+
+```
+'O' (1) | version 4 (1) | type 30 (1) | net ID (2) | flags (1) | ID (3) | the end's message, every octet unchanged (at most 72)
+```
+
+| Field | Meaning |
+|---|---|
+| Flags bit 0 | 0 **pass on**: to the relay, which sends it on. 1 **passed**: from the relay, to the end |
+| Flags bit 1 | The end's message is a group message (CHANGEOVER only, 61.4): passed to the net's talkgroup |
+| Flags bits 2-7 | Sent 0. A CARRY with any of them set is dropped (room for later, never read by this build) |
+| ID | Pass on: the final destination (the end member, or the net control, or the talkgroup). Passed: the original sender |
+
+The wrapper has no MAC and no message number of its own: it carries no secret and orders nothing the end hasn't
+authenticated. The data layer's addresses fill in what the wrapper leaves out: a **pass on** comes from the original
+sender (the data header's source), a **passed** goes to the final destination (the data header's destination). So
+the end checks the inner message exactly as if it came straight from its sender: the MAC over the original sender's
+and its own DMR ID (7), the message number against that sender's counter (7.6), every rule of its type. A message is
+at most 72 + 9 = 81 octets in a CARRY; the transport sends the wrapper ahead of the message (as the UDP header is
+sent today), so no OTAR buffer grows.
+
+The relay checks only what it can see, and drops (counted, never answered) a CARRY that fails any of these:
+
+- the wrapper: version 4, the net's ID, flags as above, a whole message inside whose header is version 4, the same
+  net, and not itself a CARRY (one hop, 61.5);
+- the ends: one end a net control on the relay's roster, the other a member on it (not revoked), or the talkgroup
+  for a CHANGEOVER from a net control; the inner header's rank octet the same as the roster's rank of its sender. A
+  member can't use a relay to reach another member;
+- the relay itself: in the net, not removed, allowed by the policy (61.6), not under radio silence (61.7), on the
+  net's channel;
+- its pace: one message held at a time; a second while it is still sending is dropped (the sender tries again); at
+  most 30 passed in any 10 minutes, and at most one per 2 s.
+
+It then sends the same octets on as **passed**: individual and confirmed to a radio, or once, unconfirmed, to the
+talkgroup. It keeps nothing afterwards. The relay's own data-layer ACK to the sender means only "the relay has it";
+the end's ACK, sealed under the pair's keys and echoing the message number (7.2), is the only proof of delivery.
+
+### 61.3 How the net control learns who needs a relay, and through whom
+
+**Who needs one: the rekey run's "no answer".** A member that hasn't answered its REKEY after two direct tries (3
+minutes into the run: tries at 0, 1 and 3 minutes, 9) is tried through a relay from its third try on, while the
+policy allows relays. A member that answers directly never costs a relay anything.
+
+**Through whom: tried, then remembered.** The net control keeps a small route table in RAM (8 entries: member, relay,
+when it last worked). For a member that needs a relay it tries, one per try:
+
+1. the relay that last worked for that member (within 2 hours);
+2. a relay that worked for any member in the last 2 hours (the mission's in-range radio usually reaches all five);
+3. the members that answered this run directly, most recent answer first.
+
+A member answering through a relay (its ACK arrives as a **passed** CARRY) makes the route: from then on every
+message to it goes that way at once, the next hour's REKEY on its first try. Two relayed tries in a row without an
+answer drop the route; the member is tried directly again and then the next candidate. An authenticated message from
+the member heard directly drops its route too: it is back in range.
+
+The relay's ACK wait is longer than a direct one's: ACK_WAIT_MS (20 s) becomes 40 s for a relayed try (two legs each
+way, each with its own data-layer ACK).
+
+**Members reporting radios they heard (considered, not built first).** Every member could keep a table of the IDs it
+heard lately on the net's channel and send it to the net control on request (a query and an answer, 2 new types).
+That costs the same air time as one wasted relayed try (two packets) and more flash, and it can be wrong (heard a
+voice call does not mean the data gets through; the other way round neither). A relayed try that comes back with the
+end's sealed ACK is proof. With the candidates' order above, the mission case finds its relay on the third try of the
+first run and keeps it. Reports come later only if the bench or a large net shows the trying is too slow.
+
+**The member's side.** A member that takes a **passed** CARRY from a net control through relay R sends its answers
+to that net control through R: its ACKs, POSITION, STATUS and the like, and its own HELLOs (at start, Ask for the key,
+the key check-in of 44, coming back to the channel), for 2 hours after the last message that came through R. A message
+from that net control heard directly ends it at once. A member whose HELLO goes unanswered twice directly tries its
+last relay (if it had one in the last 24 hours) on the next try, and so on in turn. The net control learns the route
+from a relayed HELLO too, and answers through the same relay.
+
+### 61.4 What goes through a relay
+
+Every individual message between a net control and a member: REKEY (a run's and the catch-up's), ACK, HELLO and its
+answer, ROSTER, NETCHAN, MOVE, POLICY, TIME, INVENTORY, WITHDRAW, ZEROIZE, WIPE, SILENCE, LOCATE and POSITION,
+STATUS_Q and STATUS, SAYHELLO, LEFT, KEYPAIR, TRACK, LISTEN, EMERGENCY and CONSENT. Once a route is known, the net
+control's send path wraps whatever is going to that member; no message type is changed. ZONE (its ZSEG segments, 47)
+does not: it is longer than a CARRY holds and tens of packets long.
+
+CHANGEOVER is a group message. At the changeover, while any route is live, the net control also hands each relay in
+use one copy as a **pass on** to the talkgroup (flags bit 1), and the relay sends it once to the talkgroup. A member
+out of range without a clock changes over with the others; one with a clock changes over by it anyway.
+
+### 61.5 One hop only
+
+A **passed** CARRY is never passed on, and a CARRY inside a CARRY is dropped. Reasons: each hop doubles the air time;
+more hops need routes between members (a mesh), which the net control can't check; and the owner's case is one hop.
+A team farther out needs one member of the team in reach of the relay, or mission mode (61.10).
+
+### 61.6 Who may relay: Net policy row
+
+Net > Policy > **Relay**: "Any member" (the default), "Net controls" (only radios ranked as net controls relay), or
+"Off" (no relaying: the net control never routes, a member never sends through a relay, a relay passes nothing on).
+POLICY's flags octet bits 5-6 (0 any member, 1 net controls, 2 off; 3 read as off), kept in the policy record's flags
+(58.5); a member's Net policy page shows it. The relay checks it, so a radio the net didn't allow drops every CARRY to
+pass on even if a net control asked. A net made by an older build is "Any member", as its other remote rules are on.
+
+Why "Any member" by default: a relay is picked by the net control only when a member can't be reached, it gains
+nothing it doesn't already hold (it is a member: it holds the traffic key already), and the cost is a few seconds of
+its transmitter an hour. "Off" is for a net that wants no radio to transmit for another.
+
+### 61.7 Radio silence
+
+A relay under radio silence passes nothing on (a CARRY to pass on is dropped and counted: it would transmit). The net
+control doesn't pick a member it holds silent as a relay. A member it doesn't know is silent (its user's own silence)
+just fails as a relay and the next candidate is tried. An end member under silence takes what comes through a relay
+as it takes what comes directly, and answers nothing (27); the net control sees "no answer" as before.
+
+### 61.8 Air time and battery at hourly rekeys
+
+Per relayed member and rekey: the REKEY and its ACK each go twice (net control to relay, relay to member, and back):
+about 4 packets instead of 2, about 6 s of channel time instead of 3 (44's measure of a HELLO and its answer). The
+NETCHAN and POLICY that follow a HELLO's answer go twice too.
+
+| Case | Channel time an hour |
+|---|---|
+| The owner's case: 5 members through one relay, routes known | About 30 s (5 x 6 s), under 1% of the hour |
+| The first run that finds the route | Plus 2 wasted relayed tries at most per member the first time: about 1 more minute, once |
+| The relay's own transmitter | About 10 packets of under a second each: 5-8 s an hour. At about 1.5 A on high power, about 3 mAh an hour, some 70 mAh a day: 3% of a 2,200 mAh battery |
+
+The end members transmit no more than today (one ACK per REKEY), and less than the HELLO retries they send now when
+nothing reaches them.
+
+### 61.9 A relay that is revoked, captured or lying
+
+| What the relay does | What happens | How the net control notices |
+|---|---|---|
+| Reads | Nothing to read: the body is encrypted under the pair's key and the TEK wrapped again under the UKEK (7.6) | - |
+| Changes a message | The end's MAC fails; dropped in silence (7) | No answer through that relay: the route goes, the next candidate is tried |
+| Forges | Impossible without the pair's keys. Its own CARRY wrapping a made-up message fails the MAC the same way | As above |
+| Drops | The end gets nothing | No answer: after 2 relayed tries the route goes; Key status shows the member "no answer" as today |
+| Delays | The message arrives late but still has to be the newest from its sender: a later try already taken makes it old (7.6). A late REKEY obeys every keyset rule (7.1); a late SILENCE or ZEROIZE is still the net control's own order | The ACK comes late or not at all; a late one is counted as for any try (42) |
+| Replays | Old message number: not acted on (7.6). A replayed HELLO at the net control is held by its limits (9) | Nothing changes |
+| Lies about whom it reaches | It can't claim anything: it is never asked. A route exists only after the end's sealed ACK came through it | - |
+| Revoked | The net control never routes through a revoked member (it is out of the run, 7.5). A revoked radio that still passes on what it hears adds nothing and can change nothing; its own roster is the old one, but a net control won't send it anything | - |
+| Captured, not yet revoked | It holds the traffic key like any member. As a relay it can only drop or delay | The answer to a captured member is the same as without relays: revoke it and rekey (7.5, 10); the route goes with the revoke |
+
+A relay could hold back the rekey that is meant to shut it out, but only for the members that need it: they are the
+members it was asked for, the run shows them "no answer", and the net control's user can see the route (61.11) and
+move them to another relay by revoking it.
+
+### 61.10 Fit with mission mode and the key check-in
+
+**Mission mode** (proposed separately: future keysets loaded before a team leaves) covers a team with no path at all.
+The relay covers a team with a path through one member. Both put keys in the same keysets (8): a key that comes
+through a relay is a REKEY like any other, and a preloaded keyset is held the same way, so a member can have both: the
+preloaded keys for the hours it is cut off, and a relayed REKEY that replaces one (a revoke during the mission makes
+the preloaded keys unsafe; the relay is how the team gets the replacement while one member still reaches the net).
+
+**Key check-in (44)** needs no change: a member off the net's channel goes there and sends its HELLO, and with a route
+that HELLO goes through its relay. A relay is useful only while it is on the net's channel itself: a relay away on its
+own check-in, or off the channel, passes nothing on, and the net control's tries go to the next candidate.
+
+**Key expiry (46)** counts a relayed answer as contact: it is the same sealed answer.
+
+### 61.11 Seen on the radio and the debug link
+
+- Net control, Key status: a member reached through a relay shows "OK 7 via 4674719"; its member screen says "Reached
+  via 4674719" (or "Relay tried: 4674719" while a try is out).
+- Member, Net screen: "Key via 4674719" when its last key came through a relay.
+- Debug link: `otar.rl_routes` (routes the net control holds), `otar.rl_passed`, `otar.rl_dropped` (by reason: policy,
+  silence, roster, busy, pace, format), `otar.rl_via` (a member's relay to its net control, 0 none).
+
+### 61.12 Storage, protocol and size
+
+RAM only: the net control's route table (8 x 8 octets), a member's relay (8 octets), the relay's counters. No codeplug
+record and no setting: a restart learns the routes again on its next run. The protocol version stays 4. A radio of an
+older build drops a CARRY (an unknown type): as a relay it is tried once and passed over; as an end it can't be
+relayed to. Flash is measured on every board (feature matrix); the DM-32 Full build has 1,828 octets free before this,
+so the relay is `CONFIG_OTAR_RELAY`, on where it fits.
+
+### 61.13 Tests
+
+`otarEngineTest`: a CARRY taken and opened at the end (the inner MAC checked against the original sender; one byte
+changed, dropped); the relay's checks one by one (policy off, net controls only, silence, revoked end, member to member,
+a CARRY in a CARRY, rank mismatch, pace, busy); a rekey run that goes relayed from the third try, finds the route,
+uses it at once the next run, drops it after two failed tries and when the member is heard directly; the member's
+answers and HELLOs through its relay, and back to direct; a replayed and a delayed message through the relay; the
+CHANGEOVER passed to the talkgroup. Each rule fails its test when taken out.
+
 ## 62. The net's names in the contact list (as built, 2026-12-08)
 
 The user's ask (2026-12-08): each radio gets a callsign ("Charlie 5"), and every radio of the net shows it in place
