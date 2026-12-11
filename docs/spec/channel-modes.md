@@ -189,16 +189,17 @@ its own scheme and key instead of the radio-wide Settings > Privacy. Both use th
 color code and timeslot, name a **type 6** system in their tag, and carry their key in that system's traffic-key
 family. Unlike AES these channels may transmit. The scheme algorithm id (the system's own numbering) is also the
 firmware's `dmrPrivacyType_t`: **1** Motorola Basic Privacy (key 1-255), **2** Anytone Basic Privacy (key 0-65535),
-**3** Kenwood 15-bit scrambler (key 1-32767).
+**3** Kenwood 15-bit scrambler (key 1-32767), **4** Hytera Basic Privacy (a 40, 128 or 256-bit key).
 
 A **type 6 system** has no identity bytes and an empty type block; it exists only to hold the keys. Provision each key
-in the traffic-key family (5.4) with the system index, its algorithm (1, 2 or 3), a key ID (the full two-byte ID
-field), no flags, and the key value as two little-endian octets (its scheme's range). Key IDs are unique within a
+in the traffic-key family (5.4) with the system index, its algorithm (1-4), a key ID (the full two-byte ID
+field), no flags, and the key value: two little-endian octets in its scheme's range, or for Hytera the key's 5, 16
+or 32 octets in the order sent (any other length, or an all-zero key, is no key). Key IDs are unique within a
 system per algorithm.
 
 A **kind 6 (KW-SCR)** tag parameter block is the two-octet little-endian key ID of the Kenwood (algorithm 3) key it
 selects, or empty for no key (the channel then plays and sends clear). A **kind 7 (DMR BP)** block is the two-octet
-key ID followed by one algorithm octet (1 Motorola or 2 Anytone); an empty block is no key, and a missing algorithm
+key ID followed by one algorithm octet (1 Motorola, 2 Anytone or 4 Hytera); an empty block is no key, and a missing algorithm
 octet reads as Motorola. A key the system does not hold inhibits scrambling (the channel is clear), never PTT. Packet
 data has no form in these schemes, so it is held back, never sent in the clear ([dmr-data.md](dmr-data.md) 13). The
 editor keeps the keys in the type 6 system's traffic-key table (masked until shown), offers a channel the key IDs of

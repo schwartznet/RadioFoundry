@@ -26,6 +26,14 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "gs") == 0 && arg != NULL) {	// gs:got, gs:charging, gs:none: Get status's answer
+		if (!sim_gs_token(arg)) {
+			snprintf(err, len, "gs:%s: not now", arg);
+			return false;
+		}
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "wn") == 0 && arg != NULL && wn_sim.on) {	// wn:all, wn:done: Sanitize the net asked everyone
 		wn_sim.on = false;
 		wn_sim.tried = true;
@@ -94,6 +102,15 @@
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "nettp") == 0) {	// net control 1 asks this one to agree to Sanitize 4674131 (otar.md 51)
+		tp_sim_q.from = 4678512u;
+		tp_sim_q.target = 4674131u;
+		tp_sim_q.action = UI_TPA_SANITIZE;
+		tp_sim_on = true;
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netpend") == 0) {	// net control 2 says net control 1 is lost: a take over to accept or refuse
 		net_sim.pend = true;
 		changed();
@@ -105,9 +122,80 @@
 		advance(200);
 		return true;
 	}
+#if CONFIG_SURVIVAL
+	if (strcmp(t, "surv") == 0 && arg != NULL) {	// surv:0|1|2: Settings > Power > Survival mode off, on, auto
+		ui_svc_setting_set(UI_SET_SURVIVAL, atoi(arg));
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "gpsset") == 0 && arg != NULL) {	// gpsset:0|1: Settings > Location > GPS, stored and applied
+		ui_svc_setting_set(UI_SET_GPS, atoi(arg));
+		ui_svc_apply(UI_SET_GPS, atoi(arg));
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netgps") == 0 && arg != NULL) {	// netgps:on|off: the net needs this radio's position
+		sim_net_gps = strcmp(arg, "on") == 0;
+		advance(200);
+		return true;
+	}
+#endif
+#if CONFIG_LONE_WORKER
+	if (strcmp(t, "emfail") == 0 && arg != NULL) {	// emfail:1: the emergency can't go (as on an FM channel)
+		emergency_fail = atoi(arg) != 0;
+		return true;
+	}
+	if (strcmp(t, "lone") == 0 && arg != NULL) {	// lone:<min>: Settings > Talk > Lone worker, no key pressed
+		ui_svc_setting_set(UI_SET_LONE, atoi(arg));
+		advance(200);
+		return true;
+	}
+#endif
+	if (strcmp(t, "netpin") == 0 && arg != NULL && otar_pin_valid(arg, (uint8_t)strlen(arg))) {	// a net PIN set
+		memcpy(pol_sim.pin, arg, OTAR_PIN_LEN);
+		pol_sim.pin_set = true;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netopts") == 0 && arg != NULL) {	// netopts:<lw>,<sv>: lone worker and survival mode set by the net
+		pol_sim.lw = (uint8_t)(atoi(arg) % OTAR_POL_LW_N);
+		const char *c = strchr(arg, ',');
+		pol_sim.sv = c != NULL ? (uint8_t)(atoi(c + 1) % OTAR_POL_SV_N) : 0u;
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "dslotmiss") == 0 && arg != NULL) {	// dslotmiss:<n>: members whose build can't take net data on TS2
+		pol_sim.dslot_miss = (uint16_t)atoi(arg);
+		return true;
+	}
+	if (strcmp(t, "netpolicy") == 0 && arg != NULL) {	// netpolicy:<flags>: the net's rules (OTAR_POL_*)
+		pol_sim.flags = (uint8_t)(atoi(arg) & OTAR_POL_FLAGS);
+		changed();
+		advance(200);
+		return true;
+	}
 	if (strcmp(t, "netheld") == 0) {	// the scheduled rekey due, held back by a next key not changed over
 		net_sim.held = true;
 		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netxpheld") == 0) {	// key expiry (otar.md 46): every member but this radio silent past its limit
+		for (uint8_t i = 0; i < net_sim.n; i++)
+			if (net_sim.ranks[i] == 0)
+				net_sim.flags[i] |= (uint8_t)(UI_NET_M_HELD | (3u << UI_NET_M_XP_SHIFT));
+		changed();
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "netexpired") == 0) {	// ... a member's own limit passed: the engine erased the keys and says so
+		ui_event_t ev;
+		memset(&ev, 0, sizeof ev);
+		ev.kind = UI_EV_NET_EXPIRED;
+		ev.index = 6;
+		(void)ui_notify(&ev);
 		advance(200);
 		return true;
 	}

@@ -51,8 +51,8 @@ from anyone who hears the exchange (7); low power only makes fewer receivers hea
 
 | Step | Sender | Receiver |
 |---|---|---|
-| 1 | | Tools > Keys > Receive a key. The screen shows the radio's DMR ID and waits |
-| 2 | Tools > Keys > Send a key (the stored keys), OK on a key, then the receiver's DMR ID and OK | |
+| 1 | | Tools > Net > Key fill > Receive a key. The screen shows the radio's DMR ID and waits |
+| 2 | Tools > Net > Key fill > Send a key (the stored keys), OK on a key, then the receiver's DMR ID and OK | |
 | 3 | Both radios ask for random key presses until the randomness pool is full (6) | |
 | 4 | COMMIT | |
 | 5 | | RPUB |
@@ -352,7 +352,7 @@ keys).
 
 | Screen | Shows | Keys |
 |---|---|---|
-| Tools > Keys (0) | 1 Receive a key, 2 Send a key (with group key fill 3 Receive group key, 4 Generate a key; with OTAR 5 Rekey, 6 Net) | Digits or OK, Back |
+| Tools > Net > Key fill (Net's last row, in a net or not; Tools > Keys, the last tool and 0, in a build without OTAR: [otar.md](otar.md) 58.1) | 1 Receive a key, 2 Send a key (with group key fill 3 Receive group key, 4 Generate a key) | Digits or OK, Back |
 | Receive a key | "Ready. This radio: 9991234", then the steps | Back cancels |
 | Send a key (Stored keys; also Settings > Privacy > Stored keys) | Each key and its check value | OK on a key: Send this key |
 | Send this key | The key and its check value, "To ID:" and the digits typed | Digits, OK starts, Back |

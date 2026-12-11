@@ -398,8 +398,12 @@ static void test_msgs(void)
 	m.result = OTAR_POS_REFUSED;
 	n = otar_position_build(buf, &swapped, kmac, &m);
 	CHECK(otar_open(buf, n, &swapped, NULL, kmac, &got) && got.result == OTAR_POS_REFUSED);
+	// OUTSIDE (otar.md 53.1): a position, outside its area
+	m.result = OTAR_POS_OUTSIDE;
+	n = otar_position_build(buf, &swapped, kmac, &m);
+	CHECK(otar_open(buf, n, &swapped, NULL, kmac, &got) && got.result == OTAR_POS_OUTSIDE && got.lat == 900000000);
 	// Malformed though its MAC checks: an unknown result, a latitude past the pole
-	m.result = 3;
+	m.result = 4;
 	n = otar_position_build(buf, &swapped, kmac, &m);
 	CHECK(!otar_open(buf, n, &swapped, NULL, kmac, &got));
 	m.result = OTAR_POS_OK;

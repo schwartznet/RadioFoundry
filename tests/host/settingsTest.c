@@ -171,7 +171,7 @@ static void test_settings_basic(void)
 	CHECK(st.dirty && st.saves == 0);
 	settings_poll(4500);
 	settings_get_stats(&st);
-	CHECK(!st.dirty && st.saves == 1 && st.seq == SETTINGS_PAGES);	// the last page is record 1, page 0 the last
+	CHECK(!st.dirty && st.saves == 1 && st.seq == SETTINGS_SAVE_RECS);	// the last page is record 1, page 0 the last
 	// No change, no save
 	settings_begin();
 	settings_end(5000);
@@ -182,7 +182,7 @@ static void test_settings_basic(void)
 	boot();
 	settings_get_stats(&st);
 	settings_read(&s);
-	CHECK(st.load == SETTINGS_LOADED && st.seq == SETTINGS_PAGES);
+	CHECK(st.load == SETTINGS_LOADED && st.seq == SETTINGS_SAVE_RECS);
 	CHECK(s.vfo_rx_hz == 146520000 && s.squelch == 4 && strcmp(s.radio_name, "Q0TEST") == 0);
 	CHECK(s.accent == (SETTINGS_AUDIO_NO_NOISE_REDUCTION | SETTINGS_AUDIO_AGC | 3u));
 
@@ -214,7 +214,7 @@ static void test_settings_wear(void)
 		CHECK(settings_flush());
 	}
 	settings_get_stats(&st);
-	CHECK(st.saves == 1000 && st.seq == 1000u * SETTINGS_PAGES && st.failures == 0);
+	CHECK(st.saves == 1000 && st.seq == 1000u * SETTINGS_SAVE_RECS && st.failures == 0);
 	uint32_t lo = 0xFFFFFFFFu, hi = 0;
 	for (unsigned k = 0; k < sectors; k++) {
 		uint32_t e = sim_flash_erases(map.settings_addr + k * STORAGE_SECTOR);
@@ -335,8 +335,8 @@ static void test_settings_versions(void)
 			settings_end(1);
 			CHECK(settings_flush());
 			settings_get_stats(&st);
-			// the pages at slots 1 .. SETTINGS_PAGES, page 0 last
-			CHECK(st.seq == 5u + SETTINGS_PAGES && st.sector == 3 && st.slot == SETTINGS_PAGES);
+			// the pages at slots 1 .. SETTINGS_SAVE_RECS, page 0 last
+			CHECK(st.seq == 5u + SETTINGS_SAVE_RECS && st.sector == 3 && st.slot == SETTINGS_SAVE_RECS);
 		} else {
 			CHECK(st.load == SETTINGS_DEFAULTS && s.squelch == SETTINGS_UNSET8);
 		}
@@ -347,16 +347,16 @@ static void test_settings_versions(void)
 	settings_begin()->squelch = 1;
 	settings_end(1);
 	settings_flush();
-	// (slot 0: the ownership mark storage_init wrote on the blank ring, slots 1 .. SETTINGS_PAGES: the record's pages)
-	sim_flash_data[map.settings_addr + (SETTINGS_PAGES + 1u) * 256 + 7] = 0x12;	// junk in the next slot
+	// (slot 0: the ownership mark storage_init wrote on the blank ring, slots 1 .. SETTINGS_SAVE_RECS: the record's pages)
+	sim_flash_data[map.settings_addr + (SETTINGS_SAVE_RECS + 1u) * 256 + 7] = 0x12;	// junk in the next slot
 	boot();
 	settings_get_stats(&st);
-	CHECK(st.load == SETTINGS_LOADED && st.skipped == 1 && st.slot == SETTINGS_PAGES);
+	CHECK(st.load == SETTINGS_LOADED && st.skipped == 1 && st.slot == SETTINGS_SAVE_RECS);
 	settings_begin()->squelch = 2;
 	settings_end(2);
 	CHECK(settings_flush());
 	settings_get_stats(&st);
-	CHECK(st.slot == 2u * SETTINGS_PAGES + 1u);	// past the junk slot
+	CHECK(st.slot == 2u * SETTINGS_SAVE_RECS + 1u);	// past the junk slot
 	// No flash map: RAM only
 	sim_flash.map = NULL;
 	CHECK(!storage_init());
@@ -825,15 +825,15 @@ static void test_settings_pages(void)
 	      s.dual_state == (SETTINGS_DUAL_ON | SETTINGS_DUAL_B_SEL) && s.vfo2_rx_hz == 446006250u &&
 	      s.vfo2_talk == (0x80000000u | 9996543u));
 
-	// A firmware without the owner tag saves page 0 only (after this firmware's SETTINGS_PAGES records): not ours to
+	// A firmware without the owner tag saves page 0 only (after this firmware's SETTINGS_SAVE_RECS records): not ours to
 	// read beside a tagged set (settings-store.md 2.2), which stays in force
 	pl = s;
 	pl.squelch = 2;
-	put_record(&map, 0, SETTINGS_PAGES + 1u, SETTINGS_PAGES + 1u, SETTINGS_LAYOUT, SETTINGS_PAGE_BYTES, &pl, true, true);
+	put_record(&map, 0, SETTINGS_SAVE_RECS + 1u, SETTINGS_SAVE_RECS + 1u, SETTINGS_LAYOUT, SETTINGS_PAGE_BYTES, &pl, true, true);
 	boot();
 	settings_read(&s);
 	settings_get_stats(&st);
-	CHECK(st.load == SETTINGS_LOADED && st.seq == SETTINGS_PAGES && s.squelch == 6 && s.vfo2_rx_hz == 446006250u &&
+	CHECK(st.load == SETTINGS_LOADED && st.seq == SETTINGS_SAVE_RECS && s.squelch == 6 && s.vfo2_rx_hz == 446006250u &&
 	      st.untagged == 1 && !st.untagged_read);
 	// and the next save of this firmware goes past it
 	settings_begin()->vfo2_rx_hz = 147000000u;
@@ -842,7 +842,7 @@ static void test_settings_pages(void)
 	boot();
 	settings_read(&s);
 	settings_get_stats(&st);
-	CHECK(st.load == SETTINGS_LOADED && st.seq == 2u * SETTINGS_PAGES + 1u && s.squelch == 6 &&
+	CHECK(st.load == SETTINGS_LOADED && st.seq == 2u * SETTINGS_SAVE_RECS + 1u && s.squelch == 6 &&
 	      s.vfo2_rx_hz == 147000000u);
 
 	// A page 1 newer than page 0 is not the set's
@@ -868,7 +868,7 @@ static void test_settings_pages(void)
 	settings_end(3);
 	CHECK(settings_flush());
 	settings_get_stats(&st);
-	CHECK(st.seq == 12u + SETTINGS_PAGES && st.sector == 1 && st.slot == 3u + SETTINGS_PAGES);
+	CHECK(st.seq == 12u + SETTINGS_SAVE_RECS && st.sector == 1 && st.slot == 3u + SETTINGS_SAVE_RECS);
 	boot();
 	settings_read(&s);
 	CHECK(s.squelch == 3 && s.vfo2_rx_hz == 440000000u);
@@ -892,7 +892,7 @@ static void test_settings_pages(void)
 	settings_end(4);
 	CHECK(settings_flush());
 	settings_get_stats(&st);
-	CHECK(st.sector == 1 && st.slot == SETTINGS_PAGES - 1u && st.failures == 0);
+	CHECK(st.sector == 1 && st.slot == SETTINGS_SAVE_RECS - 1u && st.failures == 0);
 	boot();
 	settings_read(&s);
 	settings_get_stats(&st);
@@ -979,7 +979,8 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, aprs_cp_freq), 399 },
 		{ offsetof(settings_t, sig_dmr), 400 },
 		{ offsetof(settings_t, sig_fm), 403 },
-		{ offsetof(settings_t, reserved11), 406 },
+		{ offsetof(settings_t, bt_off), 406 },
+		{ offsetof(settings_t, reserved11), 407 },
 		{ offsetof(settings_t, aes_mi_res), 408 },	// DMR AES (dmr-voice.md 5.1), appended
 		{ offsetof(settings_t, zz_flags), 412 },	// the emergency wipe (zeroize.md 5), appended
 		{ offsetof(settings_t, zz_why), 413 },
@@ -1006,8 +1007,10 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, kp_hash), 616 },
 		{ offsetof(settings_t, otar_msched), 632 },	// a member's copy of the rekey schedule (otar.md 44), appended
 		{ offsetof(settings_t, tx_ext), 636 },	// TX past bands (tx-ext.md), appended
+		{ offsetof(settings_t, otar_xp_bits), 637 },	// key expiry (otar.md 46): tx_ext's reserved bytes and one
+		{ offsetof(settings_t, otar_xp_touch), 641 },	// appended
 	};
-	CHECK(sizeof(settings_t) == 640);
+	CHECK(sizeof(settings_t) == 644);	// the fork's record one page (232 bytes)
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);
@@ -1092,7 +1095,7 @@ static void test_settings_bad_records(void)
 			settings_end(1);
 			CHECK(settings_flush());
 			settings_get_stats(&st);
-			CHECK(st.seq == 41u + SETTINGS_PAGES && st.sector == 2 && st.slot == 1u + SETTINGS_PAGES);
+			CHECK(st.seq == 41u + SETTINGS_SAVE_RECS && st.sector == 2 && st.slot == 1u + SETTINGS_SAVE_RECS);
 		}
 		CHECK(sim_flash_violations() == 0);
 	}
@@ -1115,7 +1118,7 @@ static void test_settings_bad_records(void)
 	boot();
 	settings_read(&s);
 	settings_get_stats(&st);
-	CHECK(st.seq == 1u + SETTINGS_PAGES && s.squelch == 1);
+	CHECK(st.seq == 1u + SETTINGS_SAVE_RECS && s.squelch == 1);
 
 	// A ring with no free slot and nothing valid (every slot torn): the save erases a sector and works
 	sim_flash_create(FLASH_SIZE, &map);
@@ -1152,15 +1155,15 @@ static void test_settings_worn_sector(void)
 
 	sim_flash_create(FLASH_SIZE, &map_two);
 	boot();
-	// Sector 0 full, or full but one slot: the ownership mark and as many saves of SETTINGS_PAGES pages as fit
-	const uint32_t fit = 15u / SETTINGS_PAGES;
+	// Sector 0 full, or full but one slot: the ownership mark and as many saves of SETTINGS_SAVE_RECS pages as fit
+	const uint32_t fit = 15u / SETTINGS_SAVE_RECS;
 	for (uint32_t i = 1; i <= fit; i++) {
 		settings_begin()->vfo_rx_hz = 440000000u + i;
 		settings_end(i);
 		CHECK(settings_flush());
 	}
 	settings_get_stats(&st);
-	CHECK(st.sector == 0 && st.slot == fit * SETTINGS_PAGES);
+	CHECK(st.sector == 0 && st.slot == fit * SETTINGS_SAVE_RECS);
 	sim_flash_bad_range(map_two.settings_addr + STORAGE_SECTOR, STORAGE_SECTOR);
 	// Saves fail while sector 1 doesn't program; each one walks past 4 of its slots (the first erases sector 1).
 	// From the second on, a power cut is armed at the first flash operation of the save: the one that would

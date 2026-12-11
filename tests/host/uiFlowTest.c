@@ -42,6 +42,13 @@ typedef struct {
 } flow_t;
 
 #define CALLER	"call:9991234,91,g wait:11000 "
+// Tools > Keys (the keys handled by hand): above Net, Tools' last row and 0, so Up twice (docs/spec/otar.md 58.1); 0
+// itself in a build without the net
+#if CONFIG_OTAR
+#define KEYS_OPEN	"ok 6 up up ok"
+#else
+#define KEYS_OPEN	"ok 6 0"
+#endif
 // 143 characters (UI_MSG_TEXT_MAX), the last word LAST
 #define LONG_TEXT	"Your_Special_Configuration_is:_Active_SMS:_LONG_SMS_Delay:_2.5_s_Retries:_3_Language:_English_" \
 	"Time_zone:_UTC_Units:_metric_Echo:_off_End_LAST"
@@ -184,6 +191,14 @@ static const flow_t flows[] = {
 	  "screen=home shows=RX_only hides=Blocked_system hides=Registering hides=Control_channel", 0, false },
 	{ "P25 trunked home: blocked, following a call", "dlmode:p25", "p25t:3,201,8",
 	  "screen=home shows=Following_TG_201 hides=RX_only hides=Blocked_system", 0, false },
+	// A wanted call skipped as Phase 2: said over the idle text (listen only, or what PTT calls), never over a
+	// registration state
+	{ "P25 trunked home: Phase 2 call skipped, listen only", "dlmode:p25", "p25t:2,0,0,0,0,1",
+	  "screen=home shows=Phase_2 hides=RX_only", 0, false },
+	{ "P25 trunked home: Phase 2 call skipped, transmit on", "dlmode:p25", "p25t:2,0,4,1,0,1",
+	  "screen=home shows=Phase_2 hides=TG_1", 0, false },
+	{ "P25 trunked home: registering over Phase 2 call skipped", "dlmode:p25", "p25t:2,0,3,1,0,1",
+	  "screen=home shows=Registering hides=Phase_2", 0, false },
 	// PTT on a blocked system: the reason, and nothing to retry (no setting and no second press changes it)
 	{ "P25 trunked: PTT refused on a blocked system", "dlmode:p25", "p25t:2,0,8,1,11",
 	  "shows=RX-only_system:_no_TX shows=Pick_another_channel hides=Release_PTT", 0, false },
@@ -361,13 +376,16 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	// Zones/Chs Received is Tools' last row, or the one before Auto DMR ID (since e97aed2bb its digit, 0, is Keys')
-#if CONFIG_AUTO_DMR_ID
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import", 5,
-	  false },
-#else
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up ok", "banner=none shows=Import", 4,
-	  false },
+	// Zones/Chs Received comes before Auto DMR ID, Keys and Net (Tools' last row, otar.md 58.1): Up from the first row
+#if CONFIG_AUTO_DMR_ID && CONFIG_OTAR
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up up ok",
+	  "banner=none shows=Import", 7, false },
+#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up ok",
+	  "banner=none shows=Import", 6, false },
+#else	// Keys alone after it
+	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import",
+	  5, false },
 #endif
 	// Trunked channels whose system isn't set up here: dimmed in the preview, said after the import (and in the offer's
 	// text, where the screen has room for it)
@@ -386,6 +404,12 @@ static const flow_t flows[] = {
 	{ "8 message refused on an encrypted channel", "datadeny:none,data_encrypted " CALLER, "ctx 3",
 	  "screen=actions toast=Encrypted_channels_can't_send_text", 2, false },
 	{ "9 power one step", "", "quick 1 back", "power=8 screen=home", 3, false },
+	{ "9 power default=0 uses 2nd", "powercfg:4,0 power:0",
+	  "quick 1 expect:power=1 1 expect:power=3 1 back", "power=0 screen=home", 5, false },
+	{ "9 power default=hi uses 2nd", "powercfg:3,2 power:0",
+	  "quick 1 expect:power=1 1 expect:power=2 1 back", "power=0 screen=home", 5, false },
+	{ "9 power count=2 stays 2 steps", "powercfg:2,0 power:0",
+	  "quick 1 expect:power=1 1 back", "power=0 screen=home", 4, false },
 	{ "9 squelch 2 steps (FM)", "down", "quick 2 up up back", "sq=7 screen=home", 5, false },
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 	{ "10 privacy", "", "quick 6 back", "privacy=1 screen=home", 3, false },
@@ -437,6 +461,8 @@ static const flow_t flows[] = {
 #if CONFIG_DMR_AES
 	{ "11 dual watch modes: AES channel stays DMR", "chkind:3,aes up down quick 7", "",
 	  "dual=1 sel=A shows=DMR hides=P25 hides=NXDN", 0, false },
+	{ "11 dual watch modes: AES with worst-case channel numbers", "worst chkind:0,aes up down quick 7 tune:a", "fmrx",
+	  "dual=1 shows=DMR_call hides=P25_call hides=FM_signal", 0, false },
 	{ "11 dual watch modes: AES call stays DMR", "chkind:3,aes up down quick 7 tune:a", "fmrx",
 	  "dual=1 shows=DMR_call hides=P25_call hides=FM_signal", 0, false },
 	{ "11 dual watch modes: AES on B stays DMR", "chkind:4,aes quick 7 tune:b", "fmrx",
@@ -533,6 +559,25 @@ static const flow_t flows[] = {
 	  "dual=1 sel=A", 0, false },
 	{ "11 dual watch talk back: # 1 goes back at once", TALK_BACK "tune:b call:9991234,91,g wait:4000", "ctx 1",
 	  "dual=1 sel=A", 2, false },
+	// Talk back with a receiver per channel (radio-features.md 2.2): the second receiver's call ends, its channel becomes
+	// the selected one so PTT answers there; each reply or call restarts the 10 s, then the selection goes back
+	{ "11 dual watch talk back, two receivers: B's call ends", "receivers:2 " TALK_BACK,
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300", "dual=1 sel=B toast=Talk_back_on_B", 0, false },
+	{ "11 dual watch talk back, two receivers: PTT answers on B", "receivers:2 " TALK_BACK
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300", "ptt", "dual=1 sel=B tx=1", 1, false },
+	{ "11 dual watch talk back, two receivers: back on A after 10 s", "receivers:2 " TALK_BACK
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300", "wait:10500", "dual=1 sel=A", 0, false },
+	{ "11 dual watch talk back, two receivers: a reply restarts the time", "receivers:2 " TALK_BACK
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300", "wait:8000 ptt wait:8000", "dual=1 sel=B tx=1", 1, false },
+	{ "11 dual watch talk back, two receivers: after the reply's 10 s, A", "receivers:2 " TALK_BACK
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300", "wait:8000 ptt wait:10500", "dual=1 sel=A", 1, false },
+	{ "11 dual watch talk back, two receivers: B's next call restarts the time", "receivers:2 " TALK_BACK
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300", "wait:8000 rxb:3107777,3100,g wait:1000 rxbend wait:8000",
+	  "dual=1 sel=B", 0, false },
+	{ "11 dual watch talk back, two receivers: A's call never moves PTT", "receivers:2 " TALK_BACK,
+	  "rxa:3101234,91,g wait:300 rxaend wait:300", "dual=1 sel=A", 0, false },
+	{ "11 dual watch talk back off, two receivers: B's call never moves PTT", "receivers:2 quick 7 ctx 3 5 ok",
+	  "rxb:3107777,3100,g wait:300 rxbend wait:300 ptt", "dual=1 sel=A tx=1", 1, false },
 	// A reply target lapses with its window: B's pane shows B's own talk group once the receiver has gone back to A
 	{ "11 dual watch: no stale reply target on B", "quick 7 ctx 3 5 ok wait:3000",
 	  "tune:b call:9991234,91,g tune:a call:9997777,3100,g wait:4000", "dual=1 sel=A hides=World", 0, false },
@@ -678,9 +723,10 @@ static const flow_t flows[] = {
 	{ "21 discard goes back to Channels", "ok 5 ok down down down down down down down down ok back", "down ok", "screen=channels", 2, false },
 	{ "21 the name opens text entry", "ok 5 ok", "ok", "screen=text", 1, false },
 	{ "21 text entry counts the characters", "ok 5 ok", "ok", "screen=text shows=10/16 hides=010", 1, false },
+	// Long enough to wrap on the widest panel (320 pixels)
 	{ "21 a long message wraps", "5 6 3 ctx 3 down down down down ok ctx",
-	  "1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1",
-	  "screen=message-text shows=31/143 hides=1234567890123456789012345678901", 31, false },
+	  "1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7",
+	  "screen=message-text shows=47/143 hides=12345678901234567890123456789012345678901234567", 47, false },
 	// Back deletes in text entry, and leaves once the field is empty (principles 4's one exception)
 	{ "21 Back deletes in text entry", "ok 5 ok ok 4 6", "back", "screen=text shows=COUNTY_DMRG", 1, false },
 	{ "21 Back on an empty name leaves", "ok 5 ok ok", "back back back back back back back back back back back",
@@ -817,7 +863,8 @@ static const flow_t flows[] = {
 	  "freq=146000000 txfreq=146600000", 7, false },
 	{ "18 VFO split on 2 m: Up again 1 MHz", "ok 4 up ok", "quick 5 up up ok", "txfreq=147520000 shows=+1M", 5,
 	  false },
-	{ "18 VFO split: the hint says Up/Dn and the digits", "ok 4 up ok", "quick 5", "shows=Up/Dn shows=0-9", 2,
+	// Up/Dn and the typed TX frequency in every form of the hint: a wide screen's says "Type", a narrow one's "0-9"
+	{ "18 VFO split: the hint says Up/Dn and the TX frequency", "ok 4 up ok", "quick 5", "shows=Up/Dn shows=TX_freq", 2,
 	  false },
 	{ "18 VFO split: the typed TX frequency whole in the hint", "ok 4 up ok", "quick 5 1 4 7 0 2",
 	  "shows=TX_147.02 shows=<TX>", 7, false },
@@ -935,16 +982,23 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool, so Up from the first; the
-	// ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the next candidate; OK saves it as the DMR ID
-	{ "A auto DMR ID is the last tool", "", "ok 6 up", "screen=tools shows=Auto_DMR_ID", 3, false },
-	{ "A auto DMR ID needs a chip ID", "", "ok 6 up ok", "screen=tools toast=This_radio_has_no_chip_ID", 5, false },
-	{ "A auto DMR ID shows the ID", "chipuid", "ok 6 up ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 5,
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Keys and Net (otar.md 58.1), so Up from
+	// the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the
+	// next candidate; OK saves it as the DMR ID
+#if CONFIG_OTAR
+#define AUTOID_AT	"ok 6 up up up"
+#else
+#define AUTOID_AT	"ok 6 up"
+#endif
+	{ "A auto DMR ID is the last tool before Keys", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
+	{ "A auto DMR ID needs a chip ID", "", AUTOID_AT " ok", "screen=tools toast=This_radio_has_no_chip_ID", 7, false },
+	{ "A auto DMR ID shows the ID", "chipuid", AUTOID_AT " ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 7,
 	  false },
-	{ "A auto DMR ID: # the next candidate", "chipuid ok 6 up ok", "ctx", "shows=4676328 shows=Candidate_1", 1, false },
-	{ "A auto DMR ID saved", "chipuid ok 6 up ok", "ok", "set76=4678512 toast=DMR_ID_saved", 1, true },
-	{ "A auto DMR ID: a candidate saved", "chipuid ok 6 up ok ctx", "ok", "set76=4676328", 1, true },
-	{ "A auto DMR ID: Back leaves it", "chipuid ok 6 up ok", "back", "screen=tools", 1, false },
+	{ "A auto DMR ID: # the next candidate", "chipuid " AUTOID_AT " ok", "ctx", "shows=4676328 shows=Candidate_1", 1,
+	  false },
+	{ "A auto DMR ID saved", "chipuid " AUTOID_AT " ok", "ok", "set76=4678512 toast=DMR_ID_saved", 1, true },
+	{ "A auto DMR ID: a candidate saved", "chipuid " AUTOID_AT " ok ctx", "ok", "set76=4676328", 1, true },
+	{ "A auto DMR ID: Back leaves it", "chipuid " AUTOID_AT " ok", "back", "screen=tools", 1, false },
 #endif
 	{ "S DMR ID typed and saved", "ok 7 0 ok", "9 9 9 9 9 9 9 ok", "set76=9999999 toast=DMR_ID_saved", 8, false },
 	{ "S DMR ID: BACK takes a digit back", "ok 7 0 ok", "3 1 back ok", "set76=3 toast=DMR_ID_saved", 4, false },
@@ -1027,18 +1081,31 @@ static const flow_t flows[] = {
 	{ "S privacy key typed", "", "ok 7 4 ok down ok 1 2 3 ok", "set31=1 set32=123", 10, false },
 	// Radio silence (docs/spec/radio-silence.md 4): Settings > Privacy, its last row (Up from the first); a side key;
 	// Home says SIL
-	{ "S radio silence on", "", "ok 7 4 up ok", "set166=1 shows=On", 6, false },
+	{ "S radio silence on", "", "ok 7 4 up ok", "set167=1 shows=On", 6, false },
 	{ "S radio silence shows on Home", "ok 7 4 up ok", "long:back", "screen=home shows=SIL", 1, false },
-	{ "S radio silence off again", "ok 7 4 up ok", "ok", "set166=0", 1, false },
-	{ "S radio silence from a side key", "", "silencekey", "set166=1 toast=Radio_silence:_only_PTT screen=home shows=SIL",
+	{ "S radio silence off again", "ok 7 4 up ok", "ok", "set167=0", 1, false },
+	{ "S radio silence from a side key", "", "silencekey", "set167=1 toast=Radio_silence:_only_PTT screen=home shows=SIL",
 	  1, false },
-	{ "S radio silence side key again: off", "silencekey", "silencekey", "set166=0 toast=Radio_silence_off hides=SIL", 1,
+	{ "S radio silence side key again: off", "silencekey", "silencekey", "set167=0 toast=Radio_silence_off hides=SIL", 1,
 	  false },
 	{ "S privacy key out of range", "ok 7 4 ok down", "ok 3 0 0 ok", "toast=Not_changed set32=0", 5, false },
 	{ "S privacy key needs a type", "ok 7 4 down", "ok", "toast=Pick_a_key", 1, false },
 #include "uiFlowTest_fork_flows.h"	// the fork's
 #endif
 #include "uiFlowTest_keypin_flows.h"	// the fork's
+#if CONFIG_DUAL_WATCH
+	// The same badge on a dual watch pane, beside the channel's name: Home's rule for each channel
+	{ "S encryption type in dual watch: none on clear channels", "quick 7", "",
+	  "dual=1 hides=AES256 hides=BP8 hides=BP16", 0, false },
+#if CONFIG_DMR_AES
+	{ "S encryption type in dual watch: AES256", "aeskeys chkind:3,dmr_aes dlpos:2 dlpos:3", "quick 7",
+	  "dual=1 sel=A shows=AES256", 2, false },
+#endif
+#if CONFIG_DMR && CONFIG_DMR_PRIVACY
+	{ "S encryption type in dual watch: BP8", "ok 7 4 ok down ok 1 2 3 ok long:back quick 6 back dlmode:dmr", "quick 7",
+	  "dual=1 privacy=1 shows=BP8 hides=AES256", 2, false },
+#endif
+#endif
 	{ "S number typed", "", "ok 7 3 down down ok 3 ok", "sq=5 set12=3", 8, false },
 	{ "S voice prompts not built", "ok 7 1 down down down down down down down down down", "ok", "toast=Voice_prompts", 1, false },
 	{ "S mode tile in the VFO", "ok 4 up ok", "quick 4", "toast=VFO:_DMR mode=dmr temporary=0 vfo=1", 2, false },
@@ -1444,8 +1511,8 @@ static const flow_t flows_mono[] = {
 	// box, then the next line's first word). A member's question whole in the two lines under its ID
 	{ "O a body cut at a line break ends the line", NET_JOINED " nethello netaway", "",
 	  "screen=net shows=Requesting_rekey hides=This", 0, false },
-	{ "O remove silently asks in two lines", NET_ADDED " 1 down ok", "9", "shows=Silent_revoke_for shows=It_isn't_told",
-	  1, false },
+	{ "O remove silently asks in two lines", NET_MEM, NM_SREV_D, "shows=Silent_revoke_for shows=It_isn't_told",
+	  6, false },
 #endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },
 	{ "2 Left steps back a zone", "right", "left", "zone=0 screen=home", 1, false },
@@ -1507,25 +1574,24 @@ static const flow_t flows_k[] = {
 	  "screen=group shows=SK1 shows=SK1_hold shows=SK2", 3, false },
 	{ "K side key 1: the next choice", "ok 7 8", "down down down ok", "set42=1 shows=Nothing", 4, false },
 #if CONFIG_FM_TX_TONES
-	{ "K side key 1: tone burst", "ok 7 8 down down down ok ok ok ok ok ok ok ok ok ok ok", "ok",
+	{ "K side key 1: tone burst", "ok 7 8 down down down ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
 	  "set42=18 shows=Tone_burst", 1, false },
 #endif
 	{ "K side key 1: monitor", "ok 7 8 down down down ok", "ok", "set42=2", 1, false },
 	{ "K side key 1 hold while it monitors (DMR)", "ok 7 8", "down down down down ok", "set43=1", 5, false },
 	{ "K side key 1 hold once it doesn't", "ok 7 8 down down down ok down", "ok", "set43=1", 1, false },
 	{ "K side key 2 hold", "ok 7 8", "down down down down down down ok", "set45=1", 7, false },
-	{ "K top key hold: emergency after scan", "ok 7 8 up ok ok ok ok ok ok ok ok", "ok", "set47=8 shows=Emergency", 1,
+	{ "K top key hold: emergency after scan", "ok 7 8 up ok ok ok ok ok ok ok ok ok", "ok", "set47=8 shows=Emergency", 1,
 	  false },
-	{ "K top key hold: copy to VFO", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=14 shows=Copy_to_VFO", 1,
+	{ "K top key hold: copy to VFO", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=14 shows=Copy_to_VFO", 1,
 	  false },
-	{ "K top key hold: VFO/Channel after copy to VFO", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
+	{ "K top key hold: VFO/Channel after copy to VFO", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
 	  "set47=17 shows=VFO/Channel", 1, false },
-	{ "K top key hold: call back last", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=12 shows=Call_back",
+	{ "K top key hold: call back last", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=12 shows=Call_back",
 	  1, false },
-	{ "K top key hold wraps to default", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=0",
-	  1,
+	{ "K top key hold wraps to default", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok", "set47=0", 1,
 	  false },
-	{ "K top key hold: TG name / number after call back", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
+	{ "K top key hold: TG name / number after call back", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
 	  "set47=19 shows=TG_name", 1, false },
 	{ "K a key set to power", "", "powerkey", "power=5", 1, false },
 	{ "K a key set to power, long", "", "long:powerkey", "power=5", 1, false },
@@ -1583,6 +1649,23 @@ static const flow_t flows_k[] = {
 	{ "K a key set to monitor toggle, DMR: digital monitor", "", "monkey", "hearall=1 toast=Digital_monitor_on", 1, false },
 	{ "K a key set to monitor toggle, DMR: again off", "monkey", "monkey", "hearall=0 toast=Digital_monitor_off", 1, false },
 	{ "K a key set to monitor toggle, DMR, long press", "", "long:monkey", "hearall=1", 1, false },
+	// Talkaround/Rev (KEYFN_SPLIT, radio-features.md 6.3): a duplex channel's repeat, talkaround, reverse in turn
+	{ "K talkaround key on a repeater: talkaround", "down", "splitkey",
+	  "split=1 txhz=147060000 toast=DIR shows=DIR screen=home", 1, false },
+	{ "K talkaround key again: reverse", "down splitkey", "splitkey", "split=2 toast=RVS shows=RVS", 1, false },
+	{ "K talkaround key a third time: repeat", "down splitkey splitkey", "splitkey",
+	  "split=0 txhz=147660000 toast=RPT", 1, false },
+	{ "K talkaround key, long press", "down", "long:splitkey", "split=1", 1, false },
+	{ "K talkaround key on a simplex channel", "", "splitkey", "split=0 toast=Not_used_here", 1, false },
+	{ "K talkaround key on DMR: no reverse", "down dlmode:dmr splitkey", "splitkey",
+	  "split=0 txhz=147660000 toast=RPT", 1, false },
+	{ "K talkaround key in hotspot mode: the hotspot screen's", "down hotspot:on", "splitkey",
+	  "split=0 toast=Hotspot_on:_OK_stops_it screen=hotspot", 1, false },
+	{ "K talkaround ends with BACK", "down splitkey wait:3000", "back", "split=0 txhz=147660000", 1, false },
+	{ "K talkaround ends with the channel", "down splitkey", "up down", "split=0 txhz=147660000", 2, false },
+	// Dual watch: the selected channel's, wherever the receiver is (ui_dual_view)
+	{ "K talkaround key in dual watch, the receiver on B", "down quick 7", "tune:b splitkey",
+	  "split=1 toast=DIR", 1, false },
 	{ "K a key set to key lock", "", "lockkey", "locked=1", 1, false },
 	{ "K key lock unlocks too", "lockkey", "lockkey", "locked=0", 1, false },
 	{ "K call back: the last talkgroup", CALLER, "cbkey ptt", "txid=91 txpriv=0", 2, false },
@@ -1707,6 +1790,20 @@ static const flow_t flows_s[] = {
 	{ "S the side key unlocks", "lockkey", "lockkey", "locked=0", 1, false },
 };
 
+// A board that locks with long Back (board.lock_on_back): its OK hold is held OK, so Home's long Back locks and unlocks
+// the keys, and long Back anywhere else still goes Home
+static const flow_t flows_lb[] = {
+	{ "B long Back on Home locks", "", "long:back", "locked=1", 1, false },
+	{ "B long Back while locked unlocks", "long:back", "long:back", "locked=0", 1, false },
+	{ "B long Back in a menu goes Home, no lock", "ok", "long:back", "screen=home locked=0", 1, false },
+};
+// The AnyTone keypad (board.text_star_space): * types a space, held it deletes; 0 starts at + (the signs printed on
+// the keys). The name is cleared with Back first, since * no longer deletes
+static const flow_t flows_ss[] = {
+	{ "T 0 starts at +", "ok 5 ok ok back back back back back back back back back back", "0", "showsraw=+_ screen=text", 1, false },
+	{ "T 0 twice is 0", "ok 5 ok ok back back back back back back back back back back", "0 0", "showsraw=0_", 2, false },
+	{ "T held * deletes", "ok 5 ok ok 4 6", "long:quick", "shows=COUNTY_DMRG screen=text", 1, false },
+};
 static void run_flow(const flow_t *f, const sim_geom_t *g, sim_map_t map, const char *mapname)
 {
 	char err[300];
@@ -2310,6 +2407,17 @@ static void volume_bar_checks(void)
 		{ "Home: in the hint row", "knob:50 knob:60", "volbar_at=bottom" },
 		{ "over Quick", "quick knob:50 knob:60", "volbar=10 screen=quick" },
 		{ "hints off: in the strip", "hints:off knob:50 knob:60", "volbar=10 volbar_at=top" },
+		// A second knob (side B's, "knobb"): both bars stacked when either turns, A over B, the side that moved marked
+		{ "one knob: one bar", "knob:50 knob:75", "volbar=12 volbar_b=-1" },
+		{ "side B's first reading: none", "knob:50 knobb:40", "volbar=-1 volbar_b=-1" },
+		{ "side B turned: both, B marked", "knob:50 knobb:40 knobb:62", "volbar=8 volbar_b=10 volbar_side=b shows=Vol wake=1" },
+		{ "side A turned: both, A marked", "knob:50 knobb:40 knob:75", "volbar=12 volbar_b=6 volbar_side=a" },
+		{ "side A turned while both show: A marked", "knob:50 knobb:40 knobb:62 knob:75", "volbar=12 volbar_b=10 volbar_side=a" },
+		{ "both gone at 3 s", "knob:50 knobb:40 knobb:62 wait:3000", "volbar=-1 volbar_b=-1 hides=Vol" },
+		{ "side B under the debug link's level", "knob:50 knobb:40 override:80 knobb:62", "volbar=13 volbar_b=10" },
+		{ "the debug link takes over while A shows: gone", "knob:50 knobb:40 knob:75 override:80", "volbar=-1 hides=Vol" },
+		{ "and while B shows: kept", "knob:50 knobb:40 knobb:62 override:80", "volbar=13 volbar_b=10" },
+		{ "both in the strip with hints off", "hints:off knob:50 knobb:40 knobb:0", "volbar_b=0 volbar_at=top" },
 	};
 	char err[300];
 	for (int g = 0; g < sim_geom_count; g++) {
@@ -2325,6 +2433,14 @@ static void volume_bar_checks(void)
 		printf("FAIL volume bar Quick 160x128 in the strip: %s\n", err);
 		fails++;
 	}
+#if CONFIG_DUAL_WATCH
+	// In dual watch side A's knob shows both too
+	if (!vol_run(sim_geom_find("160x128"), "quick 7 ctx 3 5 ok wait:3000 knob:50 knobb:40 knob:75",
+		     "volbar=12 volbar_b=6 volbar_side=a", err, sizeof err)) {
+		printf("FAIL volume bar dual watch: %s\n", err);
+		fails++;
+	}
+#endif
 	// Property: random turns and pauses against a model of the rule
 	uint32_t seed = 0x354u;
 	const sim_geom_t *g = sim_geom_find("160x128");
@@ -2555,6 +2671,7 @@ int main(void)
 		{ SIM_MAP_M, "M GD-77", "128x64" },
 		{ SIM_MAP_V, "V MD-9600 + mic", "128x64" },
 		{ SIM_MAP_K, "K 240x320", "240x320" },
+		{ SIM_MAP_K, "K 320x240", "320x240" },
 	};
 	for (size_t r = 0; r < sizeof runs / sizeof runs[0]; r++) {
 		const sim_geom_t *g = sim_geom_find(runs[r].geom);
@@ -2585,6 +2702,14 @@ int main(void)
 		run_flow(&flows_f[i], gf, SIM_MAP_F, "F few keys");
 	for (size_t i = 0; i < sizeof flows_s / sizeof flows_s[0]; i++)
 		run_flow(&flows_s[i], sim_geom_find("128x64"), SIM_MAP_S, "S side keys");
+	sim_lock_on_back(true);
+	for (size_t i = 0; i < sizeof flows_lb / sizeof flows_lb[0]; i++)
+		run_flow(&flows_lb[i], gf, SIM_MAP_K, "B lock on Back");
+	sim_lock_on_back(false);
+	sim_star_space(true);
+	for (size_t i = 0; i < sizeof flows_ss / sizeof flows_ss[0]; i++)
+		run_flow(&flows_ss[i], sim_geom_find("160x120i5"), SIM_MAP_K, "T AnyTone keypad");
+	sim_star_space(false);
 	printf("# %d flows run\n", flows_run);
 	about_checks();
 	call_screen_checks();

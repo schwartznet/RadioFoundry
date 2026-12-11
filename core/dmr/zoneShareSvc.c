@@ -47,6 +47,20 @@ static uint32_t requestAt;
 static bool requestOpen;
 static uint8_t lastRefusal;
 
+#if CONFIG_OTAR
+// OTAR's sealed zones (docs/spec/otar.md 47.7) are reassembled in the same buffer: no second 1 KB. sealedAsm: the
+// transfer in it is a sealed one; sealedHeld: a whole one waits for the OTAR engine, and nothing else is taken
+static bool sealedAsm;
+static volatile bool sealedHeld;
+
+static bool sealedBusy(void)
+{
+	return sealedHeld || (assembly.active && sealedAsm && ((nowMs - assembly.startedMs) < ZS_REASSEMBLY_MS));
+}
+#else
+static inline bool sealedBusy(void) { return false; }
+#endif
+
 static int udp(uint8_t *out, int payloadLength)
 {
 	int n = UDP_HEADER + payloadLength;
@@ -93,6 +107,10 @@ void zone_share_init(void)
 {
 	memset(&stats, 0, sizeof(stats));
 	zsAssemblyReset(&assembly);
+#if CONFIG_OTAR
+	sealedAsm = false;
+	sealedHeld = false;
+#endif
 	memset(&offer, 0, sizeof(offer));
 	memset(offerTimes, 0, sizeof(offerTimes));
 	offerTimesNext = 0;
@@ -111,7 +129,9 @@ uint8_t zone_share_offers(void)
 	return offersMode;
 }
 
-bool zone_share_send(uint32_t dst, bool group, const uint8_t *record, int length)
+// Never inlined: its air-queue items stayed on the UI task's stack under the zone export (Share To, 432 B more on the
+// MD-380)
+__attribute__((noinline)) bool zone_share_send(uint32_t dst, bool group, const uint8_t *record, int length)
 {
 	zsRecord_t check;
 	int count = zsFragmentCount(length);
@@ -244,11 +264,14 @@ __attribute__((noinline)) void dmrDataServiceZoneShareRx(uint32_t src, bool grou
 		stats.rxOff++;
 		return;
 	}
-	if (offer.pending)
+	if (offer.pending || sealedBusy())
 	{
 		stats.rxBusy++;
 		return;
 	}
+#if CONFIG_OTAR
+	sealedAsm = false;	// a sealed transfer left half done is this one's to replace now
+#endif
 	switch (zsAssemble(&assembly, src, &m, nowMs))
 	{
 		case ZS_ASM_DONE:
@@ -351,6 +374,76 @@ void zone_share_offer_done(uint32_t serial)
 	}
 	dmrDataServiceUnlock();
 }
+
+#if CONFIG_OTAR
+// The radio task: a sealed ZONE's fragment (otar.md 47.2). Busy while an offer waits, a ZONE is held, or a plain
+// transfer is under way
+zsAsmResult_t zone_share_sealed_assemble(uint32_t src, const zsMessage_t *m, uint16_t *length)
+{
+	if (offer.pending || sealedHeld ||
+	    (assembly.active && !sealedAsm && ((nowMs - assembly.startedMs) < ZS_REASSEMBLY_MS)))
+	{
+		return ZS_ASM_BUSY;
+	}
+	sealedAsm = true;
+	zsAsmResult_t r = zsAssemble(&assembly, src, m, nowMs);
+
+	if (r == ZS_ASM_DONE)
+	{
+		sealedHeld = true;
+		*length = assembly.length;
+	}
+	return r;
+}
+
+uint8_t *zone_share_sealed_buffer(void)
+{
+	return assembly.data;
+}
+
+void zone_share_sealed_done(void)
+{
+	dmrDataServiceLock();
+	sealedHeld = false;
+	sealedAsm = false;
+	zsAssemblyReset(&assembly);
+	dmrDataServiceUnlock();
+}
+
+bool zone_share_sealed_offer(uint32_t src, bool group, uint16_t at, uint16_t length)
+{
+	zsRecord_t rec;
+	bool ok = (offersMode == ZS_OFFERS_ASK) && ((uint32_t)at + length <= ZS_RECORD_MAX) && rateAllows();
+
+	if (ok)
+	{
+		memmove(assembly.data, &assembly.data[at], length);
+		ok = zsParse(assembly.data, length, &rec);
+	}
+	if (!ok)
+	{
+		zone_share_sealed_done();
+		return false;
+	}
+	offerTimes[offerTimesNext] = nowMs ? nowMs : 1;
+	offerTimesNext = (uint8_t)((offerTimesNext + 1) % ZS_OFFERS_PER_HOUR);
+	dmrDataServiceLock();
+	offer.pending = true;
+	offer.taken = false;
+	offer.group = group;
+	offer.directory = false;
+	offer.src = src;
+	offer.serial = ++offerSerial;
+	offer.atMs = nowMs;
+	offer.length = length;
+	sealedHeld = false;
+	sealedAsm = false;
+	dmrDataServiceUnlock();
+	stats.offers++;
+	dmrDataServicePostEvent(DMR_DATA_EV_ZONE_OFFER, src);
+	return true;
+}
+#endif
 
 void zone_share_get_stats(zone_share_stats_t *out)
 {

@@ -71,6 +71,8 @@ void ui_svc_noise_want(uint32_t now);
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_keys.h"
+#include "otar/otar_net.h"	// OTAR_POL_*, the net policy (otar.md 58)
+#include "otar/otar_msg.h"	// otar_status_t (Get status)
 // Whether AES system `system` holds an AES-256 traffic key under key ID kid (Net keys, docs/spec/otar.md 8)
 bool ui_svc_aes_key_there(uint8_t system, uint8_t kid);
 // The Net screen (otar.md 5, 6): this radio's net, rank and key pair's fingerprint
@@ -99,8 +101,15 @@ typedef struct {
 	otar_chan_t chan;	// the net's channel (otar.md 7.8; rx_hz 0: none)
 } ui_net_view_t;
 // Asking (no answer yet), up to date (the net control's ACK), keys received (its REKEY)
-enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_REJOIN };	// REJOIN: too far behind (36)
+enum { UI_HELLO_NONE, UI_HELLO_ASKING, UI_HELLO_CURRENT, UI_HELLO_GOT, UI_HELLO_REJOIN, UI_HELLO_HELD };
+// REJOIN: too far behind (36); HELD: the net control holds it for approval (46)
 void ui_svc_net_view(ui_net_view_t *v);
+// What the UI looks at on every pass (ui_net_poll): cheap, no roster walk. A take over waiting, a start under way
+typedef struct {
+	bool in_net, starting, pend;
+	uint8_t rank;
+} ui_net_quick_t;
+void ui_svc_net_quick(ui_net_quick_t *q);
 // Whether v is on the net's channel (otar.md 7.8): its frequencies, color code and timeslot; true when there is none
 bool ui_svc_net_on_chan(const radio_view_t *v);
 // Key check-in (otar.md 44): the UI's answer to UI_EV_NET_HOP (ok: it went to the net's channel; false: it couldn't,
@@ -130,12 +139,28 @@ bool ui_svc_net_tick(const radio_view_t *v, uint32_t now);
 // Net control: rekey the net now (otar.md 9): a new key from the pool, sent to every member. UI_NET_* or 0 (started)
 enum { UI_NET_OK, UI_NET_NOT_NC, UI_NET_NOT_MANAGED, UI_NET_BUSY, UI_NET_NO_TG, UI_NET_NO_NEXT, UI_NET_NO_KID,
        UI_NET_NOT_FIRST, UI_NET_NO_MEMBER, UI_NET_HIGHER, UI_NET_NO_LOST, UI_NET_NO_CLOCK, UI_NET_NOT_DMR,
-       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_BAD_NAME };	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
+       UI_NET_TOO_LATE, UI_NET_NOT_AES, UI_NET_REJOIN, UI_NET_FULL, UI_NET_BAD_NAME, UI_NET_ASKING, UI_NET_NO_FIX, UI_NET_BAD_PIN };	// BAD_PIN: not 8 digits	// FULL: a 10th member given a key expiry (46)	// BAD_NAME: Edit name's text isn't one	// REJOIN: Ask for the key without a key pair or a net
 								// control on the roster: only a join helps	// TOO_LATE: Cancel the change within minutes of a changeover by the clocks;
 					// NOT_AES: Move the net to a channel not on the net's keys
 uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins);
 // Net control: change the net over now: CHANGEOVER to the talkgroup, then this radio. UI_NET_*
 uint8_t ui_svc_net_change_over(const radio_view_t *v);
+// Zones over the air (otar.md 47, with zone sharing): zone `zone` to the net. id 0: every member (a net control: each
+// under its pair's keys, one at a time, the run's end said by UI_EV_NET_ZONE_SENT; a member: the talkgroup the channel
+// calls, under the group key), else that radio. UI_NET_OK, NO_MEMBER (not in a net), NOT_AES (no such zone, or empty),
+// NOT_DMR, BUSY (a run or a send goes on), NO_TG, NOT_MANAGED (a member without the net's key). *total: the channels
+// that go (a member's), or the zone's
+uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, uint8_t *total);
+// A net control's run (ui_svc_net_zone_send) goes on
+bool ui_svc_net_zone_sending(void);
+// ... what the Net screen shows of it: on (a run goes, a catch-up's isn't shown), the zone's name, the members it goes
+// to, those done with (got: have it; owed: not reached, sent at their next key request)
+typedef struct {
+	bool on;
+	char name[17];
+	uint8_t total, done, got, owed;
+} ui_nz_view_t;
+void ui_svc_net_zone_view(ui_nz_view_t *r);
 // Net control: the planned change (otar.md 7.9). Move: the rekey run's changeover set again (mins from now, 0 by hand),
 // every member sent the REKEY again. Cancel: the next keyset withdrawn here and from every member (WITHDRAW). UI_NET_OK,
 // NOT_NC, NO_NEXT (no rekey run with its key made), NO_CLOCK (move by the clocks without one); a cancel also NOT_FIRST
@@ -154,7 +179,8 @@ typedef struct {
 // SYNC: it said this radio's message numbers are behind its own, too far to skip (otar.md 7.6): not tried again
 // FAIL: no answer (tried again). REFUSED: it answered without taking the key (refused, an older keyset, keys not
 // managed, another key's check value), tried again as FAIL
-enum { UI_RK_WAIT, UI_RK_SENT, UI_RK_OK, UI_RK_FAIL, UI_RK_SYNC, UI_RK_REFUSED };
+// HELD: held for approval (key expiry, otar.md 46): not sent the key until its net control approves it
+enum { UI_RK_WAIT, UI_RK_SENT, UI_RK_OK, UI_RK_FAIL, UI_RK_SYNC, UI_RK_REFUSED, UI_RK_HELD };
 void ui_svc_net_rekey_view(ui_rekey_view_t *r);
 bool ui_svc_net_rekey_member(uint16_t i, uint32_t *id, uint8_t *state, uint8_t *tries);
 // Net control: send the roster (otar.md 7.5): only == 0 every entry to every member; else that member's entry to every
@@ -170,6 +196,7 @@ uint8_t ui_svc_net_move_net(const radio_view_t *v, uint16_t num);
 typedef struct {
 	bool on, done;		// running; finished (until the next run)
 	bool chan_only;		// ... sending the net's channel alone (Net channel), not the roster
+	bool pol_only;		// ... sending the net's policy alone (Policy, otar.md 58.4)
 	bool move;		// ... as a move (Move the net): no_chan members took it but have no channel there
 	uint16_t no_chan;
 	uint16_t sent, failed;	// entries a member took; entries that got no answer after the tries
@@ -181,7 +208,24 @@ void ui_svc_net_roster_view(ui_roster_view_t *r);
 #define UI_NET_M_REVOKED	0x01u
 #define UI_NET_M_UNTOLD		0x02u	// a net control's revoke not told to the net yet
 #define UI_NET_M_LEFT		0x04u	// ... the radio left by itself (its LEFT)
+#define UI_NET_M_XP_MASK	0x70u	// ... its key expiry (otar.md 46): ui_svc_net_expiry_hours of (flags & mask) >> 4
+#define UI_NET_M_XP_SHIFT	4u
+#define UI_NET_M_HELD		0x80u	// ... a net control's: held for approval here (46)
 uint8_t ui_svc_net_member_flags(uint16_t i);
+// Key expiry (otar.md 46). Net control 1: member id's limit (0 off, else 1-7: ui_svc_net_expiry_hours), sent to the
+// net in its entry. UI_NET_OK, NOT_NC, NOT_FIRST, NO_MEMBER (this radio, a net control, revoked, not on the roster),
+// BUSY (the roster is being written or sent), FULL (9 members have one already)
+uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code);
+// ... a net control: member id, held for approval after a silence past its limit, approved: its next HELLO and the
+// rekey run's next try get the key. UI_NET_OK, NOT_NC, NO_MEMBER (not held)
+uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id);
+// ... and the net's active key sent to it at once: sending (tries 1, 2, 4, 8 min apart), sent (stored or held already),
+// refused, or no answer (it gets the key at its next HELLO all the same)
+enum { UI_APV_NONE, UI_APV_SENDING, UI_APV_SENT, UI_APV_REFUSED, UI_APV_NO_ANSWER };
+uint8_t ui_svc_net_approve_state(uint32_t id);
+bool ui_svc_net_held(uint32_t id);
+uint16_t ui_svc_net_held_count(void);	// ... members held here
+uint16_t ui_svc_net_expiry_hours(uint8_t code);	// a limit's hours, 0 off
 // Net control 1: member id's rank (0 member, 2-4 net control), sent to the net. UI_NET_OK, NOT_NC, NOT_FIRST,
 // NO_MEMBER (not on the roster, this radio, revoked, or rank 1), BUSY
 uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank);
@@ -192,6 +236,80 @@ uint8_t ui_svc_net_set_rank(const radio_view_t *v, uint32_t id, uint8_t rank);
 #define UI_NET_NAME_MAX		11u	// a name's 10 characters and its terminator; a DMR ID's 8 digits fit
 uint8_t ui_svc_net_set_name(const radio_view_t *v, uint32_t id, const char *name);
 void ui_svc_net_name(uint32_t id, char out[UI_NET_NAME_MAX]);
+// Net log (otar.md 50): an entry's kind; arg: REKEY the minutes to its changeover (0 by hand), CHANGEOVER the new key
+// ID, WIPE / WIPE_NET 1 the whole radio, WIPED bit 0 whole, bit 8 refused, SILENCE / SILENCED bit 0 on (bit 8 refused),
+// RANK the rank, ALERT UI_NET_IW_*, EXPIRED the hours, STARTED / JOINED / LEFT the net ID
+enum { UI_NL_NONE, UI_NL_STARTED, UI_NL_JOINED, UI_NL_LEFT, UI_NL_REKEY, UI_NL_CHANGEOVER, UI_NL_REVOKE, UI_NL_SREVOKE,
+       UI_NL_WIPE, UI_NL_WIPE_NET, UI_NL_WIPED, UI_NL_SILENCE, UI_NL_SILENCED, UI_NL_RANK, UI_NL_TAKE_OVER,
+       UI_NL_APPROVE, UI_NL_EXPIRED, UI_NL_ALERT, UI_NL_TP_ASK, UI_NL_TP_YES, UI_NL_TP_NO, UI_NL_TP_NONE,
+       UI_NL_TP_ASKED, UI_NL_TP_AGREE, UI_NL_TP_REFUSE, UI_NL_STUN, UI_NL_STUNNED, UI_NL_REVIVED,
+       UI_NL_TRACK, UI_NL_FENCE, UI_NL_OUTSIDE, UI_NL_INSIDE, UI_NL_EMERG, UI_NL_LISTEN,
+       UI_NL_KEYPAIR, UI_NL_KINDS };
+typedef struct {
+	uint32_t utc;		// UTC seconds, 0: no clock then
+	uint32_t id;		// the other radio, 0 none
+	uint16_t arg;
+	uint8_t kind;		// UI_NL_*
+} ui_nl_entry_t;
+// The Net log screen: the entries loaded (newest first), their count; one by index; freed on leaving the screen
+uint8_t ui_svc_net_log_open(void);
+bool ui_svc_net_log_item(uint8_t i, ui_nl_entry_t *e);
+void ui_svc_net_log_close(void);
+// Two-person rule (otar.md 51): the asker's state, and the question this radio is asked
+enum { UI_TP_NONE, UI_TP_ASKING, UI_TP_AGREED, UI_TP_REFUSED, UI_TP_NO_ANSWER };
+enum { UI_TPA_SANITIZE = 1, UI_TPA_SANITIZE_NET = 2, UI_TPA_ZEROIZE_NET = 3 };	// the actions (OTAR_TP_*)
+typedef struct {
+	uint32_t from;		// the asker's question: the net control asked; this radio's: the net control asking
+	uint32_t target;	// the radio the action is for, 0 the net
+	uint8_t action;		// OTAR_TP_*
+	uint8_t state;		// UI_TP_* (the asker's)
+} ui_tp_view_t;
+void ui_svc_net_tp_view(ui_tp_view_t *s);
+bool ui_svc_net_tp_question(ui_tp_view_t *q);
+uint8_t ui_svc_net_tp_answer(const radio_view_t *v, bool yes);
+// Stun and revive (otar.md 52): a net control stuns member id (on) or revives it; its state as a silence's
+// (UI_SIL_*, ON: stunned, OFF: revived). This radio stunned: silent, muted, dark, its keys dead
+uint8_t ui_svc_net_stun(const radio_view_t *v, uint32_t id, bool on);
+uint8_t ui_svc_net_stun_state(uint32_t id, bool *on);
+bool ui_svc_net_stunned(void);
+// Position tracking (otar.md 53): the net control's tracking minutes (0 off), set and told to every member; the
+// members' last positions, i-th (false past the last)
+typedef struct {
+	uint32_t id;
+	uint8_t state;		// UI_LOC_GOT, NO_FIX, REFUSED
+	int32_t lat, lon;	// GOT: 1e-7 degree
+	uint32_t age_s;		// the member's fix's age now
+	bool range;		// this radio knows where it is: dist_m, bearing (from here to the member)
+	uint32_t dist_m;
+	uint16_t bearing;
+} ui_trk_view_t;
+uint8_t ui_svc_net_track_mins(void);
+uint8_t ui_svc_net_track_set(uint8_t mins);
+bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t);
+// The area (otar.md 53.1): around this radio's position now, km (0: none), outside it a member's net keys erased
+// (zero) or only said; UI_NET_NO_FIX without a position
+uint8_t ui_svc_net_fence_set(uint16_t km, bool zero);
+void ui_svc_net_fence_view(uint16_t *km, bool *zero);
+// Secure emergency (otar.md 54): the emergency key's on (or cancel) told to the net control too, encrypted; false
+// out of a net. The duress PIN typed: a silent emergency, and zero erases the net's keys quietly
+bool ui_svc_net_emergency(bool on);
+void ui_svc_net_duress(bool zero);
+// The duress PIN (otar.md 54): a second PIN, typed at the key PIN's prompt, that opens as the PIN does and sends the
+// silent emergency. set: 0 done, 1 not stored, 2 the key PIN's own, 3 not 4 to 8 digits
+bool ui_svc_duress_is_set(void);
+uint8_t ui_svc_duress_set(const char *pin, uint8_t len);
+void ui_svc_duress_clear(void);
+bool ui_svc_duress_zero(void);
+void ui_svc_duress_set_zero(bool zero);
+// Remote listen (otar.md 55): a net control asks member id to transmit its microphone for secs (1-60); its state
+enum { UI_LS_NONE, UI_LS_ASKING, UI_LS_ON, UI_LS_REFUSED, UI_LS_NO_ANSWER };
+uint8_t ui_svc_net_listen(const radio_view_t *v, uint32_t id, uint8_t secs);
+uint8_t ui_svc_net_listen_state(uint32_t id);
+// Key pair rotation (otar.md 56): a member's new key pair now (it rotates every 24 h by itself); UI_NET_OK started,
+// NOT_MANAGED not a member in a net, BUSY one going, NO_KID the randomness pool not full yet
+uint8_t ui_svc_net_keypair_new(void);
+// Intruder alert (otar.md 49): why a call on the net was said
+enum { UI_NET_IW_NONE, UI_NET_IW_UNKNOWN, UI_NET_IW_REVOKED, UI_NET_IW_CLEAR };
 int ui_svc_net_member_index(uint32_t id);
 // A net control: member id revoked on the roster and the net told; the next rekey leaves it out. HIGHER: a net control
 // of this radio's rank or higher (Take over is for that)
@@ -259,7 +377,8 @@ void ui_svc_net_member_added(uint32_t id);
 uint8_t ui_svc_net_locate(const radio_view_t *v, uint32_t id);
 // ... and what member id answered, as its member screen shows it: where it is, no fix, refused (its Share location
 // off), or no answer after the tries (off, out of range, under radio silence, or a radio from before LOCATE)
-enum { UI_LOC_NONE, UI_LOC_ASKING, UI_LOC_GOT, UI_LOC_NO_FIX, UI_LOC_REFUSED, UI_LOC_NO_ANSWER };
+enum { UI_LOC_NONE, UI_LOC_ASKING, UI_LOC_GOT, UI_LOC_NO_FIX, UI_LOC_REFUSED, UI_LOC_NO_ANSWER,
+       UI_LOC_OUTSIDE };	// OUTSIDE: tracking's, a member outside its area (otar.md 53.1)
 typedef struct {
 	uint8_t state;		// UI_LOC_*
 	int32_t lat, lon;	// GOT: 1e-7 degree
@@ -270,6 +389,18 @@ typedef struct {
 	uint16_t bearing;	// degrees from north
 } ui_loc_view_t;
 void ui_svc_net_locate_view(uint32_t id, ui_loc_view_t *r);
+// A net control: STATUS_Q to member id (otar.md 57), tried up to 3 times 20 s apart until its STATUS comes. One at a
+// time. UI_NET_OK, NOT_NC, NO_MEMBER (this radio, not on the roster, or revoked), BUSY (one is still asking)
+uint8_t ui_svc_net_status(const radio_view_t *v, uint32_t id);
+// ... and what member id answered: its status, or no answer after the tries (off, out of range, under radio silence,
+// or a radio from before STATUS_Q). age_s: how long ago the answer (or the giving up) was
+enum { UI_GS_NONE, UI_GS_ASKING, UI_GS_GOT, UI_GS_NO_ANSWER };
+typedef struct {
+	uint8_t state;		// UI_GS_*
+	uint32_t age_s;
+	otar_status_t s;	// GOT
+} ui_gs_view_t;
+void ui_svc_net_status_view(uint32_t id, ui_gs_view_t *r);
 // A net control: TIME to the talkgroup (otar.md 7.4), from a clock that isn't the net's. UI_NET_OK, NOT_NC, NO_TG,
 // NO_CLOCK, BUSY
 uint8_t ui_svc_net_send_time(const radio_view_t *v);
@@ -284,6 +415,36 @@ void ui_svc_net_time_view(ui_time_view_t *r);
 // A net control: rekey every `days` days (0 by hand; otar.md 9), the first that many days from now by the clock.
 // UI_NET_OK, NOT_NC, NO_CLOCK
 uint8_t ui_svc_net_set_schedule(const radio_view_t *v, uint8_t days);
+// The net's policy (otar.md 58): its rules (otar_net.h OTAR_POL_*), the changeover delay (OTAR_POL_CO_*, and in minutes,
+// 0 by hand), whether a net PIN is set and the wait before the next try of it
+typedef struct {
+	uint8_t flags;
+	uint8_t co;
+	uint16_t co_min;
+	bool pin_set;
+	uint32_t pin_wait_ms;
+	uint8_t sched;		// the net's rekey schedule (otar_sched's coding): a net control's own, a member's copy (44)
+	uint8_t lw;		// lone worker: 0 each radio's own, else otar_policy_lw_min's index (58.6)
+	uint8_t sv;		// survival mode: 0 each radio's own, 1 on, 2 at low battery
+	bool dslot;		// the net's data on a repeater's other slot (otar.md 60)
+} ui_pol_view_t;
+void ui_svc_net_policy_view(ui_pol_view_t *p);
+// The senior net control: the rules and the changeover delay stored and sent to every radio of the net; the PIN (8
+// digits) set, its salted hash sent to the backup net controls. UI_NET_OK, NOT_NC, NOT_FIRST, BAD_PIN
+uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co);
+// ... lone worker (lw: OTAR_POL_LW_N choices) and survival mode (sv: OTAR_POL_SV_N) for every radio of the net (58.6)
+uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv);
+// The net's data on a repeater's other slot (otar.md 60): the members on the roster (not revoked, not this radio)
+// whose build hasn't said it can, on a net control; the policy can't be turned on while any
+uint16_t ui_svc_net_dslot_missing(uint32_t own);
+// ... on for this radio: in the net, not removed, the policy on
+bool ui_svc_net_dslot(void);
+uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len);
+// A try of the net PIN: RIGHT, WRONG (counted; *wait_ms the wait now before the next), WAIT (not tried: *wait_ms
+// left), NONE (no PIN set)
+enum { UI_NP_RIGHT, UI_NP_WRONG, UI_NP_WAIT, UI_NP_NONE };
+uint8_t ui_svc_net_pin_try(const char *pin, uint8_t len, uint32_t *wait_ms);
+uint32_t ui_svc_net_pin_wait_ms(void);
 // A net control: INVENTORY to member id (otar.md 9): what it holds, never a key. UI_NET_OK, NOT_NC, NO_MEMBER, BUSY
 uint8_t ui_svc_net_inventory(const radio_view_t *v, uint32_t id);
 // Its answer as the member screen shows it: the keysets the member holds (up to 2), each matching this radio's key of
@@ -315,12 +476,38 @@ typedef struct {
 } ui_rc_member_t;
 void ui_svc_net_rollcall_view(ui_rc_view_t *r);
 bool ui_svc_net_rollcall_member(uint16_t i, ui_rc_member_t *m);
+// Fleet status (otar.md 59): a net control asks every member but itself and the revoked for its status (Get status,
+// 57), one at a time, and keeps a line per member. UI_NET_OK, BUSY (running: its progress shows), NOT_NC, NO_MEMBER
+enum { UI_FL_WAIT, UI_FL_ASKING, UI_FL_GOT, UI_FL_NO_ANSWER };
+typedef struct {
+	bool on;		// running
+	uint8_t members, got;	// on the run; answered
+	uint8_t other;		// answered from a build other than this radio's
+} ui_fl_view_t;
+typedef struct {
+	uint32_t id;
+	uint8_t state;		// UI_FL_*
+	uint8_t pct;		// GOT: battery percent, OTAR_STS_PCT_NONE not known
+	uint16_t mv;		// GOT: battery mV, 0 not known
+	uint32_t build;		// GOT: its commit's first 8 hex digits, 0 not known
+	uint16_t keyset;	// GOT: its active keyset, 0 none
+	uint8_t kid;
+	uint32_t rx_s;		// GOT: seconds since it last received as it answered, OTAR_STS_NONE
+	uint32_t age_s;		// GOT or NO_ANSWER: how long ago
+} ui_fl_member_t;
+uint8_t ui_svc_net_fleet(const radio_view_t *v);
+void ui_svc_net_fleet_view(ui_fl_view_t *r);
+bool ui_svc_net_fleet_member(uint16_t i, ui_fl_member_t *m);
 // A join just stored (key fill): a radio not managing keys starts managing the AES channel's it is on, so its HELLO
 // gets the net's active key (otar.md 6, 9)
 void ui_svc_net_joined(void);
 // The net controls' message number counters cleared (otar.md 7.6): a new key pair, so nothing recorded checks again
 void ui_svc_net_seen_clear(uint32_t now);
 #endif
+// Lone worker's minutes and survival mode (1 on, 2 at low battery) the net sets on this radio; -1 its own setting.
+// Outside CONFIG_OTAR: the settings ask it in every build (ui_svc_stub.c answers -1 without OTAR)
+int32_t ui_svc_net_lone(void);
+int32_t ui_svc_net_surv(void);
 #if CONFIG_GROUP_KEY_FILL
 // Group key fill (ui_svc_groupkey.c, docs/spec/group-key-fill.md): one session while the Group key screen is open.
 // What the screen shows
@@ -360,7 +547,7 @@ void ui_svc_gk_end(void);			// the screen is left: wiped and freed by the next t
 bool ui_svc_gk_tick(const radio_view_t *v, uint32_t now);
 void ui_svc_gk_zeroize(void);			// the emergency wipe's RAM step (zeroize_ram_hook)
 // Settings > Privacy > Generate a key (group-key-fill.md 8.2): a key of a type picked, not tied to a channel. The types,
-// UI_KG_CHANNEL being the channel's (Tools > Keys > Generate a key)
+// UI_KG_CHANNEL being the channel's (Tools > Net > Key fill > Generate a key)
 enum { UI_KG_CHANNEL, UI_KG_AES256, UI_KG_AES128, UI_KG_ARC4, UI_KG_MOTO_BP, UI_KG_ANY_BP, UI_KG_KW_SCR, UI_KG_P25_AES,
        UI_KG_P25_ADP, UI_KG_COUNT };
 // Whether this build stores keys of type kind; the system type its keys go in
@@ -443,6 +630,22 @@ enum { UI_KP_RIGHT, UI_KP_WRONG, UI_KP_WAIT, UI_KP_UNSAVED, UI_KP_WIPE };
 // UI_SET_KP_WIPE for ui_svc_setting_get / _set in the firmware (ui_svc_keypin.c): 0 off, 5 or 10 wrong PINs
 int32_t ui_svc_keypin_wipe_get(void);
 bool ui_svc_keypin_wipe_set(int32_t n);
+// UI_SET_LONE for ui_svc_setting_get / _set in the firmware (ui_svc_lone.c): minutes, 0 off
+int32_t ui_svc_lone_get(void);
+bool ui_svc_lone_set(int32_t min);
+// UI_SET_SURVIVAL for ui_svc_setting_get / _set in the firmware (ui_svc_opts.c): 0 off, 1 on, 2 auto
+int32_t ui_svc_surv_get(void);
+bool ui_svc_surv_set(int32_t v);
+// Survival mode on the UI task (ui_menus_survival.c, docs/spec/survival-mode.md): on now; the backlight's percent
+// pct after idle_ms without use, as survival mode allows it (ui.c); every UI pass (app_tick), UI_SURV_DRAW: the
+// status strip changed
+bool ui_surv_active(void);
+uint8_t ui_surv_backlight(uint8_t pct, uint32_t idle_ms);
+#define UI_SURV_DRAW	0x01u
+uint8_t ui_surv_tick(void);
+// The net needs this radio's own position (otar.md 53): its net control tracks it, or it keeps an area. Survival
+// mode leaves the GPS on then
+bool ui_svc_net_needs_gps(void);
 uint8_t ui_svc_keypin_try(const char *pin, uint8_t len, uint32_t *wait_ms);
 uint32_t ui_svc_keypin_wait_ms(void);	// the back-off's wait left now, 0 none
 uint8_t ui_svc_keypin_wrong(void);	// consecutive wrong PINs (kept over a restart)
@@ -464,9 +667,13 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_SET_SILENCE: radio silence (radio_settings_t.silence, docs/spec/radio-silence.md): 0 off, 1 on
 // UI_SET_KP_WIPE: the key PIN: wipe the keys after this many wrong PINs in a row (key-pin.md 4.1): 0 off, 5, 10
 // UI_SET_TX_EXT: TX past bands (Settings > Advanced, settings_t.tx_ext, docs/spec/tx-ext.md): 0 off, 1 on
+// UI_SET_LONE: lone worker (Settings > Talk, CONFIG_LONE_WORKER, docs/spec/lone-worker.md): minutes without a key, 0 off
+// UI_SET_SURVIVAL: survival mode (Settings > Power, CONFIG_SURVIVAL, docs/spec/survival-mode.md): 0 off, 1 on, 2 auto
+// UI_SET_SCAN_DWELL, UI_SET_SCAN_DELAY: the scan's speed (radio_keys_fork.h): ms on a quiet channel, ms after a signal ends
 #define UI_SET_FORK \
 	UI_SET_WIPE_CODE, UI_SET_WIPE_SCOPE, UI_SET_WIPE_CONFIRM, UI_SET_WIPE_TRIES, UI_SET_SILENCE, UI_SET_KP_WIPE, \
-	UI_SET_TX_EXT,
+	UI_SET_TX_EXT, UI_SET_LONE, UI_SET_SURVIVAL, \
+	UI_SET_SCAN_DWELL, UI_SET_SCAN_DELAY,
 
 // ui_event_kind_t's fork members, after UI_EV_APRS_MESSAGE (ui_svc.h):
 // UI_EV_NET_MOVED: the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to
@@ -479,7 +686,25 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_EV_NET_HOP_BACK: ... done: back to zone (id bits 0-15), position index, the VFO (id bit 16), the scan (id bits
 //	24-31, scan_kind_t) it was on; ok: the net control answered
 // UI_EV_NET_HOP_FAIL: ... the changeover passed without the key: name = the net channel's name
+// UI_EV_NET_EXPIRED: key expiry (otar.md 46): out of touch with the net past its limit (index: hours), the net's keys
+//	erased
+// UI_EV_NET_ZONE: the net control's zone imported (otar.md 47.5): ok with name (the zone here), index (channels), id 1
+//	for an update; else id the import's status (zone_import_status_t)
+// UI_EV_NET_ZONE_SENT: a net control's zone run ended (47.4): name the zone, index the members that have it, id the
+//	members sent to, ms those owed it
+// UI_EV_NET_EMERG: secure emergency (otar.md 54): on a net control index 0 a member's emergency, 1 its silent alarm
+//	(the duress PIN), 2 its cancel; name the member; ok: ms - 1 meters away at bearing text[0..1] (big-endian degrees)
+//	from here. On the member index 3:
+//	its net control has the emergency
+// UI_EV_NET_KEYPAIR: key pair rotation (otar.md 56) the user asked for: index 1 the new key pair in use, 2 no answer
+// UI_EV_NET_FENCE: the area (otar.md 53.1): index 1 outside it, 2 back inside. On a net control name is the member;
+//	on the member name is empty and ok says its net keys were erased
+// UI_EV_NET_INTRUDER: intruder alert (otar.md 49), on a net control: a call to the net's talkgroup on its channel from
+//	id, not on the roster, revoked or in the clear (index, UI_NET_IW_*); name = its name or DMR ID
+// UI_EV_NET_TP: two-person rule (otar.md 51), the asker: index UI_TP_* (AGREED: ok); id, name the other net control
+// UI_EV_NET_TP_ASK: ... a net control (id) asks this one to agree to action index (OTAR_TP_*) on name (or the net)
 #define UI_EV_FORK \
-	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL,
+	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
+	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE, UI_EV_NET_EMERG, UI_EV_NET_KEYPAIR,
 
 #endif

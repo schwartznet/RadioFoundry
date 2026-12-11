@@ -18,6 +18,11 @@ The [Radio reference](23-radios.md) says which radios have DMR verified. DMR voi
 | Timeslot (TS) | One of the two time slots of a DMR channel |
 | Color code (CC) | A number from 0 to 15 that a DMR channel uses, like a tone on FM |
 
+## Ending a call
+
+Release **PTT** and the screen goes back to normal at once. The radio stays on the air for up to about half a second to
+finish the frames it has started, and the transmit LED stays on until it stops. Nothing you say after the release is sent.
+
 ## Who you hear
 
 The radio plays a group call when one of these is true:
@@ -63,6 +68,8 @@ A talk target has three lifetimes.
 
 A permanent talk target must be a contact in the codeplug. A typed number is used for now only. The radio shows
 "Not a stored contact: for now only".
+
+The talk target cannot be changed while transmitting. Release **PTT** before choosing the target for the next over.
 
 ### The talk target picker
 
@@ -284,7 +291,8 @@ privacy is a fixed scrambling of the voice. It keeps casual listeners out but is
 been checked against another radio yet ([Radio reference](23-radios.md)).
 
 - The radio plays an encrypted call only when it has the matching key. Without the key the call shows as
-  "Encrypted: not played".
+  "Encrypted: not played". A call counts as encrypted only by its privacy setting or privacy header: a clear call
+  through a repeater that sends reverse channel signaling plays normally.
 - On builds with AES-256 enabled, the radio can play a call when it receives the opening privacy header and has the matching AES key. AES transmissions repeat the message indicator during the call for receivers joining late.
 - Text messages and other data follow the key too. With an 8-bit key they are scrambled the same way, and the
   radio reads scrambled data sent with its key. Messages in the **ETSI short** format can't be scrambled, so they
@@ -315,6 +323,8 @@ with **Algorithm** set to **ARC4**: 10 hexadecimal digits, the key ID being the 
 the "Encryption ID"). A channel that names it talks ARC4. Use it only to talk to radios that have nothing better: a
 40-bit key can be found by trying them all, so ARC4 keeps out casual listeners, not a determined one. On P25 the same
 40-bit RC4 is called **ADP**: see [P25 ADP encryption](04-programming.md#p25-adp-encryption).
+
+Reception accepts AES-256 PI algorithm IDs **0x25** and **0x05** with that key ID. Transmissions use **0x25**.
 
 On the handset, open the DMR channel editor and press **OK** on **AES key** to cycle through the provisioned
 system number/key ID pairs. **None** removes channel AES. Save the channel to keep the choice across restarts.
@@ -399,7 +409,7 @@ scrambler keys, use per-channel privacy below.
 ### Per-channel privacy keys
 
 A DMR channel can carry its own privacy key instead of the one radio-wide key — a Kenwood scrambler key, or a
-Motorola or Anytone basic privacy key. Different channels then scramble with different keys, and the badge names each
+Motorola, Anytone or Hytera basic privacy key. Different channels then scramble with different keys, and the badge names each
 one. The key model matches the Kenwood-scrambler builds of other RadioFoundry forks, so codeplugs move between them
 and this one.
 
@@ -407,16 +417,20 @@ Provision the keys in the Codeplug Editor:
 
 1. Open **Systems** and add a **KW-SCR** system; name it (for example "Scrambler").
 2. In the system's **Traffic keys** table, add each key: its **Algorithm** — **Kenwood** (1-32767), **Motorola**
-   (8-bit, 1-255), or **Anytone** (16-bit, 0-65535) — a **key ID**, and the key value.
-3. On the channel, set the **Mode** to **KW-SCR** (Kenwood) or **DMR BP** (Motorola/Anytone basic privacy), choose the
+   (8-bit, 1-255), **Anytone** (16-bit, 0-65535), or **Hytera** (10, 32 or 64 hex digits: a 40, 128 or 256-bit key,
+   as the other radio shows it) — a **key ID**, and the key value.
+3. On the channel, set the **Mode** to **KW-SCR** (Kenwood) or **DMR BP** (Motorola/Anytone/Hytera basic privacy), choose the
    system and key ID, and write the codeplug to the radio.
 
 On the handset, open the DMR channel editor and press **OK** on **Privacy** to step through the system's keys;
 **None** removes the channel's key. Save the channel to keep the choice. Home shows the channel's own scheme in the
-badge — **KW-SCR**, **BP8**, or **BP16** — read from the channel's key, not the radio-wide **Settings > Privacy**
+badge — **KW-SCR**, **BP8**, **BP16**, or **HYT BP** — read from the channel's key, not the radio-wide **Settings > Privacy**
 setting. The channel runs its DMR normally: it is scanned and keyed like any channel, and it both sends and receives
 with the key you chose. A received call on the channel's key plays in the clear; a call made with a different key or
 scheme stays scrambled.
+
+A Hytera key is per channel only: **Settings > Privacy** holds one short key for the whole radio, and a Hytera key
+doesn't fit there. Hytera basic privacy, like the others, is a fixed keystream, not encryption.
 
 ### Checking that two radios have the same key
 
@@ -437,9 +451,10 @@ see that no third radio got in between. Status: untested on a radio.
 
 1. Put both radios on the same DMR channel: side by side on a direct mode channel, or through a repeater when they
    are apart.
-2. On the radio that gets the key: **Tools > Keys > Receive a key**. Keys is **0** in Tools: open Tools and
-   press **0**. It shows its DMR ID and waits.
-3. On the radio that has the key: **Tools > Keys > Send a key**, pick the key, press **OK** (Send this key),
+2. On the radio that gets the key: **Tools > Net > Key fill > Receive a key**. Net is the last row of Tools
+   (key **0**), Key fill the last row of Net (in a build without encrypted nets there is no Net: Tools > Keys, key
+   **0**). It shows its DMR ID and waits.
+3. On the radio that has the key: **Tools > Net > Key fill > Send a key**, pick the key, press **OK** (Send this key),
    type the other radio's DMR ID and press **OK**.
 4. When a radio asks for random key presses, press keys at random until the count reaches zero. Both radios may ask.
 5. Both screens show a six-digit code, such as `482 913`, and the other radio's ID. Look at the other radio's screen.
@@ -460,8 +475,8 @@ encrypted under it, so a radio without the channel key hears nothing it can use.
 use key fill above. Status: untested on a radio.
 
 1. Agree on a time and an AES channel whose contact is a talkgroup.
-2. On every radio that gets the key: **Tools > Keys > Receive group key**. It listens for 30 minutes.
-3. On the radio that has the key: **Tools > Keys > Send a key**, pick an AES-256 key, press **OK**, then pick
+2. On every radio that gets the key: **Tools > Net > Key fill > Receive group key**. It listens for 30 minutes.
+3. On the radio that has the key: **Tools > Net > Key fill > Send a key**, pick an AES-256 key, press **OK**, then pick
    **Send to group**. It sends the key to the channel's talkgroup four times, three seconds apart. It doesn't take a
    key itself.
 4. Each receiver shows the sender's ID, the key ID and the check value. Type another key ID to save it under, if you
@@ -473,7 +488,7 @@ keep the radios apart (in another room), as for key fill. How it works:
 
 ### Making a new key on the radio
 
-**Tools > Keys > Generate a key**, on an AES channel, makes a new AES-256 key without a computer. Press keys at
+**Tools > Net > Key fill > Generate a key**, on an AES channel, makes a new AES-256 key without a computer. Press keys at
 random until the count reaches 0 (the radio has no random number source of its own, so your presses' timing is the
 randomness). The radio shows the new key's check value and the key ID it will save it as: the channel's own key ID if
 that has no key yet, else the first free one. Type another ID if you want; if that ID already holds a key, the line reads
@@ -580,6 +595,9 @@ When a Tier III private call rings, you can release **PTT** while the other pers
 the call while **PTT** is released, press it again to speak. The screen shows **Calling** while the
 other radio rings. Press **Back** to cancel the pending call.
 
+On a busy Tier III system, a call request may go out just before the access timer runs out. The radio still waits
+through that request's full reply window before reporting a timeout.
+
 For an incoming private call, the radio beeps every two seconds and shows who is calling. Press **Back** to
 reject or **PTT** to answer. Release it, then
 press again to speak once the system grants the call.
@@ -625,6 +643,9 @@ Select the channel. Home shows the system's name and what the radio is doing the
 | Fallback | No control channel found: on the fallback channel |
 | System not set up | The channel's system is missing, has no control channel or lacks its key. The channel is receive only |
 
+If none of the six registration requests gets an answer, or if the registration timer expires first, the radio
+resumes searching for a control channel.
+
 If PTT says **Unknown channel N**, the system granted your call on channel N and the system's channel list doesn't
 have it. Add channel N with its frequencies; on a site with one carrier, give the control channel the number N. The
 number is the one the control channel sends. A site tool or scanner that counts each timeslot as a channel shows
@@ -632,8 +653,9 @@ number is the one the control channel sends. A site tool or scanner that counts 
 
 Hold **PTT**: the radio asks the system for a channel and talks once the system grants it. When the system refuses or
 doesn't answer, PTT is refused, and the screen says why: no control channel, another system heard, not registered yet,
-denied by the system, or no answer. The talk target is the channel's contact, or one you pick as on any DMR channel
-([Choosing a talk target](#choosing-a-talk-target)).
+denied by the system, or no answer. If the system temporarily bars the request, the radio picks a later slot at
+random to spread waiting radios across slots. The talk target is the channel's contact, or one you pick as on any
+DMR channel ([Choosing a talk target](#choosing-a-talk-target)).
 
 Zone and channel lists name a trunked channel's system where the frequency would be. A channel whose system isn't set
 up is dimmed, and channel stepping passes it. Scan passes trunked channels by.

@@ -71,8 +71,10 @@ run-noise: noiseTest
 # The OTAR engine (core/ui/ui_svc_otar.c, otar.md 7-10, 23): the real engine, roster and messages, the radio core,
 # codeplug, settings and transport faked; the test plays the other radio
 TESTS   += otarEngineTest
-otarEngineTest: otarEngineTest.c $(CORE)/ui/ui_svc_otar.c $(OTARCRYPTO) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
-	$(CC) $(CFLAGS) -Istubs/keyfill_rtos -I$(ROOT)/hal -I$(CORE)/ui -DCONFIG_OTAR=1 -DCONFIG_KEY_FILL=1 -DCONFIG_DMR_ROAMING=1 -o $@ 		otarEngineTest.c $(CORE)/ui/ui_svc_otar.c $(OTARCRYPTO) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
+OTARZONE := $(CORE)/otar/otar_zone.c $(CORE)/dmr/zoneShare.c
+otarEngineTest: otarEngineTest.c otarEngineTest_zone.h otarEngineTest_watch.h $(CORE)/ui/ui_svc_otar.c $(CORE)/ui/ui_svc_otar_xp.h $(CORE)/ui/ui_svc_otar_zone.c $(wildcard $(CORE)/ui/ui_svc_otar_*.c) $(OTARCRYPTO) $(OTARZONE) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
+otarEngineTest: otarEngineTest.c otarEngineTest_zone.h otarEngineTest_status.h $(CORE)/ui/ui_svc_otar.c $(CORE)/ui/ui_svc_otar_zone.c $(CORE)/ui/ui_svc_otar_status.c $(OTARCRYPTO) $(OTARZONE) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
+	$(CC) $(CFLAGS) -Istubs/keyfill_rtos -I$(ROOT)/hal -I$(CORE)/ui -DCONFIG_OTAR=1 -DCONFIG_KEY_FILL=1 -DCONFIG_DMR_ROAMING=1 -o $@ 		otarEngineTest.c $(CORE)/ui/ui_svc_otar.c $(OTARCRYPTO) $(OTARZONE) $(CORE)/otar/otar_net.c $(CORE)/otar/otar_keys.c $(CORE)/support/kcv.c
 run: run-otar-engine
 run-otar-engine: otarEngineTest
 	./otarEngineTest
@@ -169,11 +171,35 @@ run-keypin: keypinTest keypinTestNoOtar
 # depends on them all, and an edit to one rebuilds whatever may use it
 FORK_PARTS := $(wildcard $(CORE)/ui/ui_svc_fork.h $(CORE)/ui/ui_menus_*.c $(CORE)/ui/ui_menus_*.h $(CORE)/ui/ui_app_*.c \
 	      $(CORE)/ui/ui_app_*.h $(CORE)/radio/radio_aes_otar.c $(CORE)/codeplug/codeplug_kv_*.c \
-	      $(CORE)/codeplug/codeplug_tag_priv.c \
+	      $(CORE)/codeplug/codeplug_tag_priv.c $(CORE)/ui/ui_svc_storage_*.h $(CORE)/radio/radio_keys_fork.h \
+	      $(CORE)/codeplug/codeplug_kv_fork.h \
 	      $(CORE)/settings/settings_*.c *Test_*.h sim/ui_sim_*.h)
 $(TESTS): $(FORK_PARTS)
+# The net's zone through zone sharing's import and export (otar.md 47.5): zoneImportTest's fixtures and its own tests,
+# then the net's; plain, and with the modes part (the sender's OTAR system carried, put on the receiver's)
+TESTS   += zoneImportNetTest zoneImportNetModesTest
+zoneImportNetTest: zoneImportNetTest.c zoneImportTest.c $(ZIMPORT) $(CORE)/codeplug/zone_import.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_OTAR=1 -DCONFIG_DMR_TRUNK=0 -o $@ zoneImportNetTest.c $(ZIMPORT)
+zoneImportNetModesTest: zoneImportNetTest.c zoneImportTest.c $(ZIMPORT) $(CORE)/codeplug/codeplug_records.c $(CORE)/codeplug/zone_import.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_OTAR=1 -DCONFIG_AIR=1 -DCONFIG_P25=1 -o $@ zoneImportNetTest.c $(ZIMPORT) $(CORE)/codeplug/codeplug_records.c
+run: run-zimport-net
+run-zimport-net: zoneImportNetTest zoneImportNetModesTest
+	./zoneImportNetTest
+	./zoneImportNetModesTest
+.PHONY: run-zimport-net
+# OTAR's sealed zones in zone sharing's buffer (core/dmr/zoneShareSvc.c with CONFIG_OTAR, otar.md 47.7):
+# zoneShareSvcTest's own tests, then the buffer's sharing
+TESTS   += zoneShareSvcNetTest
+zoneShareSvcNetTest: zoneShareSvcNetTest.c zoneShareSvcTest.c $(CORE)/dmr/zoneShareSvc.c $(CORE)/dmr/zone_share_api.h 		$(CORE)/dmr/zoneShare.c $(CORE)/dmr/dmrAirQueue.c $(DATA) $(FRAME)
+	$(CC) $(CFLAGS) -Wshadow -DCONFIG_OTAR=1 -o $@ zoneShareSvcNetTest.c $(CORE)/dmr/zoneShareSvc.c $(CORE)/dmr/zoneShare.c 		$(CORE)/dmr/dmrAirQueue.c $(DATA) $(FRAME)
+run: run-zss-net
+run-zss-net: zoneShareSvcNetTest
+	./zoneShareSvcNetTest
+.PHONY: run-zss-net
 
 # The radio-wide basic privacy key (CONFIG_RADIO_BP, config/fork.mk) is off on the fork's builds, as per-channel privacy
-# is on; these two still test it with it on, as upstream builds without per-channel privacy carry it
-radioCoreTest: CFLAGS += -DCONFIG_RADIO_BP=1
-uiFlowTest: UIFLAGS += -DCONFIG_RADIO_BP=1
+# is on; these still test it with it on, as upstream builds without per-channel privacy carry it
+radioCoreTest radioCoreTestNoVfoDmr radioCoreTestNoAm radioCoreTestP25 radioCoreTestP25T radioCoreTestNxdn \
+radioCoreTestP25Nxdn radioCoreTestAprs radioCoreTestAprsDmr radioCoreTestModemVoice radioCoreTestNxdnModemVoice \
+radioCoreTestP25NoCodec: CFLAGS += -DCONFIG_RADIO_BP=1
+uiFlowTest uiFlowTestSatellite: UIFLAGS += -DCONFIG_RADIO_BP=1

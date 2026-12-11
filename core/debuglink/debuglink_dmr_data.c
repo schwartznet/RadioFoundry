@@ -16,6 +16,11 @@
 #endif
 #if CONFIG_OTAR
 #include "otar/otar_api.h"
+#include "otar/otar_net.h"
+#include "hostlink/hostlink_view.h"
+#if CONFIG_OTAR_EXPIRY
+#include "settings/settings.h"
+#endif
 #endif
 #endif
 #if CONFIG_DMR_IP_GATEWAY
@@ -23,6 +28,41 @@
 #endif
 
 #if CONFIG_DMR_DATA_CORE
+
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+// Key expiry (otar.md 46): this radio's own limit code from its roster entry; from the settings, the minute saved (a
+// member's last contact, a net control's save; 0 none), a member's erase mark, and a net control's holds by slot (its
+// members with a limit in DMR ID order) as a mask and a count. Its own frame: a roster entry stays off the section's
+static void __attribute__((noinline)) otar_xp_keys(dl_text_t *t, uint32_t own)
+{
+	otar_member_t m;
+	unsigned code = otar_roster_find(own, &m) && m.rank == 0 && !(m.flags & OTAR_M_REVOKED) ?
+		(unsigned)((m.flags & OTAR_M_XP_MASK) >> OTAR_M_XP_SHIFT) : 0u;
+	const settings_t *s = settings_peek();
+	uint32_t touch = ((uint32_t)s->otar_xp_touch[0] << 16) | ((uint32_t)s->otar_xp_touch[1] << 8) | s->otar_xp_touch[2];
+	uint32_t b = ((uint32_t)s->otar_xp_bits[0] << 24) | ((uint32_t)s->otar_xp_bits[1] << 16) |
+		((uint32_t)s->otar_xp_bits[2] << 8) | s->otar_xp_bits[3];
+	settings_peek_end();
+	unsigned mask = (unsigned)(b & (SETTINGS_XP_HELD(SETTINGS_XP_N) - 1u)), held = 0;
+	for (unsigned k = mask; k != 0; k &= k - 1u)
+		held++;
+	dl_text(t, "otar.xp_code=%u\notar.xp_touch=%u\notar.xp_expired=%u\notar.xp_held=%u\notar.xp_held_mask=%u\n", code,
+		(unsigned)touch, (b & SETTINGS_XP_EXPIRED) != 0, held, mask);
+}
+#endif
+
+#if CONFIG_OTAR
+// The net's policy and its PIN (otar.md 58) as this radio holds them, from the codeplug record: the rules
+// (OTAR_POL_*), the changeover's choice (OTAR_POL_CO_*), whether a PIN is held (a net control's, never a member's) and
+// its wrong tries. Never the PIN or its hash
+static void __attribute__((noinline)) otar_pol_keys(dl_text_t *t)
+{
+	otar_policy_t p;
+	bool rec = otar_policy_get(&p);
+	dl_text(t, "otar.pol_rec=%u\notar.pol_flags=%u\notar.pol_co=%u\notar.pin_set=%u\notar.pin_wrong=%u\n", rec,
+		p.flags, p.co, p.pin_set, p.wrong);
+}
+#endif
 
 static const char *req_key(uint8_t s)
 {
@@ -143,6 +183,7 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 		"otar.ack_counted=%u\notar.ack_last_result=%u\n", os.ack[OTAR_AN_IN], os.ack[OTAR_AN_UNWANTED],
 		os.ack[OTAR_AN_NO_PAIR], os.ack[OTAR_AN_BAD_MAC], os.ack[OTAR_AN_NO_MATCH], os.ack[OTAR_AN_COUNTED],
 		os.ack_last_result);
+	dl_text(t, "otar.dbg=%u,%u,%u,%u\n", os.dbg[0], os.dbg[1], os.dbg[2], os.dbg[3]);	// otar_api.h OTAR_DBG_*
 #endif
 #if CONFIG_KEY_FILL
 	// The receiver's noise for key fill's randomness (key-fill.md 6.1): grabs, passed, failed by reason, stirred in
@@ -156,6 +197,13 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 #endif
 	return;
 counters:
+#if CONFIG_OTAR && CONFIG_OTAR_EXPIRY
+	// In the counters' part: the state part fills a reply before them
+	otar_xp_keys(t, hostlink_view.dmr.own_id);
+#endif
+#if CONFIG_OTAR
+	otar_pol_keys(t);
+#endif
 	dl_text(t, "data.rx_bursts=%u\ndata.rx_csbk=%u\ndata.rx_headers=%u\ndata.rx_blocks=%u\n", (unsigned)s.rxBursts,
 		(unsigned)s.rxCsbk, (unsigned)s.rxHeaders, (unsigned)s.rxBlocks);
 	dl_text(t, "data.rx_blocks_stale=%u\ndata.rx_crc_errors=%u\ndata.rx_crc_flag_mismatch=%u\n",
@@ -167,6 +215,9 @@ counters:
 		(unsigned)s.smsAcked, (unsigned)s.smsFailed);
 	dl_text(t, "data.tms_acks_sent=%u\ndata.responses_sent=%u\ndata.csbk_answers_sent=%u\n",
 		(unsigned)s.tmsAcksSent, (unsigned)s.responsesSent, (unsigned)s.csbkAnswersSent);
+	// A net's data on the other slot (otar.md 60)
+	dl_text(t, "data.rx_net_slot=%u\ndata.rx_net_slot_dropped=%u\ndata.tx_net_slot=%u\n", (unsigned)s.rxNetSlot,
+		(unsigned)s.rxNetSlotDropped, (unsigned)s.txNetSlot);
 	dl_text(t, "data.call_alerts_received=%u\ndata.radio_checks_received=%u\n", (unsigned)s.callAlertsReceived,
 		(unsigned)s.radioChecksReceived);
 	dl_text(t, "data.call_alerts_sent=%u\ndata.call_alerts_acked=%u\ndata.radio_checks_sent=%u\n"

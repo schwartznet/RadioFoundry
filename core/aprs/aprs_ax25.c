@@ -648,6 +648,11 @@ void aprs_ax25_poll(uint32_t now_ms)
 
 void aprs_ax25_tick(uint32_t now_ms)
 {
+	// The wait after a busy or failed try ends here, once: an old rf_next_ms compared 24.8 days later would read as
+	// in the future
+	if (aprs_s.rf_wait && (int32_t)(now_ms - aprs_s.rf_next_ms) >= 0) {
+		aprs_s.rf_wait = false;
+	}
 	while (aprs_s.host_tokens < HOST_BURST && now_ms - aprs_s.host_refill_ms >= HOST_REFILL_MS) {
 		aprs_s.host_tokens++;
 		aprs_s.host_refill_ms += HOST_REFILL_MS;
@@ -693,6 +698,8 @@ void aprs_ax25_service(void)
 		aprs_changed();
 		return;
 	}
+	// Blocked (no call, no frequency ...): the next try waits; the message's end above doesn't, or a message whose
+	// last ack wait ran out while blocked stays pending for good
 	if (aprs_s.block != APRS_OK) {
 		return;
 	}
@@ -996,7 +1003,11 @@ static bool rx_by_board(void)
 
 static bool rx_by_stream(void)
 {
+#if RFOUNDRY_APRS_TAP
 	return board.audio != NULL && board.audio_tap != NULL && (board.audio_tap->caps & AUDIO_TAP_FM_RX) != 0;
+#else
+	return false;	// the stream isn't built for APRS on this board
+#endif
 }
 
 // A start the board refused (no memory, its audio path busy) is tried again this much later, not on every tick: each
@@ -1016,7 +1027,9 @@ void aprs_rx_release(void)
 			board.afsk->rx_stop();
 		}
 	} else {
+#if RFOUNDRY_APRS_TAP
 		audio_mux_aprs_rx(false);
+#endif
 	}
 	aprs_s.rx_running = false;
 }
@@ -1046,7 +1059,9 @@ void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 		if (ok && own) {
 			ok = h->rx_start();
 		} else if (ok) {
+#if RFOUNDRY_APRS_TAP
 			audio_mux_aprs_rx(true);
+#endif
 		}
 		aprs_s.rx_running = ok;
 		aprs_s.rx_retry_wait = !ok;
@@ -1066,7 +1081,9 @@ void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 		while ((k = h->rx_read(buf, (uint16_t)(sizeof(buf) / sizeof(buf[0])))) != 0) {
 			aprs_rx_audio(buf, k, now_ms);
 		}
-	} else if (aprs_s.rx_running) {
+	}
+#if RFOUNDRY_APRS_TAP
+	else if (aprs_s.rx_running) {
 		const int16_t *pcm;
 		uint32_t k;
 		while ((k = audio_mux_aprs_peek(&pcm)) != 0) {
@@ -1075,6 +1092,7 @@ void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 			audio_mux_aprs_consume(k);
 		}
 	}
+#endif
 }
 #endif
 
@@ -1111,7 +1129,7 @@ bool aprs_rx_listening(void)
 bool aprs_rf_pending(void)
 {
 	LOCK();
-	bool p = aprs_s.qn > 0 && aprs_s.taken == 0 && aprs_s.block == APRS_OK && (int32_t)(aprs_s.now - aprs_s.rf_next_ms) >= 0;
+	bool p = aprs_s.qn > 0 && aprs_s.taken == 0 && aprs_s.block == APRS_OK && !aprs_s.rf_wait;
 	UNLOCK();
 	return p;
 }
@@ -1200,6 +1218,7 @@ void aprs_rf_done(aprs_rf_result_t r, uint32_t now_ms)
 		aprs_s.q_used = (uint16_t)wr;
 		aprs_s.qn = keep;
 		aprs_s.rf_next_ms = now_ms + RF_RETRY_MS;
+		aprs_s.rf_wait = true;
 	}
 	aprs_s.taken = 0;
 	aprs_s.v.rf_active = false;

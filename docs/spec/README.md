@@ -32,7 +32,7 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [key-check.md](key-check.md) | Key check values: six hex digits that say two radios hold the same key, and the list of stored keys |
 | [key-fill.md](key-fill.md) | Key fill: one radio sends a stored key to another over DMR data, with a code compared on both screens |
 | [zeroize.md](zeroize.md) | Emergency wipe: a 4-digit code and `#` erase the keys (and the codeplug) from the flash and RAM |
-| [key-pin.md](key-pin.md) | Key PIN: an optional 4-8 digit PIN asked before Settings > Privacy and Tools > Keys open, with a back-off |
+| [key-pin.md](key-pin.md) | Key PIN: an optional 4-8 digit PIN asked before Settings > Privacy and Tools > Net > Key fill open, with a back-off |
 | [dmr-emergency.md](dmr-emergency.md) | DMR emergency |
 | [dmr-roaming.md](dmr-roaming.md) | DMR repeater roaming |
 | [dmr-trunking.md](dmr-trunking.md) | DMR Tier III trunking, mobile station |
@@ -49,6 +49,7 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [modem-hrc7000.md](modem-hrc7000.md) | HR_C7000 as a DMR modem |
 | [pa-keyup.md](pa-keyup.md) | DMR PA key-up per burst from the power cal table |
 | [rx2-link.md](rx2-link.md) | The link to a second receiver on another SoC: frames, messages, timing |
+| [rf-wx4818n.md](rf-wx4818n.md) | WX4818N-class RF transceiver: bus format, probe, registers, superhet plan |
 
 ## Host link and network
 
@@ -77,11 +78,14 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [codeplug-settings.md](codeplug-settings.md) | The codeplug settings area: keyed settings the open-firmware layout has no field for (ARS server, IP gateway) |
 | [channel-modes.md](channel-modes.md) | Channel modes: how a channel, system, target or key of any digital mode is stored beside the open-firmware record |
 | [dmr-trunking-codeplug.md](dmr-trunking-codeplug.md) | DMR Tier III systems and trunked channels in the codeplug |
+| [p25-phase2.md](p25-phase2.md) | P25 Phase 2 (TDMA) outbound receive: bursts, codes, scrambling, MAC PDUs, the engine |
 | [p25-codeplug.md](p25-codeplug.md) | P25 conventional and trunked channels and systems in the codeplug |
 | [ham-trunking.md](ham-trunking.md) | The recommended ham Tier III and P25 trunked systems, and their templates |
 | [nxdn-codeplug.md](nxdn-codeplug.md) | NXDN conventional channels in the codeplug |
 | [settings-store.md](settings-store.md) | Settings store and safe flash writes |
 | [nand-sectors.md](nand-sectors.md) | NOR-like 4 KB sectors over NAND, for the settings store on NAND radios |
+| [nand-blocks.md](nand-blocks.md) | A large block-mapped device over NAND, for the ID database: copies in address order, 2 bytes of RAM per 128 KB |
+| [spi-nand-lut.md](spi-nand-lut.md) | The factory block map over an SPI NAND, for reading factory data |
 
 ## Codecs
 

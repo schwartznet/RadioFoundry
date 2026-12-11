@@ -21,6 +21,15 @@ int codeplug_traffic_key(uint8_t system, uint8_t alg, uint16_t key_id, uint8_t *
 	reads++;
 	if (!stored || system != 1 || cap < 2)
 		return -1;
+	if (alg == DMR_PRIVACY_HYTERA_BP) {	// a wide key: key ID 1 a 40-bit one, 2 a 128-bit one, 3 six octets (none)
+		static const uint8_t k40[5] = { 0x12, 0x34, 0x56, 0x78, 0x90 };
+		uint16_t n = key_id == 1 ? 5 : key_id == 2 ? 16 : 6;
+		if (cap < n)
+			return -1;
+		for (uint16_t i = 0; i < n; i++)
+			key[i] = key_id == 1 ? k40[i] : (uint8_t)(0xA0 + i);
+		return n;
+	}
 	uint16_t v = (uint16_t)(value + key_id - 1u);	// another key ID, another value
 	key[0] = (uint8_t)v;
 	key[1] = (uint8_t)(v >> 8);
@@ -76,6 +85,17 @@ int main(void)
 	channel_t plain = chan(0, DMR_PRIVACY_KENWOOD_SCR, 1);
 	channel_t none = chan(CODEPLUG_KIND_DMR_BASIC_PRIVACY, 0, 1);
 	CHECK(!radio_priv_configured(&plain, &k) && !radio_priv_configure(&none, &k) && reads == 5);
+
+	// Hytera BP: the traffic key's octets as they are (5 or 16), never a 16-bit value; any other length refused
+	channel_t h40 = chan(CODEPLUG_KIND_DMR_BASIC_PRIVACY, DMR_PRIVACY_HYTERA_BP, 1);
+	channel_t h128 = chan(CODEPLUG_KIND_DMR_BASIC_PRIVACY, DMR_PRIVACY_HYTERA_BP, 2);
+	channel_t hbad = chan(CODEPLUG_KIND_DMR_BASIC_PRIVACY, DMR_PRIVACY_HYTERA_BP, 3);
+	CHECK(radio_priv_configure(&h40, &k) && k.type == DMR_PRIVACY_HYTERA_BP && k.wide_len == 5 && k.wide[0] == 0x12 &&
+	      k.wide[4] == 0x90 && k.key == 0);
+	CHECK(radio_priv_configured(&h40, &k) && k.wide_len == 5 && k.wide[2] == 0x56);
+	CHECK(radio_priv_configure(&h128, &k) && k.wide_len == 16 && k.wide[15] == 0xAF);
+	k.type = DMR_PRIVACY_OFF;
+	CHECK(!radio_priv_configure(&hbad, &k) && k.type == DMR_PRIVACY_OFF);
 #endif
 	printf("radioPrivTest: %s\n", failures ? "FAILED" : "ok");
 	return failures != 0;

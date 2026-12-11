@@ -19,9 +19,15 @@ CONFIG_GROUP_KEY_FILL ?= $(if $(and $(filter y,$(CONFIG_KEY_FILL)),$(filter y,$(
 # previous key erased after the overlap; phase 2: the radio's X25519 key pair, a net's roster, joining in person by
 # key fill (Tools > Keys > Rekey, Net; docs/spec/otar.md). Needs DMR_AES and KEY_FILL
 CONFIG_OTAR ?= $(if $(and $(filter y,$(CONFIG_DMR_AES)),$(filter y,$(CONFIG_KEY_FILL))),y,n)
+# OTAR key expiry: a net control gives a member a limit (Net > Members > a member > Key expiry: off, 2 h to 7 days);
+# a member out of touch with its net longer than that erases the net's keys, and the net control holds it for
+# approval before it sends it a key again (docs/spec/otar.md 46). Needs OTAR
+CONFIG_OTAR_EXPIRY ?= $(CONFIG_OTAR)
 # Auto DMR ID: Tools > Auto DMR ID sets this radio's DMR ID from its chip unique ID, BASE + a hash of the UID % SPAN
 # (docs/spec/auto-dmr-id.md; tools/dmrid_from_uid.py computes the same). Off by default; needs DMR
-CONFIG_AUTO_DMR_ID ?= y	# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id)
+# local build: on for our fleet (upstream-style default off on feat/auto-dmr-id). On the MD-9600 too: it was off there
+# for 776 B (7e48b9dc5) until satellite tracking left that radio's default build (boards/md9600/config.mk)
+CONFIG_AUTO_DMR_ID ?= y
 # emergency wipe: a 4-digit wipe code and # on Home or while locked erases the keys (and by default the codeplug) from
 # the flash and RAM, then restarts (Settings > Privacy; docs/spec/zeroize.md). Needs UI_SETTINGS (the code is set there)
 CONFIG_ZEROIZE ?= $(CONFIG_UI_SETTINGS)
@@ -50,17 +56,27 @@ CONFIG_RADIO_BP ?= $(if $(and $(filter y,$(CONFIG_DMR_PRIVACY)),$(filter-out y,$
 # 16 MHz and up, hardware-dm32.md 8.3). Needs UI_SETTINGS
 CONFIG_TX_EXT ?= $(if $(filter dm32,$(BOARD)),$(CONFIG_UI_SETTINGS),n)
 
-FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT
-FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT
+# lone worker: Settings > Talk > Lone worker (Off, 5-60 min). No key pressed for that long: "Are you OK?" for 30 s,
+# then the emergency the emergency key sends (docs/spec/lone-worker.md). Needs UI_SETTINGS and DMR (the alarm)
+CONFIG_LONE_WORKER ?= $(if $(and $(filter y,$(CONFIG_UI_SETTINGS)),$(filter y,$(CONFIG_DMR))),y,n)
+# survival mode: Settings > Power > Survival mode (Off, On, Auto at the low battery warning): the screen dim and soon
+# dark, the GPS off unless the net needs it, scan and dual watch stopped (docs/spec/survival-mode.md). Needs UI_SETTINGS
+CONFIG_SURVIVAL ?= $(CONFIG_UI_SETTINGS)
+
+FORK_FEATURES := KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT LONE_WORKER SURVIVAL
+FEATURES += KEY_CHECK KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY ZEROIZE KEY_PIN AUTO_DMR_ID RADIO_SILENCE DMR_CHAN_PRIVACY RADIO_BP TX_EXT LONE_WORKER SURVIVAL
 
 # Dependencies
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_DMR=y))
 $(if $(and $(call feature_on,ZEROIZE),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_ZEROIZE=y needs CONFIG_UI_SETTINGS=y))
 $(if $(and $(call feature_on,KEY_PIN),$(if $(and $(call feature_on,UI_SETTINGS),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_KEY_PIN=y needs CONFIG_UI_SETTINGS=y and CONFIG_DMR_PRIVACY=y))
+$(if $(and $(call feature_on,LONE_WORKER),$(if $(and $(call feature_on,UI_SETTINGS),$(call feature_on,DMR)),,x)),$(error CONFIG_LONE_WORKER=y needs CONFIG_UI_SETTINGS=y and CONFIG_DMR=y))
+$(if $(and $(call feature_on,SURVIVAL),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_SURVIVAL=y needs CONFIG_UI_SETTINGS=y))
 $(if $(and $(call feature_on,AUTO_DMR_ID),$(if $(call feature_on,DMR),,x)),$(error CONFIG_AUTO_DMR_ID=y needs CONFIG_DMR=y))
 $(if $(and $(call feature_on,KEY_FILL),$(if $(call feature_on,KEY_CHECK),,x)),$(error CONFIG_KEY_FILL=y needs CONFIG_KEY_CHECK=y))
 $(if $(and $(call feature_on,GROUP_KEY_FILL),$(if $(and $(call feature_on,KEY_FILL),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_GROUP_KEY_FILL=y needs CONFIG_KEY_FILL=y and CONFIG_DMR_AES=y))
 $(if $(and $(call feature_on,OTAR),$(if $(and $(call feature_on,DMR_AES),$(call feature_on,KEY_FILL)),,x)),$(error CONFIG_OTAR=y needs CONFIG_DMR_AES=y and CONFIG_KEY_FILL=y))
+$(if $(and $(call feature_on,OTAR_EXPIRY),$(if $(call feature_on,OTAR),,x)),$(error CONFIG_OTAR_EXPIRY=y needs CONFIG_OTAR=y))
 $(if $(and $(call feature_on,DMR_CHAN_PRIVACY),$(if $(and $(call feature_on,DMR),$(call feature_on,DMR_PRIVACY)),,x)),$(error CONFIG_DMR_CHAN_PRIVACY=y needs CONFIG_DMR=y and CONFIG_DMR_PRIVACY=y))
 $(if $(and $(call feature_on,TX_EXT),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_TX_EXT=y needs CONFIG_UI_SETTINGS=y))
 
@@ -81,3 +97,10 @@ CONFIG_DMR_AES_KEYS ?= 4
 FORK_VALUES := AUTO_DMR_ID_BASE AUTO_DMR_ID_SPAN DMR_AES_KEYS
 VALUES += $(FORK_VALUES)
 FEATURE_DEFS += $(foreach v,$(FORK_VALUES),-DCONFIG_$(v)=$(strip $(CONFIG_$(v))))
+
+# The AT-D578UV's Artery build sizes its UI task stack to upstream's deepest chain (boards/d578uva/board.mk, 524
+# words). OTAR's net service is deeper there (ui_svc_net_tick > engine_tick > on_member > pair_keys > key_of, 1,840
+# bytes): 548 words with make stack-check's overhead and margin, 16 bytes to spare, from the RTOS heap's spare
+ifeq ($(BOARD)$(CONFIG_OTAR),d578uvay)
+MCU_DEFS += -UUI_TASK_STACK_WORDS -DUI_TASK_STACK_WORDS=548
+endif

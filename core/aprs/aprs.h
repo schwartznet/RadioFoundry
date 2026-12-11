@@ -177,6 +177,9 @@ void aprs_tick(const aprs_radio_t *r, uint32_t now_ms);
 void aprs_ptt_end(uint32_t now_ms);
 // The settings changed underneath (RREQ_RELOAD): read them again
 void aprs_reload(void);
+// The fork's survival mode (docs/spec/survival-mode.md): automatic beacons a quarter as often (every interval and
+// rate x4, none after PTT) while on, for now: the settings stay as they are
+void aprs_set_slow(bool on);
 
 
 // RF job for the radio core

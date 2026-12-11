@@ -94,6 +94,122 @@
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
+#if CONFIG_OTAR_EXPIRY
+	case UI_EV_NET_EXPIRED: {
+		// Key expiry (otar.md 46): out of touch with the net past the limit its net control set, so the net's keys
+		// are erased. Held until Back: the user has to know why calls went quiet, and what brings the key back
+		sb_str(&b, TR(NET_XP_BANNER, "Net keys expired"));
+		char text[48];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, TR(NET_XP_TEXT, "Erased after "));
+		sb_u32(&tb, ev->index, 1);
+		sb_str(&tb, TR(NET_XP_TEXT_END, " h out of touch. Ask\037your\037NC"));
+		banner(UI_BANNER_INFO, true, 0, title, text);
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+#endif
+	case UI_EV_NET_TP: {
+		// Two-person rule (otar.md 51), the asker: the other net control's answer. Agreed: the action taken again
+		// within 2 minutes goes
+		sb_str(&b, ev->index == UI_TP_AGREED ? TR(NET_TP_YES_BANNER, "Agreed by ") :
+			   ev->index == UI_TP_REFUSED ? TR(NET_TP_NO_BANNER, "Refused by ") :
+			   TR(NET_TP_NONE_BANNER, "No answer from "));
+		sb_str(&b, ev->name);
+		banner(UI_BANNER_INFO, ev->index != UI_TP_AGREED, 0, title,
+		       ev->index == UI_TP_AGREED ? TR(NET_TP_AGAIN, "Do it again within 2 min") :
+		       TR(NET_TP_NOT_DONE, "Nothing was sent"));
+		ui_st.banner.hold = true;	// the answer to a question this radio's user waits on: until Back
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_TP_ASK: {
+		// ... the other: held until Back; the Net screen's last rows answer
+		sb_str(&b, TR(NET_TP_ASK_BANNER, "NC asks to agree"));
+		char text[40];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, ev->index == UI_TPA_SANITIZE_NET ? TR(NET_WIPE_NET, "Sanitize the net") :
+			    ev->index == UI_TPA_ZEROIZE_NET ? TR(NET_TP_ZEROIZE_NET, "Zeroize the net") :
+			    TR(NL_SANITIZE, "Sanitize "));
+		if (ev->index == UI_TPA_SANITIZE)
+			sb_str(&tb, ev->name);
+		sb_str(&tb, TR(NET_TP_WHERE, ": Net screen"));
+		banner(UI_BANNER_INFO, true, 0, title, text);
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_KEYPAIR:
+		// Key pair rotation (otar.md 56) the user asked for
+		ui_toast(ev->index == 1u ? TR(KP_NEW_IN_USE, "New key pair in use") : TR(KP_NEW_FAILED, "Net control didn't answer"));
+		break;
+	case UI_EV_NET_EMERG:
+		// Secure emergency (otar.md 54). The member: its net control has it. The net control: the alarm, held until
+		// Back, with where it is from here
+		if (ev->index == 3u) {
+			ui_toast(TR(EM_NC_HAS_IT, "Net control has your emergency"));
+			break;
+		}
+		sb_str(&b, ev->index == 1u ? TR(EM_SILENT, "SILENT ALARM ") : ev->index == 2u ? TR(EM_CANCEL, "Emergency over: ") :
+			   TR(EM_ALARM, "EMERGENCY "));
+		sb_str(&b, ev->name);
+		{
+			char where[24];
+			sbuf_t wb;
+			sb_init(&wb, where, sizeof where);
+			if (ev->ok && ev->ms != 0)
+				sb_range(&wb, ev->ms - 1u, (uint16_t)(((uint8_t)ev->text[0] << 8) | (uint8_t)ev->text[1]));
+			banner(UI_BANNER_INFO, ev->index != 2u, 0, title, where);
+		}
+		ui_st.banner.hold = ev->index != 2u;
+		vibrate(UI_VIBE_MESSAGE);
+		if (ev->index != 2u)
+			ui_svc_beep(UI_BEEP_ERROR);
+		break;
+	case UI_EV_NET_FENCE: {
+		// The area (otar.md 53.1): a net control told a member left it (or is back); a member told it is outside
+		if (ev->name[0] != 0) {
+			sb_str(&b, ev->name);
+			sb_str(&b, ev->index == 2u ? TR(FEN_BACK, " back in the area") : TR(FEN_LEFT, " left the area"));
+			banner(UI_BANNER_INFO, ev->index != 2u, 0, title, "");
+		} else {
+			sb_str(&b, ev->index == 2u ? TR(FEN_ME_BACK, "Back in the area") : TR(FEN_ME_OUT, "Outside the area"));
+			banner(UI_BANNER_INFO, ev->index != 2u, 0, title,
+			       ev->index == 2u ? "" : ev->ok ? TR(FEN_ERASED, "Net keys erased. Ask your NC") :
+			       TR(FEN_TOLD, "Your net control is told"));
+		}
+		ui_st.banner.hold = ev->index != 2u;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
+	case UI_EV_NET_INTRUDER: {
+		// Intruder alert (otar.md 49): a call on the net's talkgroup a net control should know of. Held until Back,
+		// amber: it may be a radio that has no business on the net. A stranger is named by its contact or the DMR ID
+		// database and its DMR ID; a member by its name
+		sb_str(&b, ev->index == UI_NET_IW_REVOKED ? TR(NET_IW_REVOKED, "Revoked radio on net") :
+			   ev->index == UI_NET_IW_CLEAR ? TR(NET_IW_CLEAR, "Clear call on net") :
+			   TR(NET_IW_UNKNOWN, "Unknown radio on net"));
+		char text[40], digits[12];
+		sbuf_t tb, db;
+		sb_init(&db, digits, sizeof digits);
+		sb_u32(&db, ev->id, 1);
+		sb_init(&tb, text, sizeof text);
+		sb_str(&tb, ev->name);
+		if (ev->index == UI_NET_IW_UNKNOWN && strcmp(digits, ev->name) != 0) {
+			sb_chr(&tb, ' ');
+			sb_str(&tb, digits);
+		}
+		sb_str(&tb, ev->index == UI_NET_IW_CLEAR ? TR(NET_IW_CLEAR_END, ": not encrypted") :
+			    ev->index == UI_NET_IW_REVOKED ? TR(NET_IW_REVOKED_END, ": revoked") :
+			    TR(NET_IW_NOT_ROSTER, ": not on roster"));
+		banner(UI_BANNER_INFO, true, 0, title, text);
+		ui_st.banner.hold = true;
+		vibrate(UI_VIBE_MESSAGE);
+		break;
+	}
 	case UI_EV_NET_AWAY:
 		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
 		// the Net screen says where the net is all along
@@ -108,4 +224,43 @@
 			banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
 		}
 		break;
+#if CONFIG_ZONE_SHARE
+	case UI_EV_NET_ZONE: {
+		// The net control's zone (otar.md 47.5), imported without asking: what it did, as a share's banner does
+		if (ev->ok) {
+			char text[40];
+			sbuf_t tb;
+			sb_init(&tb, text, sizeof text);
+			sb_str(&b, TR(NZ_BANNER_TITLE, "Net zone "));
+			sb_str(&b, ev->name);
+			sb_str(&tb, ev->id ? TR(NZ_BANNER_UPDATED, "Updated, ") : TR(NZ_BANNER_ADDED, "Added, "));
+			sb_u32(&tb, ev->index, 1);
+			sb_str(&tb, ev->index == 1 ? TR(UNIT_CHANNEL, " channel") : TR(UNIT_CHANNELS, " channels"));
+			banner(UI_BANNER_INFO, false, 0, title, text);
+		} else {
+			banner(UI_BANNER_INFO, true, 0, TR(NZ_BANNER_FAILED, "Net zone not saved"),
+			       TR(NZ_BANNER_FAILED_WHY, "No room: the net control sends it again"));
+		}
+		break;
+	}
+	case UI_EV_NET_ZONE_SENT: {
+		// A net control's zone run ended (47.4): who has it, and who is owed it (sent at their next key request)
+		char text[40];
+		sbuf_t tb;
+		sb_init(&tb, text, sizeof text);
+		sb_str(&b, TR(NZ_SENT_TITLE, "Zone "));
+		sb_str(&b, ev->name);
+		sb_u32(&tb, ev->index, 1);
+		sb_str(&tb, TR(NET_REKEY_OF, " of "));
+		sb_u32(&tb, ev->id, 1);
+		sb_str(&tb, TR(NZ_SENT_HAVE, " have it"));
+		if (ev->ms != 0) {
+			sb_str(&tb, ", ");
+			sb_u32(&tb, ev->ms, 1);
+			sb_str(&tb, TR(NZ_SENT_OWED, " owed"));
+		}
+		banner(UI_BANNER_RESULT, !ev->ok, 0, title, text);
+		break;
+	}
+#endif
 #endif

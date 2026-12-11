@@ -33,9 +33,23 @@ MCU_DEFS += -DGFX_FB_BYTES=$(DM32_FB_BYTES)u
 CONFIG_NET_USRP ?= n
 # VOX reads the microphone level through hal_power_t.mic_level, which this board doesn't have yet
 CONFIG_VOX ?= n
+# Fork: link time optimization on the DM-32 (upstream builds the HR_C7000 radios without it; LTO=0 builds the plain
+# way). About 48 KB less flash and 12 KB less RAM with the fork's features; three radios ran it on air for 12 hours
+# (2026-12-06/07: 12 rekeys, no reset or fault). The DM-32 only: the platform's other radios are untried with it
+LTO ?= 1
 # Fork: no Spanish on the DM-32 in any preset (the user's rule for the fork; Off Grid already leaves it out). With
 # the fork's features every other switch on, the Full preset was 4.9 KB over the flash with it (about 28 KB)
 CONFIG_LANG_ES ?= n
+# Fork: no SNMP agent on the DM-32 (Off Grid already leaves it out with the PC network link). With zones over the
+# air, key expiry, the secure net and Get status in (feat/otar a259275bd), the Full preset was 1,412 B over the
+# 880 KB; this frees 9,288 B. Measured against hotspot split (18.9 KB), satellite TLE (34 KB) and mDNS (7.3 KB)
+CONFIG_SNMP ?= n
+# Fork: no mDNS responder on the DM-32. With net policy in (feat/otar b637b0fd2) the Full preset kept only 1,940 B
+# of the 880 KB; this frees 7,316 B (and 336 B of RAM). Its only job here is the rfoundry-<id>.local name over the
+# programming cable's PPP link, which already hands the PC the radio's address; HTTP, TFTP, the debug link and the
+# hotspot over UDP stay. Measured against GPS sky view (6.8 KB), open-firmware CPS (7.3 KB) and TFTP (9.1 KB)
+CONFIG_MDNS ?= n
+BOARD_DEFAULT_OFF += MDNS	# Off by default on this radio for flash room beside the key features. The PC reaches the radio by its address over the cable link instead of the rfoundry-<id>.local name.
 # The platform's three TCP connections; a fourth costs about 1.4 KB of main RAM. ci's maximal configuration has
 # every switch but USB and USB_NETWORK (platform/hrc7000/config.mk), and NAND_STORAGE (below), and keeps about
 # 520 B free

@@ -118,4 +118,6 @@ static inline void radio_sig_put(radio_settings_t *s, sig_event_t ev, const sig_
 }
 #endif
 
+#include "radio/radio_keys_fork.h"	// the fork's tables
+
 #endif

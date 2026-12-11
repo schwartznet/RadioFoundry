@@ -6,7 +6,8 @@
 // Field types: "int" (min..max; blank: the field's blank value, or "any" (null) with any), "hex" (the same in hex),
 // "freq" (MHz to Hz; zero: blank is 0), "bool", "select" (options: [value, label or i18n key]), "list" (whole numbers
 // split on spaces or commas, at most count), "hexbytes" (bytes octets in hex, or blank; bytes may be a function of the
-// record), "text".
+// record), "text". Any field may give parse(text, record, t) -> {value} or {error} for what was typed, in place of its
+// type's (a column whose value is a number on some rows and octets on others); its value then shows as String(v).
 // A select whose options(r) read other fields of the record (a key list from the channel's system) sets dynamic: the
 // form then rebuilds its list as those fields change, instead of keeping the one built when the form opened.
 
@@ -20,6 +21,7 @@ export function parseSpec(spec, raw, t, r = {}) {
 	const s = String(raw ?? "").trim();
 	const lo = lim(spec.min, r), hi = lim(spec.max, r);
 	const range = () => ({ error: t("editor.err.range", { min: spec.type === "hex" ? lo.toString(16).toUpperCase() : lo, max: spec.type === "hex" ? hi.toString(16).toUpperCase() : hi }) });
+	if (typeof spec.parse === "function") return spec.parse(s, r, t);
 	switch (spec.type) {
 	case "int":
 	case "hex": {

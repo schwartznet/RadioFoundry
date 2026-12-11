@@ -26,6 +26,9 @@ export const KEYS = [
 	{ name: "totWarnTone", key: 0x0004, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "batteryTone", key: 0x0005, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "txDenyTone", key: 0x0006, type: "bool", size: 1, min: 0, max: 1 },
+	// The fork's keys (docs/spec/fork-codeplug-keys.md), a block of their own: the scan's speed, in ms
+	{ name: "scanDwell", key: 0x7E68, type: "uint", size: 2, min: 50, max: 1000 },
+	{ name: "scanDelay", key: 0x7E69, type: "uint", size: 2, min: 0, max: 10000 },
 ];
 export const KEY = Object.fromEntries(KEYS.map((k) => [k.name, k.key]));
 

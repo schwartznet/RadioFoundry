@@ -13,7 +13,10 @@ A voice call on our timeslot and color code starts from a voice LC header or by 
 when it passes the filters, and shown either way. Digital monitor (hear all, below) also takes calls on any color code
 and either timeslot (`dmr_listen_filter_t.any_cc`, `.both_ts`; the modem gets no color code filter and, through a
 repeater, no slot lock). The first call heard keeps the voice until it ends: bursts on the other slot meanwhile are
-dropped. Turning it on or off changes only the modem's filters: the call being heard and the reply window stay, and
+dropped. On a TDMA direct-mode channel, voice bursts B-F keep the slot established by burst A's TS1 or TS2 sync, even
+though their center field carries embedded signaling instead of sync. Once a call is active, the modem's slot-counter
+phase keeps that slot if a later burst's slot label changes; a burst on the intervening phase is still dropped. Turning
+digital monitor on or off changes only the modem's filters: the call being heard and the reply window stay, and
 a call heard as not ours plays at once. The view gives the call's color code and slot (`rx_cc`, `rx_ts`; the slot 0
 when unknown, the code from the first burst that carries one, never burst A) beside the channel's (`cc`, `ts`), which
 PTT always uses.
@@ -62,6 +65,8 @@ PTT sends to, in order:
    talkgroup 9. `codeplug_channel_talk_contact()` is the one place this is decided.
 
 The call is unit to unit (FLCO 3) for a private target, else group (FLCO 0).
+Choosing, clearing, or calling back a talk target is refused while transmitting, so the target in the voice LC stays
+fixed for the whole over. Release PTT before choosing the target for the next over.
 
 For now changes (Quick settings, P7): `radio_req_dmr_timeslot` and `radio_req_dmr_color_code` set the timeslot
 (temp bit 0x20; it overrides a contact's timeslot) and the color code (0x40) without touching the channel;
@@ -71,6 +76,13 @@ channel. In the VFO the same requests change the VFO's own settings instead (sec
 
 TX time-out: the channel's codeplug TOT (15 s units) when it has one, else the radio's (180 s by default). The
 transmission ends at the next superframe boundary with its terminator, and PTT shows "timed out" until released.
+
+PTT release: the call runs on to the next superframe boundary, up to about half a second, so the voice ends on a
+whole superframe. From the release the rest of the call carries silence: the stack stops taking frames from the
+vocoder, and a modem with its own microphone path stops using it (`tx_release`). The time-out does the same. The screen
+follows the key at once (`radio_view_for_screen`, view `tx_released`, debug link `dmr.tx_released`) and the LED follows
+the RF. A modem that makes the voice itself needs no audio queued in the stack, so it keeps fewer bursts ahead of the air
+(`dmr_call_config_t.tx_ahead`, 2 rather than `DMR_CALL_TX_MAX_INFLIGHT`): each one is 60 ms more before the end goes out.
 
 Stalled modem: PTT release and the time-out both wait for a superframe boundary, which only comes while the modem
 sends bursts. When the modem takes no burst for `DMR_CALL_TX_STALL_MS` (1.5 s; a burst counts when it is queued or its
@@ -214,18 +226,28 @@ same call is back, that takes one superframe instead of two, and it counts as on
 
 ## 5. Privacy
 
-Basic privacy (`CONFIG_DMR_PRIVACY`): Motorola BP (key 1-255), Anytone 16-bit BP, and the Kenwood 15-bit Digital Bit
-Scrambler (key 1-32767) (`dmrPrivacy.c`). The keystream
+Basic privacy (`CONFIG_DMR_PRIVACY`): Motorola BP (key 1-255), Anytone 16-bit BP, the Kenwood 15-bit Digital Bit
+Scrambler (key 1-32767) and Hytera Basic Privacy (a 40, 128 or 256-bit key) (`dmrPrivacy.c`). The keystream
 is XORed onto the 49 AMBE+2 parameter bits of each frame by superframe position: on TX as the burst is queued (the
 encoder's bits as they are), on RX before the voice sink (after the FEC decode, `core/dmr/ambe/ambeFec.c`). With a key
 loaded our calls carry FID 0x10 and the privacy service option (0x40), and received calls with the privacy service
-option (or PI) are descrambled. Without a key such bursts are never played; they count as `rx_enc_dropped`.
+option are descrambled. Without a key such bursts are never played; they count as `rx_enc_dropped`.
 
 The Kenwood scrambler (NX-series radios, RadioFoundry issue #1034) is the NXDN TS 1-D 15-bit scrambler
 (`core/nxdn/nxdn_scramble.c`) applied to DMR, as DSD-FME decodes it (lwvmobile/dsd-fme#303). The 15-bit LFSR restarts
 at the key each superframe; frame f (0-17 across bursts A-F) takes its keystream from offset `f*49`, so a lost burst
 never shifts the next. Kenwood radios select the scrambler from a voice LC with the protect flag set, FID 0x20 and
 service option 0x40; a wrong key gives scrambled audio rather than an error, and no packet-data form is defined.
+
+Hytera Basic Privacy uses the key's own bits as the keystream, as DSD-FME decodes it: the key (5, 16 or 32 octets),
+first octet's most significant bit first, repeats over the superframe's 882 bits, frame f (0-17) taking its 49 bits
+from bit `f*49` modulo the key's length, restarting at each burst A. A silence frame stays clear. Our calls carry FID
+0x68 and service option 0x40. A Hytera key never fits the radio-wide 16-bit slot, so it is a channel's only (kind 7,
+[channel-modes.md](channel-modes.md)). No packet-data form is defined.
+
+Burst F of a basic privacy over is a null single burst (all zero). Left to the HR-C7000's own filler, it decoded as a
+late entry naming ALG 0x21 and key ID 0xCE, and DSD-FME then took the call for ARC4 and stopped applying the key
+(measured on air, 2026-12-07). An AES or ARC4 over sends its own late-entry field there.
 
 The same key covers packet data where its scheme defines a data form (Motorola BP encrypts it, Anytone BP blocks
 data TX): [dmr-data.md](dmr-data.md) 13.
@@ -375,8 +397,10 @@ reservation rules hold. Superframes after the first walk this section's LFSR, no
 key can meet on an MI (and repeat keystream) by chance. With a 32-bit MI that takes many hours of talk, and the
 key length is the weaker point anyway.
 
-The HR_C6000 reports the EMB PI bit unreliably for voice, so its driver clears it (`modem-hrc6000.md`); on that modem
-privacy is recognized from the service options and PI headers only.
+Privacy is recognized from the service options and PI headers only. The EMB PI bit a modem reports is the pre-emption
+and power control indicator (ETSI TS 102 361-1 9.3.2): a repeater sets it on burst F of a clear call when that burst
+carries a reverse channel, so the call stack never reads it as privacy ([dmr-modem.md](dmr-modem.md) 3). The HR_C6000
+driver clears it for voice (`modem-hrc6000.md`).
 
 ### 5.3 Encrypted only
 

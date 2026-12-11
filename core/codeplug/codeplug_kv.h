@@ -243,4 +243,6 @@ uint8_t codeplug_kv_serial(void);
 // For the debug link: the area's state, its data length and how many entries it holds (0 unless valid)
 codeplug_kv_state_t codeplug_kv_info(uint16_t *length, uint16_t *entries);
 
+#include "codeplug/codeplug_kv_fork.h"	// the fork's keys
+
 #endif

@@ -15,6 +15,8 @@
 void ui_app_init(void);
 // One logical input event (PTT / MONITOR edges included: the radio core gets those from the input layer directly)
 void ui_app_key(const input_event_t *ev);
+// The view the next key acts on (ui_app_tick sets it too): for a key that comes before the tick
+void ui_app_set_view(const radio_view_t *v);
 // A key pressed with the backlight off only wakes the light, except these: they act at once (ui.c)
 bool ui_app_key_while_dark(const input_event_t *ev);
 // Time passes and the radio view may have changed: timeouts, banners, Recent. True if the screen should be redrawn
@@ -55,6 +57,8 @@ typedef struct {
 	bool kp_set;		// a key PIN is set (CONFIG_KEY_PIN, docs/spec/key-pin.md; false without it)
 	bool kp_unlocked;	// ... and the right one was typed: the key screens open without asking
 	uint8_t kp_wrong;	// ... consecutive wrong PINs (the back-off)
+	int8_t volbar_b;	// a second knob's bar (side B's) stacked under it, -1 = one bar
+	uint8_t volbar_side;	// ... the side marked: 0 A, 1 B
 } ui_app_status_t;
 void ui_app_status(ui_app_status_t *st);
 // The label of the focused row on a list screen ("" otherwise), for scripted checks

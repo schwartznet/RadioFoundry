@@ -24,7 +24,7 @@ the code is laid out, who owns the data behind each screen, and how the UI is te
 | `ui_find.c` | type-to-find (T9 word starts, numbers, channel positions) |
 | `ui_svc.h`, `ui_svc_stub.c` | the thin interface to data other packages own, with weak "not in this build" stubs (section 4) |
 | `ui_svc_radio.c`, `ui_svc_data.c`, `ui_svc_storage.c` | the strong implementations on the radio core, the DMR data service and the settings store / codeplug editing |
-| `ui.c` | the UI task: splash (the mark, beside the name on a panel too short to stack them (128x64), the name, the two CPS boot text lines from the codeplug, board and version; `ui_draw_splash` in ui_screens.c), 50 ms frame pacing, backlight, status copy for the debug link |
+| `ui.c` | the UI task: splash (the mark, beside the name on a panel too short to stack them (128x64), the name, the two CPS boot text lines from the codeplug, board and version; `ui_draw_splash` in ui_screens.c; held while `board_t.boot_busy` says a chip is still starting), 50 ms frame pacing, backlight, status copy for the debug link |
 
 `ui_app.c` and `ui_menus.c` never call the RTOS. The firmware drives them from `ui.c`; the host simulator
 (section 7) drives the same files.
@@ -39,7 +39,10 @@ to the pixel, the board paints the insets when that color changes, and captures 
 240x320i10x5 11, at 128x64 5; the 160 px class shows 5 of them while a wide language is in use, whose lines are 16 px
 high (2.5). The 240 px class keeps 6 px between rows and a separate title row;
 `uiSim --layout` fails a class whose row pitch drops below these. A narrow portrait panel (120x160) keeps the 128 px
-class's small font (24 characters a line) and takes the 160 px class's channel and talk target fonts. Home's Activity region shows the last caller on two lines
+class's small font (24 characters a line) and takes the 160 px class's channel and talk target fonts. The 240 px class
+also needs 200 rows (`UI_TALL_PX`): a wide but short panel (220x176) has large pixels and takes the 160 px class's
+fonts and row pitch. A board whose panel is found at start-up sets `hal_display_t.width` / `height` in its display's
+`init`, which runs before the UI lays out, so one image serves both sizes. Home's Activity region shows the last caller on two lines
 (name, then "TG 91 11s ago") where it has the rows for them, else one line where the name gives way first; a single
 line ("No calls heard yet") is centered in the region. While a hardware option is pending (`board_hwopt_pending`: one
 the board asks for, or one waiting for a restart) the idle region says so first, in the warning color ("Set: Board
@@ -63,8 +66,10 @@ between lines of the screen under it (a row all one color), never through a line
 
 Hints and toasts call the QUICK and CONTEXT keys `*` and `#`. A radio without those keys gives its own names
 (`board.quick_label`, `board.context_label`: for example a front panel's own key names), and each `*` or `#` that stands alone is
-drawn as that name ("OK Menu  P1 Quick"). On a radio with no digit keys a hint group that starts with a digit
-("0-9 find") is left out. Toasts keep their numbers.
+drawn as that name ("OK Menu  P1 Quick"). When the key lock is another key's hold, `board.lock_label` names it in
+"hold *" ("hold EXIT to unlock"). With `board.lock_on_back` (a radio whose menu key's hold is held OK) long Back
+locks the keys from Home and unlocks them anywhere; elsewhere long Back still goes Home. On a radio with no digit keys
+a hint group that starts with a digit ("0-9 find") is left out. Toasts keep their numbers.
 
 Text is shortened with a middle ellipsis only as a last resort (P5 allows it for names on Home). Before that:
 
@@ -178,6 +183,9 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Talk target picker | `picker` | long CONTEXT on a DMR channel (else "Talk target: DMR channels only"), TALK_TARGET (a side key set to it), Quick 8. Its last rows: "Type a number..." (Find) and "Select contact..." (Contacts, whose keys are the picker's) |
 | Diagnostics | `diag` | Tools 7, Settings > Advanced |
 | Share | `zone_share` | without `CONFIG_ZONE_EDIT`: CONTEXT in a zone's channels (`zone`): Share zone to..., Share channel to... ([zone-share.md](zone-share.md) 7). With the zone editor these are rows of Zone options and Channel actions (2.2) |
+| Send to the net | `net-zone-to` | Share zone to... on a radio in a net (CONFIG_OTAR, [otar.md](otar.md) 47.1), and Net > Send a zone after its zone: 1 Every member, 2 One member, 3 Any radio (clear), which goes on to Share To in its place. The title names the zone |
+| Roster (one member) | `net-zone-pick` | One member in Send to the net: the roster; OK sends to that radio (this radio and a revoked one: "Not for this radio") |
+| Send a zone | `net-zone-zones` | Net > Send a zone, and a member's Send a zone (net control): the zones; OK goes on to Send to the net, or from a member sends to it at once |
 | Share To | `zone_share_to` | a pick in Share, Channel actions, Zone options or the channel editor: the contacts, T9 filtered. Digits that make an ID add "Private ID 9991234" and "TG 9991234" after the contacts ("Not saved"), so a station that isn't a contact can be sent to. OK sends and returns to the zone's list (to the channel editor from there) |
 | Zone Share Received | `zone_offer` | CONTEXT on the offer's banner, or Tools > Zones/Chs Received while one waits; titled Channel Share Received (shorter where it doesn't fit) for one channel: the offer's text, then Import, Preview, Reject ([zone-share.md](zone-share.md) 5.2) |
 | Offer preview | `zone_offer_preview` | Preview in Zone Share Received: the offered channels, "Not in band" dimmed |
@@ -187,7 +195,7 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 (radio-features.md 6.1), so a counter or a hotspot shows each step without a reception dropped at every press. # flips the sign; on 0 it starts a negative entry (a radio without CONTEXT gets a minus by stepping below 0, and typed digits keep it). Digits type the size in tenths as a calculator does (4 5 = 4.5 ppm), keeping the sign; a digit past 10.0 is refused ("Up to 10.0 ppm"); BACK takes the last digit back and with none left drops the entry; OK sets it. OK with nothing typed leaves the page |
 | My Radio | `dmr-id` | Settings > My radio > DMR ID and name: the radio model above the rows DMR ID (`CONFIG_DMR`), Radio name, Boot 1 and Boot 2, from the codeplug. On DMR ID, digits type an ID as the channel editor's Own ID (2.1): the first digit replaces the shown one, a digit that would take it past `CODEPLUG_DMR_ID_MAX` (16776415) is refused, BACK takes the last digit back and with none typed leaves the ID as it was, OK writes it into the codeplug (with nothing typed, leaves it; 0 is refused: "IDs start at 1"). OK on a name row opens Text entry (2.1, `CONFIG_CHANNEL_EDIT`; without it "Typing: not in this build"); OK there writes the radio name (`codeplug_set_radio_name`) or the boot line (`codeplug_set_boot_text`) as a storage job (`ui_svc_name_set`), "Saved" |
 | Zeroize code | `wipe-code` | Settings > Privacy > Zeroize code (`CONFIG_ZEROIZE`, [zeroize.md](zeroize.md) 2): digits type four digits, shown as `*`, then the same four again ("Again"); the same twice store the code ("Zeroize code set", back to Privacy), different ones start over ("Not the same: type the code again"). BACK takes the last digit back and with none typed leaves. With a code set, Clear code removes it. Dimmed on a radio without digit keys |
-| Key PIN | `key-pin` | The key PIN (`CONFIG_KEY_PIN`, [key-pin.md](key-pin.md)): asked before Settings > Privacy, a Privacy setting Find opens, Tools > Keys, and any key but Back on a key screen once the PIN locked again; digits type 4 to 8 digits shown as `*`, OK tries them ("Wrong PIN", and after 3 wrong "Wait 30 s" doubling to 15 min), the right PIN opens what was asked. Settings > Privacy > Key PIN (Off / On): a new PIN typed twice ("Key PIN set"), or Change PIN / Turn off ("Key PIN off"). BACK takes the last digit back and with none typed leaves. Dimmed on a radio without digit keys |
+| Key PIN | `key-pin` | The key PIN (`CONFIG_KEY_PIN`, [key-pin.md](key-pin.md)): asked before Settings > Privacy, a Privacy setting Find opens, Tools > Net > Key fill, and any key but Back on a key screen once the PIN locked again; digits type 4 to 8 digits shown as `*`, OK tries them ("Wrong PIN", and after 3 wrong "Wait 30 s" doubling to 15 min), the right PIN opens what was asked. Settings > Privacy > Key PIN (Off / On): a new PIN typed twice ("Key PIN set"), or Change PIN / Turn off ("Key PIN off"). BACK takes the last digit back and with none typed leaves. Dimmed on a radio without digit keys |
 | Emergency zeroize, Emergency sanitize (by Zeroize what) | `wipe` | The zeroize code and # on Home (Find included, which the first digit opens) or on any screen while locked ([zeroize.md](zeroize.md) 3): with Zeroize confirm on, "Sanitize now? Keys and codeplug" and Sanitize now (or "Zeroize now?" and Zeroize now): OK goes ahead, any other key goes back, the lock as it was. Then "Zeroizing. Don't switch off" (or "Sanitizing. ...") and the restart, or "Not finished:" and the parts that failed, OK tries again, BACK leaves. Its keys come before the key lock |
 | Signaling Tone Steps | `sig-chain` | Settings > Signaling tones > Start / End / Idle steps (the title is Start Tone, End Tone or Idle Tone): the event's ten steps, a row each ("Step 1", value "1570 Hz  40 ms", or "-" when its length is 0), above them "Length: n / 900 ms" or "Standard sound" with no step. OK on a step opens its frequency (digits type it, Up / Down / the knob step it by 10, 0 to 3400), OK takes it and opens the length (0 to 900 ms in steps of 10), OK saves both; a value off the steps or out of the range is refused with what fits, BACK leaves the step as it was. A step that was off starts at 40 ms. A length of 0 ends the chain ([radio-features.md](radio-features.md) 4.3) |
 | Data Services | `data-services` | Settings > Connections > Data services (`CONFIG_DMR_ARS` or `CONFIG_DMR_IP_GATEWAY`): the rows ARS server and IP gateway, each a DMR ID or Off, and above them "Saved in the codeplug" and the ARS state (Off, Registering, Registered, Refused, No answer). Digits type an ID as My Radio's DMR ID; 0 is Off. OK sets it as a storage job, "Saved": the key goes into the codeplug's settings area when the area can be written, and the setting is saved as the radio's own ([codeplug-settings.md](codeplug-settings.md) 5.2). It isn't a codeplug write that asks about another firmware's codeplug. Only a key that is present and can't be updated refuses it: "Couldn't write the codeplug: not saved" |
@@ -280,7 +288,9 @@ limit ("12/16") at the bottom right on a line of its own. Once the text fills th
 stays on the last one. In 123 a digit types itself, and a held digit types itself in any mode (principles 3).
 CONTEXT (`#`) cycles ABC → 123 → abc (ABC first). BACK deletes the last character and, on an empty field, leaves
 without changing the name (the phone convention, the one exception to P4); QUICK (`*`) and Left delete too, and in
-text entry QUICK doesn't open quick settings. OK keeps the name. Without a keypad (class F): Up / Down step the last character (down past the space deletes it), OK adds the next
+text entry QUICK doesn't open quick settings. A board whose keypad prints the space on `*` and `+` on 0 (the AnyTone
+keypads, `board.text_star_space`) makes QUICK type a space (held, it still deletes) and 0 start at `+`: `+`, 0,
+`# *`. OK keeps the name. Without a keypad (class F): Up / Down step the last character (down past the space deletes it), OK adds the next
 one, long OK keeps. Names stop at `CODEPLUG_NAME_LEN` (16).
 
 Typed rows (frequencies, the ID): BACK takes back the last digit, and with none typed closes the editor; OK keeps what
@@ -316,7 +326,7 @@ they show the change within a fraction of a second.
 | | 6 Remove from zone (5 without zone sharing) | takes it out of this zone at once, "Removed from <zone>". The channel stays in Channels and any other zone |
 | Zone options | 1 Rename | text entry on the zone's name (2.1); OK writes it, an empty name is refused |
 | | 2 Copy as new zone | a new zone with the same channels, named with " 2" appended, then back to Zones |
-| | 3 Share zone to... | with `CONFIG_ZONE_SHARE`: Share To (`zone_share_to`) for the whole zone (zone-share.md 7) |
+| | 3 Share zone to... | with `CONFIG_ZONE_SHARE`: Share To (`zone_share_to`) for the whole zone (zone-share.md 7); on a radio in a net, Send to the net first (`net-zone-to`, [otar.md](otar.md) 47.1) |
 | | 4 Delete zone (3 without zone sharing) | asks first (`zonedel`): "Delete <name>? Channels stay." with "No, keep it" focused (P7). Yes deletes it and returns to Zones |
 
 - Channel actions and Edit channel replace their menu on the stack, so the deepest path (Home, Hub, Zones, the zone,
@@ -437,8 +447,9 @@ reused, so a board with such a panel keeps `CONFIG_LANG_ZH` unsupported until a 
 
 ### 2.6 Questions on the Net screens
 
-Tools > Keys > Net (`net`), a member's actions (`net-member`) and OTAR (`net-keys`) are numbered menus
-(`CONFIG_OTAR`, [otar.md](otar.md) 12), so a digit picks a row at once. A row that changes the net or a key asks
+Tools > Net (`net`) and its Rekey (`net-rekey`), Send (`net-send`) and Policy (`net-policy`), a member's page
+(`net-member`) and This radio (`net-keys`) are numbered menus (`CONFIG_OTAR`, [otar.md](otar.md) 12, 58), so a digit
+picks a row at once. A row that changes the net or a key asks
 first, on the screen that asked: the body gives the question in place of its other lines, the hint row says how to
 answer, and the rows stay where they were. These screens are often the deepest frame of the stack (2), so the question
 is not a screen of its own as Delete Zone's is.
@@ -455,22 +466,28 @@ Privacy > Zeroize all ("Hold OK zeroizes  Others cancel"; the emergency wipe's o
 stays a press) and Key PIN > Turn off. Factory reset asks for the key PIN first when one is set
 ([key-pin.md](key-pin.md) 5). Move net is a press: it is put right by moving back.
 
-Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Accept and Refuse
-the take over, and after them Move changeover and Cancel rekey while a new key goes out (until 2026-11-29 these
-two sat in the middle of the list, and every row after them moved by two when a run started or ended). A member
+Rows don't move under the selection: what comes and goes by itself is listed last. On Net those are Agree and Refuse
+(the two-person rule, otar.md 51); on Rekey, Move changeover and Cancel rekey while a new key goes out (until
+2026-11-29 these two sat in the middle of the Net list, and every row after them moved by two when a run started or
+ended). A take over to answer is not a row: it is a screen of its own (`net-takeover`) over whatever is open when it
+comes, OK held accepts, Back refuses, and keys in its first second do nothing (otar.md 58.1). A member
 question (Remove, Wipe, a rank) is answered for the member it named: its DMR ID is kept when the question opens, and
 a member list rewritten meanwhile gets "The member list changed: ask again".
 
 Held OK is the rule for every step of these screens that can't be undone, so no run of presses says yes. Up from the
-first row of Net is its last row: Leave the net, or Refuse the take over while one waits, or Cancel rekey while a
-new key goes out. Each asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
+first row of Net is its last row: Positions on a net control, Net log on a member, or Refuse while another net
+control asks; Leave the net is a few rows up. Each that changes anything asks, so Up then OK changes nothing ("Up, OK, OK", once by hand and once from a script, left a
 net: a second OK no longer does; until 2026-11-29 Refuse the take over acted on the first OK). A long press of OK from
 the debug link is a held OK.
 
 | Screen | Asks, a press of OK | Asks, OK held | Acts at once |
 |---|---|---|---|
-| Net | Move changeover, Cancel rekey, Net channel, Rekey every, Move net, Refuse the take over | Leave the net, Change over now, Take over, Accept the take over | Roster, Add to roster, Rekey, Changeover, Rekey status, Send roster, Roll call, Send the time, Request rekey, and the radio's own switches Remote zeroize, Remote locate, Remote silence |
-| A member | Rank | Revoke, Zeroize, Sanitize, Silent revoke | Key inventory, Locate, Radio silence |
+| Net | Move net, Refuse (51) | Leave the net, Take over, Agree (51) | Roster, Roll call, Rekey, Send, Policy, This radio, Request rekey, Send a zone, Net log, Positions |
+| Rekey | Move changeover, Cancel rekey | Change over now | Rekey now, Rekey status |
+| Send | | | Send roster, Send the time, Send a zone |
+| Policy (after the net PIN, otar.md 58.3) | Net channel, Rekey every, Changeover | Sanitize the net (the PIN again first) | Remote zeroize, Remote silence, Remote locate, Send GPS time (each flips), Change PIN (the old PIN, then the new one twice) |
+| Take over (`net-takeover`) | | Accept | Back refuses |
+| A member | Role, Key expiry | Remove from roster, Zeroize, Sanitize, Silent revoke, Approve keys, Stun, Listen | Name, Key inventory, Locate, Silence, Send a zone, Get status |
 | OTAR | Change over now, Drop the next key, Turn off OTAR | | Turn on OTAR, Next key, Changeover, Set the clock |
 
 OTAR > Change over now asks for this radio alone ("Change this radio over to key 77?"); Net > Change over now
@@ -604,8 +621,9 @@ position in the list is its role. Each role has a press and a long press, and ea
 | TG name / number (19) | TALK_LABEL: Home's talk line puts the talkgroup's name first, or back to its number first; the same as Settings > Display > Talkgroup name first, and saved. Toast "Talkgroup name first" / "Talkgroup number first". Offered in builds with DMR | yes | yes |
 | Scan skip (20) | SCAN_SKIP: what the scan action's "Skip channel for now" does, without the menu: the nuisance delete of the channel that stopped the scan, until the scan stops. Toast "Skipped until the scan stops", "Nothing to skip yet" when the radio has no channel to skip, "Not scanning" (and nothing else) when no scan is running. Allowed on a home key like Scan: it is a plain press or long press function | yes | yes |
 | Monitor toggle (21) | MONITOR_TOGGLE: what quick tile 5 does, on one key: on an FM channel it latches the squelch open (status line MON) or closes it again; on a DMR channel it turns digital monitor on or off (toast "Digital monitor on" / "Digital monitor off"). It is not the Monitor key: that one still opens the squelch only while held, and the retired values 9 and 10 stay retired. Allowed on a home key like Scan: it is a plain press or long press function, and works in the VFO too | yes | yes |
+| Talkaround/Rev (22) | SPLIT: on a duplex channel, repeat, talkaround, reverse (FM only) and round again, for now ([radio-features.md](radio-features.md) 6.3). Toast DIR, RVS, RPT, the status strip's word (DIR or RVS). "Not used here" on a simplex channel and in the VFO; nothing while transmitting. Never saved: when it is the only temporary change Home's hint is the normal one and Hold OK says "Nothing to save". Allowed on a home key | yes | yes |
 
-POWER, ZONE_UP, ZONE_DOWN, SCAN, SCAN_SKIP, MONITOR_TOGGLE, CALL_BACK, HOME_ZONE, COPY_VFO, VFO_TOGGLE and TALK_LABEL do the same on a press and a long
+POWER, ZONE_UP, ZONE_DOWN, SCAN, SCAN_SKIP, MONITOR_TOGGLE, SPLIT, CALL_BACK, HOME_ZONE, COPY_VFO, VFO_TOGGLE and TALK_LABEL do the same on a press and a long
 press and work on any screen. LOCK also gets through while the keys are locked, to unlock them. TALK_TARGET opens the picker on
 a long press too. A monitor key given a press of its own loses its hold: its long press is nothing until set. A Monitor press with a hold
 function: the input engine sends DOWN, the LONG (value 1) at the threshold and UP (value 1 when the LONG ran); the
@@ -653,7 +671,7 @@ link time. `ui_svc_features()` ORs the bits each package reports.
 | Calls | Owner | State in this branch |
 |---|---|---|
 | `ui_svc_talk_to` temporary / default | dmr-voice (radio core) | `ui_svc_radio.c`: `radio_req_dmr_target`, `radio_req_dmr_target_clear` |
-| `ui_svc_talk_to` permanent (`ui_svc_save_talk_target`), `ui_svc_save_channel`, `ui_svc_setting_get/set`, `ui_svc_feat_storage` | storage-cps | `ui_svc_storage.c`: the channel is rewritten with `codeplug_set_channel` (power, bandwidth, tones; a temporary squelch goes to the default squelch preference); settings are read from where they are kept: the radio core's settings (`radio_get_settings`, saved by the radio core), `settings_t` (brightness, default squelch, hotspot allowed), the data service's answers (`dmr_data_get_settings`); the reply window, mic gain, the reference trim (`ref_trim_ppb`), mic AGC and mic noise reduction (`accent` bits 6-7), auto lock, long press and repeat times, the GPS options, theme, Up/Down on Home, talkgroup name first (`updown_home` bit 7), low battery level, auto power off and the `ui_flags` bits (large text, hint row, message tone, talker alias, PTT when locked, hear all by default, vibrate as an off bit) have `settings_t` fields (appended, settings-store.md); the talk permit and scan stop tones are the radio core's (`radio_settings_t.talk_permit`, `scan_beep`), the emergency tone the emergency service's (`rx_tone`); the call end, TOT warning, battery and TX denied tones are the radio core's (`radio_settings_t.tones_off`), each with a key of the codeplug's settings area that holds over it (`radio_tone_rows`, [codeplug-settings.md](codeplug-settings.md) 3); a set follows the keyed-setting rule (5.2) as a storage job, like the data service's IDs; the privacy key type and key (Settings > Privacy) are key slot 1 of the key store (`privacy_type[0]`, `privacy_key[0]`, `privacy_active`), and a change while privacy is on goes to the radio core at once (`radio_req_dmr_privacy`); Key check shows slot 1's check value (`ui_svc_privacy_kcv`) and Stored keys lists every stored key with its check value (`ui_svc_keys_count`, `ui_svc_key`, [key-check.md](key-check.md) 4); Tools > Keys (Receive a key; Send a key, the stored keys) runs key fill ([key-fill.md](key-fill.md) 9); the emergency wipe's rows (`UI_SET_WIPE_*`) and its code and job (`ui_svc_wipe_*`) are `ui_svc_zeroize.c`'s ([zeroize.md](zeroize.md)); only the ones without a field stay in RAM (voice prompts). Both saves run as a storage job on the housekeeping task (`storage_job_post`), not on the UI task: the change takes effect for now at once, the temporary mark goes when the write lands, and a failed write raises `UI_EV_SAVE_FAILED` ("Couldn't save: still for now only"). Save to channel also writes the temporary mode, color code and timeslot |
+| `ui_svc_talk_to` permanent (`ui_svc_save_talk_target`), `ui_svc_save_channel`, `ui_svc_setting_get/set`, `ui_svc_feat_storage` | storage-cps | `ui_svc_storage.c`: the channel is rewritten with `codeplug_set_channel` (power, bandwidth, tones; a temporary squelch goes to the default squelch preference); settings are read from where they are kept: the radio core's settings (`radio_get_settings`, saved by the radio core), `settings_t` (brightness, default squelch, hotspot allowed), the data service's answers (`dmr_data_get_settings`); the reply window, mic gain, the reference trim (`ref_trim_ppb`), mic AGC and mic noise reduction (`accent` bits 6-7), auto lock, long press and repeat times, the GPS options, theme, Up/Down on Home, talkgroup name first (`updown_home` bit 7), low battery level, auto power off and the `ui_flags` bits (large text, hint row, message tone, talker alias, PTT when locked, hear all by default, vibrate as an off bit) have `settings_t` fields (appended, settings-store.md); the talk permit and scan stop tones are the radio core's (`radio_settings_t.talk_permit`, `scan_beep`), the emergency tone the emergency service's (`rx_tone`); the call end, TOT warning, battery and TX denied tones are the radio core's (`radio_settings_t.tones_off`), each with a key of the codeplug's settings area that holds over it (`radio_tone_rows`, [codeplug-settings.md](codeplug-settings.md) 3); a set follows the keyed-setting rule (5.2) as a storage job, like the data service's IDs; the privacy key type and key (Settings > Privacy) are key slot 1 of the key store (`privacy_type[0]`, `privacy_key[0]`, `privacy_active`), and a change while privacy is on goes to the radio core at once (`radio_req_dmr_privacy`); Key check shows slot 1's check value (`ui_svc_privacy_kcv`) and Stored keys lists every stored key with its check value (`ui_svc_keys_count`, `ui_svc_key`, [key-check.md](key-check.md) 4); Tools > Net > Key fill (Receive a key; Send a key, the stored keys) runs key fill ([key-fill.md](key-fill.md) 9); the emergency wipe's rows (`UI_SET_WIPE_*`) and its code and job (`ui_svc_wipe_*`) are `ui_svc_zeroize.c`'s ([zeroize.md](zeroize.md)); only the ones without a field stay in RAM (voice prompts). Both saves run as a storage job on the housekeeping task (`storage_job_post`), not on the UI task: the change takes effect for now at once, the temporary mark goes when the write lands, and a failed write raises `UI_EV_SAVE_FAILED` ("Couldn't save: still for now only"). Save to channel also writes the temporary mode, color code and timeslot |
 | `ui_svc_factory_reset` | storage-cps | `ui_svc_storage.c`, as a storage job: `settings_t` back to its defaults and saved, then `storage_native_erase` (the native area, only when it carries the native magic or is already blank; never the open-firmware codeplug, calibration or a foreign region), then a restart (`board.system->reboot`), or a radio core reload where the board can't restart |
 | `ui_svc_focus_target` (one-shot PTT to the focused row), `ui_svc_dmr_timeslot`, `ui_svc_dmr_color_code`, `ui_svc_mode`, `ui_svc_hear_all` | dmr-voice / radio core | `ui_svc_radio.c` on the new requests `radio_req_dmr_focus`, `radio_req_dmr_timeslot`, `radio_req_dmr_color_code`, `radio_req_mode`, `radio_req_dmr_hear_all` (radio-features.md, dmr-voice.md). Timeslot, color code and mode are temporary changes (temp bits 0x20, 0x40, 0x80) that BACK on Home undoes and Save to channel keeps; the hear-all latch ends with the channel, a mode change or BACK on Home (not with the call) |
 | `ui_svc_privacy`, `ui_svc_monitor`, `ui_svc_vox` | radio core | `ui_svc_radio.c`: `radio_req_dmr_privacy` on the active privacy slot (else the first set one), `radio_req_monitor` as a latch, the `vox` setting (all / off) with `radio_view_t.vox_on` for the tile |
@@ -668,7 +686,7 @@ link time. `ui_svc_features()` ORs the bits each package reports.
 | `UI_SET_DMR_ID` | storage-cps | `ui_svc_storage.c`: the codeplug's own DMR ID (`codeplug_dmr_id`); a set (1..`CODEPLUG_DMR_ID_MAX`) posts a storage job that calls `codeplug_set_dmr_id`, and the radio core takes the new ID when `codeplug_serial()` changes. A CPS read shows it |
 | `ui_svc_vibrate` patterns (message, call, emergency), `UI_FEAT_VIBRATE` | radio-features | `ui_svc_radio.c` (CONFIG_VIBRATE): a table from `UI_VIBE_*` to `VIBE_*` for `radio_req_vibrate`; the feature bit when the board has `hal_power_t.vibrate` (`radio-features.md` 4.1). Weak no-op otherwise |
 | `ui_svc_ptt_block`, `ui_svc_emergency_active` | input / dmr-ext | `ui_svc_radio.c`: `input_set_ptt_block`; `ui_svc_emergency.c`: `dmr_emergency_state` |
-| backlight dim / off | radio-features | `ui.c`: `radio_backlight_pct` (dims on a low battery too); full again on a key, a banner or the emergency screen (`ui_app_take_wake`) and while `radio_view_wakes` (radio-features.md 5.3) |
+| backlight dim / off | radio-features | `ui.c`: `radio_backlight_pct` (dims on a low battery too); full again on a key, a banner or the emergency screen (`ui_app_take_wake`) and while `radio_view_wakes` (radio-features.md 5.3). A board with a keypad light (`hal_display_t.set_key_light`) has it on only while the backlight is at the set brightness (`batt_key_light`) |
 | `ui_svc_msg_*`, `ui_svc_radio_check`, `ui_svc_call_alert`, `ui_svc_poll`, `ui_svc_feat_data` | dmr-data | `ui_svc_data.c` on `dmr_data_api.h`; `ui_svc_msg_delete` is `sms_inbox_delete` |
 | `ui_svc_position` | the position service (`ui_svc_position.c`, `position_gps`): the board GPS's last fix and satellite count, false while it is off or silent for a minute | stub (no `CONFIG_GPS`): "No GPS, or it is off"; the GPS settings are dimmed with "No GPS on this radio" on boards without `CAP_GPS` or whose module wasn't heard at start-up |
 | USB mode (Tools > USB network) | hostlink | `hostlink_network_mode`, `hostlink_request_usb_network` (with `CONFIG_USB_NETWORK` and `CONFIG_HOSTLINK`) |
@@ -755,9 +773,10 @@ themes, as `<screen>__light.png`, `<screen>__high_contrast.png` and `<screen>__n
 
 
 Geometries: `160x120i5` (160x120 visible, 5 px inset left and right), `160x128` (both 160 px classes render through the 4 bpp frame buffer, as the boards do),
-`240x320i10x5` (16 colors, insets 10 px left and right, 5 px top and bottom), `128x64` (mono), `240x320`, or any
+`240x320i10x5` (16 colors, insets 10 px left and right, 5 px top and bottom), `128x64` (mono), `240x320`, `320x240` (landscape, 16 colors),
+`220x176` (16 colors, the 160 px class's fonts), or any
 `WxH`, `WxHiN` (inset N all round), `WxHiNxM` (N left and right, M top and bottom), `WxHm` (mono). The 240 px classes
-draw the anti-aliased fonts (`CONFIG_FONT_AA`), and `240x320i10x5` the larger text too
+draw the anti-aliased fonts (`CONFIG_FONT_AA`), and `240x320i10x5` and `320x240` the larger text too
 (`CONFIG_FONT_BIG`); the others the bitmap ones. Script tokens:
 
 | Token | Meaning |

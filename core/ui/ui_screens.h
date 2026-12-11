@@ -21,6 +21,10 @@
 #define UI_QUICK_TILES	9
 #define UI_TALL_PX	200	// displays at least this high keep the whole status strip above a screen's title row
 #define UI_BANNER_TEXT	64	// two lines at the widest display class
+// A non-breaking space (rendered as a space, never a line break): the words either side stay on one line, so a phrase
+// that must read as a unit ("Ask your NC", "zeroize first") is never split by word wrap on a wide big-font panel. In a
+// TR() string write the byte inline as "\037" (TR() takes literals only); wrap_line renders it as a space.
+#define UI_NB_CHAR	'\037'
 
 // Banners (information-architecture.md 3, "Banners and interruptions"): over any screen, no focus change
 typedef enum {
@@ -55,6 +59,7 @@ typedef struct {
 	uint16_t number;	// codeplug channel number (0: the VFO)
 	uint8_t mode;		// radio_mode_t
 	bool am;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
+	const char *enc;	// Home's encryption badge for the channel (ui_channel_enc_badge), NULL when clear
 	uint32_t rx_hz;
 	char name[CODEPLUG_NAME_LEN + 1];
 	char zone[CODEPLUG_NAME_LEN + 1];	// the zone's name, "VFO" for the VFO
@@ -111,6 +116,7 @@ typedef struct {
 	bool locked;		// keys locked (long QUICK)
 	bool scanning;
 	bool net_away;		// a member off its net's channel (otar.md 35): the status strip says so until it is back
+	bool survival;		// survival mode on (survival-mode.md): SAVE on the status strip
 	uint8_t usb_net;	// UI_USB_NET_*: the status strip's USB network word and link arrows
 	uint8_t gps;		// UI_GPS_*: the status strip's GPS icon
 	bool hints;		// the hint row is shown (Settings > Display)
@@ -130,6 +136,8 @@ typedef struct {
 	uint8_t low_batt_pct;	// warn at this battery percent, 0 = never (Settings > Power saving)
 	uint8_t volume;		// speaker volume step 0..RADIO_VOLUME_MAX of a radio without a knob (the volume screen, Settings > Sound)
 	int8_t volbar;		// the knob was turned: its step in the bar over the screen (ui_draw_volume_bar), -1 = none
+	int8_t volbar_b;	// with a second knob (side B's): its step, both bars stacked (ui_draw_volume_bar); -1 = one bar
+	uint8_t volbar_side;	// ... the side whose knob moved, marked: 0 A, 1 B
 	bool knob_lock;		// the volume knob does nothing while the keys are locked (Knob when locked Off)
 	uint16_t auto_off_min;	// switch off after this long without use, 0 = never (Settings > Power saving)
 	uint16_t unread;	// unread messages
@@ -139,6 +147,8 @@ typedef struct {
 	ui_dual_t dual;
 #endif
 } ui_state_t;
+
+const char *ui_split_word(uint8_t split);	// RPT, DIR or RVS (RADIO_SPLIT_*), the strip's word and the key's toast
 
 // Quick settings tiles. The position of each depends on the mode (information-architecture.md 5): ui_quick_kind()
 enum {
@@ -277,8 +287,13 @@ void ui_draw_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id, 
 void ui_draw_volume(const radio_view_t *v, const ui_state_t *s);
 #if CONFIG_VOLUME_BAR
 // The knob's volume (s->volbar) over whatever screen is drawn: the label, the same bar as the volume screen and the
-// step, in the hint row's place, or the status strip's (top) on a screen that uses the bottom row for itself
+// step, in the hint row's place, or the status strip's (top) on a screen that uses the bottom row for itself. With a
+// second knob's step (s->volbar_b, a radio with a knob per side, whichever knob turns) both, "Vol A"
+// over "Vol B", the side whose knob moved marked: two rows in the smallest font at the bottom of the screen (the hint
+// row and the space above it), or from the top
 void ui_draw_volume_bar(const ui_state_t *s, bool top);
+// Where the two bars start at the bottom: Home's dual watch lays out its last line above it while they show
+int ui_volume_bars_y(void);
 #endif
 // Diagnostics: raw key bits, encoder total, radio readings and the board's own lines
 void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8_t first_line);
@@ -314,6 +329,9 @@ bool ui_home_no_key(const radio_view_t *v);
 
 // The last Home frame drew the encryption type badge after the channel's name (else the padlock, or nothing)
 bool ui_home_badge_drawn(void);
+// The encryption badge a stored DMR channel would show on Home (AES256, AES128, ARC4, BP8, BP16, KW-SCR, HYT BP), from
+// its record and the radio-wide privacy setting; NULL when it transmits clear. Dual watch's panes use it
+const char *ui_channel_enc_badge(const channel_t *ch);
 // The last Home frame drew the padlock after the channel's name
 bool ui_home_lock_drawn(void);
 

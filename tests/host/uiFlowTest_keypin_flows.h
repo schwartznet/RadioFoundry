@@ -41,25 +41,25 @@
 	{ "K a right PIN after a wrong one resets the count", "keypin:1234 ok 7 4 1 1 1 1 ok", "1 2 3 4 ok",
 	  "screen=group kpwrong=0", 5, false },
 	// Tools > Keys, and Find opening a Privacy setting: the same PIN, then where the user was going
-	{ "K Tools > Keys asks for the PIN", "keypin:1234", "ok 6 0", "screen=key-pin", 4, false },
-	{ "K Key fill opens after the PIN", "keypin:1234 ok 6 0", "1 2 3 4 ok", "screen=key-fill-menu kpopen=1", 5,
+	{ "K Tools > Keys asks for the PIN", "keypin:1234", KEYS_OPEN, "screen=key-pin", 6, false },
+	{ "K Key fill opens after the PIN", "keypin:1234 " KEYS_OPEN, "1 2 3 4 ok", "screen=key-fill-menu kpopen=1", 5,
 	  false },
-	{ "K no PIN set: Key fill opens at once", "", "ok 6 0", "screen=key-fill-menu", 4, false },
+	{ "K no PIN set: Key fill opens at once", "", KEYS_OPEN, "screen=key-fill-menu", 6, false },
 	{ "K Find into a Privacy setting asks for the PIN", "keypin:1234 9 4 7 3", "ok", "screen=key-pin", 1, false },
 	{ "K Find opens the setting after the PIN", "keypin:1234 9 4 7 3 ok", "1 2 3 4 ok",
 	  "screen=group focus=Zeroize_code kpopen=1", 5, false },
 	// Unlocked until Home, the key lock or 5 minutes without a key; inside a key screen then, any key but Back asks
 	{ "K unlocked: Privacy again without asking", KP_IN " back", "4", "screen=group", 1, false },
-	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 0", "screen=key-fill-menu", 2, false },
+	{ "K unlocked: Key fill without asking", KP_IN " back back", "6 up up ok", "screen=key-fill-menu", 4, false },
 	{ "K Home locks it again", KP_IN " long:back", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
 	// 5 minutes without a key: locked, and the key screen left open goes (Home), so nothing of it stays on the display
 	{ "K 5 minutes without a key lock it again", KP_IN, "wait:301000", "screen=home kpopen=0", 0, false },
 #if CONFIG_KEY_FILL
 	// A key fill waiting for the other radio counts as use (key-pin.md 3): the lock doesn't end it. Not while the
 	// randomness pool still wants key presses, which waits for nobody but the user
-	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 ok 6 0 1 2 3 4 ok 1 kf:full",
+	{ "K a key fill waiting for the other radio isn't ended by the lock", "keypin:1234 " KEYS_OPEN " 1 2 3 4 ok 1 kf:full",
 	  "wait:301000", "screen=key-fill kpopen=1 shows=Ready._This_radio:", 0, false },
-	{ "K ... a key fill still asking for key presses is", "keypin:1234 ok 6 0 1 2 3 4 ok 1", "wait:301000",
+	{ "K ... a key fill still asking for key presses is", "keypin:1234 " KEYS_OPEN " 1 2 3 4 ok 1", "wait:301000",
 	  "screen=home kpopen=0", 0, false },
 #endif
 	{ "K locked again: Privacy asks for the PIN", KP_IN " wait:301000", "ok 7 4", "screen=key-pin kpopen=0", 3, false },
@@ -70,21 +70,21 @@
 	// The Radio silence side key (key-pin.md 6): on at once; off is a Privacy setting made weaker, so the PIN first,
 	// and the right PIN ends silence with no second press. Unlocked, or with no PIN, off at once as ever
 	{ "K the silence side key turns silence on without the PIN", "keypin:1234", "silencekey",
-	  "set166=1 screen=home toast=Radio_silence:_only_PTT kpopen=0", 1, false },
+	  "set167=1 screen=home toast=Radio_silence:_only_PTT kpopen=0", 1, false },
 	{ "K the silence side key asks for the PIN to turn it off", "keypin:1234 silencekey", "silencekey",
-	  "set166=1 screen=key-pin shows=Type_the_key_PIN kpopen=0", 1, false },
+	  "set167=1 screen=key-pin shows=Type_the_key_PIN kpopen=0", 1, false },
 	{ "K the right PIN ends radio silence", "keypin:1234 silencekey silencekey", "1 2 3 4 ok",
-	  "set166=0 screen=home toast=Radio_silence_off hides=SIL", 5, false },
+	  "set167=0 screen=home toast=Radio_silence_off hides=SIL", 5, false },
 	{ "K a wrong PIN leaves radio silence on", "keypin:1234 silencekey silencekey", "1 1 1 1 ok",
-	  "set166=1 screen=key-pin toast=Wrong_PIN", 5, false },
+	  "set167=1 screen=key-pin toast=Wrong_PIN", 5, false },
 	{ "K Back from the PIN leaves radio silence on", "keypin:1234 silencekey silencekey", "back",
-	  "set166=1 screen=home shows=SIL", 1, false },
+	  "set167=1 screen=home shows=SIL", 1, false },
 	{ "K the silence side key again on the PIN screen does nothing", "keypin:1234 silencekey silencekey", "silencekey back",
-	  "set166=1 screen=home", 2, false },
+	  "set167=1 screen=home", 2, false },
 	{ "K a PIN typed for Privacy later doesn't end silence", "keypin:1234 silencekey silencekey back ok 7 4",
-	  "1 2 3 4 ok", "set166=1 screen=group", 5, false },
+	  "1 2 3 4 ok", "set167=1 screen=group", 5, false },
 	{ "K unlocked: the silence side key turns it off at once", KP_IN " silencekey", "silencekey",
-	  "set166=0 toast=Radio_silence_off screen=group", 1, false },
+	  "set167=0 toast=Radio_silence_off screen=group", 1, false },
 #endif
 	// The back-off (key-pin.md 4): 3 wrong tries free, then 30 s, doubling; the right PIN isn't even tried meanwhile
 	{ "K three wrong PINs, then a wait", "keypin:1234 ok 7 4 1 1 1 1 ok 1 1 1 1 ok", "1 1 1 1 ok",
@@ -106,7 +106,7 @@
 	// PIN opens them, and OK held there wipes the keys (a press doesn't)
 	{ "K settings lost: Privacy asks and says why", "kplost", "ok 7 4",
 	  "screen=key-pin shows=Settings_lost: shows=zeroize kpopen=0", 3, false },
-	{ "K settings lost: Key fill is shut too", "kplost", "ok 6 0", "screen=key-pin shows=Settings_lost:", 4,
+	{ "K settings lost: Key fill is shut too", "kplost", KEYS_OPEN, "screen=key-pin shows=Settings_lost:", 6,
 	  false },
 	{ "K settings lost: no PIN opens it, a press wipes nothing", "kplost ok 7 4", "1 2 3 4 ok",
 	  "screen=key-pin toast=Hold_OK_to_zeroize kpopen=0 keyclears=0", 5, false },
@@ -117,13 +117,13 @@
 	// is no PIN, so the side key that turned silence on turns it off too; and the two wipes the PIN screen starts
 	// (settings lost; the Nth wrong PIN, which keeps the PIN) end it
 	{ "K settings lost: the silence side key turns it off again", "kplost silencekey", "silencekey",
-	  "set166=0 screen=home toast=Radio_silence_off hides=SIL kpopen=0", 1, false },
+	  "set167=0 screen=home toast=Radio_silence_off hides=SIL kpopen=0", 1, false },
 	{ "K settings lost: the wipe ends radio silence", "kplost silencekey ok 7 4", "long:ok",
-	  "set166=0 screen=home keyclears=1 hides=SIL", 1, false },
+	  "set167=0 screen=home keyclears=1 hides=SIL", 1, false },
 	{ "K PIN wipe after: the wipe ends radio silence", KP_WIPE5 " silencekey" KP_4WRONG, "1 1 1 1 ok",
-	  "set166=0 keyclears=1 screen=home hides=SIL", 5, false },
+	  "set167=0 keyclears=1 screen=home hides=SIL", 5, false },
 	{ "K a wrong PIN short of the wipe leaves radio silence on", KP_WIPE5 " silencekey ok 7 4", "1 1 1 1 ok",
-	  "set166=1 keyclears=0 screen=key-pin", 5, false },
+	  "set167=1 keyclears=0 screen=key-pin", 5, false },
 #endif
 #endif
 #if CONFIG_ZONE_SHARE

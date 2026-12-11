@@ -29,8 +29,9 @@ static void header(uint8_t *out, uint8_t type, const otar_msg_t *m)
 	out[9] = m->rank;
 }
 
-// CMAC over src (3) | dst (3) | msg[0 .. n-1], truncated
-static void mac(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *msg, int n, uint8_t out[OTAR_MAC])
+// CMAC over src (3) | dst (3) | msg[0 .. n-1], truncated. Never inlined: in otar_open its buffer and the CMAC's stayed
+// on the stack under crypt_body's HKDF, 344 B more on the UI task (MD-380 2026-12-05: 224 B over)
+static __attribute__((noinline)) void mac(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *msg, int n, uint8_t out[OTAR_MAC])
 {
 	uint8_t buf[6 + OTAR_MSG_MAX], tag[OTAR_CMAC_LEN];
 	buf[0] = (uint8_t)(a->src >> 16);
@@ -79,6 +80,12 @@ static __attribute__((noinline)) void crypt_body(const otar_addr_t *a, const uin
 	}
 	crypto_wipe(&ctx, sizeof ctx);
 	crypto_wipe(ks, sizeof ks);
+}
+
+void otar_body_crypt(const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const uint8_t *hdr, uint8_t *body,
+		     int n)
+{
+	crypt_body(a, k_mac, hdr, body, n);
 }
 
 // Encrypt then MAC: the body encrypted, then the MAC over the header and the encrypted body
@@ -189,8 +196,18 @@ int otar_wipe_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 int otar_silence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SILENCE, m);
-	out[OTAR_HDR] = m->on ? 1u : 0u;
+	out[OTAR_HDR] = m->on > OTAR_SIL_STUN ? 1u : m->on;
 	return seal(out, (int)(OTAR_SILENCE_LEN - OTAR_MAC), a, k_mac);
+}
+
+int otar_consent_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_CONSENT, m);
+	out[OTAR_HDR] = m->on;
+	out[OTAR_HDR + 1] = (uint8_t)(m->target >> 16);
+	out[OTAR_HDR + 2] = (uint8_t)(m->target >> 8);
+	out[OTAR_HDR + 3] = (uint8_t)m->target;
+	return seal(out, (int)(OTAR_CONSENT_LEN - OTAR_MAC), a, k_mac);
 }
 
 int otar_inventory_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
@@ -211,6 +228,47 @@ int otar_locate_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 {
 	header(out, OTAR_LOCATE, m);
 	return seal(out, (int)OTAR_HDR, a, k_mac);
+}
+
+int otar_track_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_TRACK, m);
+	out[OTAR_HDR] = m->on;
+	return seal(out, (int)(OTAR_TRACK_LEN - OTAR_MAC), a, k_mac);
+}
+
+int otar_fence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_FENCE, m);
+	put32(&out[OTAR_HDR], (uint32_t)m->lat);
+	put32(&out[OTAR_HDR + 4], (uint32_t)m->lon);
+	out[OTAR_HDR + 8] = (uint8_t)(m->keyset >> 8);
+	out[OTAR_HDR + 9] = (uint8_t)m->keyset;
+	out[OTAR_HDR + 10] = m->on;
+	return seal(out, (int)(OTAR_FENCE_LEN - OTAR_MAC), a, k_mac);
+}
+
+int otar_emergency_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_EMERGENCY, m);
+	out[OTAR_HDR] = m->on;
+	put32(&out[OTAR_HDR + 1], (uint32_t)m->lat);
+	put32(&out[OTAR_HDR + 5], (uint32_t)m->lon);
+	return seal(out, (int)(OTAR_EMERGENCY_LEN - OTAR_MAC), a, k_mac);
+}
+
+int otar_listen_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_LISTEN, m);
+	out[OTAR_HDR] = m->on;
+	return seal(out, (int)(OTAR_LISTEN_LEN - OTAR_MAC), a, k_mac);
+}
+
+int otar_keypair_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_KEYPAIR, m);
+	memcpy(&out[OTAR_HDR], m->rec, 32);
+	return seal(out, (int)(OTAR_KEYPAIR_LEN - OTAR_MAC), a, k_mac);
 }
 
 int otar_sayhello_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
@@ -240,6 +298,70 @@ int otar_position_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[
 	return seal(out, (int)(OTAR_POSITION_LEN - OTAR_MAC), a, k_mac);
 }
 
+int otar_status_q_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_STATUS_Q, m);
+	return seal(out, (int)OTAR_HDR, a, k_mac);
+}
+
+int otar_status_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_STATUS, m);
+	put32(&out[OTAR_HDR], m->echo);
+	memcpy(&out[OTAR_HDR + 4u], m->stat, OTAR_STAT_BODY);
+	return seal(out, (int)(OTAR_STATUS_LEN - OTAR_MAC), a, k_mac);
+}
+
+// STATUS's body after the echo (otar.md 57.1)
+void otar_status_pack(const otar_status_t *s, uint8_t out[OTAR_STAT_BODY])
+{
+	out[0] = s->flags;
+	out[1] = (uint8_t)(s->bat_mv >> 8);
+	out[2] = (uint8_t)s->bat_mv;
+	out[3] = s->bat_pct;
+	out[4] = (uint8_t)s->trend_10mv;
+	put32(&out[5], s->ptt_s);
+	put32(&out[9], s->rx_s);
+	out[13] = (uint8_t)s->rssi_dbm;
+	put32(&out[14], s->up_s);
+	put32(&out[18], s->build);
+	put32(&out[22], s->keyset);
+	out[26] = s->kid;
+	out[27] = (uint8_t)((s->clock_src & 0x0Fu) | (s->pos_src << 4));
+	out[28] = (uint8_t)(s->fix_age_s >> 8);
+	out[29] = (uint8_t)s->fix_age_s;
+}
+
+bool otar_status_unpack(const uint8_t in[OTAR_STAT_BODY], otar_status_t *s)
+{
+	s->flags = in[0];
+	s->bat_mv = (uint16_t)((in[1] << 8) | in[2]);
+	s->bat_pct = in[3];
+	s->trend_10mv = (int8_t)in[4];
+	s->ptt_s = get32(&in[5]);
+	s->rx_s = get32(&in[9]);
+	s->rssi_dbm = (int8_t)in[13];
+	s->up_s = get32(&in[14]);
+	s->build = get32(&in[18]);
+	s->keyset = get32(&in[22]);
+	s->kid = in[26];
+	s->clock_src = in[27] & 0x0Fu;
+	s->pos_src = in[27] >> 4;
+	s->fix_age_s = (uint16_t)((in[28] << 8) | in[29]);
+	return s->bat_pct <= 100u || s->bat_pct == OTAR_STS_PCT_NONE;
+}
+
+uint32_t otar_build_id(bool *dirty)
+{
+#ifdef RFOUNDRY_GIT_ID
+	*dirty = RFOUNDRY_GIT_DIRTY;
+	return RFOUNDRY_GIT_ID;
+#else
+	*dirty = false;
+	return 0;
+#endif
+}
+
 static int chan_build(uint8_t type, uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN],
 		      const otar_msg_t *m)
 {
@@ -266,6 +388,21 @@ int otar_move_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 	return chan_build(OTAR_MOVE, out, a, k_mac, m);
 }
 
+int otar_policy_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	header(out, OTAR_POLICY, m);
+	uint8_t *p = &out[OTAR_HDR];
+	p[0] = (uint8_t)(m->flags & OTAR_POL_FLAGS);
+	p[1] = (uint8_t)(m->pol.co_min >> 8);
+	p[2] = (uint8_t)m->pol.co_min;
+	p[3] = m->pol.xp;
+	if (!m->has_pin)
+		return seal(out, (int)(OTAR_POLICY_LEN - OTAR_MAC), a, k_mac);
+	memcpy(&p[4], m->pol.salt, OTAR_PIN_SALT_LEN);
+	memcpy(&p[4 + OTAR_PIN_SALT_LEN], m->pol.hash, OTAR_PIN_HASH_LEN);
+	return seal(out, (int)(OTAR_POLICY_PIN_LEN - OTAR_MAC), a, k_mac);
+}
+
 static int len_of(uint8_t type)
 {
 	switch (type) {
@@ -285,18 +422,28 @@ static int len_of(uint8_t type)
 	case OTAR_MOVE: return (int)OTAR_MOVE_LEN;
 	case OTAR_WITHDRAW: return (int)OTAR_WITHDRAW_LEN;
 	case OTAR_SILENCE: return (int)OTAR_SILENCE_LEN;
+	case OTAR_CONSENT: return (int)OTAR_CONSENT_LEN;
+	case OTAR_TRACK: return (int)OTAR_TRACK_LEN;
+	case OTAR_FENCE: return (int)OTAR_FENCE_LEN;
+	case OTAR_EMERGENCY: return (int)OTAR_EMERGENCY_LEN;
+	case OTAR_LISTEN: return (int)OTAR_LISTEN_LEN;
+	case OTAR_KEYPAIR: return (int)OTAR_KEYPAIR_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
+	case OTAR_POLICY: return (int)OTAR_POLICY_LEN;
+	case OTAR_STATUS_Q: return (int)OTAR_STATUS_Q_LEN;
+	case OTAR_STATUS: return (int)OTAR_STATUS_LEN;
 	default: return -1;
 	}
 }
 
 // NETCHAN and MOVE also in an older net control's length, without the schedule (otar.md 44); TIME without its flags
-// (47); ROSTER also with the entry's name (45)
+// (47); ROSTER also with the entry's name (45); POLICY also with the PIN (58.4)
 static bool len_ok(uint8_t type, int len)
 {
 	return len == len_of(type) || ((type == OTAR_NETCHAN || type == OTAR_MOVE) && len == (int)OTAR_NETCHAN_V1_LEN) ||
 	       (type == OTAR_TIME && len == (int)OTAR_TIME_V1_LEN) ||
-	       (type == OTAR_ROSTER && len == (int)OTAR_ROSTER_N_LEN);
+	       (type == OTAR_ROSTER && len == (int)OTAR_ROSTER_N_LEN) ||
+	       (type == OTAR_POLICY && len == (int)OTAR_POLICY_PIN_LEN);
 }
 
 bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
@@ -311,7 +458,8 @@ bool otar_peek(const uint8_t *msg, int len, otar_msg_t *m)
 	return m->net_id != 0 && m->rank <= 4u;
 }
 
-static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek);
+// Never inlined: the REKEY's key unwrap (an AES key schedule) would sit in otar_open's frame under crypt_body
+static __attribute__((noinline)) bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek);
 
 bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t *ukek,
 	       const uint8_t k_mac[OTAR_KEY_LEN], otar_msg_t *m)
@@ -336,6 +484,11 @@ bool otar_open(const uint8_t *msg, int len, const otar_addr_t *a, const uint8_t 
 		m->sched_at = ((uint32_t)p[26] << 16) | ((uint32_t)p[27] << 8) | p[28];
 		ok = m->sched == 0 ? m->sched_at == 0 : (m->sched & 0x7Fu) != 0 && m->sched_at != 0;
 		m->has_sched = ok;
+	}
+	if (ok && m->type == OTAR_POLICY && len == (int)OTAR_POLICY_PIN_LEN) {
+		memcpy(m->pol.salt, &p[4], OTAR_PIN_SALT_LEN);
+		memcpy(m->pol.hash, &p[4 + OTAR_PIN_SALT_LEN], OTAR_PIN_HASH_LEN);
+		m->has_pin = true;
 	}
 	if (ok && m->type == OTAR_TIME && len == (int)OTAR_TIME_LEN)
 		m->flags = p[4];	// bits it doesn't know are left for later builds: only OTAR_TIME_GPS is read
@@ -402,7 +555,31 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		return true;
 	case OTAR_SILENCE:
 		m->on = p[0];
-		return p[0] <= 1u;
+		return p[0] <= OTAR_SIL_STUN;	// 2: stun (otar.md 52)
+	case OTAR_TRACK:
+		m->on = p[0];
+		return p[0] <= 60u;
+	case OTAR_KEYPAIR:
+		memcpy(m->rec, p, 32);
+		return true;
+	case OTAR_LISTEN:
+		m->on = p[0];
+		return p[0] >= 1u && p[0] <= 60u;
+	case OTAR_EMERGENCY:
+		m->on = p[0];
+		m->lat = (int32_t)get32(&p[1]);
+		m->lon = (int32_t)get32(&p[5]);
+		return (p[0] & ~(OTAR_EM_SILENT | OTAR_EM_CANCEL | OTAR_EM_FIX)) == 0;
+	case OTAR_FENCE:
+		m->lat = (int32_t)get32(p);
+		m->lon = (int32_t)get32(&p[4]);
+		m->keyset = (uint32_t)((p[8] << 8) | p[9]);
+		m->on = p[10];
+		return p[10] <= 1u;
+	case OTAR_CONSENT:
+		m->on = p[0];
+		m->target = ((uint32_t)p[0 + 1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+		return p[0] != OTAR_TP_NONE && p[0] < OTAR_TP_ACTIONS;
 	case OTAR_INVENTORY:
 		return true;
 	case OTAR_TIME:
@@ -411,7 +588,14 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 	case OTAR_LOCATE:
 	case OTAR_SAYHELLO:
 	case OTAR_LEFT:
+	case OTAR_STATUS_Q:
 		return true;
+	case OTAR_STATUS: {
+		m->echo = get32(p);
+		memcpy(m->stat, &p[4], OTAR_STAT_BODY);
+		otar_status_t s;
+		return otar_status_unpack(m->stat, &s);
+	}
 	case OTAR_POSITION:
 		m->echo = get32(p);
 		m->result = p[4];
@@ -420,10 +604,16 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		m->alt_m = (int16_t)(uint16_t)((p[13] << 8) | p[14]);
 		m->age_s = (uint16_t)((p[15] << 8) | p[16]);
 		// A known result, and a position on the globe (another result carries none)
-		if (m->result > OTAR_POS_REFUSED)
+		if (m->result > OTAR_POS_OUTSIDE)
 			return false;
-		return m->result != OTAR_POS_OK ||
+		return (m->result != OTAR_POS_OK && m->result != OTAR_POS_OUTSIDE) ||
 		       (m->lat >= -900000000 && m->lat <= 900000000 && m->lon >= -1800000000 && m->lon <= 1800000000);
+	case OTAR_POLICY:
+		// The flags it knows; a later build's others are left unread (58.4)
+		m->flags = (uint8_t)(p[0] & OTAR_POL_FLAGS);
+		m->pol.co_min = (uint16_t)((p[1] << 8) | p[2]);
+		m->pol.xp = p[3];
+		return true;
 	case OTAR_NETCHAN:
 	case OTAR_MOVE:
 		m->chan.rx_hz = get32(p);

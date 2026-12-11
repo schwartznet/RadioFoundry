@@ -3,12 +3,13 @@
 // Stored keys, key fill, group key fill and Generate a key. Part of ui_menus.c, which #includes this file where the code stood,
 // so it shares that file's static helpers; compiled on its own (the build compiles every .c here) it is empty
 #ifdef UI_MENUS_PART
+#include "ui_menus_sb.h"	// the fork's string helpers
 
 #if KEY_STORE
 // ======================= Settings > Privacy > Keys =======================
 // Every stored key (codeplug/key_store.h): a privacy slot by its number and scheme, a traffic key by its name, else its
 // system's name and key ID; the value is the key check value (docs/spec/key-check.md), never the key. OK opens the
-// key's details (key-check.md 6); from Tools > Keys > Send a key (arg KEYS_SEND) it sends the key, as it always did
+// key's details (key-check.md 6); from Tools > Net > Key fill > Send a key (arg KEYS_SEND) it sends the key, as it always did
 #define KEYS_SEND	1u
 
 static uint16_t keys_count(void) { return ui_svc_keys_count(); }
@@ -33,8 +34,7 @@ static void keys_label(const key_entry_t *e, char *out, size_t cap)
 #endif
 	} else {
 		sb_str(&b, e->name[0] ? e->name : codeplug_systype_name(e->type));
-		sb_str(&b, " #");
-		sb_u32(&b, e->key_id, 1);
+		sb_str_u(&b, " #", e->key_id);
 	}
 }
 
@@ -82,8 +82,7 @@ static const char *keys_body(void)
 	sb_str(&b, TR(KEYS_ASK_ERASE, "Zeroize "));
 	sb_str(&b, keys_del.name);
 	if (!keys_del_named) {
-		sb_str(&b, " #");
-		sb_u32(&b, keys_del.key_id, 1);
+		sb_str_u(&b, " #", keys_del.key_id);
 	}
 	sb_str(&b, TR(NET_ASK_CO_END, "?"));
 	return id_body;
@@ -225,7 +224,8 @@ static const char *key_type_name(const key_entry_t *e)
 		break;
 	case CODEPLUG_SYSTYPE_DMR_KW_SCR:	// dmrPrivacyType_t (channel-modes.md 4)
 		t = e->alg == 1 ? TRN(KD_TYPE_MOTO_BP, "Motorola BP") : e->alg == 2 ? TRN(KD_TYPE_ANY_BP, "Anytone BP") :
-		    e->alg == 3 ? TRN(KD_TYPE_KW_SCR, "Kenwood SCR") : TR_NONE;
+		    e->alg == 3 ? TRN(KD_TYPE_KW_SCR, "Kenwood SCR") : e->alg == 4 ? TRN(KD_TYPE_HYT_BP, "Hytera BP") :
+		    TR_NONE;
 		break;
 	case CODEPLUG_SYSTYPE_P25:	// p25_codeplug.h's P25_CP_ALG_*
 		t = e->alg == 0x84 ? TRN(KD_TYPE_AES256, "AES-256") : e->alg == 0xAA ? TRN(KD_TYPE_ADP, "ADP") : TR_NONE;
@@ -424,8 +424,7 @@ static const char *ksend_body(void)
 	sbuf_t b;
 	sb_init(&b, id_body, sizeof id_body);
 	sb_str(&b, it.label);
-	sb_chr(&b, '\n');
-	sb_str(&b, TR(KF_BODY_CHECK, "Check "));
+	sb_line(&b, TR(KF_BODY_CHECK, "Check "));
 	sb_str(&b, it.value);
 	return id_body;
 }
@@ -486,25 +485,21 @@ static const ui_scr_def_t key_send_screen = {
 #endif
 
 #if CONFIG_KEY_FILL
-// ======================= Tools > Keys (docs/spec/key-fill.md 9) =======================
-// Key fill, rekey and the net are operations, not preferences, so they live under Tools (information-architecture.md P1); the key's
-// setup (Key type, Key, Key check, Stored keys) stays in Settings > Privacy. 1 waits for a key, 2 lists the stored
-// keys, where OK on one sends it (to a radio, or with group key fill to the channel's talkgroup); 3 waits for a group
-// key (group-key-fill.md 7); 4 makes a new key from the randomness pool (group-key-fill.md 8); 5 the net's keysets
-// (otar.md 8), Rekey; 6 the net: joining it, its members (otar.md 6)
-enum { KFM_RECEIVE, KFM_SEND, KFM_GROUP, KFM_GENERATE, KFM_NET_KEYS, KFM_NET, KFM_COUNT };
+// ======================= Tools > Net > Key fill (docs/spec/key-fill.md 9) =======================
+// Key fill is an operation, not a preference, so it lives under Tools (information-architecture.md P1); the key's
+// setup (Key type, Key, Key check, Stored keys) stays in Settings > Privacy. The keys handled by hand: 1 waits for a
+// key, 2 lists the stored keys, where OK on one sends it (to a radio, or with group key fill to the channel's
+// talkgroup); 3 waits for a group key (group-key-fill.md 7); 4 makes a new key from the randomness pool
+// (group-key-fill.md 8). The net and its keysets are Tools > Net (otar.md 58.1)
+enum { KFM_RECEIVE, KFM_SEND, KFM_GROUP, KFM_GENERATE, KFM_COUNT };
 
-static uint16_t kfm_count(void) { return CONFIG_GROUP_KEY_FILL ? (CONFIG_OTAR ? KFM_COUNT : KFM_NET_KEYS) : KFM_GROUP; }
+static uint16_t kfm_count(void) { return CONFIG_GROUP_KEY_FILL ? KFM_COUNT : KFM_GROUP; }
 
 static void kfm_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[KFM_COUNT] = { TRN(KF_ROW_RECEIVE, "Receive a key"), TRN(KF_ROW_SEND, "Send a key"),
 						  TRN(GK_ROW_RECEIVE, "Receive group key"),
-						  TRN(GK_ROW_GENERATE, "Generate a key"),
-#if CONFIG_OTAR	// (their text stays out of a build without them: tools/i18n.py --used)
-						  TRN(NK_ROW, "Rekey"), TRN(NET_ROW, "Net"),
-#endif
-	};
+						  TRN(GK_ROW_GENERATE, "Generate a key") };
 	if (i >= kfm_count())
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
@@ -525,16 +520,12 @@ static void kfm_select(uint16_t i, bool hold)
 	case KFM_GROUP: ui_gk_open(-1); break;
 	case KFM_GENERATE: ui_gk_open(UI_GK_GENERATE); break;
 #endif
-#if CONFIG_OTAR
-	case KFM_NET_KEYS: ui_push(SCR_NET_KEYS, 0); break;
-	case KFM_NET: ui_push(SCR_NET, 0); break;
-#endif
 	default: break;
 	}
 }
 
 static const ui_scr_def_t key_fill_menu_screen = {
-	.name = "key-fill-menu", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(KEYS_TITLE, "Keys"),
+	.name = "key-fill-menu", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(KF_TITLE, "Key fill"),
 	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
 	.count = kfm_count, .item = kfm_item, .select = kfm_select,
 };
@@ -627,23 +618,19 @@ static const char *kf_body(void)
 		return id_body;
 	switch (k.state) {
 	case KF_ST_IDLE:
-		sb_str(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "));
-		sb_u32(&b, k.presses, 1);
+		sb_str_u(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "), k.presses);
 		break;
 	case KF_ST_LISTEN:
-		sb_str(&b, TR(KF_BODY_READY, "Ready. This radio: "));
-		sb_u32(&b, k.own_id, 1);
+		sb_str_u(&b, TR(KF_BODY_READY, "Ready. This radio: "), k.own_id);
 		break;
 	case KF_ST_COMPARE:
 		sb_str(&b, TR(KF_BODY_CODE, "Code "));
 		sb_u32(&b, k.code / 1000u, 3);
 		sb_chr(&b, ' ');
 		sb_u32(&b, k.code % 1000u, 3);
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
+		sb_line(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
 		sb_u32(&b, k.peer_id, 1);
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(KF_BODY_SAME, "Same on both? OK yes, Back no"));
+		sb_line(&b, TR(KF_BODY_SAME, "Same on both? OK yes, Back no"));
 		break;
 	case KF_ST_SENT_KEY:
 		sb_str(&b, TR(KF_BODY_SENDING, "Sending the key"));
@@ -657,8 +644,7 @@ static const char *kf_body(void)
 			if (k.kcv_ok) {
 				char t[KCV_TEXT];
 				kcv_text(k.kcv, t);
-				sb_chr(&b, '\n');
-				sb_str(&b, TR(KF_BODY_CHECK, "Check "));
+				sb_line(&b, TR(KF_BODY_CHECK, "Check "));
 				sb_str(&b, t);
 			}
 			break;
@@ -673,15 +659,13 @@ static const char *kf_body(void)
 			TR(KF_BODY_WAIT_OK, "Waiting for the other radio's OK") :
 			TR(KF_BODY_WAIT, "Waiting for the other radio"));
 		if (k.peer_id != 0) {
-			sb_chr(&b, '\n');
-			sb_str(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
+			sb_line(&b, TR(KF_BODY_OTHER_RADIO, "Other radio "));
 			sb_u32(&b, k.peer_id, 1);
 		}
 		break;
 	}
 	if (ui_view()->tx_low) {
-		sb_chr(&b, '\n');
-		sb_str(&b, TR(KF_BODY_LOW_POWER, "Low power"));
+		sb_line(&b, TR(KF_BODY_LOW_POWER, "Low power"));
 	}
 	return id_body;
 }
@@ -782,8 +766,7 @@ static void gk_check(sbuf_t *b, const ui_gk_view_t *g)
 		return;
 	char t[KCV_TEXT];
 	kcv_text(g->kcv, t);
-	sb_chr(b, '\n');
-	sb_str(b, TR(KF_BODY_CHECK, "Check "));
+	sb_line(b, TR(KF_BODY_CHECK, "Check "));
 	sb_str(b, t);
 }
 
@@ -796,15 +779,12 @@ static const char *gk_body(void)
 		return id_body;
 	switch (g.state) {
 	case UI_GK_RANDOM:
-		sb_str(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "));
-		sb_u32(&b, g.presses, 1);
+		sb_str_u(&b, TR(KF_BODY_PRESS_KEYS, "Press keys at random: "), g.presses);
 		break;
 	case UI_GK_SENDING:
-		sb_str(&b, TR(GK_BODY_SENDING, "Sending to group "));
-		sb_u32(&b, g.copies + 1u, 1);
+		sb_str_u(&b, TR(GK_BODY_SENDING, "Sending to group "), g.copies + 1u);
 		sb_str(&b, "/4\n");
-		sb_str(&b, TR(GK_BODY_TALKGROUP, "Talkgroup "));
-		sb_u32(&b, g.tg, 1);
+		sb_str_u(&b, TR(GK_BODY_TALKGROUP, "Talkgroup "), g.tg);
 		break;
 	case UI_GK_SENT:
 		sb_str(&b, TR(GK_BODY_SENT, "Sent to group"));
@@ -829,25 +809,21 @@ static const char *gk_body(void)
 		} else if (g.gen) {
 			sb_str(&b, TR(GK_BODY_NEW_KEY, "New AES-256 key"));
 		} else {
-			sb_str(&b, TR(GK_BODY_FROM, "Key from "));
-			sb_u32(&b, g.sender, 1);
-			sb_chr(&b, '\n');
-			sb_str(&b, TR(GK_BODY_KEY_ID, "Key ID "));
+			sb_str_u(&b, TR(GK_BODY_FROM, "Key from "), g.sender);
+			sb_line(&b, TR(GK_BODY_KEY_ID, "Key ID "));
 			sb_u32(&b, g.key_id, 1);
 		}
 		gk_check(&b, &g);
 		sb_chr(&b, '\n');
 		// An ID that holds a key already says so on the same line, which fits the smallest screens
-		sb_str(&b, g.replaces ? TR(GK_BODY_REPLACE, "Replace key: ") : TR(GK_BODY_SAVE_AS, "Save as key: "));
-		sb_u32(&b, g.save_id, 1);
+		sb_str_u(&b, g.replaces ? TR(GK_BODY_REPLACE, "Replace key: ") : TR(GK_BODY_SAVE_AS, "Save as key: "), g.save_id);
 		sb_chr(&b, '_');
 		break;
 	case UI_GK_SAVING:
 		sb_str(&b, TR(KF_BODY_STORING, "Storing the key"));
 		break;
 	case UI_GK_SAVED:
-		sb_str(&b, TR(GK_BODY_SAVED, "Saved as key "));
-		sb_u32(&b, g.save_id, 1);
+		sb_str_u(&b, TR(GK_BODY_SAVED, "Saved as key "), g.save_id);
 		gk_check(&b, &g);
 		break;
 	default:
@@ -970,8 +946,7 @@ static void kgp_item(uint16_t i, ui_item_t *it)
 		} else {	// a system without a name: by its number, as the editor counts them
 			sbuf_t b;
 			sb_init(&b, it->label, sizeof it->label);
-			sb_str(&b, TR(KG_SYSTEM_N, "System "));
-			sb_u32(&b, kgp_sys[i] + 1u, 1);
+			sb_str_u(&b, TR(KG_SYSTEM_N, "System "), kgp_sys[i] + 1u);
 		}
 		return;
 	}

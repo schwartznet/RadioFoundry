@@ -4,8 +4,8 @@
 /*
  * DMR voice privacy (static keystream "basic privacy" schemes)
  *
- * The keystreams follow DSD-FME (github.com/lwvmobile/dsd-fme), which decodes them on air; the Motorola Basic Privacy
- * key table is DSD-FME's include/bp.h:
+ * The keystreams match the on-air behavior that DSD-FME (github.com/lwvmobile/dsd-fme) decodes; the scheme code is
+ * RadioFoundry's own. The one third-party piece is the Motorola Basic Privacy key table, DSD-FME's include/bp.h:
  *
  *   Copyright (C) 2010 DSD Author
  *   Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
@@ -61,17 +61,12 @@ static const uint16_t MOTOROLA_BP_KEYS[256] = {
 	0x41F5, 0x5EF5, 0xA2F5, 0xBDF5, 0x64F6, 0x7BF6, 0x87F6, 0x98F6,
 };
 
-// The AMBE+2 silence frame, which Anytone leaves in the clear (DSD-FME dsd_mbe.c)
+// The standard AMBE+2 silence (comfort-noise) frame, which Anytone leaves in the clear
 static const uint8_t AMBE_SILENCE[7] = { 0xF8, 0x01, 0xA9, 0x9F, 0x8C, 0xE0, 0x80 };
 
 uint8_t dmrPrivacyServiceOptions(dmrPrivacyType_t type, uint8_t serviceOptions)
 {
 	return ((type != DMR_PRIVACY_OFF) ? (serviceOptions | DMR_PRIVACY_SERVICE_OPTION) : serviceOptions);
-}
-
-uint8_t dmrPrivacyFID(dmrPrivacyType_t type, uint8_t fid)
-{
-	return ((type != DMR_PRIVACY_OFF) ? DMR_PRIVACY_FID : fid);
 }
 
 bool dmrPrivacyLCIsPrivate(const uint8_t *lc)
@@ -185,30 +180,37 @@ void dmrPrivacyAmbeExtract(const uint8_t *frame, uint8_t *bits)
 	memcpy(&bits[24], &s[47], 25);
 }
 
-static bool frameIsClearForAnytone(const uint8_t *bits)
+static bool frameIsSilence(const uint8_t *bits)
 {
-	bool isSilence = true;
-	bool isZeroed = true;
-
 	for (int i = 0; i < DMR_PRIVACY_AMBE_FRAME_BITS; i++)
 	{
 		if (bits[i] != ((AMBE_SILENCE[i >> 3] >> (7 - (i & 7))) & 1))
 		{
-			isSilence = false;
+			return false;
 		}
+	}
 
-		if ((i >= 24) && (i < 44) && bits[i])
+	return true;
+}
+
+static bool frameIsClearForAnytone(const uint8_t *bits)
+{
+	bool isZeroed = true;
+
+	for (int i = 24; i < 44; i++)
+	{
+		if (bits[i])
 		{
 			isZeroed = false;
 		}
 	}
 
-	return (isSilence || isZeroed);
+	return (isZeroed || frameIsSilence(bits));
 }
 
-static void motorolaVoiceFrame(uint16_t key, uint8_t *bits, int frameIndex)
+static void motorolaVoiceFrame(const dmrPrivacyKey_t *kp, uint8_t *bits, int frameIndex)
 {
-	uint64_t k = MOTOROLA_BP_KEYS[key & 0xFF];
+	uint64_t k = MOTOROLA_BP_KEYS[kp->key & 0xFF];
 
 	(void)frameIndex;
 	k = ((k & 0xFF0F) << 32) | (k << 16) | k; // 48 bits, the last parameter bit stays clear
@@ -219,8 +221,10 @@ static void motorolaVoiceFrame(uint16_t key, uint8_t *bits, int frameIndex)
 	}
 }
 
-static void anytoneVoiceFrame(uint16_t key, uint8_t *bits, int frameIndex)
+static void anytoneVoiceFrame(const dmrPrivacyKey_t *kp, uint8_t *bits, int frameIndex)
 {
+	uint16_t key = kp->key;
+
 	if (frameIsClearForAnytone(bits) == false)
 	{
 		// Nibbles 1 and 3 inverted, 2 and 4 plus 8, the 16 bits repeated through the superframe
@@ -243,9 +247,9 @@ static uint16_t kenwoodStep(uint16_t state)
 	return (uint16_t)((state >> 1) | (((state ^ (state >> 1)) & 1u) << 14));
 }
 
-static void kenwoodVoiceFrame(uint16_t key, uint8_t *bits, int frameIndex)
+static void kenwoodVoiceFrame(const dmrPrivacyKey_t *kp, uint8_t *bits, int frameIndex)
 {
-	uint16_t state = (uint16_t)(key & 0x7FFFu);
+	uint16_t state = (uint16_t)(kp->key & 0x7FFFu);
 	unsigned offset = (unsigned)frameIndex * DMR_PRIVACY_AMBE_FRAME_BITS;
 
 	if (state == 0)
@@ -260,6 +264,29 @@ static void kenwoodVoiceFrame(uint16_t key, uint8_t *bits, int frameIndex)
 	{
 		bits[i] ^= (uint8_t)(state & 1u);
 		state = kenwoodStep(state);
+	}
+}
+
+// Hytera Basic Privacy: RadioFoundry's own implementation of the scheme's on-air behavior (no third-party source).
+// The key's bits, first octet's MSB first, are repeated through the superframe's 18 x 49 = 882 bits, restarting at
+// each burst A; frame f takes bits f*49 on, so a lost burst never shifts the next. The AMBE+2 silence frame stays
+// clear, its keystream position used up
+static void hyteraVoiceFrame(const dmrPrivacyKey_t *kp, uint8_t *bits, int frameIndex)
+{
+	unsigned nbits = (unsigned)kp->wide_len * 8u;
+	unsigned position = ((unsigned)frameIndex * DMR_PRIVACY_AMBE_FRAME_BITS) % nbits;
+
+	if (frameIsSilence(bits))
+	{
+		return;
+	}
+	for (int i = 0; i < DMR_PRIVACY_AMBE_FRAME_BITS; i++)
+	{
+		bits[i] ^= (uint8_t)((kp->wide[position >> 3] >> (7 - (position & 7))) & 1u);
+		if (++position == nbits)
+		{
+			position = 0;
+		}
 	}
 }
 
@@ -281,26 +308,68 @@ typedef struct
 {
 	const char *name;
 	uint16_t keyMin;
-	uint16_t keyMax;
-	void (*voiceFrame)(uint16_t key, uint8_t *bits, int frameIndex);	// XOR the keystream onto one frame's 49 bits
+	uint16_t keyMax;													// keyMin > keyMax: a wide key (dmrPrivacyKey_t.wide)
+	void (*voiceFrame)(const dmrPrivacyKey_t *key, uint8_t *bits, int frameIndex);	// XOR the keystream onto one frame
 	uint8_t dataMode;													// DMR_DATA_PRIVACY_* (dmrData.h)
 	uint8_t dataAlg;													// the data privacy header's algorithm ID
 	void (*dataCrypt)(uint16_t key, uint32_t mi, uint8_t *data, int length);
+	uint8_t fid;														// the voice LC's FID on TX
 } privacyScheme_t;
 
 static const privacyScheme_t SCHEMES[DMR_PRIVACY_NUM_TYPES] = {
-	[DMR_PRIVACY_OFF] = { "Off", 0, 0, NULL, DMR_DATA_PRIVACY_CLEAR, 0, NULL },
+	[DMR_PRIVACY_OFF] = { "Off", 0, 0, NULL, DMR_DATA_PRIVACY_CLEAR, 0, NULL, 0 },
 	[DMR_PRIVACY_MOTOROLA_BP] = { "Moto BP", 1, 255, motorolaVoiceFrame, DMR_DATA_PRIVACY_ENCRYPT, DMR_DATA_ALG_BASIC,
-									motorolaData },
+									motorolaData, DMR_PRIVACY_FID },
 	// No data form is defined for this scheme: data would go in the clear, so none is sent
-	[DMR_PRIVACY_ANYTONE_BP] = { "Anytone BP", 0, 0xFFFF, anytoneVoiceFrame, DMR_DATA_PRIVACY_BLOCK, 0, NULL },
+	[DMR_PRIVACY_ANYTONE_BP] = { "Anytone BP", 0, 0xFFFF, anytoneVoiceFrame, DMR_DATA_PRIVACY_BLOCK, 0, NULL,
+									DMR_PRIVACY_FID },
 	// Kenwood 15-bit scrambler: voice only, no defined packet-data form (data blocked, as Anytone)
-	[DMR_PRIVACY_KENWOOD_SCR] = { "KW-SCR", 1, 0x7FFF, kenwoodVoiceFrame, DMR_DATA_PRIVACY_BLOCK, 0, NULL },
+	[DMR_PRIVACY_KENWOOD_SCR] = { "KW-SCR", 1, 0x7FFF, kenwoodVoiceFrame, DMR_DATA_PRIVACY_BLOCK, 0, NULL,
+									DMR_PRIVACY_FID },
+	// Hytera Basic Privacy: a wide key, voice only here (its data form isn't implemented: data blocked)
+	[DMR_PRIVACY_HYTERA_BP] = { "Hytera BP", 1, 0, hyteraVoiceFrame, DMR_DATA_PRIVACY_BLOCK, 0, NULL,
+									DMR_PRIVACY_HYTERA_FID },
 };
 
 static const privacyScheme_t *scheme(dmrPrivacyType_t type)
 {
 	return ((unsigned)type < DMR_PRIVACY_NUM_TYPES) ? &SCHEMES[type] : &SCHEMES[DMR_PRIVACY_OFF];
+}
+
+bool dmrPrivacyKeyIsWide(dmrPrivacyType_t type)
+{
+	const privacyScheme_t *s = scheme(type);
+
+	return (type != DMR_PRIVACY_OFF) && (s->keyMin > s->keyMax);
+}
+
+bool dmrPrivacyWideLenOk(dmrPrivacyType_t type, unsigned len)
+{
+	return dmrPrivacyKeyIsWide(type) && ((len == 5) || (len == 16) || (len == 32));
+}
+
+bool dmrPrivacyKeyOk(const dmrPrivacyKey_t *key)
+{
+	if (key == NULL)
+	{
+		return false;
+	}
+	if (!dmrPrivacyKeyIsWide(key->type))
+	{
+		return dmrPrivacyKeyIsValid(key->type, key->key);
+	}
+	if (!dmrPrivacyWideLenOk(key->type, key->wide_len))
+	{
+		return false;
+	}
+	for (unsigned i = 0; i < key->wide_len; i++)
+	{
+		if (key->wide[i] != 0)
+		{
+			return true;
+		}
+	}
+	return false;	// all zero: no keystream, the call would go clear
 }
 
 bool dmrPrivacyKeyIsValid(dmrPrivacyType_t type, uint16_t key)
@@ -322,11 +391,17 @@ const char *dmrPrivacyTypeName(dmrPrivacyType_t type)
 	return scheme(type)->name;
 }
 
+// The scheme's FID (Motorola's for the 16-bit schemes, Hytera's for Hytera BP), fid itself when off
+uint8_t dmrPrivacyFID(dmrPrivacyType_t type, uint8_t fid)
+{
+	return ((type != DMR_PRIVACY_OFF) && ((unsigned)type < DMR_PRIVACY_NUM_TYPES)) ? SCHEMES[type].fid : fid;
+}
+
 bool dmrPrivacyDataCrypt(const dmrPrivacyKey_t *key, uint8_t alg, uint32_t mi, uint8_t *data, int length)
 {
 	const privacyScheme_t *s = (key != NULL) ? scheme(key->type) : NULL;
 
-	if ((s == NULL) || (s->dataCrypt == NULL) || (s->dataAlg != alg) || !dmrPrivacyKeyIsValid(key->type, key->key))
+	if ((s == NULL) || (s->dataCrypt == NULL) || (s->dataAlg != alg) || !dmrPrivacyKeyOk(key))
 	{
 		return false;
 	}
@@ -335,7 +410,20 @@ bool dmrPrivacyDataCrypt(const dmrPrivacyKey_t *key, uint8_t alg, uint32_t mi, u
 }
 void dmrPrivacyApplyBurst(dmrPrivacyType_t type, uint16_t key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors)
 {
-	if ((type == DMR_PRIVACY_OFF) || (type >= DMR_PRIVACY_NUM_TYPES) || (voiceSequence >= (FRAMES_PER_SUPERFRAME / DMR_PRIVACY_AMBE_BURST_FRAMES)))
+	dmrPrivacyKey_t k = { .type = type, .key = key };
+
+	if (!dmrPrivacyKeyIsWide(type))
+	{
+		dmrPrivacyApplyBurstKey(&k, ambe, voiceSequence, correctErrors);
+	}
+}
+
+void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors)
+{
+	dmrPrivacyType_t type = key->type;
+
+	if ((type == DMR_PRIVACY_OFF) || (type >= DMR_PRIVACY_NUM_TYPES) || (voiceSequence >= (FRAMES_PER_SUPERFRAME / DMR_PRIVACY_AMBE_BURST_FRAMES)) ||
+		(dmrPrivacyKeyIsWide(type) && !dmrPrivacyWideLenOk(type, key->wide_len)))
 	{
 		return;
 	}
@@ -365,7 +453,7 @@ void dmrPrivacyCallHook(uint8_t *ambe27, uint8_t voiceIndex, bool tx, void *ctx)
 
 	if (k != NULL)
 	{
-		dmrPrivacyApplyBurst(k->type, k->key, ambe27, voiceIndex, !tx);
+		dmrPrivacyApplyBurstKey(k, ambe27, voiceIndex, !tx);
 	}
 }
 
@@ -378,7 +466,7 @@ static bool dataCrypt(const void *ctx, uint8_t alg, uint8_t keyId, uint32_t mi, 
 void dmrPrivacyDataConfig(const dmrPrivacyKey_t *key, dmrDataPrivacy_t *out)
 {
 	memset(out, 0, sizeof(*out));
-	if ((key == NULL) || !dmrPrivacyKeyIsValid(key->type, key->key))
+	if (!dmrPrivacyKeyOk(key))
 	{
 		return;// clear
 	}

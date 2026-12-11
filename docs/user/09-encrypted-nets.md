@@ -13,19 +13,27 @@ are in the [OTAR spec](../spec/otar.md).
 What you need first:
 
 - A DMR **AES channel with its key** on every radio ([DMR](09-dmr.md#privacy)). The net manages that channel's key. Make
-  one with the Codeplug Editor, or on the radio with **Tools > Keys > Generate a key** on a DMR channel.
-- A **clock** for changes at a set time: GPS, **Set the clock (UTC)** on the Rekey screen, or the net control's time.
+  one with the Codeplug Editor, or on the radio with **Tools > Net > Key fill > Generate a key** on a DMR channel.
+- A **clock** for changes at a set time: GPS, **Set the clock (UTC)** under **This radio**, or the net control's time.
   Without one, changes are made by hand. A net control with GPS sets every member's clock by itself: a member without
   GPS whose clock is wrong (set by hand to the wrong time, day or year) is set right when it next asks for the key or
   at the next rekey, and keeps that time through a restart. A net control without GPS sends no time.
 
-Everything is under **Tools > Keys**, the last row of Tools:
+The net is **Tools > Net**, the last row of Tools (key **0**). Keys loaded by hand (Receive a key, Send a key, Receive
+group key, Generate a key) are its last row, **Net > Key fill**, in a net or not
+([DMR](09-dmr.md#loading-a-key-from-another-radio)).
 
-| Row | What it is |
+| Tools > Net | Rows |
 |---|---|
-| Receive a key, Send a key, Receive group key, Generate a key | Loading keys by hand ([DMR](09-dmr.md#loading-a-key-from-another-radio)) |
-| Rekey | This radio's own keys: the key in use, the next one and when it takes over, Turn on OTAR, Change over now, Set the clock (UTC) |
-| Net | The net: start or join one, the roster, and every net control action |
+| Not in a net | 1 Start a net, 2 Join a net, 3 This radio, 4 Net log |
+| Net control | 1 Roster, 2 Roll call, 3 Rekey, 4 Send, 5 Move net, 6 Policy, 7 This radio, 8 Take over, 9 Leave the net, then Net log, Positions and Fleet status (press **Up** from the first row) |
+| Member | 1 Roster, 2 Request rekey, 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone, 7 Net log |
+
+**This radio** is the radio's own keys: the key in use, the next one and when it takes over, Turn on OTAR, Change over
+now, Set the clock (UTC), and on a member New key pair.
+
+The rule: **Policy** holds the net's standing rules and is guarded by an 8-digit **net PIN**. Anything urgent stays one
+press away without the PIN: Move net, Rekey now, Change over now, Send, and Locate, Silence and Zeroize of one radio.
 
 ## Words used here
 
@@ -36,6 +44,7 @@ Everything is under **Tools > Keys**, the last row of Tools:
 | Roster | The list of radios in the net, with each one's rank and fingerprint |
 | Rekey | The net control makes a new key and sends it to every member, wrapped so only that radio can open it |
 | Changeover | The moment the net switches to the new key. Until then everyone keeps talking on the old one |
+| Net PIN | 8 digits that guard the net's Policy. Set when the net starts |
 | Keyset | The number of the key change, so radios can tell which key is newer |
 | Zeroize | Erase the keys only |
 | Sanitize | Erase everything: keys, channels, contacts, settings (a factory reset) |
@@ -45,13 +54,15 @@ Everything is under **Tools > Keys**, the last row of Tools:
 On the radio that will be the senior net control:
 
 1. Go to the AES channel the net will use.
-2. **Tools > Keys > Net > Start a net**.
+2. **Tools > Net > Start a net**, and press keys at random until it is done.
+3. Type the **net PIN**, 8 digits, then **OK**; type it again, **OK**. Write it down somewhere safe: it can't be
+   recovered (below).
 
 The radio makes its own key pair and a net ID, and becomes net control 1 of a net of one. The Net screen shows "Net
 A9DC: net control 1" and the radio's fingerprint, six characters that identify it.
 
-Once the members are added, press **Rekey** on the Net screen: if key updates aren't on yet it turns them on, on the
-AES channel the radio is on, and gives every member a new key. Nothing has to be loaded or generated first.
+Once the members are added, **Rekey > Rekey now**: if key updates aren't on yet it turns them on, on the AES channel
+the radio is on, and gives every member a new key. Nothing has to be loaded or generated first.
 
 While a radio is in a net, net control or member, **Turn off OTAR** isn't offered: the net keeps every radio's keys
 in step, and **Leave the net** (or **Sanitize the net**) is how a net ends.
@@ -62,8 +73,8 @@ Adding a radio is the one step that needs both people to check something: a six-
 over the air.
 
 1. Put both radios on the **same channel**. Any DMR channel works, clear or AES: the exchange protects itself.
-2. On the new radio: **Tools > Keys > Net > Join a net**. It says "Ready. This radio: 4675810".
-3. On the net control: **Tools > Keys > Net > Add to roster**, type the new radio's DMR ID, **OK**.
+2. On the new radio: **Tools > Net > Join a net**. It says "Ready. This radio: 4675810".
+3. On the net control: **Tools > Net > Roster > Add to roster**, type the new radio's DMR ID, **OK**.
 4. Both screens show the **same six-digit code** and the other radio's DMR ID.
 
    <img src="../ux/screens/160x120i5/key_fill_compare.png" width="200" alt="The code to compare on both radios">
@@ -89,19 +100,19 @@ a window or stop.
 
 ## Rekeying
 
-On a net control, **Tools > Keys > Net**:
+On a net control, **Tools > Net > Rekey**:
 
 | Row | What it does |
 |---|---|
-| Rekey | Makes a new key from the radio's own randomness and sends it to every member, one at a time |
-| Changeover delay | When the new key takes over: by hand, 5 min, 1 h, 6 h or 24 h after the rekey. A time needs a clock |
+| Rekey now | Makes a new key from the radio's own randomness and sends it to every member, one at a time. It takes over at the Policy's **Changeover** (5 minutes unless changed). A time needs a clock |
 | Rekey status | Each member and where it stands: waiting, sent, OK, no answer, out of sync, refused |
 | Change over now | Switches the whole net to the new key now. It names the key and how many members have it, and warns that the others can't hear the net. Hold **OK** |
-| Rekey every | Rekeys on a schedule: off, every 1, 6 or 12 hours, every 1, 7 or 30 days. Needs a clock |
-| Move changeover, Cancel rekey | While a rekey is in progress: change when it takes over, or call it off (every member drops the new key) |
+| Move changeover, Cancel rekey | Only while a rekey is in progress: move when it takes over (to the Policy's Changeover from now), or call it off (every member drops the new key) |
+
+The schedule, **Rekey every**, is in Policy (below).
 
 A member that was off or out of range catches up on its own: when it comes back, or hears the net on a key it doesn't
-have, it asks the net control for the key. On a member, **Tools > Keys > Net > Request rekey** asks at once.
+have, it asks the net control for the key. On a member, **Tools > Net > Request rekey** asks at once.
 
 A net control that restarts with no clock in the middle of a rekey timed by the clock can't tell whether the
 changeover time has passed. It asks one member a minute to check in, and the first answer from a member that has
@@ -117,35 +128,73 @@ On a net control:
 
 | Row | What it does |
 |---|---|
-| Roster | The members. Pick one for its actions (below) |
+| Roster | Add to roster, then the members. Pick one for its page (below) |
 | Roll call | Asks every member, in turn, which key it holds: OK, behind, other key, no keys, no answer, or must join again |
-| Send roster | Sends the roster to every member |
-| Send the time | Sets every member's clock from this one's GPS time now. Needs GPS: "No GPS time to send" without it. The Net screen then says how many radios took it: "Time: 2 delivered" |
-| Net channel | Makes the channel this radio is on the net's channel. Members away from it show `OFF NET` on Home |
+| Fleet status | Asks every member, in turn, how it is: one row each with its battery and key ("78% key 161"), or "no answer". Above: how many answered, and how many run a different firmware build from this radio (a radio left on an old build). Pick a member for its page, where **Get status** shows the rest. Back leaves it asking; a member that doesn't answer is asked twice, so a whole fleet takes a few minutes. A radio on firmware from before Get status shows "no answer" |
+| Send > Send roster | Sends the roster to every member |
+| Send > Send a zone | Sends a zone to every member, encrypted |
+| Send > Send the time | Sets every member's clock from this one's GPS time now. Needs GPS: "No GPS time to send" without it. The screen then says how many radios took it: "Time: 2 delivered" |
 | Move net | Moves the whole net to another channel (below) |
 
-The result of Send roster, Net channel, Move net and Send the time stays at the top of the Net screen for an hour,
-with its age ("5 sent, 12 min ago").
+The result of Send roster, Net channel, a Policy change, Move net and Send the time stays on the Net screen for an
+hour, with its age ("5 sent, 12 min ago").
 
-## One member's actions
+## Policy and the net PIN
 
-**Tools > Keys > Net > Roster**, then pick a member. Its screen shows its DMR ID, fingerprint and the last answer it
-gave.
+**Tools > Net > Policy** holds the net's standing rules. Every radio in the net follows them.
 
 | Row | What it does |
 |---|---|
-| Rank | Member, or net control 2 to 4 (the senior net control sets it) |
-| Key inventory | Asks which key it holds: "Its key: keyset 2 OK" |
+| Net channel | Makes the channel this radio is on the net's channel. Members away from it show `OFF NET` on Home |
+| Rekey every | Rekeys on a schedule: off, every 1, 6 or 12 hours, every 1, 7 or 30 days. Needs a clock |
+| Changeover | When a new key takes over after Rekey now: in 5 min, 1 h, 6 h, 24 h, or by hand |
+| Remote zeroize | Whether a net control may zeroize or sanitize one radio. Off also stops Sanitize the net, which uses the same message |
+| Remote silence | Whether a net control may turn one radio's radio silence on and off |
+| Remote locate | Whether a net control may ask where one radio is |
+| Send GPS time | Whether this radio sends its GPS time by itself (after a member asks for the key, and at a rekey by the clock). **Send the time** works either way |
+| Change PIN | The old PIN, then the new one twice |
+| Sanitize the net | Erases every radio's keys, or everything (below). Asks for the PIN every time |
+| Lone worker (0) | **Own** (each radio's own setting, the default), or 5, 10, 15, 30 or 60 minutes for every radio of the net ([Lone worker](11-lone-worker-survival.md)) |
+| Survival mode (last row) | **Own** (the default), **On**, or **Low batt** (on at each radio's low battery warning) for every radio of the net |
+
+- The first change on each visit asks for the **net PIN**; leaving Policy locks it again. Each choice shows what OK
+  will set; **Up** and **Down** change it before **OK**.
+- After 5 wrong PINs the radio makes you wait before the next try: 30 seconds, doubling each time, at most 15
+  minutes. Switching off doesn't reset it.
+- Only the **senior net control** changes Policy. A backup net control sees the rules and gets the PIN by itself, so
+  it can use Policy with the same PIN if it ever takes over.
+- **A forgotten PIN can't be recovered.** The net keeps working (rekeys, the roster, moving it, every action on one
+  radio), but Policy and Sanitize the net stay locked until a new net is started.
+- A net started before this firmware has no PIN: the first time its senior net control opens Policy, the radio asks
+  for one.
+- A change reaches each member at once on the net's channel. A member away gets it the next time it asks for the key
+  (its key check-in). Members aren't told by a message: they can look under **Net policy**.
+- Zeroizing your own radio (Settings > Privacy) never asks for the net PIN.
+
+## One member's actions
+
+**Tools > Net > Roster**, then pick a member. Its page shows its DMR ID, fingerprint and the last answer it gave.
+
+| Row | What it does |
+|---|---|
+| Name | The name the roster shows for it (the senior net control sets it) |
+| Role | Member, or net control 2 to 4 (the senior net control sets it) |
 | Locate | Asks where it is. It answers with its GPS position, or "no fix" |
-| Radio silence | Turns its radio silence on or off: it stops transmitting anything it doesn't have to |
+| Silence | Turns its radio silence on or off: it stops transmitting anything it doesn't have to |
 | Zeroize | Erases its keys. Hold **OK** |
+| Remove from roster | Takes it out of the net for good. Hold **OK**, then rekey: it still holds the key in use until the next one |
+| Key inventory | Asks which key it holds: "Its key: keyset 2 OK" |
 | Sanitize | Erases everything on it: keys, channels, contacts, settings. Hold **OK** |
-| Revoke | Takes it out of the net for good. Hold **OK**, then rekey: it still holds the key in use until the next one |
 | Silent revoke | Takes it out without telling it: it gets a throwaway key and is dropped from the net. Hold **OK** |
 
-While a radio is in the net, these remote actions are always allowed: on the member, **Remote zeroize**, **Remote
-locate** and **Remote silence** read "On" and can't be turned off. **Leave the net** (hold **OK**) is the way out; a
-revoked radio gets the switches back.
+With key expiry built in, **Key expiry** and **Approve keys** come right after Role, and the rows from Locate move down
+two. Sanitize is then **0**; Silent revoke, Stun, Listen, Send a zone and Get status follow without a number (press
+**Up** from the first row for the last ones).
+
+Locate, Silence and Zeroize need no PIN: they are urgent. Whether a member allows them is the net's Policy (Remote
+zeroize, Remote silence, Remote locate: all on unless the senior net control turns one off). A member's own switches
+don't count while it is in the net; **Leave the net** (hold **OK**) is the way out, and a revoked radio gets its
+switches back.
 
 A revoked radio shows "Must join again" on the roster; one that left by itself shows "Left the net" too. Revoking tells every member, one at a time. A second revoke
 made meanwhile takes effect on the net control at once and is told to the net after the first; only for a moment,
@@ -170,15 +219,15 @@ net control goes last.
 
 ## On a member
 
-**Tools > Keys > Net** shows the net, the radio's fingerprint and its key status ("Key up to date", "Requesting
-rekey", "Join the net again"), then:
+**Tools > Net** shows the net, the radio's fingerprint and its key status ("Key up to date", "Requesting rekey", "Join
+the net again"), then:
 
 | Row | What it does |
 |---|---|
 | Roster | The net's radios and their ranks |
 | Request rekey | Asks the net control for the net's key now |
-| Remote zeroize, Remote locate, Remote silence | On while in a net (above) |
-| Net channel | The net's channel |
+| Net policy | What the net set: its channel, its rekey schedule, what a net control may do to this radio (Remote zeroize, Remote silence, Remote locate), and lone worker and survival mode. Read only |
+| This radio | This radio's keys and clock |
 | Leave the net | Tells the net control, then erases the radio's key pair and leaves. The net control shows it "Left the net" and tells the rest of the net, as for a revoke. Rejoining needs the code check again. Hold **OK** |
 
 A banner says when the net control changes something: "Net moved to RPT AES", "Zeroized by net control". Home shows
@@ -197,8 +246,10 @@ Every radio in the net needs this firmware: an older member drops the net channe
 
 ## Taking over
 
-If the senior net control is lost, net control 2 (or the next one) uses **Take over**. Each member is asked: "NC 2 says
-NC 1 is lost", then **Accept the take over** or **Refuse the take over**, the last rows of its Net screen.
+If the senior net control is lost, net control 2 (or the next one) uses **Take over** (row 8). Each member is asked at
+once, whatever screen it is on: "NC 2 says NC 1 is lost. NC 2 takes over? NC 1 is revoked for good". Hold **OK** to
+accept, press **Back** to refuse. Keys pressed in the first second do nothing, so a press meant for something else
+doesn't answer it.
 
 A member that was off during the take over is asked when it next hears from the new net control: at its next **Send
 roster**, or at its next rekey, when the member says it needs the roster first and gets the take over before the key.

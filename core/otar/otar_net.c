@@ -7,6 +7,8 @@
 #include "otar/otar_net.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
+#include "support/hkdf.h"	// crypto_equal, crypto_wipe
+#include "support/sha256.h"
 
 #define ROSTER_LO	CODEPLUG_KEY_OTAR_ROSTER
 #define ROSTER_HI	((uint16_t)(CODEPLUG_KEY_OTAR_ROSTER + OTAR_ROSTER_MAX - 1u))
@@ -132,8 +134,87 @@ static bool clear_range(uint16_t lo, uint16_t hi)
 
 bool otar_roster_clear(void)
 {
-	// The names go with the roster they name (otar.md 45): a next net's member of the same DMR ID starts unnamed
-	return clear_range(ROSTER_LO, ROSTER_HI) && clear_range(NAME_LO, NAME_HI);
+	// The names go with the roster they name (otar.md 45): a next net's member of the same DMR ID starts unnamed. The
+	// policy and its PIN too (58): a new net starts from the default, and a forgotten PIN ends with its net
+	return clear_range(ROSTER_LO, ROSTER_HI) && clear_range(NAME_LO, NAME_HI) &&
+	       clear_range(CODEPLUG_KEY_OTAR_POLICY, CODEPLUG_KEY_OTAR_POLICY);
+}
+
+void otar_policy_default(otar_policy_t *p)
+{
+	memset(p, 0, sizeof *p);
+}
+
+void otar_policy_pack(const otar_policy_t *p, uint8_t rec[OTAR_POLICY_REC])
+{
+	uint8_t w = p->wrong > OTAR_PIN_WRONG_MAX ? OTAR_PIN_WRONG_MAX : p->wrong;
+	rec[0] = OTAR_POLICY_FORMAT;
+	rec[1] = (uint8_t)(p->flags & OTAR_POL_FLAGS);
+	rec[2] = p->co < OTAR_POL_CO_N ? p->co : 0u;
+	rec[3] = p->xp;
+	rec[4] = (uint8_t)((p->pin_set ? OTAR_PIN_SET : 0u) | (w << OTAR_PIN_WRONG_SHIFT));
+	memcpy(&rec[5], p->salt, OTAR_PIN_SALT_LEN);
+	memcpy(&rec[5 + OTAR_PIN_SALT_LEN], p->hash, OTAR_PIN_HASH_LEN);
+}
+
+bool otar_policy_unpack(const uint8_t *rec, int len, otar_policy_t *p)
+{
+	otar_policy_default(p);
+	if (len != (int)OTAR_POLICY_REC || rec[0] != OTAR_POLICY_FORMAT)
+		return false;
+	p->flags = (uint8_t)(rec[1] & OTAR_POL_FLAGS);
+	p->co = rec[2] < OTAR_POL_CO_N ? rec[2] : 0u;
+	p->xp = rec[3];
+	p->pin_set = (rec[4] & OTAR_PIN_SET) != 0;
+	p->wrong = (uint8_t)(rec[4] >> OTAR_PIN_WRONG_SHIFT);
+	memcpy(p->salt, &rec[5], OTAR_PIN_SALT_LEN);
+	memcpy(p->hash, &rec[5 + OTAR_PIN_SALT_LEN], OTAR_PIN_HASH_LEN);
+	return true;
+}
+
+bool otar_policy_get(otar_policy_t *p)
+{
+	uint8_t rec[OTAR_POLICY_REC + 1];
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	codeplug_kv_begin(&c, CODEPLUG_KEY_OTAR_POLICY, CODEPLUG_KEY_OTAR_POLICY);
+	int n = codeplug_kv_next(&c, &k, rec, sizeof rec);
+	return otar_policy_unpack(rec, n, p);	// none, or a record this build can't read: the default
+}
+
+bool otar_policy_put(const otar_policy_t *p)
+{
+	uint8_t rec[OTAR_POLICY_REC];
+	otar_policy_pack(p, rec);
+	return codeplug_kv_set(CODEPLUG_KEY_OTAR_POLICY, rec, sizeof rec);
+}
+
+// noinline: the SHA-256 state stays out of its callers' frames on the UI task
+__attribute__((noinline)) void otar_pin_hash(const uint8_t salt[OTAR_PIN_SALT_LEN], const char *pin,
+					     uint8_t out[OTAR_PIN_HASH_LEN])
+{
+	static const char label[5] = { 'R', 'F', 'N', 'P', '1' };
+	sha256_t h;
+	uint8_t d[SHA256_LEN];
+	sha256_init(&h);
+	sha256_update(&h, label, sizeof label);
+	sha256_update(&h, salt, OTAR_PIN_SALT_LEN);
+	sha256_update(&h, pin, OTAR_PIN_LEN);
+	sha256_final(&h, d);
+	memcpy(out, d, OTAR_PIN_HASH_LEN);
+	crypto_wipe(&h, sizeof h);	// the PIN was in its block
+	crypto_wipe(d, sizeof d);
+}
+
+bool otar_pin_check(const otar_policy_t *p, const char *pin, uint8_t len)
+{
+	if (!p->pin_set || !otar_pin_valid(pin, len))
+		return false;
+	uint8_t h[OTAR_PIN_HASH_LEN];
+	otar_pin_hash(p->salt, pin, h);
+	bool ok = crypto_equal(h, p->hash, OTAR_PIN_HASH_LEN);
+	crypto_wipe(h, sizeof h);
+	return ok;
 }
 
 bool otar_name_ok(const char *name)
@@ -183,6 +264,45 @@ static uint16_t name_key_of(uint32_t id, uint16_t *free_key, char *out, int *len
 	return hit;
 }
 
+// A record in the names' keys that isn't a name record (otar.md 45, 56.1): removed. Builds of 2026-12-04/05 kept the
+// net zones' owed list, the net log, tracking, the area and the duress PIN at 0x7E00-0x7E04, over names slots 0-4: a
+// name there was overwritten, and the slot stayed taken. How many were removed; housekeeping task
+unsigned otar_names_clean(void)
+{
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	uint16_t bad[8];
+	unsigned nbad = 0, removed = 0;
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	int n;
+	codeplug_kv_begin(&c, NAME_LO, NAME_HI);
+	while ((n = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		if (k == NAME_LO && n > 64)
+			continue;	// the net zones' owed list (otar.md 47.4): nz_migrate_job moves it, not lost here
+		bool ok = n >= 3 && n <= (int)OTAR_NAME_REC_MAX;
+		uint32_t rid = ok ? ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2] : 0u;
+		ok = ok && rid != 0 && rid <= CODEPLUG_DMR_ID_MAX;
+		for (int i = 3; ok && i < n; i++)
+			ok = otar_name_char(rec[i]);
+		if (!ok && nbad < sizeof bad / sizeof bad[0])
+			bad[nbad++] = k;
+	}
+	// ... and the builds of 2026-12-05 that moved them to 0x7E40-0x7E44, now the key names' (key-check.md 6): a record
+	// there that isn't a key name (system, algorithm, key ID, then 1 to 10 name characters)
+	codeplug_kv_begin(&c, 0x7E40u, 0x7E44u);
+	uint8_t kr[16];
+	while ((n = codeplug_kv_next(&c, &k, kr, sizeof kr)) >= 0) {
+		bool ok = n >= 5 && n <= 14 && kr[4] != ' ' && kr[n - 1] != ' ';
+		for (int i = 4; ok && i < n; i++)
+			ok = otar_name_char(kr[i]);
+		if (!ok && nbad < sizeof bad / sizeof bad[0])
+			bad[nbad++] = k;
+	}
+	for (unsigned i = 0; i < nbad; i++)
+		removed += codeplug_kv_remove(bad[i]) ? 1u : 0u;
+	return removed;
+}
+
 int otar_name_get(uint32_t id, char out[OTAR_NAME_LEN + 1])
 {
 	int len = -1;
@@ -209,6 +329,79 @@ bool otar_name_put(uint32_t id, const char *name)
 	memcpy(&rec[3], name, n);
 	return codeplug_kv_set(k, rec, (uint16_t)(3u + n));
 }
+
+#if CONFIG_DMR
+// Name record key k: its DMR ID and name (0 when it isn't one with a name)
+static uint32_t name_at(uint16_t k, char out[OTAR_NAME_LEN + 1])
+{
+	uint8_t rec[OTAR_NAME_REC_MAX];
+	int n = codeplug_kv_get(k, rec, sizeof rec);
+	if (n < 4 || n > (int)OTAR_NAME_REC_MAX)
+		return 0;
+	uint32_t id = ((uint32_t)rec[0] << 16) | ((uint32_t)rec[1] << 8) | rec[2];
+	memcpy(out, &rec[3], (size_t)(n - 3));
+	out[n - 3] = 0;
+	return id != 0 && id <= CODEPLUG_DMR_ID_MAX && otar_name_ok(out) ? id : 0u;
+}
+
+static bool free_one(uint16_t index, const contact_t *c, void *ctx)
+{
+	if (c != NULL)
+		return true;
+	*(uint16_t *)ctx = index;
+	return false;
+}
+
+unsigned otar_names_contacts(uint32_t own)
+{
+	unsigned wrote = 0;
+	char name[OTAR_NAME_LEN + 1];
+	// Key by key, not a cursor: a contact write between two records reads nothing stale
+	for (uint16_t k = NAME_LO; k <= NAME_HI; k++) {
+		uint32_t id = name_at(k, name);
+		if (id == 0 || id == own)
+			continue;
+		contact_t c;
+		uint16_t slot = codeplug_contact_find_index(id, false, &c);
+		if (slot != 0 && strcmp(c.name, name) == 0)
+			continue;	// already right: nothing written
+		if (slot == 0) {
+			if (!codeplug_contacts_each(free_one, &slot) || slot == 0)
+				break;	// the contact list full (or unread): the rest stay their DMR IDs
+			memset(&c, 0, sizeof c);
+			c.id = id;
+			c.type = CONTACT_PRIVATE;
+		}
+		memset(c.name, 0, sizeof c.name);
+		memcpy(c.name, name, strlen(name));
+		if (codeplug_set_contact(slot, &c))
+			wrote++;
+	}
+	return wrote;
+}
+
+bool otar_name_contact_drop(uint32_t id)
+{
+	char name[OTAR_NAME_LEN + 1];
+	contact_t c;
+	if (otar_name_get(id, name) <= 0)
+		return true;	// no name held: no contact of the net's
+	uint16_t slot = codeplug_contact_find_index(id, false, &c);
+	if (slot == 0 || strcmp(c.name, name) != 0)
+		return true;
+	return codeplug_delete_contact(slot);
+}
+
+void otar_names_contacts_drop(void)
+{
+	char name[OTAR_NAME_LEN + 1];
+	for (uint16_t k = NAME_LO; k <= NAME_HI; k++) {
+		uint32_t id = name_at(k, name);
+		if (id != 0)
+			(void)otar_name_contact_drop(id);
+	}
+}
+#endif
 
 bool otar_roster_join(const otar_member_t *nc)
 {

@@ -49,6 +49,7 @@
 // Burst flags
 #define DMR_BURST_FLAG_MCU_CRC		0x01		// TX: payload already holds its CRC / mask, the HR-C6000 must send it verbatim
 #define DMR_BURST_FLAG_RX_CRC_ERROR	0x02		// RX: the HR-C6000 reported a CRC error for this burst
+#define DMR_BURST_FLAG_RX_NET_SLOT	0x04		// RX: heard on a net's other slot (dmrDataChannel_t.netSlot)
 
 typedef struct
 {
@@ -156,6 +157,9 @@ typedef enum
 extern dmrDataPacket_t dmrDataRxPacket;
 
 uint32_t dmrDataCRC32(const uint8_t *data, int length);
+// On for a modem that clears the CRC-9 bits of every block after a header with A set (hal_dmr_modem_t.clears_crc9):
+// a short rate 1/2 packet whose CRC-32 fails then has those bits solved from it (dmr-data.md). Off by default
+void dmrDataSetClearedBitsRepair(bool on);
 // The CRC-CCITT of a 12-octet CSBK / header / MBC info field (octets 10-11) with its mask (CSBK 0xA5, data header
 // 0xCC, MBC 0xAA, as one octet repeated)
 bool dmrDataCheckCRC16(const uint8_t *burst12, uint8_t mask);

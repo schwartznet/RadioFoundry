@@ -89,7 +89,13 @@ WEAK bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel) { (void)ref; (voi
 WEAK bool ui_svc_dual_get(ui_dual_ref_t ref[2], uint8_t *sel) { (void)ref; (void)sel; return false; }
 WEAK bool ui_svc_vfo_get(uint8_t index, channel_t *out) { (void)index; (void)out; return false; }
 WEAK uint8_t ui_svc_receivers(void) { return 1; }
-WEAK bool ui_svc_dual_rx(uint8_t pane, ui_dual_rx_t *out) { (void)pane; (void)out; return false; }
+WEAK bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out)
+{
+	(void)v;
+	(void)pane;
+	(void)out;
+	return false;
+}
 WEAK void ui_svc_beep(uint8_t beep) { (void)beep; }
 WEAK void ui_svc_vibrate(uint8_t vibe) { (void)vibe; }
 WEAK void ui_svc_ptt_block(bool blocked) { (void)blocked; }
@@ -97,6 +103,7 @@ WEAK void ui_svc_dtmf_block(bool blocked) { (void)blocked; }
 WEAK void ui_svc_volume_hold(bool hold) { (void)hold; }
 WEAK void ui_svc_aprs_msg_poll(void) { }
 WEAK bool ui_svc_aprs_view(aprs_view_t *v) { memset(v, 0, sizeof(*v)); return false; }
+WEAK void ui_svc_aprs_slow(bool on) { (void)on; }
 WEAK void ui_svc_poll(void)
 {
 #if CONFIG_APRS_RX
@@ -219,6 +226,11 @@ WEAK uint32_t ui_svc_keypin_wait_ms(void) { return 0; }
 WEAK uint8_t ui_svc_keypin_wrong(void) { return 0; }
 WEAK int32_t ui_svc_keypin_wipe_get(void) { return 0; }
 WEAK bool ui_svc_keypin_wipe_set(int32_t n) { (void)n; return false; }
+WEAK int32_t ui_svc_lone_get(void) { return 0; }
+WEAK bool ui_svc_lone_set(int32_t min) { (void)min; return false; }
+WEAK int32_t ui_svc_surv_get(void) { return 0; }
+WEAK bool ui_svc_surv_set(int32_t v) { (void)v; return false; }
+WEAK bool ui_svc_net_needs_gps(void) { return false; }
 #if CONFIG_GROUP_KEY_FILL
 WEAK uint8_t ui_svc_gk_start(int32_t key, const radio_view_t *v) { (void)key; (void)v; return UI_GK_WHY_BUSY; }
 WEAK bool ui_svc_gk_view(ui_gk_view_t *out) { (void)out; return false; }
@@ -234,6 +246,10 @@ WEAK bool ui_svc_wipe_poll(void) { return false; }
 WEAK uint8_t ui_svc_wipe_why(void) { return 0; }
 WEAK bool ui_svc_key_erase(uint16_t record) { (void)record; return false; }
 WEAK bool ui_svc_net_decides(void) { return false; }
+WEAK int32_t ui_svc_net_lone(void) { return -1; }
+WEAK int32_t ui_svc_net_surv(void) { return -1; }
+WEAK uint16_t ui_svc_net_dslot_missing(uint32_t own) { (void)own; return 0; }
+WEAK bool ui_svc_net_dslot(void) { return false; }
 WEAK bool ui_svc_net_silence_held(void) { return false; }
 WEAK bool ui_svc_codeplug_answer(uint8_t answer) { (void)answer; return false; }
 

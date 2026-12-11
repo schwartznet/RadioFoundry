@@ -22,7 +22,7 @@ static void (*kp_to_do)(void);	// KP_ASK: the right PIN does this, back on the s
 static char kp_text[64];	// the body
 static char kp_toast[48];	// a wrong PIN's toast (its own: the body is built again at every draw)
 
-// The key screens (ui_nav.h): Privacy and what it opens, and Tools > Keys and what it opens. The emergency wipe's
+// The key screens (ui_nav.h): Privacy and what it opens, and Tools > Net > Key fill and what it opens. The emergency wipe's
 // screen (typed on Home or while locked) is not one, so the wipe never waits for a PIN; nor is the PIN typed to open them
 bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 {
@@ -48,8 +48,13 @@ bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 	case SCR_NET_STATUS:
 	case SCR_NET_MEMBER:
 	case SCR_NET_LOCATION:
+	case SCR_NET_MSTAT:
 	case SCR_NET_ROLLCALL:
 	case SCR_NET_GO:
+	case SCR_NET_REKEY:
+	case SCR_NET_SEND:
+	case SCR_NET_POLICY:
+	case SCR_NET_PIN:
 	case SCR_KEY_FILL_MENU:
 		return true;
 	default:
@@ -142,7 +147,7 @@ void ui_kp_forget(void)
 
 static char *kp_entry(void)
 {
-	return ui_frame()->arg == KP_NEW && kp_len1 > 0 ? kp_pin2 : kp_pin;
+	return (ui_frame()->arg == KP_NEW || ui_frame()->arg == KP_DURESS) && kp_len1 > 0 ? kp_pin2 : kp_pin;
 }
 
 // "30 s", "2 min": a wait, rounded up
@@ -158,11 +163,21 @@ static void kp_wait_text(sbuf_t *b, uint32_t ms)
 	}
 }
 
-static uint16_t kp_count(void) { return ui_frame()->arg == KP_MANAGE ? 2 : 1; }
+// Manage: Change PIN, Turn off, and in a net build the duress PIN (otar.md 54): Duress PIN, On duress
+#define KP_MANAGE_ROWS	(CONFIG_OTAR ? 4u : 2u)
+static uint16_t kp_count(void) { return ui_frame()->arg == KP_MANAGE ? KP_MANAGE_ROWS : 1; }
 
 static void kp_item(uint16_t i, ui_item_t *it)
 {
 	if (ui_frame()->arg == KP_MANAGE) {
+#if CONFIG_OTAR
+		if (i >= 2) {
+			str_copy(it->label, sizeof it->label, i == 2 ? TR(KP_ROW_DURESS, "Duress PIN") : TR(KP_ROW_ON_DURESS, "On duress"));
+			str_copy(it->value, sizeof it->value, i == 2 ? (ui_svc_duress_is_set() ? TR(KP_DURESS_SET, "Set") : TR(NET_OFF, "Off")) :
+				 ui_svc_duress_zero() ? TR(FEN_ZERO, "Zeroize") : TR(FEN_ALERT, "Alert"));
+			return;
+		}
+#endif
 		str_copy(it->label, sizeof it->label, i == 0 ? TR(KP_ROW_CHANGE, "Change PIN") : TR(KP_ROW_OFF, "Turn off"));
 		if (i == 1)
 			it->flags |= UI_ITEM_WARN;
@@ -199,6 +214,10 @@ static const char *kp_body(void)
 	}
 	case KP_NEW:
 		sb_str(&b, kp_len1 == 0 ? TR(KP_BODY_NEW, "4 to 8 digits, then OK. Asked before the key screens open") :
+			TR(KP_BODY_AGAIN, "Type the PIN again, then OK"));
+		break;
+	case KP_DURESS:
+		sb_str(&b, kp_len1 == 0 ? TR(KP_BODY_DURESS, "Opens as the PIN does and alarms your NC. 4-8 digits") :
 			TR(KP_BODY_AGAIN, "Type the PIN again, then OK"));
 		break;
 	default:
@@ -297,6 +316,38 @@ static void kp_submit_ask(void)
 	ui_toast(kp_toast);
 }
 
+#if CONFIG_OTAR
+// OK on KP_DURESS: as KP_NEW, for the duress PIN (otar.md 54); never the key PIN itself
+static void kp_submit_duress(void)
+{
+	if (kp_len < KEYPIN_MIN) {
+		ui_toast(TR(KP_TOAST_DIGITS, "The PIN has 4 to 8 digits"));
+		return;
+	}
+	if (kp_len1 == 0) {
+		kp_len1 = kp_len;
+		kp_len = 0;
+		ui_dirty();
+		return;
+	}
+	bool same = kp_len == kp_len1 && memcmp(kp_pin, kp_pin2, kp_len) == 0;
+	uint8_t r = same ? ui_svc_duress_set(kp_pin, kp_len) : 1u;
+	kp_forget();
+	if (!same) {
+		ui_toast(TR(KP_TOAST_DIFFER, "Not the same: type the PIN again"));
+	} else if (r == 2u) {
+		ui_toast(TR(KP_TOAST_DURESS_SAME, "Not the key PIN itself"));
+	} else if (r != 0u) {
+		ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
+	} else {
+		ui_frame()->arg = KP_MANAGE;
+		ui_frame()->focus = 2;
+		ui_toast(TR(KP_TOAST_DURESS_SET, "Duress PIN set"));
+	}
+	ui_dirty();
+}
+#endif
+
 // OK on KP_NEW: the first entry taken, then the second compared with it and the PIN stored
 static void kp_submit_new(void)
 {
@@ -351,7 +402,31 @@ static void kp_select(uint16_t i, bool hold)
 	case KP_NEW:
 		kp_submit_new();
 		break;
+#if CONFIG_OTAR
+	case KP_DURESS:
+		kp_submit_duress();
+		break;
+#endif
 	default:
+#if CONFIG_OTAR
+		if (i == 2) {
+			if (!ui_svc_duress_is_set()) {
+				kp_forget();
+				ui_frame()->arg = KP_DURESS;
+				ui_frame()->focus = 0;
+			} else if (!hold) {
+				ui_toast(TR(KP_TOAST_HOLD_DURESS, "Hold OK to remove the duress PIN"));
+			} else {
+				ui_svc_duress_clear();
+				ui_toast(TR(KP_TOAST_DURESS_OFF, "Duress PIN off"));
+			}
+			break;
+		}
+		if (i == 3) {
+			ui_svc_duress_set_zero(!ui_svc_duress_zero());
+			break;
+		}
+#endif
 		if (i == 0) {
 			kp_forget();
 			ui_frame()->arg = KP_NEW;	// Change: a new PIN, typed twice, in this screen's place

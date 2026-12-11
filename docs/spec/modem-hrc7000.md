@@ -303,7 +303,7 @@ embedded LC fragments correctly is unverified; follow the datasheet.
 | 21:20 | cach_lcss | CACH LCSS |
 | 19 | current_rx_slot | slot number |
 | 18 | save_soft_finish | soft information stored |
-| 17 | pi | privacy indicator of the received voice burst |
+| 17 | pi | EMB PI of the received voice burst: the pre-emption and power control indicator (a reverse channel), not privacy |
 | 16:15 | lcss | voice burst LCSS |
 | 14:12 | current_voice_burst | voice burst number, **1–6 = A–F** (0 when not voice) |
 | 11:8 | data_type | slot type data type |
@@ -328,7 +328,9 @@ mode, AUDIO_CONTROL b0 = 1); 0x4B–0x50 embedded RC; 0x495–0x4AF send voice k
 
 **RX RAM (0x160004B0)**, datasheet table 53: the deframed control burst at 0x00 (LC header / terminator 9 + 3, CSBK / headers
 10 + 2, data blocks 12 / 18 / 24, idle 12, C_RC 7 + 2). Embedded LC after late entry also appears at 0x00–0x08; the
-chip keeps the previous call's LC there until a new one is decoded (measured).
+chip keeps the previous call's LC there until a new one is decoded (measured). The LC belongs to the
+chip slot RX_TYPE_INFO shows at its interrupt: through a repeater with a call on each slot, the next burst heard is the
+other slot's, so the driver holds one LC per chip slot and hands each to the next voice burst of that slot.
 0x2B–0x2F: the CACH short LC of a BS signal, 28 bits and the CRC-8 received, the low 4 bits of 0x2F unused; new
 at system interrupt bit 4. The interrupt only counts it, and only while a BS signal is heard (the RAM keeps the last
 one); the event task reads it (`hrc7000_dmr_short_lc`, in flash: a new one comes every 120 ms at most) and reports it
@@ -1116,7 +1118,9 @@ output. Whether 4FSK reaches it whole (de-emphasis, the band's edges, the level)
 | Undo | Mask, band and coefficient back; TXRX 0, WORK_MODE 0x80 then 0x6E, LAYER2_CONTROL 0xC0, TXRX 0xC00000 then 0. A mode change before the undo leaves the band and coefficient to the next FM entry and puts back only the mask (only power-on writes it otherwise) |
 
 FM playback off keeps the copy off the speaker (hal_air.h rule 1); in DMR the speaker carries the codec's PCM.
-`hrc_baseband` reports 8000 Hz, one channel, 0-3000 Hz, counts per kHz unknown (10.4).
+`hrc_baseband` reports 8000 Hz, one channel, 0-2650 Hz (the -3 dB edge through the RF chip), counts per kHz unknown
+(10.4). A board that measured its copy gives its own (`HRC_BASEBAND`, the hook `copy`) with its inverse (`rx_eq`) and the
+wider edge it reaches.
 
 ### 10.2 Transmit: the physical layer
 

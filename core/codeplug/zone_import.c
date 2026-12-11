@@ -31,6 +31,14 @@ static uint16_t contact_index[ZS_CONTACTS_MAX] RFOUNDRY_COLD_RAM;	// the record'
 static uint16_t added_ct[ZS_CONTACTS_MAX] RFOUNDRY_COLD_RAM;		// contacts this import added
 static uint8_t added_ct_count;
 static zsRecord_t rec RFOUNDRY_COLD_RAM;
+#if CONFIG_OTAR
+// The net's zone (docs/spec/otar.md 47.5): the zone of the record's name, the net's copy whole, transmit as sent within
+// the bands, the record's net system (1-based, 0 none) on this radio's OTAR system net_own (a system number)
+static bool net_mode;
+static uint8_t net_rec, net_own;
+#else
+#define net_mode	false
+#endif
 #if CONFIG_ZONE_SHARE_MODES
 // The modes part (zone-share.md 4.2): systems and entries this import added (keys, for the undo), the record's systems
 // here, and a value read from the settings area
@@ -264,6 +272,9 @@ static void channel_here(const zsChannel_t *z, int position, channel_t *ch)
 	ch->bw = z->wide ? RADIO_BW_25K : RADIO_BW_12K5;
 	ch->power = power_here(z->power);
 	ch->rx_only = true;// always: the user turns transmit on (zone-share.md 5.3)
+	if (net_mode) {
+		ch->rx_only = z->rxOnly || !board_in_band(ch->tx_hz, true);	// the net's zone: as sent (otar.md 47.5)
+	}
 	ch->color_code = z->dmr ? z->colorCode : 1;
 	ch->timeslot = z->dmr ? z->timeslot : 1;
 	ch->dmo = z->dmr && z->dmo;
@@ -417,6 +428,12 @@ static void place_systems(zone_import_result_t *res)
 			res->systems_added += sys_here[i] != CODEPLUG_SYSTEM_NONE;
 		}
 	}
+#if CONFIG_OTAR
+	// The net zone's channels on the sender's OTAR system use this radio's: the net's keys here (otar.md 47.5)
+	if (net_mode && net_rec >= 1 && net_rec <= rec.systems && net_own != CODEPLUG_SYSTEM_NONE) {
+		sys_here[net_rec - 1] = net_own;
+	}
+#endif
 }
 
 // Record channel i's tag, if it has one, for channel n here named name. Transmit stays allowed only on a system the
@@ -603,6 +620,11 @@ static zone_import_status_t write_channels(zone_import_result_t *res, bool locke
 			continue;
 		}
 		channel_here(&z, i, &ch);
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE_MODES
+		if (net_mode && (rec.flags & ZS_FLAG_MODES) && rec_tagged(&rec, i)) {
+			ch.rx_only = true;	// the net's zone too: a channel of a kind's record is a stand-in; its tag rules transmit
+		}
+#endif
 		if (locked && (rec_tagged(&rec, i) || (update && stands_for_tagged(ch.name)))) {
 			res->pin_kept++;
 			continue;
@@ -851,12 +873,25 @@ zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint
 	if (!zsParse(record, length, &rec) || (rec.flags & ZS_FLAG_CHANNEL)) {
 		return ZI_BAD_RECORD;
 	}
-	uint32_t key = zone_import_key(sender, rec.zoneId);
+	uint32_t key = net_mode ? sender : zone_import_key(sender, rec.zoneId);
 	int target = -1;
 	int earlier = -1;
+	static const settings_zs_import_t none;
 
+#if CONFIG_OTAR
+	// The net's zone: the zone of its name, whoever made it; the import list says which of its channels were the
+	// net's earlier copy (otar.md 47.5)
+	if (net_mode) {
+		for (int i = 0; i < SETTINGS_ZS_IMPORTS; i++) {
+			if (imports[i].key == key) {
+				earlier = i;
+			}
+		}
+		target = codeplug_zones_stored() ? find_zone(rec.name, -1) : -1;
+	}
+#endif
 	// An earlier import of this zone, if its zone is still there under the name it got
-	for (int i = 0; i < SETTINGS_ZS_IMPORTS && target < 0; i++) {
+	for (int i = 0; i < SETTINGS_ZS_IMPORTS && target < 0 && !net_mode; i++) {
 		if (imports[i].key == key) {
 			char name[CODEPLUG_NAME_LEN + 1];
 
@@ -898,7 +933,7 @@ zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint
 
 	if (target >= 0) {
 		strncpy(new_zone.name, old_zone.name, CODEPLUG_NAME_LEN);
-		mark_replaced(&imports[earlier]);
+		mark_replaced(earlier >= 0 ? &imports[earlier] : &none);
 		uint8_t kept = locked ? keep_tagged() : 0;
 
 		// The channels left out above are, as a rule, the new copies of those kept here: one count, the larger
@@ -906,7 +941,7 @@ zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint
 			res->pin_kept = kept;
 		}
 		// A kept channel that no longer fits its zone would drop out of it: the update waits for the PIN or for room
-		if (!keep_users() && kept > 0) {
+		if (!net_mode && !keep_users() && kept > 0) {
 			undo();
 			return ZI_ZONE_FULL;
 		}
@@ -963,6 +998,21 @@ zone_import_status_t zone_import_zone_as(const uint8_t *record, int length, uint
 	remember(imports, key, res->name, sig, count);
 	return ZI_OK;
 }
+
+#if CONFIG_OTAR
+zone_import_status_t zone_import_net(const uint8_t *record, int length, uint32_t key, uint8_t net_rec_sys,
+				     uint8_t own_sys, settings_zs_import_t imports[SETTINGS_ZS_IMPORTS],
+				     zone_import_result_t *res)
+{
+	net_mode = true;
+	net_rec = net_rec_sys;
+	net_own = own_sys;
+	zone_import_status_t st = zone_import_zone_as(record, length, key, imports, false, res);
+
+	net_mode = false;
+	return st;
+}
+#endif
 
 zone_import_status_t zone_import_channel_as(const uint8_t *record, int length, uint16_t zone, bool locked,
 					    zone_import_result_t *res)
@@ -1068,6 +1118,13 @@ static uint8_t ex_buf[CODEPLUG_SYS_HDR + ZS_BLOCK_MAX] RFOUNDRY_COLD_RAM;
 static uint8_t ex_body[CODEPLUG_SYS_ENTRY_HDR + ZS_BODY_MAX] RFOUNDRY_COLD_RAM;
 static uint8_t ex_params[CODEPLUG_TAG_HEAD_MAX + ZS_BODY_MAX] RFOUNDRY_COLD_RAM;
 static uint8_t ex_sys[ZS_SYSTEMS_MAX];		// the record's systems: numbers here
+#if CONFIG_OTAR
+// The net's zone (otar.md 47.5): this system (the sender's OTAR system) goes as its identity alone whatever its sharing
+// level, so the receiver can put its channels on its own net keys. Never its block, entries or secret
+static uint8_t ex_force = CODEPLUG_SYSTEM_NONE;
+#else
+#define ex_force	CODEPLUG_SYSTEM_NONE
+#endif
 static uint8_t ex_nsys;
 static int ex_entries;						// entries the record's systems carry so far
 
@@ -1080,7 +1137,7 @@ static bool system_on_air(uint8_t n, zsSystem_t *s, int *size)
 	int len = codeplug_kv_get((uint16_t)(CODEPLUG_KEY_SYSTEM + n), ex_buf, sizeof(ex_buf));
 
 	memset(s, 0, sizeof(*s));
-	if (len < (int)CODEPLUG_SYS_HDR || ex_buf[2] == CODEPLUG_SHARE_OFF || ex_buf[3] > ZS_BLOCK_MAX ||
+	if (len < (int)CODEPLUG_SYS_HDR || (ex_buf[2] == CODEPLUG_SHARE_OFF && n != ex_force) || ex_buf[3] > ZS_BLOCK_MAX ||
 	    ex_buf[3] > len - (int)CODEPLUG_SYS_HDR) {
 		return false;
 	}
@@ -1091,7 +1148,7 @@ static bool system_on_air(uint8_t n, zsSystem_t *s, int *size)
 	for (int i = 0; i < CODEPLUG_NAME_LEN && ex_buf[12 + i] != 0 && ex_buf[12 + i] != 0xFF; i++) {
 		s->name[i] = (char)ex_buf[12 + i];
 	}
-	bool whole = ex_buf[2] >= CODEPLUG_SHARE_WHOLE && len - (int)CODEPLUG_SYS_HDR <= ZS_BLOCK_MAX;
+	bool whole = n != ex_force && ex_buf[2] >= CODEPLUG_SHARE_WHOLE && len - (int)CODEPLUG_SYS_HDR <= ZS_BLOCK_MAX;
 	int body = 0, count = 0, k;
 	codeplug_kv_cursor_t c;
 	uint16_t key;
@@ -1351,6 +1408,28 @@ int zone_export_zone(uint16_t zone, uint8_t *out, int size, uint8_t *included)
 	}
 	return export_list(ex_zone.name, 0, ex_zone.channels, ex_zone.count, out, size, included);
 }
+
+#if CONFIG_OTAR
+int zone_export_net(uint16_t zone, uint16_t own_sys, uint8_t *out, int size, uint8_t *included, uint8_t *net_sys)
+{
+	*net_sys = 0;
+#if CONFIG_ZONE_SHARE_MODES
+	ex_force = own_sys < CODEPLUG_SYSTEM_NONE ? (uint8_t)own_sys : CODEPLUG_SYSTEM_NONE;
+#else
+	(void)own_sys;
+#endif
+	int n = zone_export_zone(zone, out, size, included);
+#if CONFIG_ZONE_SHARE_MODES
+	for (uint8_t k = 0; k < ex_nsys && ex_force != CODEPLUG_SYSTEM_NONE; k++) {
+		if (ex_sys[k] == ex_force) {
+			*net_sys = (uint8_t)(k + 1u);
+		}
+	}
+	ex_force = CODEPLUG_SYSTEM_NONE;
+#endif
+	return n;
+}
+#endif
 
 int zone_export_channel(uint16_t number, uint8_t *out, int size)
 {

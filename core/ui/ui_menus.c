@@ -39,6 +39,7 @@
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
 #include "input/keyassign.h"
+#include "input/input.h"
 #if CONFIG_HOTSPOT || CONFIG_USB_NETWORK
 #include "hostlink/hostlink.h"
 #endif
@@ -181,7 +182,7 @@ static uint8_t act_list(uint8_t *out)
 			out[n++] = A_POLL;	// short data polling: a trunked system's service (dmr-trunking.md 7.6)
 #endif
 	}
-	if (ui_view()->temporary)
+	if (ui_view()->temp != 0)	// talkaround and reverse are never saved: alone, nothing to save
 		out[n++] = A_SAVE_CHANNEL;
 	return n;
 }
@@ -1416,7 +1417,7 @@ static bool ced_is_nxdn(const channel_t *ch)
 
 #if CONFIG_DMR_CHAN_PRIVACY
 // A per-channel privacy channel (channel-modes.md 4): kind 6 Kenwood scrambler or kind 7 Basic Privacy
-static bool ced_is_priv(const channel_t *ch)
+static inline bool ced_is_priv(const channel_t *ch)	// inline: unused where the channel editor is off
 {
 	return ch->kind == CODEPLUG_KIND_DMR_KW_SCR || ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY;
 }
@@ -1744,6 +1745,10 @@ static uint16_t share_zone, share_pos;	// the zone and the channel position CONT
 static bool share_one;			// send only that channel
 static char share_name[CODEPLUG_NAME_LEN + 1];
 
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE
+static bool net_zone_to(void);	// the fork's: in a net, Send to the net first (ui_menus_net.c, otar.md 47.1)
+#endif
+
 // Share To for the zone, or (one) only its channel at pos; from a menu one level above the zone's list, which
 // share_to_select leaves with it. Zone UI_ZONE_NONE: pos is a channel's number (the channel editor, which stays)
 static void share_send_to(uint16_t zone, uint16_t pos, bool one, const char *name)
@@ -1764,6 +1769,10 @@ static void share_send_to(uint16_t zone, uint16_t pos, bool one, const char *nam
 	share_one = one;
 	if (name != share_name)
 		strcpy(share_name, name);	// the Share menu passes its own
+#if CONFIG_OTAR && CONFIG_ZONE_SHARE
+	if (!one && zone != UI_ZONE_NONE && net_zone_to())
+		return;
+#endif
 	ui_push(SCR_SHARE_TO, 0);
 }
 
@@ -2146,10 +2155,11 @@ uint8_t ui_menus_zones_moved(ui_frame_t *stack, uint8_t sp, uint32_t from, uint3
 #if CONFIG_CHANNEL_EDIT || CONFIG_APRS_AFSK || CONFIG_DMR_SMS || CONFIG_SATELLITE_TLE
 // ======================= Text entry: keypad letters (ui.md 2.1) =======================
 // Phone keypad: in ABC / abc, 2-9 cycle their letters, the digit, then the letters in the other case (ABC: A B C 2 a b
-// c); 1 cycles punctuation and 0 a space, 0 and a few signs. The same key within 1 s takes the next one, another key
-// or the pause moves on. In 123 a digit types itself, as a held digit does
+// c); 1 cycles punctuation and 0 a space, 0 and a few signs (+, 0 and a few signs where * is the space). The same key
+// within 1 s takes the next one, another key or the pause moves on. In 123 a digit types itself, as a held digit does
 // in any mode. # cycles ABC -> 123 -> abc. BACK deletes the last character and leaves once the field is empty, without
-// a change (the phone convention; the one exception to P4, principles 4); * or Left delete too. OK keeps. Without a
+// a change (the phone convention; the one exception to P4, principles 4); * or Left delete too (* types a space where
+// board.text_star_space says so; held, it still deletes). OK keeps. Without a
 // keypad Up / Down step the last character (down past the space deletes it), OK adds one and long OK keeps
 
 #define TEXT_MULTI_MS	1000u
@@ -2353,7 +2363,8 @@ static bool text_key_fn(const input_event_t *ev)
 	uint32_t now = hal_millis();
 	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 && press) {
 		int8_t k = (int8_t)(ev->action - ACT_DIGIT_0);
-		const char *set = keys[k];
+		// The AnyTone keypad prints + on 0 and the space on * (board.text_star_space): 0 starts at +
+		const char *set = k == 0 && board.text_star_space ? "+0#*" : keys[k];
 		if (text_mode == TEXT_DIGITS || ev->gesture == GESTURE_LONG) {
 			text_append((char)('0' + k));	// 123, or a held digit: the digit itself
 			text_key = -1;
@@ -2396,6 +2407,12 @@ static bool text_key_fn(const input_event_t *ev)
 	}
 	if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS && text_len == 0) {
 		ui_pop();	// an empty field: BACK leaves, the name as it was
+		return true;
+	}
+	if (board.text_star_space && ev->action == ACT_QUICK && ev->gesture == GESTURE_PRESS) {
+		text_append(' ');	// * is the space bar on this radio (board.text_star_space)
+		text_key = -1;
+		ui_dirty();
 		return true;
 	}
 	if (((ev->action == ACT_BACK || ev->action == ACT_NAV_LEFT) && ev->gesture == GESTURE_PRESS) ||
@@ -2689,7 +2706,9 @@ static void ced_air_default(uint8_t mode)
 }
 #endif
 static bool ced_keys_available;
+#if CONFIG_DMR_CHAN_PRIVACY
 static bool ced_priv_keys_available;	// a type 6 system holds a privacy key the channel editor can offer (kinds 6/7)
+#endif
 static uint8_t ced_rows[CE_COUNT];
 static uint8_t ced_n;
 
@@ -3380,7 +3399,8 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 			else sb_chr(&b, '?');
 			// The Mode row names the kind (KW-SCR / DMR BP); here say which Basic Privacy scheme
 			if (ch->kind == CODEPLUG_KIND_DMR_BASIC_PRIVACY)
-				sb_str(&b, ch->priv_alg == DMR_PRIVACY_ANYTONE_BP ? " Anytone" : " Moto");
+				sb_str(&b, ch->priv_alg == DMR_PRIVACY_ANYTONE_BP ? " Anytone" :
+					   ch->priv_alg == DMR_PRIVACY_HYTERA_BP ? " Hytera" : " Moto");
 		} else sb_str(&b, TR(VALUE_NONE, "None"));
 		break;
 #endif
@@ -6522,11 +6542,11 @@ __attribute__((noinline)) void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-// Keys (key fill, rekey and the net) is 0, the key after 9. The zone offer and Auto DMR ID come after it, so they
-// have no digit: Up from the first tool reaches Auto DMR ID (the last; a list wraps), and the zone offer while one
-// waits is Up twice (its banner's # opens it too)
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_KEYS, T_ZONE_OFFER,
-       T_AUTO_ID, T_COUNT };
+// Net (otar.md 58.1) is 0, the key after 9, and the last row: Up from the first tool reaches it (a list wraps). Keys
+// (the keys handled by hand) is above it with no digit (Up twice), or 0 in a build without the net. The zone offer and
+// Auto DMR ID come before them, with no digit (its banner's # opens the zone offer too)
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_AUTO_ID,
+       T_KEYS, T_NET, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6537,7 +6557,7 @@ static bool tool_shown(uint16_t i)
 #endif
 	return (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
 	       (i != T_AUTO_ID || (CONFIG_AUTO_DMR_ID && CONFIG_DMR)) &&
-	       (i != T_KEYS || CONFIG_KEY_FILL);
+	       (i != T_KEYS || (CONFIG_KEY_FILL && !CONFIG_OTAR)) && (i != T_NET || CONFIG_OTAR);	// with a net: Key fill is in Net
 }
 
 static uint16_t tools_last;	// the highest tool's number, found on each count (the list counts before the hint)
@@ -6562,7 +6582,7 @@ static const char *tools_hint(void)
 	uint16_t last = tools_last;
 	sbuf_t b;
 	sb_init(&b, hint, sizeof hint);
-	sb_str(&b, tool_shown(T_KEYS) ? "0-" : "1-");	// Keys is 0: "0-9"
+	sb_str(&b, tool_shown(T_NET) || tool_shown(T_KEYS) ? "0-" : "1-");	// Net (or Keys) is 0: "0-9"
 	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));
 	sb_str(&b, TR(TOOLS_HINT_OPEN_BACK, " open  Back"));
 	return hint;
@@ -6583,13 +6603,21 @@ static void tools_item(uint16_t row, ui_item_t *it)
 	static const tr_id_t names[] = { TRN(WORD_SCAN, "Scan"), TRN(TITLE_POSITION, "Position"), TRN(TITLE_HOTSPOT, "Hotspot"),
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
-					 TRN(SATELLITE_2, "Satellite"), TRN(KEYS_TITLE, "Keys"),
-					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID") };
+					 TRN(SATELLITE_2, "Satellite"),
+					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID"),
+					 TRN(KEYS_TITLE, "Keys"),
+#if CONFIG_OTAR	// (its text stays out of a build without it: tools/i18n.py --used)
+					 TRN(NET_ROW, "Net"),
+#else
+					 TR_NONE,
+#endif
+	};
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
-	item_num(it, (uint16_t)(i + 1u));	// the tool's own number, not its row (see the enum)
+	// The tool's own number, not its row (see the enum): 1-9, then 0 for Net (Keys without it); the others none
+	item_num(it, i < T_ZONE_OFFER ? (uint16_t)(i + 1u) : i == T_NET || (i == T_KEYS && !tool_shown(T_NET)) ? 10u : 0u);
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	switch (i) {
@@ -6699,7 +6727,7 @@ enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LA
 // then that going (keys only, whatever Wipe what says)
 enum { WIPE_ASK, WIPE_RUN, WIPE_ASK_KEYS_ONLY, WIPE_RUN_KEYS_ONLY };
 // The key PIN screen's arg (key-pin.md 5, 7): typed to open the key screens; a new PIN, typed twice; Change or Turn off
-enum { KP_ASK, KP_NEW, KP_MANAGE };
+enum { KP_ASK, KP_NEW, KP_MANAGE, KP_DURESS };	// DURESS: the duress PIN typed twice (otar.md 54)
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -6776,6 +6804,7 @@ static const tr_id_t n_possend[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_1_MIN, "1 
 // emergency is hold to activate, so a long press only
 static const int16_t v_keyfn_press[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_MONITOR, KEYFN_TALK_TARGET, KEYFN_POWER,
 					 KEYFN_ZONE_UP, KEYFN_ZONE_DOWN, KEYFN_SCAN, KEYFN_SCAN_SKIP, KEYFN_MONITOR_TOGGLE,
+					 KEYFN_SPLIT,
 					 KEYFN_KEY_LOCK,
 					 KEYFN_HOME_ZONE,
 #if CONFIG_FM_TX_TONES
@@ -6800,6 +6829,7 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 					TRN(KEYFN_VALUE_NEXT_ZONE, "Next zone"),
 					TRN(KEYFN_VALUE_PREV_ZONE, "Prev zone"), TRN(WORD_SCAN, "Scan"),
 					     TRN(KEYFN_VALUE_SCAN_SKIP, "Scan skip"), TRN(KEYFN_VALUE_MONITOR_TOGGLE, "Monitor toggle"),
+					     TRN(KEYFN_VALUE_TALKAROUND, "Talkaround/Rev"),
 					     TRN(WORD_KEY_LOCK, "Key lock"), TRN(KEYFN_VALUE_HOME_ZONE, "Home zone"),
 #if CONFIG_FM_TX_TONES
 					     TRN(WORD_TONE_BURST, "Tone burst"),
@@ -6821,6 +6851,7 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 };
 static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TARGET, KEYFN_POWER, KEYFN_ZONE_UP,
 					KEYFN_ZONE_DOWN, KEYFN_SCAN, KEYFN_SCAN_SKIP, KEYFN_MONITOR_TOGGLE,
+					KEYFN_SPLIT,
 #if CONFIG_DMR_EMERGENCY
 					KEYFN_EMERGENCY,
 #endif
@@ -6843,6 +6874,7 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 					    TRN(KEYFN_VALUE_NEXT_ZONE, "Next zone"),
 					TRN(KEYFN_VALUE_PREV_ZONE, "Prev zone"), TRN(WORD_SCAN, "Scan"),
 					TRN(KEYFN_VALUE_SCAN_SKIP, "Scan skip"), TRN(KEYFN_VALUE_MONITOR_TOGGLE, "Monitor toggle"),
+					TRN(KEYFN_VALUE_TALKAROUND, "Talkaround/Rev"),
 #if CONFIG_DMR_EMERGENCY
 					    TRN(TITLE_EMERGENCY, "Emergency"),
 #endif
@@ -7047,6 +7079,7 @@ static const set_item_t s_talk[] = {
 	LIST(TRN(SET_LABEL_SFR_CW_ID, "SFR CW ID"), "single frequency repeater morse callsign identify",
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
 #endif
+#include "ui_menus_talk_rows.h"	// the fork's rows
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
@@ -7107,6 +7140,9 @@ static const set_item_t s_connections[] = {
 	LIST(TRN(SET_LABEL_USB_ADDRESS, "USB address"), "dispatch IP link", UI_SET_USB_FIXED_LINK, v_netlink,
 		n_netlink),
 #endif
+#if CONFIG_BT_PTT
+	TOGGLE(TRX(WORD_BLUETOOTH, "Bluetooth"), "PTT hand mic key fob", UI_SET_BLUETOOTH),
+#endif
 #if DATA_IDS	// last, so the rows above keep their places
 	ACTION(TRN(SET_ROW_DATA_SERVICES, "Data services"), "ARS registration presence server IP gateway off-net",
 		SA_DATA_SERVICES),
@@ -7116,6 +7152,7 @@ static const set_item_t s_power[] = {
 	TOGGLE(TRN(LABEL_BATTERY_SAVER, "Battery saver"), NULL, UI_SET_BATTERY_SAVER),
 	LIST(TRN(SET_LABEL_AUTO_POWER_OFF, "Auto power off"), NULL, UI_SET_AUTO_OFF_MIN, v_autooff, n_autooff),
 	NUMBER(TRN(SET_LABEL_LOW_BATTERY_WARNING, "Low battery warning"), NULL, UI_SET_LOW_BATTERY, 5, 30, 5, "%"),
+#include "ui_menus_power_rows.h"	// the fork's rows
 };
 #if CONFIG_KEY_ASSIGN
 // Settings > Keys: a row pair per key the board lets the user reassign, named as on the radio ("SK1", "SK1 hold")
@@ -7673,6 +7710,14 @@ static const char *set_why_not(const set_item_t *s)
 		return s->id >= SA_SIG_BEGIN && s->id <= SA_SIG_IDLE && !(CONFIG_BEEP && CONFIG_SIG_TONES) ?
 			TR(WHY_TONES_NOT_IN_BUILD, "Tones: not in this build") : NULL;
 	switch (s->id) {
+#if CONFIG_LONE_WORKER
+	case UI_SET_LONE:	// the net's while it sets it (otar.md 58.6): the row shows its value
+		return ui_svc_net_lone() >= 0 ? TR(NET_SET_BY_NET, "Set by the net") : NULL;
+#endif
+#if CONFIG_SURVIVAL
+	case UI_SET_SURVIVAL:
+		return ui_svc_net_surv() >= 0 ? TR(NET_SET_BY_NET, "Set by the net") : NULL;
+#endif
 	case UI_SET_VOICE_PROMPTS:
 		return TR(WHY_VOICE_PROMPTS_NOT_IN_BUILD, "Voice prompts: not in this build");
 	case UI_SET_TALK_PERMIT:
@@ -7742,6 +7787,8 @@ static const char *set_why_not(const set_item_t *s)
 	case UI_SET_POS_FORMAT:
 	case UI_SET_POS_SEND_S:
 		return board_has_gps() ? NULL : TR(SET_WHY_NO_GPS_ON_RADIO, "No GPS on this radio");
+	case UI_SET_BLUETOOTH:
+		return board_has_bt() ? NULL : TR(SET_WHY_NO_BLUETOOTH_MODULE, "No Bluetooth module found");
 	case UI_SET_POS_DMR_CALLS:
 		return CONFIG_DMR_GPS ? NULL : TR(WHY_DMR_POSITION_NOT_IN_BUILD, "DMR position: not in this build");
 	default:
@@ -7990,8 +8037,17 @@ static const char *group_title(void)
 	return g < GROUPS ? tr(groups[g].title) : "";
 }
 
+// A row that can't be changed here (set_why_not: not in this build, set by the net, otar.md 58.6) offers no change:
+// OK says why (found on the bench: the net's lone worker row said "OK change")
+static const char *group_hint(void)
+{
+	const set_item_t *s = set_item_at(ui_frame()->focus);
+	return s != NULL && set_why_not(s) != NULL ? TR(HINT_OK_WHY_BACK, "OK why  Back") :
+	       TR(HINT_OK_CHANGE_BACK, "OK change  Back");
+}
+
 static const ui_scr_def_t group_screen = {
-	.name = "group", .flags = SF_LIST, .hint = TRN(HINT_OK_CHANGE_BACK, "OK change  Back"),
+	.name = "group", .flags = SF_LIST | SF_HINT_FN, .hint_fn = group_hint,
 	.count = group_count, .item = group_item, .select = group_select, .key = group_key, .enter = group_enter,
 	.title = group_title,
 };
@@ -8367,6 +8423,10 @@ static const ui_scr_def_t emergency_screen = {
 
 #include "ui_menus_wipe.c"
 
+#include "ui_menus_lone.c"
+
+#include "ui_menus_survival.c"
+
 // ======================= Settings > Display > Language =======================
 // Every language a catalog exists for, each in its own name; one this image was built without is dimmed and says so
 // (the flasher builds it in, docs/user)
@@ -8484,14 +8544,24 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_OTAR
 	[SCR_NET_KEYS] = &net_keys_screen, [SCR_NET] = &net_screen, [SCR_NET_MEMBERS] = &net_members_screen,
+	[SCR_NET_LOG] = &net_log_screen, [SCR_NET_POS] = &net_pos_screen,
+#if CONFIG_ZONE_SHARE
+	[SCR_NET_ZONE_TO] = &net_zone_to_screen, [SCR_NET_ZONE_PICK] = &net_zone_pick_screen,
+	[SCR_NET_ZONE_ZONES] = &net_zone_zones_screen,
+#endif
 	[SCR_NET_STATUS] = &net_status_screen, [SCR_NET_MEMBER] = &net_member_screen,
-	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_GO] = &net_go_screen,
+	[SCR_NET_LOCATION] = &net_location_screen, [SCR_NET_MSTAT] = &net_mstat_screen, [SCR_NET_ROLLCALL] = &net_rollcall_screen, [SCR_NET_FLEET] = &net_fleet_screen, [SCR_NET_GO] = &net_go_screen,
+	[SCR_NET_REKEY] = &net_rekey_screen, [SCR_NET_SEND] = &net_send_screen, [SCR_NET_POLICY] = &net_policy_screen,
+	[SCR_NET_PIN] = &net_pin_screen, [SCR_NET_TAKEOVER] = &net_takeover_screen,
 #endif
 #if CONFIG_ZEROIZE
 	[SCR_WIPE_CODE] = &wipe_code_screen, [SCR_WIPE] = &wipe_screen,
 #endif
 #if CONFIG_KEY_PIN
 	[SCR_KEY_PIN] = &key_pin_screen,
+#endif
+#if CONFIG_LONE_WORKER
+	[SCR_LONE] = &lone_screen,
 #endif
 	[SCR_DMR_ID] = &dmr_id_screen,
 #if CONFIG_AUTO_DMR_ID && CONFIG_DMR

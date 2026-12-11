@@ -58,12 +58,22 @@ typedef enum {
 	SCR_NET_STATUS,			// Net status (CONFIG_OTAR): the net control's rekey run, member by member
 	SCR_NET_MEMBER,			// a roster member's actions (CONFIG_OTAR, net control): rank, revoke, wipe its keys
 	SCR_NET_LOCATION,		// ... and where it is: Get location's answer (arg: the member, as SCR_NET_MEMBER's)
+	SCR_NET_MSTAT,			// ... and its status: Get status's answer (arg: the same; otar.md 57)
 	SCR_NET_ROLLCALL,		// Roll call (CONFIG_OTAR, net control): Check all members, member by member
+	SCR_NET_FLEET,			// Fleet status (CONFIG_OTAR, net control): every member's battery, key and build
 	SCR_NET_GO,			// Move the net (CONFIG_OTAR, net control 1): the AES channels on the net's keys
+	SCR_NET_LOG,			// Net log (CONFIG_OTAR, otar.md 50)
+	SCR_NET_POS,			// Positions (CONFIG_OTAR, otar.md 53)
+	SCR_NET_ZONE_TO, SCR_NET_ZONE_PICK,	// Share zone to... in a net (CONFIG_OTAR, otar.md 47): to whom; one member
+	SCR_NET_ZONE_ZONES,		// ... Send a zone from the Net screen or a member: which zone
+	SCR_NET_REKEY, SCR_NET_SEND,	// Net > Rekey, Net > Send (CONFIG_OTAR, net control; otar.md 58.1)
+	SCR_NET_POLICY, SCR_NET_PIN,	// Net > Policy and the net PIN (CONFIG_OTAR; otar.md 58.2, 58.3)
+	SCR_NET_TAKEOVER,		// a take over to answer, shown when it comes (CONFIG_OTAR; otar.md 10, 58.1)
 	SCR_WIPE_CODE, SCR_WIPE,	// the emergency wipe (CONFIG_ZEROIZE): its code; the confirmation and the wipe
-	SCR_KEY_FILL_MENU,		// Tools > Keys: key fill, rekey, the net (CONFIG_KEY_FILL)
+	SCR_KEY_FILL_MENU,		// Net > Key fill (Tools > Keys in a build without OTAR): radio to radio keys (CONFIG_KEY_FILL)
 	SCR_MSG_NEW, SCR_MSG_TO,	// Messages > New message: whom to (CONFIG_DMR_SMS); a contact or a typed ID
 	SCR_KEY_PIN,			// the key PIN (CONFIG_KEY_PIN): typed to open the key screens; set, changed, turned off
+	SCR_LONE,			// lone worker's "Are you OK?" (CONFIG_LONE_WORKER, docs/spec/lone-worker.md)
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
@@ -159,7 +169,7 @@ void ui_go_home(void);
 void ui_wipe_open(bool confirm);
 #if CONFIG_KEY_PIN
 // The key PIN (docs/spec/key-pin.md 3, 6). The key screens are the protected area: Settings > Privacy and every screen
-// it or Tools > Keys opens (ui_kp_guarded, ui_menus.c). While a PIN is set and the radio isn't unlocked, ui_push
+// it or Net > Key fill (Tools > Keys without OTAR) opens (ui_kp_guarded, ui_menus.c). While a PIN is set and the radio isn't unlocked, ui_push
 // into the area from outside it opens the PIN screen instead (ui_kp_ask), and inside it any key but Back asks first.
 // Unlocked by the right PIN (ui_kp_unlock), in RAM only; locked again on Home, by the key lock, after 5 minutes
 // without a key press and at start-up (ui_app.c)
@@ -214,6 +224,7 @@ void ui_apply_setting(uint8_t id, int32_t v);
 // Scan on / off (quick 7, Tools 1, long SK2), with a toast that says what scans: the zone, or the band in the VFO
 void ui_scan_toggle(void);
 void ui_monitor_toggle(void);	// a side key set to Monitor toggle: what quick tile 5 does
+void ui_split_key(void);	// a side key set to Talkaround/Rev: repeat, talkaround, reverse in turn
 void ui_scan_skip(void);	// a side key set to Scan skip: skip the channel that stopped the scan
 // Actions for the last caller (CONTEXT on Home), or a toast when there is none
 void ui_open_caller_actions(void);
@@ -249,6 +260,19 @@ void ui_menus_save_failed(void);	// a codeplug write failed: what waited for it 
 void ui_kf_open(int32_t key, uint32_t dst);
 // Group key fill (docs/spec/group-key-fill.md 7): receive (key < 0) or send stored key `key` on the channel on view
 void ui_gk_open(int32_t key);
+#endif
+#if CONFIG_OTAR
+// Every UI pass (ui_app_tick, ui_menus_net.c): a net just started asks for its PIN; a take over waiting is shown over
+// screen top (otar.md 58.1). True: the backlight wanted
+bool ui_net_poll(uint8_t top);
+#endif
+#if CONFIG_LONE_WORKER
+// Every UI pass (app_tick, ui_menus_lone.c): lone worker's watch over screen top; UI_LONE_*: the backlight wanted, the
+// screen redrawn (its countdown), a beep and a buzz
+#define UI_LONE_WAKE	0x01u
+#define UI_LONE_DRAW	0x02u
+#define UI_LONE_ALERT	0x04u
+uint8_t ui_lone_tick(uint8_t top, uint32_t now);
 #endif
 #if CONFIG_GROUP_KEY_FILL
 // Privacy > Generate a key (group-key-fill.md 8.2): a key saved opens its details (app_tick, on the Generate screen)

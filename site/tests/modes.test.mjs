@@ -970,3 +970,24 @@ test("liveSystemFields: the identity as typed over the stored fields", () => {
 	assert.equal(p25System.noTx(live({ "sys.sysid": "00a", "sys.wacn": "" })), true);
 	assert.equal(p25System.noTx(live({ "sys.wacn": "" })), false);
 });
+
+test("Hytera BP keys: 5, 16 or 32 octets of hex in a type-6 traffic record, round-trip; typed hex parses", async () => {
+	const { kwScrSystem, HYTERA } = await import("../static/js/codeplug/mode_kwscr.js");
+	const tr = kwScrSystem.traffic;
+	for (const key of ["1234567890", "0123456789ABCDEFFEDCBA9876543210", "AB".repeat(32)]) {
+		const rec = tr.encode(3, { id: 7, key, algorithm: HYTERA, flags: 0 });
+		assert.equal(rec.length, 5 + key.length / 2);
+		assert.deepEqual([...rec.subarray(0, 5)], [3, HYTERA, 7, 0, 0]);
+		assert.deepEqual(tr.decode(rec), { algorithm: HYTERA, id: 7, key, flags: 0 });
+	}
+	assert.throws(() => tr.encode(3, { id: 1, key: "123456", algorithm: HYTERA }), "three octets refused");
+	assert.throws(() => tr.encode(3, { id: 1, key: "0000000000", algorithm: HYTERA }), "an all-zero key refused");
+	assert.equal(tr.decode(Uint8Array.of(3, HYTERA, 1, 0, 0, 1, 2, 3)), null, "a three-octet record isn't a key");
+	// The 16-bit schemes are as before
+	assert.deepEqual(tr.decode(tr.encode(3, { id: 2, key: 1028, algorithm: 3 })), { algorithm: 3, id: 2, key: 1028, flags: 0 });
+	const col = tr.columns.find((c) => c.key === "key");
+	assert.deepEqual(parseSpec(col, "12:34:56:78:9a", t, { algorithm: HYTERA }), { value: "123456789A" });
+	assert.ok(parseSpec(col, "12345", t, { algorithm: HYTERA }).error);
+	assert.deepEqual(parseSpec(col, "200", t, { algorithm: 1 }), { value: 200 });
+	assert.ok(parseSpec(col, "256", t, { algorithm: 1 }).error);
+});

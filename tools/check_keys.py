@@ -25,6 +25,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SPEC = "docs/spec/codeplug-settings.md"
 HEADER = "core/codeplug/codeplug_kv.h"
 EDITOR = "site/static/js/codeplug/kv.js"
+FORK_SPEC = "docs/spec/fork-codeplug-keys.md"	# the fork's keys: their own table, their own header
+FORK_HEADER = "core/codeplug/codeplug_kv_fork.h"
 SCALARS = ("uint", "int", "bool", "enum", "id")
 
 
@@ -69,8 +71,8 @@ def check():
             if not 0x0001 <= k <= 0x7FFF:
                 problems.append(f"{where}: key 0x{k:04X} is outside 0x0001-0x7FFF")
 
-    spec = spec_keys(read(SPEC))
-    header = header_keys(read(HEADER))
+    spec = spec_keys(read(SPEC)) + spec_keys(read(FORK_SPEC))
+    header = header_keys(read(HEADER) + read(FORK_HEADER))
     names = {n: k for k, n in header}
     rows = firmware_rows(names)
     editor = editor_rows(read(EDITOR))

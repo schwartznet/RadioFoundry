@@ -22,6 +22,11 @@ void ui_svc_aprs_cfg(aprs_cfg_t *c)
 	aprs_get_cfg(c);
 }
 
+void ui_svc_aprs_slow(bool on)
+{
+	aprs_set_slow(on);	// the fork's survival mode
+}
+
 // The path, the SSID and the frequency also live in the codeplug's APRS record (aprs.md 11): written there by the
 // housekeeping task
 static void codeplug_job(void *ctx)

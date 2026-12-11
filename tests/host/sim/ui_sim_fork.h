@@ -42,18 +42,34 @@ static struct {
 	uint32_t sil_id;	// a member's radio silence asked: answered at once, as asked
 	bool sil_on;
 	uint32_t sr_id;		// a silent revoke: done at once, the member revoked
+	uint32_t apv_id;	// Approve keys: the member approved last, its key "sending" from then on (no air)
 	uint8_t hello;
 	bool share;		// Share location
 	uint32_t loc_id;	// the member asked where it is: asking until loc:pos, loc:nofix, loc:refused or loc:none
 	uint8_t loc_state;
 	uint32_t loc_at;	// when it answered
+	uint32_t gs_id;		// the member asked its status: asking until gs:got, gs:charging or gs:none
+	uint8_t gs_state;
+	bool gs_chg;		// gs:charging: its battery rising
+	uint32_t gs_at;
 	otar_chan_t chan;	// the net's channel (otar.md 7.8): "NET CH" from a start or a join, until Net channel
 	bool away;		// netaway: the radio is tuned away from it
 	bool pend;		// netpend: net control 2 says net control 1 is lost, waiting for this radio's answer
 	bool busy;		// netbusy: a roster write is under way (a take over can't be accepted yet)
 	bool held;		// netheld: the scheduled rekey is due and waits for a change over
+	bool zone_run;		// a net control's zone run (otar.md 47.4): going until the flow ends
 	char names[8][UI_NET_NAME_MAX];	// members' names (otar.md 45): "" its DMR ID
 } net_sim;
+// The net's policy and PIN (otar.md 58): set from the screens, or netpin:<8 digits> (a PIN set), netpolicy:<flags>
+static struct {
+	uint8_t flags, co;
+	uint8_t lw, sv;		// lone worker and survival mode (otar.md 58.6), netopts:<lw>,<sv>
+	uint16_t dslot_miss;	// members whose build can't take the net's data on the other slot (60), dslotmiss:<n>
+	bool pin_set;
+	char pin[OTAR_PIN_LEN];
+	uint8_t wrong;
+	uint32_t last_wrong;
+} pol_sim;
 
 // The net's channel a start or a join leaves: "NET CH" on 464.5 MHz
 static void net_sim_chan(void)
@@ -90,9 +106,10 @@ void ui_svc_net_view(ui_net_view_t *v)
 		memcpy(v->fp, fp, 3);
 	v->starting = net_sim.starting;
 	v->presses = net_sim.starting ? net_sim.left : 0;
-	v->remote_wipe = net_sim.wipe;
-	v->remote_silence = !net_sim.sil_off;
-	v->share_location = net_sim.share;
+	// In a net its policy decides (otar.md 58.2)
+	v->remote_wipe = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_ZEROIZE) : net_sim.wipe;
+	v->remote_silence = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_SILENCE) : !net_sim.sil_off;
+	v->share_location = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_LOCATE) : net_sim.share;
 	v->sched_days = net_sim.sched;
 	v->sched_at = net_sim.sched_at;
 	v->sched_held = net_sim.held;
@@ -103,6 +120,92 @@ void ui_svc_net_view(ui_net_view_t *v)
 	v->senior = net_sim.in && net_sim.rank == 1;
 	if (net_sim.in)
 		v->chan = net_sim.chan;
+}
+void ui_svc_net_quick(ui_net_quick_t *q)
+{
+	q->in_net = net_sim.in;
+	q->rank = net_sim.in ? net_sim.rank : 0u;
+	q->starting = net_sim.starting;
+	q->pend = net_sim.in && net_sim.pend;
+}
+static ui_roster_view_t ros_sim;
+void ui_svc_net_policy_view(ui_pol_view_t *p)
+{
+	memset(p, 0, sizeof *p);
+	p->flags = pol_sim.flags;
+	p->co = pol_sim.co;
+	p->co_min = otar_policy_co_min(pol_sim.co);
+	p->pin_set = pol_sim.pin_set;
+	p->pin_wait_ms = ui_svc_net_pin_wait_ms();
+	p->sched = net_sim.sched;
+	p->lw = pol_sim.lw;
+	p->sv = pol_sim.sv;
+	p->dslot = (pol_sim.flags & OTAR_POL_DSLOT) != 0;
+}
+uint16_t ui_svc_net_dslot_missing(uint32_t own) { (void)own; return net_sim.rank != 0 ? pol_sim.dslot_miss : 0u; }
+bool ui_svc_net_dslot(void) { return net_sim.in && (pol_sim.flags & OTAR_POL_DSLOT) != 0; }
+uint8_t ui_svc_net_set_opts(const radio_view_t *v, uint8_t lw, uint8_t sv)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	pol_sim.lw = lw < OTAR_POL_LW_N ? lw : 0u;
+	pol_sim.sv = sv < OTAR_POL_SV_N ? sv : 0u;
+	ros_sim = (ui_roster_view_t){ .on = true, .pol_only = true };
+	return UI_NET_OK;
+}
+// What the net sets on this radio while in it (the firmware's ui_svc_otar.c); ui_sim.c's settings ask them
+int32_t ui_svc_net_lone(void) { return net_sim.in && pol_sim.lw != 0 ? (int32_t)otar_policy_lw_min(pol_sim.lw) : -1; }
+int32_t ui_svc_net_surv(void) { return net_sim.in && pol_sim.sv != 0 ? (int32_t)pol_sim.sv : -1; }
+uint8_t ui_svc_net_set_policy(const radio_view_t *v, uint8_t flags, uint8_t co)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	pol_sim.flags = (uint8_t)(flags & OTAR_POL_FLAGS);
+	pol_sim.co = co < OTAR_POL_CO_N ? co : pol_sim.co;
+	ros_sim = (ui_roster_view_t){ .on = true, .pol_only = true };
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_pin_set(const radio_view_t *v, const char *pin, uint8_t len)
+{
+	(void)v;
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	if (!otar_pin_valid(pin, len))
+		return UI_NET_BAD_PIN;
+	memcpy(pol_sim.pin, pin, OTAR_PIN_LEN);
+	pol_sim.pin_set = true;
+	pol_sim.wrong = 0;
+	return UI_NET_OK;
+}
+uint32_t ui_svc_net_pin_wait_ms(void)
+{
+	uint32_t d = otar_pin_delay_ms(pol_sim.wrong), gone = hal_millis() - pol_sim.last_wrong;
+	return !pol_sim.pin_set || gone >= d ? 0u : d - gone;
+}
+uint8_t ui_svc_net_pin_try(const char *pin, uint8_t len, uint32_t *wait_ms)
+{
+	*wait_ms = 0;
+	if (!pol_sim.pin_set)
+		return UI_NP_NONE;
+	if ((*wait_ms = ui_svc_net_pin_wait_ms()) != 0)
+		return UI_NP_WAIT;
+	if (otar_pin_valid(pin, len) && memcmp(pin, pol_sim.pin, OTAR_PIN_LEN) == 0) {
+		pol_sim.wrong = 0;
+		return UI_NP_RIGHT;
+	}
+	if (pol_sim.wrong < OTAR_PIN_WRONG_MAX)
+		pol_sim.wrong++;
+	pol_sim.last_wrong = hal_millis();
+	*wait_ms = ui_svc_net_pin_wait_ms();
+	return UI_NP_WRONG;
 }
 bool ui_svc_net_on_chan(const radio_view_t *v)
 {
@@ -115,6 +218,9 @@ void ui_svc_net_hop_went(bool ok) { (void)ok; }
 void ui_svc_net_hop_user(void) {}
 bool ui_svc_net_hopping(uint32_t *since) { (void)since; return false; }
 uint32_t input_idle_ms(void) { return 60000u; }	// the check-in's quiet test (ui_app.c)
+// Survival mode (ui_menus_survival.c): the net needing this radio's position (netgps:on|off); the GPS module's power
+// as ui_svc_apply left it is sim_gps_power (ui_sim.c)
+bool ui_svc_net_needs_gps(void) { return sim_net_gps; }
 uint8_t ui_svc_net_request_keys(const radio_view_t *v)
 {
 	(void)v;
@@ -134,6 +240,7 @@ void ui_svc_net_start(uint32_t own)
 void ui_svc_net_cancel_start(void) { net_sim.starting = false; }
 void ui_svc_net_leave(const radio_view_t *v)
 {
+	memset(&pol_sim, 0, sizeof pol_sim);	// the policy and its PIN go with the net (otar.md 58.5)
 	net_sim.in = false;
 	net_sim.rank = 0;
 	net_sim.id = 0;
@@ -162,6 +269,50 @@ static int sim_member(uint32_t id)
 		if (net_sim.ids[i] == id)
 			return i;
 	return -1;
+}
+// Key expiry (otar.md 46): the limit set at once in the member's flags, as the engine's entry carries it; netxpheld
+// holds a member, Approve releases it
+uint8_t ui_svc_net_set_expiry(const radio_view_t *v, uint32_t id, uint8_t code)
+{
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (net_sim.rank != 1)
+		return UI_NET_NOT_FIRST;
+	if (i < 0 || id == v->dmr.own_id || code >= 8u || net_sim.ranks[i] != 0 || (net_sim.flags[i] & UI_NET_M_REVOKED))
+		return UI_NET_NO_MEMBER;
+	net_sim.flags[i] = (uint8_t)((net_sim.flags[i] & ~UI_NET_M_XP_MASK) | (code << UI_NET_M_XP_SHIFT));
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_approve(const radio_view_t *v, uint32_t id)
+{
+	(void)v;
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (i < 0 || !(net_sim.flags[i] & UI_NET_M_HELD))
+		return UI_NET_NO_MEMBER;
+	net_sim.flags[i] &= (uint8_t)~UI_NET_M_HELD;
+	net_sim.apv_id = id;
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_approve_state(uint32_t id) { return id != 0 && id == net_sim.apv_id ? UI_APV_SENDING : UI_APV_NONE; }
+bool ui_svc_net_held(uint32_t id)
+{
+	int i = sim_member(id);
+	return i >= 0 && (net_sim.flags[i] & UI_NET_M_HELD);
+}
+uint16_t ui_svc_net_held_count(void)
+{
+	uint16_t k = 0;
+	for (uint8_t i = 0; i < net_sim.n; i++)
+		k = (uint16_t)(k + ((net_sim.flags[i] & UI_NET_M_HELD) != 0));
+	return k;
+}
+uint16_t ui_svc_net_expiry_hours(uint8_t code)
+{
+	static const uint16_t h[8] = { 0u, 2u, 4u, 6u, 12u, 24u, 48u, 168u };
+	return code < 8u ? h[code] : 0u;
 }
 static int sim_take_over_who(void);
 // As the engine: from the authority (no net control above this one that isn't removed), a rank below its own
@@ -369,6 +520,56 @@ static bool sim_loc_token(const char *arg)
 	changed();
 	return true;
 }
+// Get status (otar.md 57): asking, then what the token says (sim_gs_token): a member at 78%, 8.04 V
+uint8_t ui_svc_net_status(const radio_view_t *v, uint32_t id)
+{
+	int i = sim_member(id);
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	if (i < 0 || id == v->dmr.own_id || net_sim.flags[i])
+		return UI_NET_NO_MEMBER;
+	if (net_sim.gs_state == UI_GS_ASKING)
+		return UI_NET_BUSY;
+	net_sim.gs_id = id;
+	net_sim.gs_state = UI_GS_ASKING;
+	return UI_NET_OK;
+}
+void ui_svc_net_status_view(uint32_t id, ui_gs_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	if (id == 0 || id != net_sim.gs_id)
+		return;
+	r->state = net_sim.gs_state;
+	if (r->state != UI_GS_ASKING)
+		r->age_s = (hal_millis() - net_sim.gs_at) / 1000u;
+	if (r->state != UI_GS_GOT)
+		return;
+	otar_status_t *s = &r->s;
+	s->flags = OTAR_STS_LOC | OTAR_STS_WIPE | OTAR_STS_FIX | OTAR_STS_CLOCK | OTAR_STS_TREND | OTAR_STS_NEXT;
+	s->bat_mv = 8040;
+	s->bat_pct = 78;
+	s->trend_10mv = net_sim.gs_chg ? 6 : -2;
+	s->ptt_s = 340;
+	s->rx_s = 42;
+	s->rssi_dbm = -87;
+	s->up_s = 8040;
+	s->build = 0x2eb59142u;
+	s->keyset = 41;
+	s->kid = 117;
+	s->clock_src = UTC_SRC_GPS;
+	s->pos_src = POSITION_SRC_GPS;
+	s->fix_age_s = 12;
+}
+static bool sim_gs_token(const char *arg)
+{
+	if (net_sim.gs_state != UI_GS_ASKING)
+		return false;
+	net_sim.gs_state = strcmp(arg, "none") == 0 ? UI_GS_NO_ANSWER : UI_GS_GOT;
+	net_sim.gs_chg = strcmp(arg, "charging") == 0;
+	net_sim.gs_at = hal_millis();
+	changed();
+	return true;
+}
 // TIME, the schedule, INVENTORY: the time goes out at once; a member asked holds keyset 1, the same key
 // Send the time's results: the simulator has no air, so its one member took it at once
 static ui_time_view_t time_sim;
@@ -478,6 +679,129 @@ bool ui_svc_net_rollcall_member(uint16_t i, ui_rc_member_t *m)
 	*m = rc_sim.m[i];
 	return true;
 }
+// Fleet status (otar.md 59): every member but this radio and the revoked answers at once, the first 78% on key 161,
+// the next on another build, the third not at all
+static struct {
+	bool on;
+	uint8_t n;
+	ui_fl_member_t m[OTAR_ROSTER_MAX];
+} fl_sim;
+uint8_t ui_svc_net_fleet(const radio_view_t *v)
+{
+	if (!net_sim.in || net_sim.rank == 0)
+		return UI_NET_NOT_NC;
+	memset(&fl_sim, 0, sizeof fl_sim);
+	for (uint8_t i = 0; i < net_sim.n; i++) {
+		if (net_sim.ids[i] == v->dmr.own_id || net_sim.flags[i])
+			continue;
+		ui_fl_member_t *m = &fl_sim.m[fl_sim.n];
+		m->id = net_sim.ids[i];
+		m->state = fl_sim.n == 2u ? UI_FL_NO_ANSWER : UI_FL_GOT;
+		m->pct = (uint8_t)(78u - 20u * fl_sim.n);
+		m->keyset = 84;
+		m->kid = 161;
+		m->build = fl_sim.n == 1u ? 0x52a6e5d2u : 0x4ae42ba8u;
+		fl_sim.n++;
+	}
+	return fl_sim.n == 0 ? UI_NET_NO_MEMBER : UI_NET_OK;
+}
+void ui_svc_net_fleet_view(ui_fl_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->members = fl_sim.n;
+	for (uint8_t i = 0; i < fl_sim.n; i++) {
+		r->got = (uint8_t)(r->got + (fl_sim.m[i].state == UI_FL_GOT));
+		r->other = (uint8_t)(r->other + (fl_sim.m[i].state == UI_FL_GOT && fl_sim.m[i].build == 0x52a6e5d2u));
+	}
+}
+bool ui_svc_net_fleet_member(uint16_t i, ui_fl_member_t *m)
+{
+	if (i >= fl_sim.n)
+		return false;
+	*m = fl_sim.m[i];
+	return true;
+}
+// The net log (otar.md 50): one of each kind, the longest names, for the layout check
+static const ui_nl_entry_t nl_sim[] = {
+	{ 1796500000u, 4674719u, 1u, UI_NL_WIPED }, { 1796490000u, 0u, 117u, UI_NL_CHANGEOVER },
+	{ 1796480000u, 1234567u, UI_NET_IW_UNKNOWN, UI_NL_ALERT }, { 1796470000u, 4675810u, 0x101u, UI_NL_SILENCED },
+	{ 1796460000u, 4674131u, 0u, UI_NL_SREVOKE }, { 1796450000u, 4674719u, 2u, UI_NL_RANK },
+	{ 1796440000u, 0u, 60u, UI_NL_REKEY }, { 1796430000u, 4678512u, 0u, UI_NL_TAKE_OVER },
+	{ 1796420000u, 4674131u, 0u, UI_NL_APPROVE }, { 1796410000u, 0u, 1u, UI_NL_WIPE_NET },
+	{ 1796400000u, 0u, 24u, UI_NL_EXPIRED }, { 0u, 0u, 0x0E95u, UI_NL_JOINED },
+};
+uint8_t ui_svc_net_log_open(void) { return (uint8_t)(sizeof nl_sim / sizeof nl_sim[0]); }
+bool ui_svc_net_log_item(uint8_t i, ui_nl_entry_t *e)
+{
+	if (i >= sizeof nl_sim / sizeof nl_sim[0])
+		return false;
+	*e = nl_sim[i];
+	return true;
+}
+void ui_svc_net_log_close(void) {}
+// Two-person rule (otar.md 51): "nettp" (sim_token) puts a question to this radio
+static ui_tp_view_t tp_sim_q;
+static bool tp_sim_on;
+bool ui_svc_net_tp_question(ui_tp_view_t *q)
+{
+	*q = tp_sim_q;
+	return tp_sim_on;
+}
+uint8_t ui_svc_net_tp_answer(const radio_view_t *v, bool yes)
+{
+	(void)v;
+	(void)yes;
+	if (!tp_sim_on)
+		return UI_NET_NO_MEMBER;
+	tp_sim_on = false;
+	return UI_NET_OK;
+}
+void ui_svc_net_tp_view(ui_tp_view_t *s) { memset(s, 0, sizeof *s); }
+// Stun (otar.md 52): as radio silence in the sim
+uint8_t ui_svc_net_stun(const radio_view_t *v, uint32_t id, bool on)
+{
+	(void)v;
+	(void)id;
+	(void)on;
+	return UI_NET_OK;
+}
+uint8_t ui_svc_net_stun_state(uint32_t id, bool *on)
+{
+	(void)id;
+	*on = false;
+	return UI_SIL_NONE;
+}
+bool ui_svc_net_stunned(void) { return false; }
+// Secure emergency and the duress PIN (otar.md 54)
+bool ui_svc_net_emergency(bool on) { return !(on && emergency_fail); }	// emfail:1: neither can go
+uint8_t ui_svc_net_keypair_new(void) { return UI_NET_OK; }
+uint8_t ui_svc_net_listen(const radio_view_t *v, uint32_t id, uint8_t secs) { (void)v; (void)id; (void)secs; return UI_NET_OK; }
+uint8_t ui_svc_net_listen_state(uint32_t id) { (void)id; return UI_LS_NONE; }
+void ui_svc_net_duress(bool zero) { (void)zero; }
+static bool duress_sim_set, duress_sim_zero;
+bool ui_svc_duress_is_set(void) { return duress_sim_set; }
+uint8_t ui_svc_duress_set(const char *pin, uint8_t len) { (void)pin; (void)len; duress_sim_set = true; return 0; }
+void ui_svc_duress_clear(void) { duress_sim_set = false; }
+bool ui_svc_duress_zero(void) { return duress_sim_zero; }
+void ui_svc_duress_set_zero(bool zero) { duress_sim_zero = zero; }
+// Position tracking (otar.md 53): three members, one each way
+uint8_t ui_svc_net_track_mins(void) { return 15; }
+uint8_t ui_svc_net_track_set(uint8_t mins) { (void)mins; return UI_NET_OK; }
+void ui_svc_net_fence_view(uint16_t *km, bool *zero) { *km = 25; *zero = true; }
+uint8_t ui_svc_net_fence_set(uint16_t km, bool zero) { (void)km; (void)zero; return UI_NET_OK; }
+bool ui_svc_net_track_item(uint8_t i, ui_trk_view_t *t)
+{
+	static const ui_trk_view_t sim[] = {
+		{ 4674719u, UI_LOC_GOT, 0, 0, 125u, true, 12500u, 45u },
+		{ 4675810u, UI_LOC_NO_FIX, 0, 0, 3600u, false, 0, 0 },
+		{ 4674131u, UI_LOC_REFUSED, 0, 0, 30u, false, 0, 0 },
+		{ 4678512u, UI_LOC_OUTSIDE, 0, 0, 65u, true, 26300u, 270u },
+	};
+	if (i >= sizeof sim / sizeof sim[0])
+		return false;
+	*t = sim[i];
+	return true;
+}
 static bool rc_sim_token(const char *arg)
 {
 	for (uint8_t i = 0; i < rc_sim.n; i++) {
@@ -519,8 +843,11 @@ uint8_t ui_svc_net_rekey(const radio_view_t *v, uint16_t mins)
 	rk_sim.on = true;
 	rk_sim.changeover = mins != 0 && v->otar.clock_ok ? v->otar.now_min + mins : 0;
 	for (uint8_t i = 0; i < net_sim.n; i++)
-		if (net_sim.ids[i] != v->dmr.own_id)
+		if (net_sim.ids[i] != v->dmr.own_id) {
+			// A member held for approval (key expiry, otar.md 46) isn't sent the key: shown so
+			rk_sim.state[rk_sim.n] = (net_sim.flags[i] & UI_NET_M_HELD) ? UI_RK_HELD : UI_RK_WAIT;
 			rk_sim.ids[rk_sim.n++] = net_sim.ids[i];
+		}
 	radio_req_otar(RADIO_OTAR_NEXT, 2u | ((uint32_t)(rk_sim.changeover != 0 ? mins : 0u) << 8));
 	return UI_NET_OK;
 }
@@ -584,7 +911,6 @@ bool ui_svc_net_rekey_member(uint16_t i, uint32_t *id, uint8_t *state, uint8_t *
 	return true;
 }
 // Send the roster: on at once, nothing sent (the simulator has no air)
-static ui_roster_view_t ros_sim;
 void ui_svc_net_member_added(uint32_t id) { (void)id; }
 uint8_t ui_svc_net_roster_send(uint32_t only)
 {
@@ -599,6 +925,34 @@ uint8_t ui_svc_net_roster_send(uint32_t only)
 }
 void ui_svc_net_roster_view(ui_roster_view_t *r) { *r = ros_sim; }
 // Net channel: net control 1 makes the channel on view the net's, the run on at once (the simulator has no air)
+// Zones over the air (otar.md 47): a net control's run, a member's send; nothing goes on the air here
+uint8_t ui_svc_net_zone_send(const radio_view_t *v, uint16_t zone, uint32_t id, uint8_t *total)
+{
+	(void)id;
+	*total = 0;
+	if (!net_sim.in)
+		return UI_NET_NO_MEMBER;
+	if (v->ch.mode != RADIO_MODE_DMR)
+		return UI_NET_NOT_DMR;
+	if (zone >= codeplug_zone_count())
+		return UI_NET_NOT_AES;
+	if (net_sim.rank != 0)
+		net_sim.zone_run = true;
+	*total = 1;
+	return UI_NET_OK;
+}
+bool ui_svc_net_zone_sending(void) { return net_sim.zone_run; }
+void ui_svc_net_zone_view(ui_nz_view_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->on = net_sim.zone_run;
+	if (r->on) {
+		strcpy(r->name, "OPS");
+		r->total = 3;
+		r->done = r->got = 1;
+	}
+}
+
 uint8_t ui_svc_net_set_channel(const radio_view_t *v)
 {
 	if (!net_sim.in || net_sim.rank == 0)

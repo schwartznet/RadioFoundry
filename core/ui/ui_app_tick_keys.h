@@ -24,6 +24,28 @@
 		}
 	}
 #endif
+#if CONFIG_OTAR
+	// A net just started asks for its PIN; a take over waiting is shown over the screen open (otar.md 58.1)
+	if (ui_net_poll(stack[sp].scr))
+		wake_req = true;
+#endif
+#if CONFIG_LONE_WORKER
+	// Lone worker (docs/spec/lone-worker.md): no key for its minutes asks "Are you OK?", then sends the emergency
+	uint8_t lone = ui_lone_tick(stack[sp].scr, now_ms);
+	if (lone & UI_LONE_WAKE)
+		wake_req = true;
+	if (lone & UI_LONE_DRAW)
+		dirty = true;
+	if (lone & UI_LONE_ALERT) {
+		ui_svc_beep(UI_BEEP_CALL_ALERT);
+		vibrate(UI_VIBE_EMERGENCY);
+	}
+#endif
+#if CONFIG_SURVIVAL
+	// Survival mode (docs/spec/survival-mode.md): on or off by its setting and the battery; the GPS by the net's needs
+	if (ui_surv_tick() & UI_SURV_DRAW)
+		dirty = true;
+#endif
 #if CONFIG_KEY_FILL
 	// The key fill session runs in svc_tick; its screen keeps the backlight on (key-fill.md 9)
 	if (stack[sp].scr == SCR_KEY_FILL)

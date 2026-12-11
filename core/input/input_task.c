@@ -19,7 +19,9 @@
 
 // Task layout (see core/app/app.c for the whole picture)
 #define INPUT_TASK_PRIORITY	3
-#define INPUT_TASK_STACK	256	// words
+#ifndef INPUT_TASK_STACK
+#define INPUT_TASK_STACK	256	// words; a board short of RAM sizes it to its chain (board.mk)
+#endif
 #define INPUT_QUEUE_LEN		16
 
 static input_engine_t engine;
@@ -204,6 +206,16 @@ bool input_pending(void)
 	return events != NULL && uxQueueMessagesWaiting(events) != 0;
 }
 
+static uint32_t direct_ms;	// the last action a host sent straight to the UI (post_direct)
+static bool direct_any;		// ... there was one
+
+// Key presses and releases (a key held down or stuck counts once, found in review: it kept lone worker from asking)
+uint32_t input_key_idle_ms(void)
+{
+	uint32_t now = hal_millis(), idle = now - engine.last_change_ms;
+	return direct_any && now - direct_ms < idle ? now - direct_ms : idle;
+}
+
 uint32_t input_idle_ms(void)
 {
 	uint32_t now = hal_millis();
@@ -288,6 +300,22 @@ bool input_encoder_stats(hal_encoder_stats_t *st, uint32_t *deferred)
 	return true;
 }
 
+bool input_hand_mic_stats(hal_hand_mic_stats_t *st)
+{
+	if (board.input == NULL || board.input->hand_mic_stats == NULL)
+		return false;
+	board.input->hand_mic_stats(st);
+	return true;
+}
+
+bool input_bt_stats(hal_bt_stats_t *st)
+{
+	if (!CONFIG_BT_PTT || board.input == NULL || board.input->bt_stats == NULL)
+		return false;
+	board.input->bt_stats(st);
+	return true;
+}
+
 // --- Injection ---
 
 static const keymap_entry_t *key_for(uint8_t action, bool long_action)
@@ -350,6 +378,8 @@ static input_inject_t post_direct(uint8_t action, uint8_t gesture, int8_t value)
 		inj.released_ms = now;
 		wake_ms = now;
 		wake_set = true;
+		direct_ms = now;
+		direct_any = true;
 	}
 	taskEXIT_CRITICAL();
 	if (r == INPUT_INJ_OK) {

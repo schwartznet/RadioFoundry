@@ -20,6 +20,7 @@
 #include "settings/settings.h"
 #include "radio/ref_trim.h"
 #include "storage/storage.h"
+#include "crash/crash.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
 #include "radio/radio_keys.h"
@@ -106,8 +107,8 @@ radio_view_t ui_svc_view;	// ui_svc.h
 // key in use and writes it back to slot 1 itself, so it gets the new one too (type off turns privacy off)
 static void privacy_store(uint8_t type, uint32_t key)
 {
-	if (type >= DMR_PRIVACY_NUM_TYPES) {
-		type = DMR_PRIVACY_OFF;
+	if (type >= DMR_PRIVACY_NUM_TYPES || dmrPrivacyKeyIsWide((dmrPrivacyType_t)type)) {
+		type = DMR_PRIVACY_OFF;	// a slot holds a 16-bit value: Hytera BP is a channel's own key only
 	}
 	if (type == DMR_PRIVACY_MOTOROLA_BP && (key < 1 || key > 255)) {
 		key = key == 0 ? 1 : 255;
@@ -157,6 +158,8 @@ static uint16_t tone_row_key(uint8_t id)
 		id == UI_SET_BATTERY_TONE ? CODEPLUG_KEY_BATTERY_TONE : CODEPLUG_KEY_TX_DENY_TONE;
 }
 static bool tone_post(uint16_t key, bool on);
+static int32_t scan_get(uint8_t id);	// the fork's scan speed (ui_svc_storage_scan.h)
+static bool scan_post(uint8_t id, int32_t value);
 #if CONFIG_SIG_TONES
 static bool sig_post(uint8_t id, int32_t value);	// a job: the record's write is the housekeeping task's
 #endif
@@ -215,6 +218,9 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 		radio_get_settings(&rs);
 		return rs.bcast_step == RADIO_BCAST_STEP_100 ? 100 : 200;
 #endif
+	case UI_SET_SCAN_DWELL:	// the fork's
+	case UI_SET_SCAN_DELAY:
+		return scan_get(id);
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:
 		radio_get_settings(&rs);
@@ -323,6 +329,8 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	}
 	case UI_SET_GPS:
 		return SETTINGS_FIELD(gps) != 0;
+	case UI_SET_BLUETOOTH:
+		return SETTINGS_FIELD(bt_off) == 0;
 	case UI_SET_POS_FORMAT: {
 		uint8_t format = SETTINGS_FIELD(pos_format);
 		return format <= 2 ? format : 0;
@@ -454,6 +462,18 @@ int32_t ui_svc_setting_get(uint8_t id)
 		return ui_svc_keypin_wipe_get();	// the key PIN's (ui_svc_keypin.c)
 	}
 #endif
+#if CONFIG_LONE_WORKER
+	if (id == UI_SET_LONE) {
+		int32_t n = ui_svc_net_lone();	// the net's while it sets it (otar.md 58.6)
+		return n >= 0 ? n : ui_svc_lone_get();	// else the fork's record (ui_svc_opts.c)
+	}
+#endif
+#if CONFIG_SURVIVAL
+	if (id == UI_SET_SURVIVAL) {
+		int32_t n = ui_svc_net_surv();
+		return n >= 0 ? n : ui_svc_surv_get();
+	}
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {	// not under setting_get_flash's frame: key_apply is deep
 		return key_get(id);
@@ -475,6 +495,14 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	if (id == UI_SET_KP_WIPE) {
 		return ui_svc_keypin_wipe_set(value);
 	}
+#endif
+#if CONFIG_LONE_WORKER
+	if (id == UI_SET_LONE)
+		return ui_svc_net_lone() < 0 && ui_svc_lone_set(value);	// not while the net sets it
+#endif
+#if CONFIG_SURVIVAL
+	if (id == UI_SET_SURVIVAL)
+		return ui_svc_net_surv() < 0 && ui_svc_surv_set(value);
 #endif
 #if CONFIG_OTAR
 	// Radio silence a net control turned on is its to end, while the radio is in its net (otar.md 40): its SILENCE off
@@ -545,6 +573,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 					 st->ui_flags | SETTINGS_UI_NO_VIBRATE);
 		settings_end(hal_millis());
 		return true;
+	case UI_SET_BLUETOOTH:
+		st = settings_begin();
+		st->bt_off = value == 0;
+		settings_end(hal_millis());
+		return true;
 	case UI_SET_THEME:
 	case UI_SET_ACCENT:
 	case UI_SET_STRIP:
@@ -570,7 +603,8 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #if CONFIG_DMR_PRIVACY
 	case UI_SET_PRIVACY_TYPE:
-		privacy_store((uint8_t)clamp16(value, 0, DMR_PRIVACY_NUM_TYPES - 1),
+		// Past the end: the last type a slot holds (Hytera BP, the last of all, is a channel's own key only)
+		privacy_store((uint8_t)clamp16(value, 0, DMR_PRIVACY_HYTERA_BP - 1),
 			      (uint32_t)ui_svc_setting_get(UI_SET_PRIVACY_KEY));
 		return true;
 	case UI_SET_PRIVACY_KEY:
@@ -744,6 +778,9 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_BATTERY_TONE:
 	case UI_SET_TX_DENY_TONE:
 		return tone_post(tone_row_key(id), value != 0);
+	case UI_SET_SCAN_DWELL:	// the fork's
+	case UI_SET_SCAN_DELAY:
+		return scan_post(id, value);
 	case UI_SET_EMERGENCY_TONE: {
 		dmr_emergency_settings_t es;
 		dmr_emergency_get_settings(&es);
@@ -920,9 +957,10 @@ void ui_svc_next_aes_key(channel_t *c)
 #endif
 #if CONFIG_DMR_CHAN_PRIVACY && CONFIG_CHANNEL_EDIT
 // The per-channel privacy key row's steps (channel-modes.md 4): None, then every traffic key of a type 6 system, by
-// system, then scheme (Kenwood is kind 6, Motorola and Anytone are kind 7), then key ID; then None again. The keys are
+// system, then scheme (Kenwood is kind 6, Motorola, Anytone and Hytera are kind 7), then key ID; then None again. The keys are
 // provisioned in the Codeplug Editor; the radio only picks which one a channel uses
-static const uint8_t priv_algs_order[] = { DMR_PRIVACY_KENWOOD_SCR, DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP };
+static const uint8_t priv_algs_order[] = { DMR_PRIVACY_KENWOOD_SCR, DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP,
+					    DMR_PRIVACY_HYTERA_BP };
 
 static uint32_t priv_key_rank(uint8_t system, uint8_t alg, uint16_t id)
 {
@@ -950,8 +988,12 @@ void ui_svc_next_priv_key(channel_t *c)
 		uint32_t a = 0;
 		while (a < sizeof priv_algs_order && priv_algs_order[a] != hdr[1])
 			a++;
-		// A two-octet privacy key (channel-modes.md 5.4) of a type 6 system
-		if (a == sizeof priv_algs_order || len != (int)(CODEPLUG_TRAFFIC_HDR + 2) || hdr[0] == CODEPLUG_SYSTEM_NONE)
+		// A two-octet privacy key (channel-modes.md 5.4) of a type 6 system; Hytera's is 5, 16 or 32 octets
+		if (a == sizeof priv_algs_order || hdr[0] == CODEPLUG_SYSTEM_NONE)
+			continue;
+		if (dmrPrivacyKeyIsWide((dmrPrivacyType_t)hdr[1]) ?
+		    !dmrPrivacyWideLenOk((dmrPrivacyType_t)hdr[1], (unsigned)(len - (int)CODEPLUG_TRAFFIC_HDR)) :
+		    len != (int)(CODEPLUG_TRAFFIC_HDR + 2))
 			continue;
 		if (codeplug_system(hdr[0], &sys, block, 0) < 0 || sys.type != CODEPLUG_SYSTYPE_DMR_KW_SCR)
 			continue;
@@ -1202,6 +1244,8 @@ static bool tone_post(uint16_t key, bool on)
 	job.temp = on ? 1u : 0u;
 	return storage_job_post(tone_job, NULL);
 }
+
+#include "ui_svc_storage_scan.h"	// the fork's
 
 #if CONFIG_SIG_TONES
 // A signaling tone setting (Settings > Signaling tones), set as every keyed setting is (docs/spec/codeplug-settings.md
@@ -1682,7 +1726,7 @@ static void factory_reset_job(void *ctx)
 		return;
 	}
 	if (board.system != NULL && board.system->reboot != NULL) {
-		board.system->reboot(HAL_REBOOT_NORMAL);	// does not return when it works
+		(void)crash_reboot(board.system, HAL_REBOOT_NORMAL, CRASH_WHY_SETTINGS_RESET);	// returns only when it failed
 	}
 	radio_req_reload();	// no restart: the radio core takes the defaults now
 }

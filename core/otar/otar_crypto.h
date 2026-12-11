@@ -27,6 +27,9 @@ bool otar_kw_unwrap(const uint8_t kek[OTAR_KEY_LEN], const uint8_t *in, size_t n
 
 // AES-256-CMAC of n octets under key
 void otar_cmac(const uint8_t key[OTAR_KEY_LEN], const uint8_t *msg, size_t n, uint8_t tag[OTAR_CMAC_LEN]);
+// ... of pre (pn octets) followed by msg, without copying them together (a ZONE is up to 1 KB, otar.md 47)
+void otar_cmac2(const uint8_t key[OTAR_KEY_LEN], const uint8_t *pre, size_t pn, const uint8_t *msg, size_t n,
+		uint8_t tag[OTAR_CMAC_LEN]);
 
 // The UKEK and MAC key of two radios (otar.md 5): X25519 of one's private key and the other's public key, through
 // HKDF-SHA-256 with the net ID and both DMR IDs. The same on both sides. False when the shared secret is all zeros
