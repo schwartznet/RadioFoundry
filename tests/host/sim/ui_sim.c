@@ -35,10 +35,11 @@
 //   airname:<name>              the P25 or NXDN caller's contact name (radio_view_t.air_src_name; '_' for a space)
 //   chkind:<n>,p25|nxdn|dmr_aes|aes[,<name>]  a stored P25 channel, NXDN channel or DMR channel with AES-256 (n 0 =
 //                                         the current channel), with an optional name (_ = space)
-//   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK builds),
-//                       its follower in state 1 finding the system, 2 on the control channel, 3 following talk group
-//                       tg; reg the registration state (p25_reg_t, 8 blocked); tx 1 turns the transmit side on; why
-//                       a PTT the radio just refused, for that reason (RADIO_TRUNK_WHY_*, 11 blocked)
+//   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>[,<p2>]]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK
+//                       builds), its follower in state 1 finding the system, 2 on the control channel, 3 following
+//                       talk group tg; reg the registration state (p25_reg_t, 8 blocked); tx 1 turns the transmit side
+//                       on; why a PTT the radio just refused, for that reason (RADIO_TRUNK_WHY_*, 11 blocked); p2 1 a
+//                       wanted call just skipped as Phase 2
 //   rx:<src>,<dst>,g|p[,name]   a DMR call starts (g = group, p = private to us); rxend ends it
 //   call:<src>,<dst>,g|p        a 2 s call, then 1 s of quiet
 //   msg:<src>,<text>    a text message arrives (_ = space); alert:<src>; emergency:<src>; privcall:<src>
@@ -3806,8 +3807,8 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 #if CONFIG_P25_TRUNK
 	if (strcmp(t, "p25t") == 0) {
-		unsigned st = 0, tg = 0, reg = 0, tx = 0, why = 0;
-		if (arg == NULL || sscanf(arg, "%u,%u,%u,%u,%u", &st, &tg, &reg, &tx, &why) < 1 ||
+		unsigned st = 0, tg = 0, reg = 0, tx = 0, why = 0, p2 = 0;
+		if (arg == NULL || sscanf(arg, "%u,%u,%u,%u,%u,%u", &st, &tg, &reg, &tx, &why, &p2) < 1 ||
 		    st > RADIO_P25_TRUNK_VOICE) {
 			snprintf(err, len, "bad %s", t);
 			return false;
@@ -3818,6 +3819,7 @@ static bool run_token(char *t, char *err, size_t len)
 		view.p25.flags = RADIO_P25_ON | (tx ? RADIO_P25_TRUNK_TX : 0);
 		view.p25.trunk = (uint8_t)st;
 		view.p25.treg = (uint8_t)reg;
+		view.p25.phase2 = p2 != 0;
 		view.p25.dst = tg;
 		if (why) {
 			view.state = RS_TX_DENIED;
