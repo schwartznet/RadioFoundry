@@ -451,10 +451,10 @@ see that no third radio got in between. Status: untested on a radio.
 
 1. Put both radios on the same DMR channel: side by side on a direct mode channel, or through a repeater when they
    are apart.
-2. On the radio that gets the key: **Tools > Keys > Receive a key**. Keys is just above **Net**, the last row of
-   Tools: open Tools and press **Up** twice, then **OK** (in a build without encrypted nets, Keys is **0**). It shows
-   its DMR ID and waits.
-3. On the radio that has the key: **Tools > Keys > Send a key**, pick the key, press **OK** (Send this key),
+2. On the radio that gets the key: **Tools > Net > Key fill > Receive a key**. Net is the last row of Tools
+   (key **0**), Key fill the last row of Net (in a build without encrypted nets there is no Net: Tools > Keys, key
+   **0**). It shows its DMR ID and waits.
+3. On the radio that has the key: **Tools > Net > Key fill > Send a key**, pick the key, press **OK** (Send this key),
    type the other radio's DMR ID and press **OK**.
 4. When a radio asks for random key presses, press keys at random until the count reaches zero. Both radios may ask.
 5. Both screens show a six-digit code, such as `482 913`, and the other radio's ID. Look at the other radio's screen.
@@ -475,8 +475,8 @@ encrypted under it, so a radio without the channel key hears nothing it can use.
 use key fill above. Status: untested on a radio.
 
 1. Agree on a time and an AES channel whose contact is a talkgroup.
-2. On every radio that gets the key: **Tools > Keys > Receive group key**. It listens for 30 minutes.
-3. On the radio that has the key: **Tools > Keys > Send a key**, pick an AES-256 key, press **OK**, then pick
+2. On every radio that gets the key: **Tools > Net > Key fill > Receive group key**. It listens for 30 minutes.
+3. On the radio that has the key: **Tools > Net > Key fill > Send a key**, pick an AES-256 key, press **OK**, then pick
    **Send to group**. It sends the key to the channel's talkgroup four times, three seconds apart. It doesn't take a
    key itself.
 4. Each receiver shows the sender's ID, the key ID and the check value. Type another key ID to save it under, if you
@@ -488,7 +488,7 @@ keep the radios apart (in another room), as for key fill. How it works:
 
 ### Making a new key on the radio
 
-**Tools > Keys > Generate a key**, on an AES channel, makes a new AES-256 key without a computer. Press keys at
+**Tools > Net > Key fill > Generate a key**, on an AES channel, makes a new AES-256 key without a computer. Press keys at
 random until the count reaches 0 (the radio has no random number source of its own, so your presses' timing is the
 randomness). The radio shows the new key's check value and the key ID it will save it as: the channel's own key ID if
 that has no key yet, else the first free one. Type another ID if you want; if that ID already holds a key, the line reads

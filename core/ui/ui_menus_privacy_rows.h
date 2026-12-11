@@ -31,7 +31,7 @@
 	ACTION(TRN(SET_LABEL_CLEAR_KEYS, "Zeroize all"), "erase delete wipe keys zeroize privacy aes", SA_CLEAR_KEYS),
 #endif
 #if CONFIG_KEY_PIN
-	// The key PIN (key-pin.md 7): typed before this group or Tools > Keys opens. Before Radio silence, which stays
+	// The key PIN (key-pin.md 7): typed before this group or Tools > Net > Key fill opens. Before Radio silence, which stays
 	// last (Up from the top)
 	ACTION(TRN(SET_LABEL_KEY_PIN, "Key PIN"), "password lock protect keys code key fill", SA_KEY_PIN),
 #if CONFIG_ZEROIZE

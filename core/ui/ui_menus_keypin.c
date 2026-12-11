@@ -22,7 +22,7 @@ static void (*kp_to_do)(void);	// KP_ASK: the right PIN does this, back on the s
 static char kp_text[64];	// the body
 static char kp_toast[48];	// a wrong PIN's toast (its own: the body is built again at every draw)
 
-// The key screens (ui_nav.h): Privacy and what it opens, and Tools > Keys and what it opens. The emergency wipe's
+// The key screens (ui_nav.h): Privacy and what it opens, and Tools > Net > Key fill and what it opens. The emergency wipe's
 // screen (typed on Home or while locked) is not one, so the wipe never waits for a PIN; nor is the PIN typed to open them
 bool ui_kp_guarded(uint8_t scr, uint16_t arg)
 {

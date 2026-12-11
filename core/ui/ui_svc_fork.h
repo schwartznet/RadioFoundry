@@ -547,7 +547,7 @@ void ui_svc_gk_end(void);			// the screen is left: wiped and freed by the next t
 bool ui_svc_gk_tick(const radio_view_t *v, uint32_t now);
 void ui_svc_gk_zeroize(void);			// the emergency wipe's RAM step (zeroize_ram_hook)
 // Settings > Privacy > Generate a key (group-key-fill.md 8.2): a key of a type picked, not tied to a channel. The types,
-// UI_KG_CHANNEL being the channel's (Tools > Keys > Generate a key)
+// UI_KG_CHANNEL being the channel's (Tools > Net > Key fill > Generate a key)
 enum { UI_KG_CHANNEL, UI_KG_AES256, UI_KG_AES128, UI_KG_ARC4, UI_KG_MOTO_BP, UI_KG_ANY_BP, UI_KG_KW_SCR, UI_KG_P25_AES,
        UI_KG_P25_ADP, UI_KG_COUNT };
 // Whether this build stores keys of type kind; the system type its keys go in

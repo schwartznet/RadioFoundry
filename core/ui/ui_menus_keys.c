@@ -9,7 +9,7 @@
 // ======================= Settings > Privacy > Keys =======================
 // Every stored key (codeplug/key_store.h): a privacy slot by its number and scheme, a traffic key by its name, else its
 // system's name and key ID; the value is the key check value (docs/spec/key-check.md), never the key. OK opens the
-// key's details (key-check.md 6); from Tools > Keys > Send a key (arg KEYS_SEND) it sends the key, as it always did
+// key's details (key-check.md 6); from Tools > Net > Key fill > Send a key (arg KEYS_SEND) it sends the key, as it always did
 #define KEYS_SEND	1u
 
 static uint16_t keys_count(void) { return ui_svc_keys_count(); }
@@ -485,7 +485,7 @@ static const ui_scr_def_t key_send_screen = {
 #endif
 
 #if CONFIG_KEY_FILL
-// ======================= Tools > Keys (docs/spec/key-fill.md 9) =======================
+// ======================= Tools > Net > Key fill (docs/spec/key-fill.md 9) =======================
 // Key fill is an operation, not a preference, so it lives under Tools (information-architecture.md P1); the key's
 // setup (Key type, Key, Key check, Stored keys) stays in Settings > Privacy. The keys handled by hand: 1 waits for a
 // key, 2 lists the stored keys, where OK on one sends it (to a radio, or with group key fill to the channel's
@@ -525,7 +525,7 @@ static void kfm_select(uint16_t i, bool hold)
 }
 
 static const ui_scr_def_t key_fill_menu_screen = {
-	.name = "key-fill-menu", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(KEYS_TITLE, "Keys"),
+	.name = "key-fill-menu", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(KF_TITLE, "Key fill"),
 	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
 	.count = kfm_count, .item = kfm_item, .select = kfm_select,
 };

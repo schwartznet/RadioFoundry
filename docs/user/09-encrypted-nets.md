@@ -13,14 +13,14 @@ are in the [OTAR spec](../spec/otar.md).
 What you need first:
 
 - A DMR **AES channel with its key** on every radio ([DMR](09-dmr.md#privacy)). The net manages that channel's key. Make
-  one with the Codeplug Editor, or on the radio with **Tools > Keys > Generate a key** on a DMR channel.
+  one with the Codeplug Editor, or on the radio with **Tools > Net > Key fill > Generate a key** on a DMR channel.
 - A **clock** for changes at a set time: GPS, **Set the clock (UTC)** under **This radio**, or the net control's time.
   Without one, changes are made by hand. A net control with GPS sets every member's clock by itself: a member without
   GPS whose clock is wrong (set by hand to the wrong time, day or year) is set right when it next asks for the key or
   at the next rekey, and keeps that time through a restart. A net control without GPS sends no time.
 
 The net is **Tools > Net**, the last row of Tools (key **0**). Keys loaded by hand (Receive a key, Send a key, Receive
-group key, Generate a key) stay under **Tools > Keys**, just above it
+group key, Generate a key) are its last row, **Net > Key fill**, in a net or not
 ([DMR](09-dmr.md#loading-a-key-from-another-radio)).
 
 | Tools > Net | Rows |

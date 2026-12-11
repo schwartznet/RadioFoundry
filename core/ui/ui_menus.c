@@ -6557,7 +6557,7 @@ static bool tool_shown(uint16_t i)
 #endif
 	return (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
 	       (i != T_AUTO_ID || (CONFIG_AUTO_DMR_ID && CONFIG_DMR)) &&
-	       (i != T_KEYS || CONFIG_KEY_FILL) && (i != T_NET || CONFIG_OTAR);
+	       (i != T_KEYS || (CONFIG_KEY_FILL && !CONFIG_OTAR)) && (i != T_NET || CONFIG_OTAR);	// with a net: Key fill is in Net
 }
 
 static uint16_t tools_last;	// the highest tool's number, found on each count (the list counts before the hint)

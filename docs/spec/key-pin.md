@@ -4,7 +4,7 @@
 # Key PIN
 
 The key PIN is an optional 4 to 8 digit PIN the radio asks for before it opens its key management: Settings > Privacy
-(the stored keys, the key's settings, Zeroize all, the wipe code's settings) and Tools > Keys (sending and
+(the stored keys, the key's settings, Zeroize all, the wipe code's settings) and Tools > Net > Key fill (sending and
 receiving a key, Generate, the group key, OTAR, Net and everything a net control does from it). Commercial radios
 guard key management with a password in the same way. Someone holding a radio without the PIN can still use it (talk,
 listen, change channel) but can't send the net's keys to another radio, look at the stored keys or manage the net.
@@ -223,7 +223,7 @@ While a PIN is set and the radio is locked:
 |---|---|
 | Settings > Privacy (the Settings list, the Privacy row or its digit) | The PIN screen, then Privacy |
 | Find, a Privacy setting by name (`ui_open_setting`) | The PIN screen, then Privacy on that setting's row |
-| Tools > Keys | The PIN screen, then Key fill |
+| Tools > Net > Key fill | The PIN screen, then Key fill |
 | A key screen already open when the PIN locked again (5 minutes, the key lock) | The radio goes Home (3). The Zeroize all question stays: Back works as ever, any other key asks for the PIN first, does nothing else, and the right PIN goes back to it |
 | Settings > Advanced > Factory reset | The PIN screen, also while unlocked, then the question (5) |
 | Net > Leave the net, Sanitize the net and its Sanitize this radio ([otar.md](otar.md) 40) | The question and its held OK, then the PIN screen, also while unlocked; the right PIN does it, back on the Net screen (`ui_kp_ask_then`) |

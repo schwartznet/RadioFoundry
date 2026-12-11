@@ -70,7 +70,7 @@ typedef enum {
 	SCR_NET_POLICY, SCR_NET_PIN,	// Net > Policy and the net PIN (CONFIG_OTAR; otar.md 58.2, 58.3)
 	SCR_NET_TAKEOVER,		// a take over to answer, shown when it comes (CONFIG_OTAR; otar.md 10, 58.1)
 	SCR_WIPE_CODE, SCR_WIPE,	// the emergency wipe (CONFIG_ZEROIZE): its code; the confirmation and the wipe
-	SCR_KEY_FILL_MENU,		// Tools > Keys: key fill, rekey, the net (CONFIG_KEY_FILL)
+	SCR_KEY_FILL_MENU,		// Net > Key fill (Tools > Keys in a build without OTAR): radio to radio keys (CONFIG_KEY_FILL)
 	SCR_MSG_NEW, SCR_MSG_TO,	// Messages > New message: whom to (CONFIG_DMR_SMS); a contact or a typed ID
 	SCR_KEY_PIN,			// the key PIN (CONFIG_KEY_PIN): typed to open the key screens; set, changed, turned off
 	SCR_LONE,			// lone worker's "Are you OK?" (CONFIG_LONE_WORKER, docs/spec/lone-worker.md)
@@ -169,7 +169,7 @@ void ui_go_home(void);
 void ui_wipe_open(bool confirm);
 #if CONFIG_KEY_PIN
 // The key PIN (docs/spec/key-pin.md 3, 6). The key screens are the protected area: Settings > Privacy and every screen
-// it or Tools > Keys opens (ui_kp_guarded, ui_menus.c). While a PIN is set and the radio isn't unlocked, ui_push
+// it or Net > Key fill (Tools > Keys without OTAR) opens (ui_kp_guarded, ui_menus.c). While a PIN is set and the radio isn't unlocked, ui_push
 // into the area from outside it opens the PIN screen instead (ui_kp_ask), and inside it any key but Back asks first.
 // Unlocked by the right PIN (ui_kp_unlock), in RAM only; locked again on Home, by the key lock, after 5 minutes
 // without a key press and at start-up (ui_app.c)

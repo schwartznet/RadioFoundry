@@ -25,8 +25,8 @@ the channel key's: whoever holds the channel key can read a group key sent on th
 
 | Step | Sender (net control) | Receivers |
 |---|---|---|
-| 1 | | At the agreed time: Tools > Keys > **Receive group key**. The screen shows the channel and a countdown from 30:00 |
-| 2 | Tools > Keys > Send a key (the stored keys), OK on an AES-256 key, then **Send to group** | |
+| 1 | | At the agreed time: Tools > Net > Key fill > **Receive group key**. The screen shows the channel and a countdown from 30:00 |
+| 2 | Tools > Net > Key fill > Send a key (the stored keys), OK on an AES-256 key, then **Send to group** | |
 | 3 | The message goes to the channel's talkgroup 4 times, 3 s apart. The screen says each copy and then "Sent" with the key's check value | |
 | 4 | | The first good copy shows "Key from 4670502", the sent key ID, the check value and "Save as key: 5" (the sent ID, editable) |
 | 5 | | OK saves it into the channel's AES system under that key ID (replacing a key of that ID), then shows "Saved as key 5" and the check value. Back drops it and listens on |
@@ -112,19 +112,19 @@ A receiver takes a message only when all of these hold. Otherwise it is dropped,
 
 | Screen | Shows | Keys |
 |---|---|---|
-| Tools > Keys > Receive group key | "Listening on <channel>", "29:41 left" | Back ends |
+| Tools > Net > Key fill > Receive group key | "Listening on <channel>", "29:41 left" | Back ends |
 | Key received | "Key from 4670502", "Key ID 5", "Check 9507A7", "Save as key: 5" | Digits edit the key ID (0-255), OK saves, Back drops it and listens on |
 | Saved | "Saved as key 5", "Check 9507A7" | Back |
 | Stored keys > OK on an AES-256 key > Send to group | "Sending to group 2/4", then "Sent to group", "Check 9507A7" | Back stops |
 | Refused | "Group key fill needs an AES channel with its key" or "... a talkgroup as the target" | Back |
-| Tools > Keys > Generate a key (8) | "Press keys at random: 12", then "New AES-256 key", "Check 3C1A7E", "Save as key: 3" ("Replace key: 3" when that ID holds a key) | Digits edit the key ID (0-255), OK saves, Back takes a typed digit back, then leaves without saving |
+| Tools > Net > Key fill > Generate a key (8) | "Press keys at random: 12", then "New AES-256 key", "Check 3C1A7E", "Save as key: 3" ("Replace key: 3" when that ID holds a key) | Digits edit the key ID (0-255), OK saves, Back takes a typed digit back, then leaves without saving |
 
 ## 8. Generate a key
 
 A new AES-256 key made on the radio, for a net that has no computer at hand: the net control radio makes it, then
 sends it with key fill or group key fill.
 
-1. Tools > Keys > **Generate a key**, on an AES channel. The channel's key needn't be there yet (a channel set to
+1. Tools > Net > Key fill > **Generate a key**, on an AES channel. The channel's key needn't be there yet (a channel set to
    a key ID the codeplug doesn't hold yet is how a net's first key starts). On a stored plain DMR channel the save
    also makes it an AES channel (8.1). Elsewhere (the VFO, FM, a channel of another kind): "Generate a key on a
    stored DMR channel" and nothing happens.
@@ -166,7 +166,7 @@ source for the pool (key-fill.md 6) would serve Generate as well. The web editor
 ### 8.2 From Settings > Privacy
 
 Settings > Privacy > **Generate a key**, right after Stored keys, makes a key of any type this build stores, not tied
-to a channel. The Tools > Keys flow above stays as it is.
+to a channel. The Tools > Net > Key fill flow above stays as it is.
 
 1. The type, of those the build stores: DMR AES-256, DMR AES-128, DMR ARC4 (`CONFIG_DMR_AES`); Motorola BP, Anytone
    BP, Kenwood SCR (`CONFIG_DMR_CHAN_PRIVACY`, a type 6 system's keys, [channel-modes.md](channel-modes.md) 4); P25

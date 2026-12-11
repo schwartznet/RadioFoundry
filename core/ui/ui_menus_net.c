@@ -394,7 +394,8 @@ static void nk_enter(void)
 // 3 Net policy, 4 This radio, 5 Leave the net, 6 Send a zone (47.1), 7 Net log. Every row keeps its number whatever
 // comes and goes; a take over is a screen of its own (net-takeover)
 enum { NET_START, NET_JOIN, NET_THIS, NET_ROSTER, NET_ROLLCALL, NET_REKEYM, NET_SENDM, NET_GO, NET_POLICY,
-       NET_TAKE_OVER, NET_LEAVE, NET_REQUEST, NET_ZONE, NET_LOG, NET_POS, NET_FLEET, NET_TP_YES, NET_TP_NO, NET_ROWS };
+       NET_TAKE_OVER, NET_LEAVE, NET_REQUEST, NET_ZONE, NET_LOG, NET_POS, NET_FLEET, NET_TP_YES, NET_TP_NO, NET_KEYFILL,
+       NET_ROWS };
 // A question open on a Net screen (Net, Rekey, Policy; ui.md 2.6), answered on the screen that asked it. Change over
 // now (every member that lacks the key loses the net's voice; found on air, a stray key press changed a net over
 // before its members had the key), Leave the net (the key pair wiped: rejoining needs a key fill), Take over (a net
@@ -467,6 +468,9 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		out[k++] = NET_JOIN;
 		out[k++] = NET_THIS;	// OTAR on a radio in no net (otar.md 8, phase 1)
 		out[k++] = NET_LOG;	// ... and what it did in its last net (50)
+#if CONFIG_KEY_FILL
+		out[k++] = NET_KEYFILL;	// a key from radio to radio, a net or not (Tools has no Keys row of its own)
+#endif
 		return k;
 	}
 	if (n.rank != 0) {
@@ -474,6 +478,9 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 					      NET_TAKE_OVER, NET_LEAVE, NET_LOG, NET_POS, NET_FLEET };
 		for (unsigned j = 0; j < sizeof nc; j++)
 			out[k++] = nc[j];
+#if CONFIG_KEY_FILL
+		out[k++] = NET_KEYFILL;
+#endif
 		// Another net control asks this one to agree to an action that can't be undone (two-person rule, otar.md
 		// 51): the last rows, as they come and go by themselves
 		ui_tp_view_t q;
@@ -492,6 +499,9 @@ static uint8_t net_rows(uint8_t out[NET_ROWS])
 		out[k++] = NET_ZONE;
 #endif
 	out[k++] = NET_LOG;
+#if CONFIG_KEY_FILL
+	out[k++] = NET_KEYFILL;
+#endif
 	return k;
 }
 static uint8_t net_row(uint16_t i)
@@ -545,7 +555,8 @@ static void net_item(uint16_t i, ui_item_t *it)
 						 TRN(NET_LEAVE, "Leave the net"), TRN(NET_REQUEST, "Request rekey"),
 						 TRN(NET_ZONE, "Send a zone"), TRN(NET_LOG_ROW, "Net log"),
 						 TRN(TRK_KEYS_ROW, "Positions"), TRN(NET_FLEET_ROW, "Fleet status"),
-						 TRN(NET_TP_YES, "Agree"), TRN(NET_TP_NO, "Refuse") };
+						 TRN(NET_TP_YES, "Agree"), TRN(NET_TP_NO, "Refuse"),
+						 TRN(KF_TITLE, "Key fill") };
 	uint8_t row = net_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	if (row == NET_POLICY) {
@@ -1041,6 +1052,9 @@ static void net_select(uint16_t i, bool hold)
 		break;
 	case NET_JOIN: ui_kf_open(UI_KF_JOIN, 0); break;
 	case NET_THIS: ui_push(SCR_NET_KEYS, 0); break;
+#if CONFIG_KEY_FILL
+	case NET_KEYFILL: ui_push(SCR_KEY_FILL_MENU, 0); break;
+#endif
 	case NET_ROSTER: ui_push(SCR_NET_MEMBERS, 0); break;
 	case NET_REKEYM: ui_push(SCR_NET_REKEY, 0); break;
 	case NET_SENDM: ui_push(SCR_NET_SEND, 0); break;
