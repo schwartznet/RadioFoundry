@@ -203,17 +203,17 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "key_gen_saved", "ok 7 4 down ok ok ok" },
 #endif
 #if CONFIG_KEY_FILL
-	// Key fill (key-fill.md 9): Tools > Keys, the receiver ready, the codes to compare, the key stored; the sender's
+	// Key fill (key-fill.md 9): Net > Key fill, the receiver ready, the codes to compare, the key stored; the sender's
 	// ID entry
-	{ "key_fill_menu", "ok 6 up up ok" },
-	{ "key_fill_ready", "ok 6 up up ok 1 kf:full" },
-	{ "key_fill_compare", "ok 6 up up ok 1 kf:full kf:peer" },
-	{ "key_fill_done", "ok 6 up up ok 1 kf:full kf:peer ok kf:peer" },
-	{ "key_send", "ok 6 up up ok 2 ok 9 9 9 1 2 3 4" },
-	{ "group_key_listen", "gk:aes ok 6 up up ok 3" },	// Receive group key (group-key-fill.md 7)
-	{ "group_key_got", "gk:aes ok 6 up up ok 3 gk:got" },
-	{ "group_key_sent", "gk:aes ok 6 up up ok 2 ok down ok gk:copy gk:copy gk:copy gk:copy" },
-	{ "key_gen", "gk:aes ok 6 up up ok 4" },	// Generate a key: the new key's check value (group-key-fill.md 8)
+	{ "key_fill_menu", "ok 6 0 up ok" },
+	{ "key_fill_ready", "ok 6 0 up ok 1 kf:full" },
+	{ "key_fill_compare", "ok 6 0 up ok 1 kf:full kf:peer" },
+	{ "key_fill_done", "ok 6 0 up ok 1 kf:full kf:peer ok kf:peer" },
+	{ "key_send", "ok 6 0 up ok 2 ok 9 9 9 1 2 3 4" },
+	{ "group_key_listen", "gk:aes ok 6 0 up ok 3" },	// Receive group key (group-key-fill.md 7)
+	{ "group_key_got", "gk:aes ok 6 0 up ok 3 gk:got" },
+	{ "group_key_sent", "gk:aes ok 6 0 up ok 2 ok down ok gk:copy gk:copy gk:copy gk:copy" },
+	{ "key_gen", "gk:aes ok 6 0 up ok 4" },	// Generate a key: the new key's check value (group-key-fill.md 8)
 #if CONFIG_OTAR
 	// Net keys (otar.md 8): keyset 1 with key 1, key 77 next at 15:05 by the clock
 	{ "net_keys", "utc:2611231405 aeschan ok 6 0 3 ok 1 7 7 ok 2 2" },

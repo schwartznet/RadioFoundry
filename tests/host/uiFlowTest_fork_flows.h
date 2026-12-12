@@ -35,7 +35,7 @@
 	// gives the power level back. Low power only on a direct mode channel (2.1)
 #define KF_RECEIVE	KEYS_OPEN " 1"
 #define KF_SEND		KEYS_OPEN " 2 ok 9 9 9 1 2 3 4 ok"
-	{ "S Keys is above Net in Tools", "", KEYS_OPEN, "screen=key-fill-menu shows=Keys", 5, false },
+	{ "S Key fill is Net's last row", "", KEYS_OPEN, "screen=key-fill-menu shows=Key_fill", 5, false },
 	{ "S key fill menu", "", KEYS_OPEN, "screen=key-fill-menu shows=Receive_a_key shows=Send_a_key", 6, false },
 	{ "S key fill: Send a key lists the stored keys", KEYS_OPEN, "2", "screen=keys shows=51588D", 1, false },
 	{ "S key fill left Privacy", "", "ok 7 4 down down down down down", "hides=Receive_a_key", 8, false },
@@ -316,8 +316,8 @@
 	  1, false },
 	{ "O a press of OK doesn't leave the net", NET_JOINED, "5 ok",
 	  "toast=Hold_OK_yes screen=net shows=Leave_the_net? hides=Not_in_a_net", 2, false },
-	{ "O up, OK, OK doesn't leave the net", NET_JOINED " up", "up up up ok ok ok",
-	  "toast=Hold_OK_yes screen=net shows=Leave_the_net? hides=Not_in_a_net", 6, false },
+	{ "O up, OK, OK doesn't leave the net", NET_JOINED " up", "up up up up ok ok ok",
+	  "toast=Hold_OK_yes screen=net shows=Leave_the_net? hides=Not_in_a_net", 7, false },
 	{ "O a digit doesn't leave the net", NET_JOINED, "5 5 1", "toast=none shows=Leave_the_net? hides=Not_in_a_net", 3,
 	  false },
 	{ "O a member leaves the net", NET_JOINED, "5 long:ok", "toast=Left_the_net shows=Not_in_a_net", 2, false },
@@ -498,9 +498,9 @@
 	  "screen=net-members shows=4675810", 0, false },
 	{ "O add a member: Back takes a digit, then leaves the entry", NET_STARTED " 1 ok 4 6", "back back back",
 	  "screen=net-members hides=Member's_DMR_ID", 3, false },
-	{ "O leave the net", NET_STARTED, "up up up up ok long:ok", "toast=Left_the_net shows=Not_in_a_net", 6, false },
-	{ "O up, OK, OK doesn't leave the net control's net", NET_STARTED, "up up up up ok ok ok",
-	  "toast=Hold_OK_yes shows=Leave_the_net? hides=Not_in_a_net", 7, false },
+	{ "O leave the net", NET_STARTED, "up up up up up ok long:ok", "toast=Left_the_net shows=Not_in_a_net", 7, false },
+	{ "O up, OK, OK doesn't leave the net control's net", NET_STARTED, "up up up up up ok ok ok",
+	  "toast=Hold_OK_yes shows=Leave_the_net? hides=Not_in_a_net", 8, false },
 	// The rest of otar.md 9 and 7.4: the rekey schedule, TIME, INVENTORY
 	// Rekey every asks first, with the choice OK sets: Up or Down steps it (each press of the row used to set the next
 	// choice, so a stray digit changed the schedule). In Policy, after the PIN
@@ -806,9 +806,10 @@
 	{ "O a net control sends a zone to every member", NET_STARTED " 4 3 ok", "1",
 	  "toast=Sending_to_every_member shows=Sending_zone_OPS:_1_of_3", 1, false },
 	// Net log (otar.md 50) and Positions (53), moved from Tools > Keys (58.1): a net control's rows 10 and 11 (Up from the
-	// first row reaches them), a member's row 7, row 4 in no net. New key pair (56): This radio's row 3 on a member
-	{ "O net log is Up three times on a net control", NET_STARTED, "up up up ok", "screen=net-log", 4, false },
-	{ "O positions are Up twice on a net control (Fleet status last)", NET_STARTED, "up up ok", "screen=net-positions", 3,
+	// first row reaches them, now past Fleet status and Key fill), a member's row 7, row 4 in no net. New key pair (56):
+	// This radio's row 3 on a member
+	{ "O net log is Up four times on a net control", NET_STARTED, "up up up up ok", "screen=net-log", 5, false },
+	{ "O positions are Up three times on a net control (Key fill last)", NET_STARTED, "up up up ok", "screen=net-positions", 4,
 	  false },
 	{ "O a member's net log is row 7", NET_JOINED, "7", "screen=net-log", 1, false },
 	{ "O the net log in no net is row 4", NET_OPEN, "4", "screen=net-log", 1, false },
@@ -878,9 +879,9 @@
 	{ "O label: Roster, Roll call", NC_AT(""), "", "shows=Roster shows=Roll_call", 0, false },
 	{ "O label: Rekey, Send", NC_AT(" down down down"), "", "shows=Rekey shows=Send", 0, false },
 	{ "O label: Move net, Policy", NC_AT(" down down down down down"), "", "shows=Move_net shows=Policy", 0, false },
-	{ "O label: This radio, Take over", NC_AT(" up up up up up"), "", "shows=This_radio shows=Take_over", 0, false },
-	{ "O label: Leave the net", NC_AT(" up up up up"), "", "shows=Leave_the_net", 0, false },
-	{ "O label: Net log, Positions, Fleet status", NC_AT(" up"), "", "shows=Net_log shows=Positions shows=Fleet_status", 0,
+	{ "O label: This radio, Take over", NC_AT(" up up up up up up"), "", "shows=This_radio shows=Take_over", 0, false },
+	{ "O label: Leave the net", NC_AT(" up up up up up"), "", "shows=Leave_the_net", 0, false },
+	{ "O label: Net log, Positions, Fleet status", NC_AT(" up up up up"), "", "shows=Net_log shows=Positions shows=Fleet_status", 0,
 	  false },
 	{ "O label: Rekey now, Rekey status", NC_AT(" 3"), "", "shows=Rekey_now shows=Rekey_status", 0, false },
 	{ "O label: Change over now (Rekey)", NC_AT(" 3 down down"), "", "shows=Change_over_now", 0, false },
@@ -1023,10 +1024,10 @@
 #endif
 #endif
 #if CONFIG_OTAR
-	// Fleet status (otar.md 59): a net control's last Net row (no digit, after Positions); every member's battery and
-	// key, how many answered; OK opens the member
-	{ "O fleet status is the net control's last row", NET_ADDED, "up", "focus=Fleet_status", 1, false },
-	{ "O fleet status: each member's battery and key", NET_ADDED, "up ok",
-	  "screen=net-fleet shows=Fleet_status shows=4675810 shows=78%_key_161 shows=1_of_1_answered", 2, false },
-	{ "O fleet status: OK opens the member", NET_ADDED " up ok", "ok", "screen=net-member", 1, false },
+	// Fleet status (otar.md 59): a net control's row after Positions (no digit), now second-to-last with Key fill below it;
+	// every member's battery and key, how many answered; OK opens the member
+	{ "O fleet status is after Positions on a net control", NET_ADDED, "up up", "focus=Fleet_status", 2, false },
+	{ "O fleet status: each member's battery and key", NET_ADDED, "up up ok",
+	  "screen=net-fleet shows=Fleet_status shows=4675810 shows=78%_key_161 shows=1_of_1_answered", 3, false },
+	{ "O fleet status: OK opens the member", NET_ADDED " up up ok", "ok", "screen=net-member", 1, false },
 #endif

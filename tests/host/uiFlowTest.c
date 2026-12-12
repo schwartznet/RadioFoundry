@@ -42,10 +42,10 @@ typedef struct {
 } flow_t;
 
 #define CALLER	"call:9991234,91,g wait:11000 "
-// Tools > Keys (the keys handled by hand): above Net, Tools' last row and 0, so Up twice (docs/spec/otar.md 58.1); 0
-// itself in a build without the net
+// Key fill (the keys handled by hand): Net's last row now (docs/spec/otar.md 58.1), reached by Up from the first row;
+// in a build without the net it stays Tools > Keys at 0
 #if CONFIG_OTAR
-#define KEYS_OPEN	"ok 6 up up ok"
+#define KEYS_OPEN	"ok 6 0 up ok"
 #else
 #define KEYS_OPEN	"ok 6 0"
 #endif
@@ -376,16 +376,17 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	// Zones/Chs Received comes before Auto DMR ID, Keys and Net (Tools' last row, otar.md 58.1): Up from the first row
+	// Zones/Chs Received comes before Auto DMR ID and Net (Tools' last row, otar.md 58.1; Keys no longer in Tools): Up from
+	// the first row. The sticky offer banner is hidden first (BACK, the offer stays pending), then Tools reaches it
 #if CONFIG_AUTO_DMR_ID && CONFIG_OTAR
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up up ok",
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up up ok",
 	  "banner=none shows=Import", 7, false },
-#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up ok",
+#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR	// one of them: the offer sits above Net (OTAR) or Keys, under Satellite if shown
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up ok",
 	  "banner=none shows=Import", 6, false },
 #else	// Keys alone after it
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import",
-	  5, false },
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up ok", "banner=none shows=Import",
+	  6, false },
 #endif
 	// Trunked channels whose system isn't set up here: dimmed in the preview, said after the import (and in the offer's
 	// text, where the screen has room for it)
@@ -982,15 +983,15 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Keys and Net (otar.md 58.1), so Up from
-	// the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the
-	// next candidate; OK saves it as the DMR ID
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Net (otar.md 58.1; Keys no longer in Tools),
+	// so Up from the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py
+	// gives); # the next candidate; OK saves it as the DMR ID
 #if CONFIG_OTAR
-#define AUTOID_AT	"ok 6 up up up"
+#define AUTOID_AT	"ok 6 up up"
 #else
 #define AUTOID_AT	"ok 6 up"
 #endif
-	{ "A auto DMR ID is the last tool before Keys", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
+	{ "A auto DMR ID is the last tool before Net", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
 	{ "A auto DMR ID needs a chip ID", "", AUTOID_AT " ok", "screen=tools toast=This_radio_has_no_chip_ID", 7, false },
 	{ "A auto DMR ID shows the ID", "chipuid", AUTOID_AT " ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 7,
 	  false },
