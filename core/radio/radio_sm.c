@@ -7341,6 +7341,8 @@ static void air_poll_tx(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif
 
+static void fm_key(radio_sm_t *sm, uint32_t now_ms);
+
 #if CONFIG_SIG_TONES && CONFIG_BEEP
 #define FM_LEAD_HOLD_MIN_MS	40u	// as PERMIT_HOLD_MIN_MS: covers the tone's start (beep_busy is true from beep_play on)
 
@@ -7361,8 +7363,6 @@ static bool fm_lead_before_key(const radio_sm_t *sm)
 #endif
 	return true;
 }
-
-static void fm_key(radio_sm_t *sm, uint32_t now_ms);
 
 // Every poll while the start tone plays before keying: PTT let go ends the wait (nothing was sent); else key once the
 // tone and its tail in the board's buffers are done, or after the longest chain
