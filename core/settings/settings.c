@@ -669,8 +669,11 @@ static void attach(uint32_t now_ms)
 
 void settings_poll(uint32_t now_ms)
 {
-	if (storage_claim_pending() && storage_claim()) {
-		attach(now_ms);
+	if (storage_claim_pending()) {
+		bool region = storage_region() == STORAGE_REGION_FOREIGN;	// not a range claim: the settings area is new
+		if (storage_claim() && region) {
+			attach(now_ms);
+		}
 	}
 	// A save that failed is not tried again at every poll: a flash whose programs fail (worn, write-protected) took
 	// up to four slots and a sector erase per record ten times a second, on the housekeeping task, for as long as a
