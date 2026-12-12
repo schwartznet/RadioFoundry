@@ -113,11 +113,11 @@ is `tools/bringup.py list --radio <id>`.
 | `sfr_dualpath_rx` | not recorded | not recorded | not recorded | not recorded | ✕ | not recorded | not recorded | not recorded | not written | not recorded |
 | `sfr_cwid` | not recorded | not recorded | not recorded | not recorded | ✕ | not recorded | pass | pass | not written | pass |
 | `aprs` | pass (seed) | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | off | partial |
-| `aprs_afsk` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | partial | off | partial |
+| `aprs_afsk` | not recorded | not recorded | not recorded | off | not written | not recorded | not recorded | partial | off | partial |
 | `aprs_dmr` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | off | partial |
-| `aprs_rx` | pass (seed) | not recorded | not recorded | not recorded | not written | not recorded | pass | pass | off | partial |
-| `aprs_mute` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | pass | off | not recorded |
-| `aprs_igate` | not recorded | off | not recorded | not recorded | not written | off | pass | not recorded | off | partial |
+| `aprs_rx` | pass (seed) | not recorded | not recorded | off | not written | not recorded | pass | pass | off | partial |
+| `aprs_mute` | not recorded | not recorded | not recorded | off | not written | not recorded | not recorded | pass | off | not recorded |
+| `aprs_igate` | not recorded | off | not recorded | off | not written | off | pass | not recorded | off | partial |
 | `gps_sky` | not recorded | not recorded | ✕ | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | ✕ |
 | `usb` | ✕ | pass (seed) | ✕ | ✕ | not recorded | not recorded | not recorded | ✕ | not recorded | ✕ |
 | `hostlink` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
@@ -142,13 +142,13 @@ is `tools/bringup.py list --radio <id>`.
 | `zone_share` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial | partial | off | ✕ |
 | `dmr_control_station` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | off | off |
 | `net_tcp` | not recorded | not recorded | pass (seed) | pass (seed) | not recorded | not recorded | pass | partial | off | off |
-| `net_kiss` | not recorded | not recorded | not recorded | not recorded | off | not recorded | pass | partial | off | off |
+| `net_kiss` | not recorded | not recorded | not recorded | off | off | not recorded | pass | partial | off | off |
 | `net_http` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | off | off |
 | `net_http_gzip` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | off |
 | `net_webctl` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | off |
 | `net_rigctl` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | off | off |
 | `net_usrp` | not written | not recorded | not written | not written | not recorded | not recorded | pass | not written | not written | not written |
-| `net_aprsis` | not recorded | not recorded | not recorded | not recorded | off | not recorded | pass | partial | off | off |
+| `net_aprsis` | not recorded | not recorded | not recorded | off | off | not recorded | pass | partial | off | off |
 | `mdns` | off | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | off | off |
 | `tftp` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | off | off |
 | `tftp_iddb` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | off |
@@ -237,12 +237,12 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `ZONE_SHARE` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ✕ |
 | `DMR_UDP_COMPRESS` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `NET_TCP` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
-| `NET_KISS` | ● | ● | ● | ● | ○ | ● | ● | ● | ○ | ○ |
+| `NET_KISS` | ● | ● | ● | ○ | ○ | ● | ● | ● | ○ | ○ |
 | `NET_HTTP` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
 | `NET_HTTP_GZIP` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
 | `NET_WEBCTL` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
 | `NET_RIGCTL` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
-| `NET_APRSIS` | ● | ● | ● | ● | ○ | ● | ● | ● | ○ | ○ |
+| `NET_APRSIS` | ● | ● | ● | ○ | ○ | ● | ● | ● | ○ | ○ |
 | `NET_USRP` | … | ● | … | … | ● | ● | ● | … | … | … |
 | `MDNS` | ○ | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
 | `TFTP` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ |
@@ -310,10 +310,10 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `AM_RX` | ● | ✕ | ● | ✕ | ✕ | ✕ | ✕ | … | ● | ✕ |
 | `BCAST_FM` | ● | ✕ | ● | … | ✕ | ✕ | ✕ | ● | ● | ✕ |
 | `APRS` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● |
-| `APRS_AFSK` | ● | ● | ● | ● | … | ● | ● | ● | ○ | ● |
+| `APRS_AFSK` | ● | ● | ● | ○ | … | ● | ● | ● | ○ | ● |
 | `APRS_DMR` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● |
-| `APRS_RX` | ● | ● | ● | ● | … | ● | ● | ● | ○ | ● |
-| `APRS_IGATE` | ● | ○ | ● | ● | … | ○ | ● | ● | ○ | ● |
+| `APRS_RX` | ● | ● | ● | ○ | … | ● | ● | ● | ○ | ● |
+| `APRS_IGATE` | ● | ○ | ● | ○ | … | ○ | ● | ● | ○ | ● |
 | `GPS_SKY` | ● | ● | ✕ | ● | ● | ● | ● | ● | ● | ✕ |
 | `SATELLITE_TLE` | ● | ● | ● | ● | ● | ● | ○ | ● | ○ | ● |
 | `KEY_ASSIGN` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |

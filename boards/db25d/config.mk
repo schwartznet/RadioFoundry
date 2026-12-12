@@ -71,6 +71,15 @@ endif
 ifneq ($(CONFIG_DMR),y)
 CONFIG_APRS_RX ?= n
 endif
+# Fork: APRS on FM (AFSK send, receive, the iGate) is about 30.6 KB of flash here. Upstream turned it on for this radio
+# at 0eddb58f6 (2026-12-12), and with the key features the default image came to 913,516 B of the 876 KB (16.5 KB
+# over); without, 882,872 B, as before that merge. APRS over DMR stays on. A custom build can still turn it on
+CONFIG_APRS_AFSK ?= n
+CONFIG_APRS_RX ?= n
+CONFIG_APRS_IGATE ?= n
+BOARD_DEFAULT_OFF += APRS_AFSK	# Off by default on this radio: its 876 KB of program memory has no room for APRS on FM beside the key features. APRS over DMR stays on.
+BOARD_DEFAULT_OFF += APRS_RX	# Off by default on this radio, with APRS on FM (APRS_AFSK): no room beside the key features.
+BOARD_DEFAULT_OFF += APRS_IGATE	# Off by default on this radio, with APRS receive: no room beside the key features.
 # The RDA5802N (CAP_BCAST_FM) isn't wired yet (the shared glue, platform/hrc7000 hrc_bcast, would carry it); the
 # radio has no air band receive
 CONFIG_BCAST_FM ?= n
