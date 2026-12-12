@@ -678,8 +678,6 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // ui_event_kind_t's fork members, after UI_EV_APRS_MESSAGE (ui_svc.h):
 // UI_EV_NET_MOVED: the net control moved the net (otar.md 7.13): name = the channel's name there; ok: go to
 //	channel index (an AES channel on the net's keys), else this radio has none and stays
-// UI_EV_NET_AWAY: a member is tuned away from its net's channel (otar.md 35), said once per leaving: name = the net
-//	channel's name
 // UI_EV_NET_CHAN_MADE: a member joined with nowhere to keep the net's key: ok = an AES channel for it saved at index
 //	(go there), else none could be; id 1: go there again, not said again
 // UI_EV_NET_HOP: key check-in (otar.md 44): go to the net's channel, index (name), and answer ui_svc_net_hop_went
@@ -704,7 +702,7 @@ bool ui_svc_zone_offer_needs_pin(uint32_t serial);
 // UI_EV_NET_TP: two-person rule (otar.md 51), the asker: index UI_TP_* (AGREED: ok); id, name the other net control
 // UI_EV_NET_TP_ASK: ... a net control (id) asks this one to agree to action index (OTAR_TP_*) on name (or the net)
 #define UI_EV_FORK \
-	UI_EV_NET_MOVED, UI_EV_NET_AWAY, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
+	UI_EV_NET_MOVED, UI_EV_NET_CHAN_MADE, UI_EV_NET_HOP, UI_EV_NET_HOP_BACK, UI_EV_NET_HOP_FAIL, \
 	UI_EV_NET_EXPIRED, UI_EV_NET_ZONE, UI_EV_NET_ZONE_SENT, UI_EV_NET_INTRUDER, UI_EV_NET_TP, UI_EV_NET_TP_ASK, UI_EV_NET_FENCE, UI_EV_NET_EMERG, UI_EV_NET_KEYPAIR,
 
 #endif

@@ -1077,7 +1077,7 @@ static struct {
 	uint32_t auto_at;
 	rollcall_t *rc;		// a net control's Check all members, on the heap
 	// A member tuned away from its net's channel (otar.md 35): 0 on it (or the net has none); 1 off it, not said yet;
-	// 2 said (UI_EV_NET_AWAY, once per leaving). away_at: when it left
+	// 2 the away wait has elapsed (nothing is shown; the state still drives the key request on return). away_at: when it left
 	uint8_t away;
 	// A member: the rank of the backup net control whose REKEY is being stored (0: the authority's), kept with the
 	// next keyset by the radio task (OTAR_F_BY_MASK): between two backups' keys under one number, the better-ranked
@@ -4723,9 +4723,10 @@ static bool auto_req(const radio_view_t *v, const otar_net_t *n, uint32_t now)
 
 // A member tuned away from its net's channel (otar.md 35): it hears no REKEY and no CHANGEOVER there, and until
 // 2026-11-28 nothing said so (on the bench one click of the channel knob left a member a channel further in its zone;
-// it missed two key changes). True while it is off the channel. Off it for AWAY_SAY_MS it is told once (the UI's
-// banner, UI_EV_NET_AWAY with the net channel's name; the Net screen says where the net is all along); not again until
-// it has been back. Back after AWAY_STALE_MS or more, it asks for the key at once, with the wait every HELLO sent by
+// it missed two key changes). True while it is off the channel. Off it for AWAY_SAY_MS the away state advances but
+// nothing is shown (the radio hops back on schedule to catch rekeys, so tuning away is routine and the radio is free
+// for other uses; the Net screen still says where the net is). Back after AWAY_STALE_MS or more, it asks for the key
+// at once, with the wait every HELLO sent by
 // itself has (hello_jit): its key may be stale. A HELLO it sends by itself isn't sent from another channel
 // (engine_tick): nobody of the net is there to hear it
 // As built 2026-11-29 (36): the wait for the net's channel ends after AWAY_HOLD_MS (the stored net channel may be the
@@ -4767,14 +4768,10 @@ static __attribute__((noinline)) bool away_tick(const radio_view_t *v, const ota
 		eng.away = 1;
 		eng.away_at = now;
 	} else if (eng.away == 1 && (uint32_t)(now - eng.away_at) >= AWAY_SAY_MS) {
+		// Nothing is shown for being off the net's channel: the radio hops back on schedule to catch rekeys and
+		// CHANGEOVERs (otar.md 44), so tuning away is routine and the radio is free for other uses. The away
+		// state is still tracked so a long time away makes the radio ask for the key on return (above)
 		eng.away = 2;
-		ui_event_t ev;
-		memset(&ev, 0, sizeof ev);
-		ev.kind = UI_EV_NET_AWAY;
-		otar_chan_t *c = &eng.ros_m.chan;	// scratch: nothing is being built in this tick's place
-		chan_get(c);
-		memcpy(ev.name, c->name, OTAR_CHAN_NAME);
-		(void)ui_notify(&ev);
 	}
 	return (uint32_t)(now - eng.away_at) < AWAY_HOLD_MS;
 }
