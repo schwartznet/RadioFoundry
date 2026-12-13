@@ -34,16 +34,15 @@
 <rect x="4" y="3" width="44" height="18" rx="9" fill="#3a3d40"/><text x="26" y="16" font-size="12" font-weight="bold" fill="#e8e8e8" text-anchor="middle">IDLE</text>
 <text x="104" y="17" font-size="13" font-weight="bold" fill="#fff">FM</text>
 <text x="236" y="17" font-size="13" fill="#fff" text-anchor="end">01:11</text>
-<text x="4" y="44" font-size="12" fill="#fff">Farms</text><text x="236" y="44" font-size="12" fill="#fff" text-anchor="end">Ch 131</text>
-<text x="4" y="80" font-size="25" fill="#fff">Farm Mutual</text>
-<text x="4" y="116" font-size="25" fill="#fff">460.850</text><text x="170" y="116" font-size="16" fill="#9aa0a6">MHz</text>
+<text x="4" y="44" font-size="12" fill="#fff">Metro PD</text><text x="236" y="44" font-size="12" fill="#fff" text-anchor="end">Ch 1</text>
+<text x="4" y="80" font-size="25" fill="#fff">Dispatch</text>
+<text x="4" y="116" font-size="25" fill="#fff">460.275</text><text x="170" y="116" font-size="16" fill="#9aa0a6">MHz</text>
 <text x="4" y="142" font-size="12" fill="#c9cdd1">12.5k  Low  Analog</text>
 <path d="M0 158h240" stroke="#555" stroke-width="1.5"/>
-<text x="4" y="186" font-size="16" fill="#fff">A  Farm Mutual</text>
-<text x="34" y="206" font-size="12" fill="#c9cdd1">460.850 MHz</text>
-<text x="4" y="240" font-size="12" fill="#4aa3ff">BT linked</text>
+<text x="4" y="186" font-size="16" fill="#fff">A  Tac 2</text>
+<text x="34" y="206" font-size="12" fill="#c9cdd1">460.325 MHz</text>
 <rect y="298" width="240" height="22" fill="#1a1c1e"/>
-<text x="4" y="314" font-size="13" fill="#5fd068">Menu</text><text x="120" y="314" font-size="12" fill="#c9cdd1" text-anchor="middle">RadioFoundry</text><text x="236" y="314" font-size="13" fill="#e5534b" text-anchor="end">Exit</text>
+<text x="4" y="314" font-size="13" fill="#5fd068">Menu</text><text x="120" y="314" font-size="12" fill="#c9cdd1" text-anchor="middle">RF Alpha 63</text><text x="236" y="314" font-size="13" fill="#e5534b" text-anchor="end">Exit</text>
 </g>
 <!-- the key row: green key, the up/down rocker, red key -->
 <g fill="url(#bt-key)" stroke="#000" stroke-width="2">
