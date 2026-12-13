@@ -3254,6 +3254,21 @@ static void test_move_member(void)
 	      chans[made].color_code == 1 && zone0.count == 4);
 	chans[made].rx_hz = 0;
 	chans_n = before_n;
+	// The housekeeping task busy: the channel is made by its storage job (move_job, off the UI task's stack), and the
+	// UI says nothing until the job has run
+	zone0.count = 1;
+	job_hold = true;
+	int ev_held = ev_n;
+	move_msg(&m, RPT_RX, RPT_TX, 1u | OTAR_CHAN_TS2, "RPT");
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_MOVE, &m, buf));
+	run(1000);
+	CHECK(ack_of(PEER_ID, kmac, m.msgnum) == OTAR_ACK_MOVING && ev_n == ev_held && chans_n == before_n);
+	job_release();
+	run(1000);
+	CHECK(ev_n == ev_held + 1 && ev_last.kind == UI_EV_NET_MOVED && ev_last.ok && ev_last.index == made &&
+	      chans_n == made && zone0.count == 2 && zone0.channels[1] == made);
+	chans[made].rx_hz = 0;
+	chans_n = before_n;
 	zone_on = false;
 	chans[rpt].color_code = 1;
 	int ev_before = ev_n;

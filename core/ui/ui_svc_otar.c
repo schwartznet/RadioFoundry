@@ -1062,6 +1062,11 @@ static struct {
 		uint16_t from;		// no channel there: the one move_make copies once the ACK is out (0: none)
 		otar_chan_t chan;	// ... and the net's channel it makes
 		char name[OTAR_CHAN_NAME + 1];
+		// move_make's run on the housekeeping task (move_job): 1 posted or running, 2 done (num its result). The
+		// zone it adds the channel to, as the UI saw it when posting
+		volatile uint8_t job;
+		bool vfo;
+		uint16_t zone;
 	} mv;
 	bool co_hand;		// Change over the net by hand: the run's end sends no CHANGEOVER of its own
 	uint32_t sched_ms;	// the schedule last looked at
@@ -2192,7 +2197,7 @@ static uint16_t move_from(const radio_view_t *v, const otar_chan_t *c)
 	return 0;
 }
 
-static __attribute__((noinline)) uint16_t move_make(const radio_view_t *v, uint16_t from, const otar_chan_t *c)
+static __attribute__((noinline)) uint16_t move_make(bool vfo, uint16_t zone, uint16_t from, const otar_chan_t *c)
 {
 	static zone_t z;
 	uint16_t num = codeplug_free_channel();
@@ -2209,12 +2214,22 @@ static __attribute__((noinline)) uint16_t move_make(const radio_view_t *v, uint1
 	mk_ch.timeslot = (c->cc_ts & OTAR_CHAN_TS2) ? 2u : 1u;
 	if (!codeplug_set_channel(num, &mk_ch))
 		return 0;
-	if (!v->vfo && codeplug_zones_stored() && codeplug_zone(v->zone_index, &z) &&
-	    z.count < codeplug_zone_capacity()) {
+	if (!vfo && codeplug_zones_stored() && codeplug_zone(zone, &z) && z.count < codeplug_zone_capacity()) {
 		z.channels[z.count++] = num;
-		(void)codeplug_set_zone(v->zone_index, &z);
+		(void)codeplug_set_zone(zone, &z);
 	}
 	return num;
+}
+
+// move_make on the housekeeping task (storage_job_post): the codeplug's channel and zone writes go some 1.7 KB deep,
+// more than the UI task's stack has left under ui_svc_net_tick (the AT-D578UV III, the DB25-D and the MD-380 ran
+// over). The UI waits for it (move_tick); mk_ch is the job's until it is done (on_netchan takes no NETCHAN meanwhile)
+static void move_job(void *ctx)
+{
+	(void)ctx;
+	eng.mv.num = move_make(eng.mv.vfo, eng.mv.zone, eng.mv.from, &eng.mv.chan);
+	eng.mv.from = 0;
+	eng.mv.job = 2u;
 }
 
 // A NETCHAN (7.8) from a net control: the net's channel, stored and ACKed. Taken only from the authority (the
@@ -2223,8 +2238,8 @@ static __attribute__((noinline)) void on_netchan(const radio_view_t *v, const ui
 						 const otar_net_t *n, uint32_t now)
 {
 	otar_member_t nc;
-	if (!nc_ok(src, &nc) || eng.out_len != 0)
-		return;
+	if (!nc_ok(src, &nc) || eng.out_len != 0 || eng.mv.job != 0u)
+		return;		// (a move's channel being made: mk_ch and eng.mv are move_job's; the net control asks again)
 	if (!pair_get(v->dmr.own_id, src, n->net_id))
 		return;
 	otar_addr_t a = { src, v->dmr.own_id };
@@ -5283,17 +5298,26 @@ static __attribute__((noinline)) bool rc_step(const radio_view_t *v, uint32_t no
 static void wn_step(const radio_view_t *v);
 
 // A MOVE taken (7.13): once its ACK has gone (or can't, under radio silence), the UI goes there and says so. A channel
-// the move makes (move_make) is written here, beside engine_tick rather than under its frame: the codeplug's zone and
-// channel writes are deep, and the MD-380's UI task had no room for them there
+// the move makes (move_make) is written first, by the housekeeping task (move_job): the codeplug's zone and channel
+// writes are deeper than the UI task's stack allows
 static __attribute__((noinline)) void move_tick(const radio_view_t *v)
 {
-	if (!eng.mv.due || !((eng.out_len == 0 && !eng.sending) || radio_silent()))
-		return;
-	eng.mv.due = false;
-	if (eng.mv.from != 0) {
-		eng.mv.num = move_make(v, eng.mv.from, &eng.mv.chan);
-		eng.mv.from = 0;
+	if (eng.mv.job == 1u)
+		return;		// the channel being made
+	if (eng.mv.job == 0u) {
+		if (!eng.mv.due || !((eng.out_len == 0 && !eng.sending) || radio_silent()))
+			return;
+		if (eng.mv.from != 0) {
+			eng.mv.vfo = v->vfo;
+			eng.mv.zone = v->zone_index;
+			eng.mv.job = 1u;
+			if (!storage_job_post(move_job, NULL))
+				eng.mv.job = 0u;	// another job runs: the next tick tries again
+			return;
+		}
 	}
+	eng.mv.job = 0u;
+	eng.mv.due = false;
 	ui_event_t ev;
 	memset(&ev, 0, sizeof ev);
 	ev.kind = UI_EV_NET_MOVED;
@@ -5301,6 +5325,23 @@ static __attribute__((noinline)) void move_tick(const radio_view_t *v)
 	ev.index = eng.mv.num;
 	memcpy(ev.name, eng.mv.name, sizeof ev.name);
 	(void)ui_notify(&ev);
+}
+
+// A message's header for engine_tick's dispatch: its type and net. The whole otar_msg_t otar_peek fills stays in this
+// frame, not in engine_tick's, under which every handler runs (the MD-380's and the AT-D578UV III's UI tasks ran over)
+typedef struct {
+	uint8_t type;
+	uint16_t net_id;
+} msg_head_t;
+
+static __attribute__((noinline)) bool msg_head(const uint8_t *msg, int len, msg_head_t *h)
+{
+	otar_msg_t m;
+	if (!otar_peek(msg, len, &m))
+		return false;
+	h->type = m.type;
+	h->net_id = m.net_id;
+	return true;
 }
 
 static bool engine_tick(const radio_view_t *v, uint32_t now)
@@ -5499,8 +5540,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	bool group;
 	int len = otar_take(msg, &src, &dst, &group);
 	if (len > 0) {
-		otar_msg_t h;
-		if (otar_peek(msg, len, &h) && h.net_id == n.net_id) {
+		msg_head_t h;
+		if (msg_head(msg, len, &h) && h.net_id == n.net_id) {
 			// A net control of another rank rekeys a backup net control as any member (otar.md 10); one with a run of
 			// its own takes the authority's only (on_rekey)
 			if (h.type == OTAR_REKEY && !group && src != v->dmr.own_id)
