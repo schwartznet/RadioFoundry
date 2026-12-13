@@ -275,6 +275,15 @@ bool codeplug_kv_remove(uint16_t key)
 		}
 	return false;
 }
+// A batch, in order (the firmware's is one journaled rewrite; otar_roster_migrate's move)
+bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
+{
+	for (uint8_t i = 0; i < n; i++)
+		if (!(ops[i].len == CODEPLUG_KV_REMOVE ? (codeplug_kv_remove(ops[i].key) || true) :
+		      codeplug_kv_set(ops[i].key, ops[i].value, ops[i].len)))
+			return false;
+	return true;
+}
 static struct { bool used; uint8_t k[32]; } tek[256];
 int codeplug_traffic_key(uint8_t system, uint8_t alg, uint16_t id, uint8_t *key, uint16_t cap)
 {
@@ -10783,6 +10792,7 @@ int main(void)
 	test_listen();
 	test_keypair();
 	test_names_clean();
+	test_roster_migrate();
 	test_names();
 	test_names_owed_nc();
 	test_names_contacts();

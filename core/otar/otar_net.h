@@ -77,6 +77,9 @@ bool otar_roster_join(const otar_member_t *nc);
 bool otar_name_ok(const char *name);
 // Records in the names' keys that aren't name records removed (otar.md 56.1): how many. Housekeeping task
 unsigned otar_names_clean(void);
+// The roster's records moved from its keys before 2026-12-13 (0x1E00-0x1E3F, now upstream's Bluetooth paired list):
+// how many. Housekeeping task
+unsigned otar_roster_migrate(void);
 // A character a name may have
 static inline bool otar_name_char(uint8_t c)
 {

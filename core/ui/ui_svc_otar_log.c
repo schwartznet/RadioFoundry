@@ -100,10 +100,12 @@ static void nl_job(void *ctx)
 	nl.saving = false;
 }
 
-// Once after the start: the names' keys cleaned of other records (otar.md 56.1)
+// Once after the start: the roster moved from its old keys (otar.md 18), the names' keys cleaned of other records
+// (otar.md 56.1)
 static void nl_clean_job(void *ctx)
 {
 	(void)ctx;
+	(void)otar_roster_migrate();
 	(void)otar_names_clean();
 }
 

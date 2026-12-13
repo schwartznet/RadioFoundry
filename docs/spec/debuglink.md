@@ -1090,7 +1090,7 @@ dmr-trunking.md 6), `unverified` (1 while the last PDU taken failed it: listen-o
 
 A key of the codeplug settings area ([codeplug-settings.md](codeplug-settings.md)) read, written or removed, as a
 codeplug tool would. SET and REMOVE of a secret (0x0300-0x03FF, 0x1900-0x1CFF) or a guarded record (the channel tags
-0x0400-0x07FF, the zone tags 0x1D00-0x1DFF, the OTAR roster 0x1E00-0x1E3F) are `DL_ST_REFUSED` while a key PIN is set
+0x0400-0x07FF, the zone tags 0x1D00-0x1DFF, the OTAR roster 0x7EC0-0x7EFF) are `DL_ST_REFUSED` while a key PIN is set
 and the radio is locked ([key-pin.md](key-pin.md) 10, 10.3); GET of a guarded record answers as ever. Every op starts with the op u8 and the key u16. Writes go through `codeplug_kv_set` and
 `codeplug_kv_remove`: one journaled sector rewrite each, BUSY when the area can't be written (3). Little endian.
 A SET that would leave a secret with all-zero key octets (a traffic key's octets after its 5 metadata octets) is
