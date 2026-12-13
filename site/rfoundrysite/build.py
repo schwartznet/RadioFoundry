@@ -663,7 +663,7 @@ class Site:
 	def bt01_page(self, lang):
 		"""The BT01 mic's page: what its firmware does, its files from the release, and how to install them with
 		AnyTone's own updater (the mic's update mode)."""
-		rows = "".join('<tr><td><a href="{{home}}downloads/bt01/%s" download>%s</a></td><td>%s</td><td><code>%s</code></td></tr>'
+		rows = "".join('<tr><td><a href="{{root}}downloads/bt01/%s" download>%s</a></td><td>%s</td><td><code>%s</code></td></tr>'
 			       % (html.escape(f["name"]), html.escape(f["name"]), "{:,} B".format(f["size"]), f["sha256"])
 			       for f in self.mic["files"])
 		radios = sorted({"%s %s" % (m["board"], m["version"]) for m, _ in self.releases if m["board"].startswith("d578")})
