@@ -6,6 +6,10 @@
 # Needs: Settings > Pages > Source "GitHub Actions". A release's assets are tools/release.py's files
 # (rfoundry-<board>-<version>.bin and .json, SHA256SUMS), and the BT01 mic's BT01_RF_alpha<N>.spi/.CDI/.CDD if it
 # carries them (the BT01 page). Its tag must not start with "v", so release.yml leaves it alone.
+#
+# A server copy (optional): the built site plus site/server (visit, download and install totals; its self-updater) goes
+# on the release as site-copy.zip. With the repository variable SITE_COPY_URL set (e.g. https://radiofoundry.schwartznet.org/),
+# that server's api/update.php is called afterwards to install it.
 name: Test site
 
 on:
@@ -14,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write    # site-copy.zip onto the release
   pages: write
   id-token: write
 
@@ -57,6 +61,19 @@ jobs:
         run: |
           python3 site/build.py --out build/site --firmware build/dist --repo-url "https://github.com/$GITHUB_REPOSITORY" \
             --ref "$GITHUB_REF_NAME" --test-site "$WHAT" --test-date "$WHEN"
+      - name: Server copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+          SITE_COPY_URL: ${{ vars.SITE_COPY_URL }}
+        run: |
+          mkdir -p build/copy
+          cp -a build/site/. site/server/. build/copy/
+          (cd build/copy && zip -qr -X ../site-copy.zip .)
+          gh release upload "$TAG" build/site-copy.zip --clobber -R "$GITHUB_REPOSITORY"
+          if [ -n "$SITE_COPY_URL" ]; then
+            curl -sS --max-time 280 "${SITE_COPY_URL%/}/api/update.php?again=1" || echo "::warning::the server copy did not answer"
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/site

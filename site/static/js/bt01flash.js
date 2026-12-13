@@ -16,6 +16,7 @@ import { AnytoneUpdate, AnytoneError, stockSet, sortSet } from "./flasher/anyton
 import { serialSupported, SerialStream, Link, LinkError } from "./flasher/link.js";
 import { crc32 } from "./flasher/bytes.js";
 import { page } from "./i18n.js";
+import { count } from "./count.js";
 
 export const MIC = {
 	model: "BT-MIC",
@@ -119,6 +120,8 @@ function setup(root, t, urls) {
 	const go = $("bt01-go"), status = $("bt01-status"), bar = $("bt01-bar"), pick = $("bt01-files"), all = $("bt01-all");
 	const say = (text, kind = "info") => { status.className = `notice ${kind}`; status.textContent = text; status.hidden = false; };
 	let everyPort = false, chosen = null;
+	// for the totals (count.js): this page's build by its file name, e.g. BT01_RF_alpha63
+	const buildName = (urls[0] || "").split("/").pop().replace(/\.[^.]*$/, "");
 
 	if (!serialSupported()) {
 		say(t("bt01.web.no_serial"), "bad");
@@ -172,14 +175,19 @@ function setup(root, t, urls) {
 				await usbUpdate(stream, set, { log: (l) => console.info("bt01:", l), onBytes: progress });
 				bar.value = bar.max;
 				say(t("bt01.web.done_usb"), "ok");
+				count("install", { radio: "bt01", build: chosen ? "other" : buildName, ok: true });
 			} else {
 				const id = await install(stream, set, { log: (l) => console.info("bt01:", l), onFrame: progress });
 				bar.value = bar.max;
 				say(t("bt01.web.done", { frames: id.frames }), "ok");
+				count("install", { radio: "bt01", build: chosen ? "other" : buildName, ok: true });
 			}
 		} catch (e) {
 			if (e?.name === "NotFoundError") say(t("bt01.web.no_port"), "warn");
-			else say(t("bt01.web.failed", { why: e?.message || String(e) }), "bad");
+			else {
+				say(t("bt01.web.failed", { why: e?.message || String(e) }), "bad");
+				count("install", { radio: "bt01", build: chosen ? "other" : buildName, ok: false });
+			}
 		} finally {
 			try { await stream?.close(); } catch (e) { /* the mic restarted */ }
 			go.disabled = false;

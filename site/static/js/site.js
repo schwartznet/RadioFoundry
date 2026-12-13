@@ -4,10 +4,12 @@
 // screenshots page's radio picker.
 
 import { initLanguageHint } from "./langhint.js";
+import { countVisit } from "./count.js";
 
 const root = document.documentElement;
 
 initLanguageHint();
+countVisit();
 
 document.querySelector(".theme-toggle")?.addEventListener("click", () => {
 	const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;

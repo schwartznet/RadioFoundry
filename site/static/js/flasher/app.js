@@ -18,6 +18,7 @@
 // first radio on stock firmware. The fake is built from the board's data.
 
 import { micInstaller } from "../bt01flash.js";
+import { count } from "../count.js";
 import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js";
 import { unzip } from "./zip.js";
 import * as stockfw from "./stockfw.js";
@@ -331,6 +332,7 @@ async function noteReadout(data) {
 // Fire and forget: a flash never waits for these or fails because of them. The vendor firmware known by now goes along
 function flashStarted(what) {
 	diag.note("flash started", what);
+	if (!S.sim) S.counting = what;	// the self-hosted copy's totals (count.js), apart from the flash log
 	const id = useId();
 	if (!id) return null;
 	S.useId = null;
@@ -355,6 +357,9 @@ async function flashFinished(started, error = null) {
 	stopBars();	// a bar left short of 100% by a failure or a cancel stops saying it waits
 	if (error) errorText(error);
 	else diag.note("flash finished");
+	const c = S.counting;
+	S.counting = null;
+	if (c) count(c.task || "install", { radio: c.radio || "", build: c.firmware || "", ok: !error });
 	if (!started) return;
 	await started.sent;
 	// the readout may have come after the start (the backup task), so the end carries it too
