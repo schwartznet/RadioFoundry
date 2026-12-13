@@ -477,6 +477,7 @@
  "flash.step.bundle": "备份文件",
  "flash.step.restore": "恢复",
  "flash.step.symptom": "症状",
+ "flash.step.logs": "提交日志",
  "flash.step.recover": "恢复",
  "flash.step.update": "更新",
  "flash.task.update": "更新",

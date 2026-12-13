@@ -3260,7 +3260,7 @@ const symptoms = () => (backend().recovery.extra?.(S.radio, fb()).some((x) => x.
 // Submit logs: a radio running RadioFoundry or a BT01 on its USB cable gives its own log, which goes with a note to the
 // developers (logs.js, the self-hosted copy's server). A copy can be saved too
 function logsView() {
-	const note = h("textarea", { rows: 4, class: "logs-note", placeholder: t("flash.logs.note_hint"), maxlength: 2000 });
+	const note = h("textarea", { id: "logs-note", rows: 6, class: "logs-note", placeholder: t("flash.logs.note_hint"), maxlength: 2000 });
 	const status = h("div", { role: "status", "aria-live": "polite" });
 	let every = false, last = null;
 	const say = (text, kind) => status.replaceChildren(notice(text, kind));
@@ -3301,7 +3301,7 @@ function logsView() {
 	return panel(t("flash.logs.title"),
 		h("p", {}, t("flash.logs.lead")),
 		h("ol", {}, h("li", {}, t("flash.logs.step_on")), h("li", {}, t("flash.logs.step_cable")), h("li", {}, t("flash.logs.step_note"))),
-		h("label", { class: "small" }, t("flash.logs.note_label")), note,
+		h("label", { class: "logs-label", for: "logs-note" }, t("flash.logs.note_label")), note,
 		h("p", {}, all),
 		status,
 		h("p", { class: "small muted" }, t("flash.logs.privacy")));

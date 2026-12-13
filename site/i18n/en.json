@@ -482,6 +482,7 @@
  "flash.step.bundle": "Backup File",
  "flash.step.restore": "Restore",
  "flash.step.symptom": "Symptom",
+ "flash.step.logs": "Submit Logs",
  "flash.step.recover": "Recovery",
  "flash.step.update": "Update",
  "flash.task.update": "Update",

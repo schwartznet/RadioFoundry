@@ -477,6 +477,7 @@
  "flash.step.bundle": "Archivo de copia",
  "flash.step.restore": "Restaurar",
  "flash.step.symptom": "Síntoma",
+ "flash.step.logs": "Enviar registros",
  "flash.step.recover": "Recuperación",
  "flash.step.update": "Actualizar",
  "flash.task.update": "Actualizar",

@@ -477,6 +477,7 @@
  "flash.step.bundle": "File di backup",
  "flash.step.restore": "Ripristina",
  "flash.step.symptom": "Sintomo",
+ "flash.step.logs": "Invia i registri",
  "flash.step.recover": "Recupero",
  "flash.step.update": "Aggiorna",
  "flash.task.update": "Aggiorna",
