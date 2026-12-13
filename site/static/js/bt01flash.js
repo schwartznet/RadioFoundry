@@ -6,9 +6,15 @@
 // starts the application at. The 16 KB startup program below it is never written, so the update mode always comes back
 // and a failed install is simply run again. The files are the AnyTone updater's set (.spi, .CDI, .CDD): this page's
 // RadioFoundry build, or a set the user picks (AnyTone's own V1.03 to go back). Nothing leaves the page.
+//
+// A mic that already runs RadioFoundry's mic firmware (Alpha 14 on, USB 1209:0001) takes an update over its own USB
+// connection with no keys to hold, as flash_mic.py does: the image goes to its spare flash bank over the debug link
+// (its command 0x42: begin, data, check), the mic checks length, CRC-32 and the vector table there, and only then
+// copies it over the running program (selfupd.c). A cut-short copy still leaves the update mode.
 
-import { AnytoneUpdate, AnytoneError, stockSet, sortSet, framesNeeded } from "./flasher/anytone.js";
-import { serialSupported, SerialStream } from "./flasher/link.js";
+import { AnytoneUpdate, AnytoneError, stockSet, sortSet } from "./flasher/anytone.js";
+import { serialSupported, SerialStream, Link, LinkError } from "./flasher/link.js";
+import { crc32 } from "./flasher/bytes.js";
 import { page } from "./i18n.js";
 
 export const MIC = {
@@ -16,6 +22,8 @@ export const MIC = {
 	base: 0x08004000,		// the application's start: the startup program below it is never written
 	end: 0x08100000,		// the end of the chip's flash (1 MB)
 	filters: [{ usbVendorId: 0x2e3c, usbProductId: 0x5740 }],	// the mic in update mode
+	running: { usbVendorId: 0x1209, usbProductId: 0x0001 },	// the mic running RadioFoundry's mic firmware
+	maxRunning: 0x08040000 - 0x08004000,	// what its USB update takes (selfupd.c APP_MAX)
 	baud: 921600,
 };
 
@@ -40,6 +48,46 @@ export async function install(stream, set, { onFrame = () => {}, log = () => {},
 	if (id.model !== MIC.model) throw new AnytoneError(`the device says it is ${JSON.stringify(id.model)}, not the BT01 (${MIC.model}): nothing written`);
 	const frames = await u.write(set.addr, set.image, { onFrame, signal });
 	return { ...id, frames };
+}
+
+const UPDATE = 0x42, CHUNK = 56;	// the mic's update command; image bytes a request (64-byte requests)
+const SU = { 1: "size refused", 2: "flash erase or write failed", 3: "out of order", 4: "CRC mismatch", 5: "not an image for 0x08004000" };
+
+// The update over a running mic's debug link (stream at any rate: USB). Returns its build line before the update.
+// onBytes(done, total). Throws LinkError / AnytoneError with why; the running build stays until the install step
+export async function usbUpdate(stream, set, { onBytes = () => {}, log = () => {} } = {}) {
+	const link = new Link(stream, { timeout: 3000 });
+	const v = await link.version();
+	if (v.board !== "BT01") throw new AnytoneError(`the device says it is ${JSON.stringify(v.board || "?")}, not the BT01: nothing written`);
+	log(`running: ${v.build}`);
+	if (set.image.length > MIC.maxRunning) throw new AnytoneError(`this image (${set.image.length} bytes) is larger than the mic's USB update takes: use the update mode`);
+	const data = new Uint8Array(set.image.length + (-set.image.length & 3)).fill(0xff);
+	data.set(set.image);
+	const step = async (payload, timeout = 3000) => {
+		link.timeout = timeout;
+		let r;
+		try {
+			r = await link.request(UPDATE, payload);
+		} catch (e) {
+			if (e instanceof LinkError && (e.status === 1 || e.status === 2)) throw new AnytoneError("this mic's build has no USB update (older than Alpha 14): use the update mode once");
+			throw e;
+		}
+		if (r[0] !== 0) throw new AnytoneError(`the mic said: ${SU[r[0]] || r[0]}. Nothing installed, the running build stays`);
+	};
+	const u32 = (n) => [n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff];
+	await step(Uint8Array.of(0, ...u32(data.length), ...u32(crc32(data))), 15000);
+	for (let off = 0; off < data.length; off += CHUNK) {
+		const part = data.subarray(off, off + CHUNK);
+		const p = new Uint8Array(5 + part.length);
+		p.set([1, ...u32(off)]);
+		p.set(part, 5);
+		await step(p);
+		onBytes(Math.min(off + CHUNK, data.length), data.length);
+	}
+	await step(Uint8Array.of(2), 10000);
+	const chip = await link.chip();
+	await step(Uint8Array.of(3, ...u32(chip.token)));
+	return v.build;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -91,22 +139,28 @@ function setup(root) {
 		try {
 			const set = chosen ? chosen.set : await ours();
 			say(t("bt01.web.choose_port"));
-			const port = await navigator.serial.requestPort(everyPort ? {} : { filters: MIC.filters });
-			stream = await SerialStream.open(port, MIC.baud);
+			const port = await navigator.serial.requestPort(everyPort ? {} : { filters: [...MIC.filters, MIC.running] });
+			const info = port.getInfo?.() || {};
+			const running = info.usbVendorId === MIC.running.usbVendorId && info.usbProductId === MIC.running.usbProductId;
+			stream = await SerialStream.open(port, running ? 115200 : MIC.baud);
 			say(t("bt01.web.connecting"));
-			bar.max = framesNeeded(set.image.length);
 			bar.value = 0;
 			let shown = false;
-			const id = await install(stream, set, {
-				log: (l) => console.info("bt01:", l),
-				onFrame: (i, n) => {
-					if (!shown) { shown = true; bar.hidden = false; say(t("bt01.web.writing")); }
-					bar.value = i;
-					if (i === n) say(t("bt01.web.finishing"));
-				},
-			});
-			bar.value = bar.max;
-			say(t("bt01.web.done", { frames: id.frames }), "ok");
+			const progress = (i, n) => {
+				if (!shown) { shown = true; bar.hidden = false; say(t("bt01.web.writing")); }
+				bar.max = n;
+				bar.value = i;
+				if (i === n) say(t("bt01.web.finishing"));
+			};
+			if (running) {
+				await usbUpdate(stream, set, { log: (l) => console.info("bt01:", l), onBytes: progress });
+				bar.value = bar.max;
+				say(t("bt01.web.done_usb"), "ok");
+			} else {
+				const id = await install(stream, set, { log: (l) => console.info("bt01:", l), onFrame: progress });
+				bar.value = bar.max;
+				say(t("bt01.web.done", { frames: id.frames }), "ok");
+			}
 		} catch (e) {
 			if (e?.name === "NotFoundError") say(t("bt01.web.no_port"), "warn");
 			else say(t("bt01.web.failed", { why: e?.message || String(e) }), "bad");
