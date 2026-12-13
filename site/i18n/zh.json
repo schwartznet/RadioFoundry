@@ -2752,12 +2752,13 @@
  "bt01.web.finishing": "正在完成…",
  "bt01.web.done": "完成：手咪已确认全部 {frames} 个数据块。几秒后会自动以新版本重启。",
  "bt01.web.failed": "安装中断：{why}。手咪仍处于或会回到升级模式：如有需要请让它重新进入升级模式，再点安装。",
- "flash.mic_note": "要安装 AnyTone BT01 蓝牙手咪？请在它自己的页面用同样的方法安装。",
- "flash.mic_link": "安装 BT01 手咪",
  "bt01.web.step_running": "已运行 RadioFoundry（Alpha 14 或更新）的手咪：保持开机，插上 USB 线即可，无需按键。",
  "bt01.web.step_stock": "运行 AnyTone 固件的手咪（首次安装）：关机，按住 PTT 和 PF3，再按住电源键，直到红灯闪烁，然后插上 USB 线。",
  "bt01.web.done_usb": "完成：手咪已校验新版本并正在安装。它会显示 \"Installing update\"，几秒后自动重启。",
  "flash.mic.name": "AnyTone BT01 蓝牙手咪",
  "flash.mic.kind": "AT-D578UV 的扬声器手咪",
- "flash.mic.go": "在它自己的页面安装 {build}"
+ "flash.mic.go": "在网页上安装 {build}",
+ "flash.mic.section": "配件",
+ "flash.mic.title": "BT01 手咪：安装",
+ "flash.mic.back": "返回电台列表"
 }

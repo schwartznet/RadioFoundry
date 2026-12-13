@@ -217,7 +217,8 @@ class Site:
 				      "release": self.release, "beta": self.beta, "test_site": self.test_site,
 				      "branch": self.branch, "repo": self.repo_url, "community": COMMUNITY_URL, "languages": self.i18n.languages, "default_language": self.i18n.default,
 				      "reports": {"sentry_dsn": self.sentry_dsn}, "tool": self.tool,
-				      "mic": {"build": self.mic["build"], "page": "radios/bt01.html#web-install", "image": "static/img/radios/bt01.svg"} if self.mic else None},
+				      "mic": {"build": self.mic["build"], "image": "static/img/radios/bt01.svg",
+					      "files": ["downloads/bt01/" + f["name"] for f in self.mic["files"]]} if self.mic else None},
 			"radios.json": {"radios": radios, "planned": planned},
 			"features.json": {"groups": self.groups, "features": features, "reported": repo.reported_features()},
 			"variants.json": {"variants": self.variants},
@@ -661,13 +662,6 @@ class Site:
 		self.page(lang, "radios/index.html", self.t(lang, "radios.title"),
 			  self.tpl.render("radios", ctx, lang), "radios", nav="radios")
 
-	def mic_note(self, lang):
-		"""The Install page's pointer to the BT01 mic's own installer (its page), when the release carries the mic"""
-		if not self.mic:
-			return ""
-		return '<p class="notice info">%s <a href="{{home}}radios/bt01.html#web-install">%s</a></p>' % (
-			html.escape(self.t(lang, "flash.mic_note")), html.escape(self.t(lang, "flash.mic_link")))
-
 	def bt01_page(self, lang):
 		"""The BT01 mic's page: what its firmware does, its files from the release, and how to install them with
 		AnyTone's own updater (the mic's update mode)."""
@@ -853,14 +847,14 @@ class Site:
 		for b in self.boards:
 			self.drawn(b, b["frame_geometry"], shots.css_px(".rt-pic", "max-width"))
 		# the beta notice's text is in the page itself (beta_notice.html), not needed by the scripts
-		subset = {k: v for k, v in self.i18n.subset(lang, ("flash.", "state.", "status.", "variant.", "group.", "feature.", "report.", "editor.qdmr.note.")).items()
+		subset = {k: v for k, v in self.i18n.subset(lang, ("flash.", "bt01.web.", "state.", "status.", "variant.", "group.", "feature.", "report.", "editor.qdmr.note.")).items()
 			  if not k.startswith("flash.beta.")}
 		strings = json.dumps(subset, ensure_ascii=False).replace("</", "<\\/")
 		scripts = ('<script type="application/json" id="i18n">%s</script>'
 			   '<script type="module" src="{{root}}static/js/flasher/app.js?v=%s"></script>' % (strings, self.asset_version))
 		# the beta notice, opened once per browser session (static/js/flasher/beta.js)
 		beta = self.tpl.partial("beta_notice", {"repo": self.repo_url, "community": COMMUNITY_URL, "home": "{{home}}"}, lang)	# page() fills in home
-		self.page(lang, "flash/index.html", self.t(lang, "flash.title"), self.tpl.render("flash", {"beta": beta, "mic_note": self.mic_note(lang)}, lang),
+		self.page(lang, "flash/index.html", self.t(lang, "flash.title"), self.tpl.render("flash", {"beta": beta}, lang),
 			  "flash", scripts=scripts, nav="flash", footer=self.tpl.partial("flash_log", {"errors": self.errors_paragraph(lang)}, lang))
 
 	def tools_page(self, lang):

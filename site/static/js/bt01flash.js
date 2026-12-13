@@ -94,10 +94,27 @@ export async function usbUpdate(stream, set, { onBytes = () => {}, log = () => {
 // the page
 
 const root = globalThis.document?.getElementById("bt01-install");
-if (root) setup(root);
+if (root) setup(root, page.t, JSON.parse(root.dataset.files || "[]"));
 
-function setup(root) {
-	const { t } = page;
+// The installer as an element, for the Install page's Accessories (flasher/app.js): the same steps, button and
+// checks as the mic's own page. urls: this site's three files
+export function micInstaller({ t, build, urls }) {
+	const el = document.createElement("div");
+	const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+	el.innerHTML = `<p>${esc(t("bt01.web.lead"))}</p>
+		<ol><li>${esc(t("bt01.web.step_running"))}</li><li>${esc(t("bt01.web.step_stock"))}</li><li>${esc(t("bt01.web.step3"))}</li></ol>
+		<p><button type="button" class="btn btn-primary" id="bt01-go">${esc(t("bt01.web.button"))} ${esc(build)}</button>
+		<a href="#" id="bt01-all" class="small">${esc(t("bt01.web.all_link"))}</a></p>
+		<progress id="bt01-bar" hidden value="0" max="1"></progress>
+		<div id="bt01-status" role="status" aria-live="polite" hidden></div>
+		<details><summary>${esc(t("bt01.web.other_title"))}</summary><p class="small">${esc(t("bt01.web.other_text"))}</p>
+		<input type="file" id="bt01-files" multiple accept=".spi,.CDI,.CDD,.cdi,.cdd"></details>
+		<p class="small muted">${esc(t("bt01.web.browsers"))}</p>`;
+	setup(el, t, urls);
+	return el;
+}
+
+function setup(root, t, urls) {
 	const $ = (id) => root.querySelector(`#${id}`);
 	const go = $("bt01-go"), status = $("bt01-status"), bar = $("bt01-bar"), pick = $("bt01-files"), all = $("bt01-all");
 	const say = (text, kind = "info") => { status.className = `notice ${kind}`; status.textContent = text; status.hidden = false; };
@@ -123,7 +140,6 @@ function setup(root) {
 
 	// this page's build: its three files, fetched from the site
 	async function ours() {
-		const urls = JSON.parse(root.dataset.files || "[]");
 		const files = await Promise.all(urls.map(async (u) => {
 			const r = await fetch(u);
 			if (!r.ok) throw new Error(`${u}: HTTP ${r.status}`);

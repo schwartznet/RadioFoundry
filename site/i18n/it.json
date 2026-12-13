@@ -2752,12 +2752,13 @@
  "bt01.web.finishing": "Conclusione…",
  "bt01.web.done": "Fatto: il microfono ha confermato tutti i {frames} blocchi. Si riavvia da solo con la nuova build in pochi secondi.",
  "bt01.web.failed": "L'installazione si è fermata: {why}. Il microfono resta in modalità di aggiornamento o ci torna: se serve rimettilo in modalità di aggiornamento e premi di nuovo Installa.",
- "flash.mic_note": "Devi installare il microfono Bluetooth AnyTone BT01? Si installa dalla sua pagina, allo stesso modo.",
- "flash.mic_link": "Installa il microfono BT01",
  "bt01.web.step_running": "Un microfono che usa già RadioFoundry (Alpha 14 o successiva): lascialo acceso e collega il cavo USB. Nessun tasto da premere.",
  "bt01.web.step_stock": "Un microfono con il firmware AnyTone (la prima installazione): spegnilo, tieni premuti PTT e PF3, poi anche il tasto di accensione, finché la luce rossa lampeggia, e collega il cavo USB.",
  "bt01.web.done_usb": "Fatto: il microfono ha verificato la nuova build e la sta installando. Mostra \"Installing update\" e si riavvia da solo in pochi secondi.",
  "flash.mic.name": "Microfono Bluetooth AnyTone BT01",
  "flash.mic.kind": "Microfono altoparlante per l'AT-D578UV",
- "flash.mic.go": "Installa {build} dalla sua pagina"
+ "flash.mic.go": "Installa {build} dal web",
+ "flash.mic.section": "Accessori",
+ "flash.mic.title": "Microfono BT01: installa",
+ "flash.mic.back": "Torna alle radio"
 }

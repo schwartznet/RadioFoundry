@@ -17,6 +17,7 @@
 // on its stock firmware (no hardware; for trying the flow), #sim=<board> for one that already runs RadioFoundry, #sim for the
 // first radio on stock firmware. The fake is built from the board's data.
 
+import { micInstaller } from "../bt01flash.js";
 import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js";
 import { unzip } from "./zip.js";
 import * as stockfw from "./stockfw.js";
@@ -1135,14 +1136,21 @@ function radioView() {
 		h("span", { class: "small" }, ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
 		...variantLines(r));
 	}));
-	// the BT01 mic, when this site carries its firmware: it installs from its own page (bt01flash.js), so its card
-	// goes there
+	// Accessories, under the radios: the BT01 mic when this site carries its firmware. It installs right here
+	// (bt01flash.js: its update mode or, on RadioFoundry's mic firmware, plain USB), not through the radio steps
 	const mic = S.data.site?.mic;
-	if (mic && !S.sim && (S.task === "install" || S.task === "update"))
-		list.append(h("a", { class: "choice", href: ROOT + mic.page },
-			h("img", { src: ROOT + mic.image, alt: "" }), h("strong", {}, t("flash.mic.name")),
-			h("span", { class: "small muted" }, t("flash.mic.kind")),
-			h("span", { class: "small" }, t("flash.mic.go", { build: mic.build }))));
+	const showMic = mic && !S.sim && (S.task === "install" || S.task === "update");
+	if (showMic && S.mic) {
+		S.forward(null);
+		return panel(t("flash.mic.title"), micInstaller({ t, build: mic.build, urls: mic.files.map((f) => ROOT + f) }),
+			h("p", {}, button(t("flash.mic.back"), () => { S.mic = false; render(); }, { quiet: true })));
+	}
+	const accessories = showMic ? [h("h3", { class: "accessories" }, t("flash.mic.section")),
+		h("div", { class: "choice-grid" }, h("button", { class: "choice", type: "button",
+			onclick: () => { S.mic = true; render(); app.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+		h("img", { src: ROOT + mic.image, alt: "" }), h("strong", {}, t("flash.mic.name")),
+		h("span", { class: "small muted" }, t("flash.mic.kind")),
+		h("span", { class: "small" }, t("flash.mic.go", { build: mic.build }))))] : [];
 	const detect = button(t("flash.radio.detect"), async () => {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
@@ -1164,7 +1172,7 @@ function radioView() {
 	}, { quiet: true });
 	const status = h("div");
 	S.forward(null);	// picking a radio is the step's action
-	return panel(t("flash.radio.title"), list,
+	return panel(t("flash.radio.title"), list, ...accessories,
 		S.task === "help" ? null : h("p", { class: "small muted detect" }, t("flash.radio.detect_hint"), " ", detect), status);
 }
 

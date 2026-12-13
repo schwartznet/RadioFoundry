@@ -2752,12 +2752,13 @@
  "bt01.web.finishing": "Finishing…",
  "bt01.web.done": "Done: all {frames} blocks confirmed by the mic. It restarts by itself into the new build in a few seconds.",
  "bt01.web.failed": "The install stopped: {why}. The mic is still in update mode or comes back to it: put it in update mode again if needed and press Install again.",
- "flash.mic_note": "Installing the AnyTone BT01 Bluetooth mic? It installs from its own page, in the same way.",
- "flash.mic_link": "Install the BT01 mic",
  "bt01.web.step_running": "A mic that already runs RadioFoundry (Alpha 14 or later): leave it on and plug in its USB cable. No keys to hold.",
  "bt01.web.step_stock": "A mic on AnyTone's firmware (the first install): turn it off, hold PTT and PF3, then also the power key, until the red light blinks, and plug in its USB cable.",
  "bt01.web.done_usb": "Done: the mic checked the new build and is installing it. It shows \"Installing update\" and restarts by itself in a few seconds.",
  "flash.mic.name": "AnyTone BT01 Bluetooth mic",
  "flash.mic.kind": "Speaker mic for the AT-D578UV",
- "flash.mic.go": "Install {build} on its own page"
+ "flash.mic.go": "Install {build} from the web",
+ "flash.mic.section": "Accessories",
+ "flash.mic.title": "BT01 mic: install",
+ "flash.mic.back": "Back to the radios"
 }
