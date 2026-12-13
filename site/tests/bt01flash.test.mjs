@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { MIC, micSet, install, usbUpdate } from "../static/js/bt01flash.js";
+import { MIC, micSet, install, usbUpdate, micLog } from "../static/js/bt01flash.js";
 import { frame, parseFrames } from "../static/js/flasher/link.js";
 import { concat, crc32 } from "../static/js/flasher/bytes.js";
 import { AnytoneError } from "../static/js/flasher/anytone.js";
@@ -67,6 +67,16 @@ function runningMic({ board = "BT01", token = 0x12345678 } = {}) {
 			for (const f of parseFrames(b)) {
 				const p = f.payload, dv = new DataView(p.buffer, p.byteOffset, p.byteLength);
 				if (f.cmd === 0x02) reply(f.cmd, f.seq, new TextEncoder().encode(`board=${board}\nbuild=BT01 mic test firmware Alpha 63\n`));
+				else if (f.cmd === 0x09) reply(f.cmd, f.seq, new TextEncoder().encode("state=run\nmic.audio=0\n"));
+				else if (f.cmd === 0x08) {
+					// LOG: from the oldest line with 01, then the next part; two parts, the first with a dropped line
+					if (p[0] === 1) mic.logAt = 0;
+					const parts = ["[   1.000] radio: speaker on (volume 5)\r\n", "[   9.000] link: lost the radio (speaker was on: cut off)\r\n"];
+					const i = mic.logAt ?? 0;
+					mic.logAt = i + 1;
+					const text = new TextEncoder().encode(parts[i] || "");
+					reply(f.cmd, f.seq, [i === 0 ? 1 : 0, 0, 0, 0, i + 1 < parts.length ? 1 : 0, ...text]);
+				}
 				else if (f.cmd === 0x0B) { const r = new Uint8Array(29); new DataView(r.buffer).setUint32(6, token, true); reply(f.cmd, f.seq, r); }
 				else if (f.cmd === 0x42) {
 					mic.steps.push(p[0]);
@@ -100,4 +110,22 @@ test("bt01: a running device that isn't the mic gets nothing", async () => {
 	const { mic, stream } = runningMic({ board: "D578UV" });
 	await assert.rejects(usbUpdate(stream, micSet(set())), AnytoneError);
 	assert.equal(mic.steps.length, 0);
+});
+
+test("bt01: the mic's log is read whole from its oldest line, with its state", async () => {
+	const { mic, stream } = runningMic();
+	const text = await micLog(stream);
+	assert.match(text, /build: BT01 mic test firmware Alpha 63/);
+	assert.match(text, /state=run/);
+	assert.match(text, /older lines dropped/);
+	assert.match(text, /speaker on \(volume 5\)\n.*lost the radio/s);
+	assert.doesNotMatch(text, /\r/);
+	assert.equal(mic.steps.length, 0);	// nothing written
+	const again = await micLog(stream);	// read again: from the start again
+	assert.match(again, /speaker on/);
+});
+
+test("bt01: a device that isn't the mic gives no log", async () => {
+	const { stream } = runningMic({ board: "D578UV" });
+	await assert.rejects(micLog(stream), AnytoneError);
 });

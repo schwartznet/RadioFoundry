@@ -91,6 +91,28 @@ export async function usbUpdate(stream, set, { onBytes = () => {}, log = () => {
 	return v.build;
 }
 
+// The mic's log (its boot log: since it was turned on, the link and audio events from Alpha 69 on) and its state, as
+// one text for a tester to send: over a running mic's debug link (VERSION, VIEW, LOG from the oldest line kept)
+const LOG = 0x08, VIEW = 0x09;
+export async function micLog(stream) {
+	const link = new Link(stream, { timeout: 3000 });
+	const v = await link.version();
+	if (v.board !== "BT01") throw new AnytoneError(`the device says it is ${JSON.stringify(v.board || "?")}, not the BT01`);
+	const dec = new TextDecoder();
+	let view = "";
+	try { view = dec.decode(await link.request(VIEW)); } catch (e) { view = `(no state: ${e.message})\n`; }
+	let text = "", from = Uint8Array.of(1);
+	for (let i = 0; i < 64; i++) {
+		const r = await link.request(LOG, from);
+		from = new Uint8Array(0);
+		if (r.length < 5) break;
+		if (i === 0 && (r[0] | r[1] | r[2] | r[3]) !== 0) text += "(older lines dropped: the log keeps the newest)\n";
+		text += dec.decode(r.subarray(5)).replace(/\r/g, "");
+		if (r[4] === 0) break;
+	}
+	return `RadioFoundry BT01 mic log, saved ${new Date().toISOString()}\nbuild: ${v.build || "?"}\n\n---- state ----\n${view.trim()}\n\n---- log ----\n${text}`;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // the page
 
@@ -106,6 +128,7 @@ export function micInstaller({ t, build, urls }) {
 		<ol><li>${esc(t("bt01.web.step_running"))}</li><li>${esc(t("bt01.web.step_stock"))}</li><li>${esc(t("bt01.web.step3"))}</li></ol>
 		<p><button type="button" class="btn btn-primary" id="bt01-go">${esc(t("bt01.web.button"))} ${esc(build)}</button>
 		<a href="#" id="bt01-all" class="small">${esc(t("bt01.web.all_link"))}</a></p>
+		<p class="small">${esc(t("bt01.web.log_text"))} <button type="button" class="btn btn-quiet" id="bt01-log">${esc(t("bt01.web.log_button"))}</button></p>
 		<progress id="bt01-bar" hidden value="0" max="1"></progress>
 		<div id="bt01-status" role="status" aria-live="polite" hidden></div>
 		<details><summary>${esc(t("bt01.web.other_title"))}</summary><p class="small">${esc(t("bt01.web.other_text"))}</p>
@@ -118,6 +141,7 @@ export function micInstaller({ t, build, urls }) {
 function setup(root, t, urls) {
 	const $ = (id) => root.querySelector(`#${id}`);
 	const go = $("bt01-go"), status = $("bt01-status"), bar = $("bt01-bar"), pick = $("bt01-files"), all = $("bt01-all");
+	const logBtn = $("bt01-log");
 	const say = (text, kind = "info") => { status.className = `notice ${kind}`; status.textContent = text; status.hidden = false; };
 	let everyPort = false, chosen = null;
 	// for the totals (count.js): this page's build by its file name, e.g. BT01_RF_alpha63
@@ -126,6 +150,7 @@ function setup(root, t, urls) {
 	if (!serialSupported()) {
 		say(t("bt01.web.no_serial"), "bad");
 		go.disabled = true;
+		if (logBtn) logBtn.disabled = true;
 		return;
 	}
 	all?.addEventListener("click", (e) => { e.preventDefault(); everyPort = true; say(t("bt01.web.all_ports")); });
@@ -150,6 +175,33 @@ function setup(root, t, urls) {
 		}));
 		return micSet(sortSet(files));
 	}
+
+	// The mic's log, saved as a file to send in (the mic on, its USB cable in: no keys)
+	logBtn?.addEventListener("click", async () => {
+		logBtn.disabled = go.disabled = true;
+		let stream = null;
+		try {
+			say(t("bt01.web.choose_port"));
+			const port = await navigator.serial.requestPort(everyPort ? {} : { filters: [MIC.running] });
+			stream = await SerialStream.open(port, 115200);
+			say(t("bt01.web.connecting"));
+			const text = await micLog(stream);
+			const a = document.createElement("a");
+			a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+			a.download = `bt01-log-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.txt`;
+			document.body.append(a);
+			a.click();
+			a.remove();
+			setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+			say(t("bt01.web.log_saved", { name: a.download }), "ok");
+		} catch (e) {
+			if (e?.name === "NotFoundError") say(t("bt01.web.log_no_port"), "warn");
+			else say(t("bt01.web.log_failed", { why: e?.message || String(e) }), "bad");
+		} finally {
+			try { await stream?.close(); } catch (e) { /* gone */ }
+			logBtn.disabled = go.disabled = false;
+		}
+	});
 
 	go.addEventListener("click", async () => {
 		go.disabled = true;
