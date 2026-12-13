@@ -37,6 +37,12 @@ switch = "REF_TRIM"
 hardware = "a reference oscillator the board can trim (hal_radio_t.ref_trim)"
 spec = "docs/spec/radio-features.md"
 
+[feature.speaker_select]
+switch = "SPEAKER_SELECT"
+hardware = "a speaker besides the one in the radio's body, switched by the board (hal_radio_t.speaker_select)"
+spec = "docs/spec/radio-features.md"
+manual = ["With a speaker microphone plugged in, Settings > Sound > Hand mic speaker On: a received call is heard from the microphone's speaker as well as the radio's, at the volume the radio is set to, and switching it Off leaves the radio's speaker playing alone. No counter can hear this"]
+
 [feature.subtone]
 switch = "SUBTONE"
 spec = "docs/spec/radio-features.md"
@@ -95,7 +101,7 @@ source = ["core/p25", "core/radio/radio_p25.c", "core/radio/radio_p25.h", "core/
 switch = "P25_ADP"
 spec = "docs/spec/p25.md"
 source = ["core/p25/p25Crypt.c", "core/p25/p25_call.c", "core/p25/p25_engine.c", "core/radio/radio_p25.c"]
-manual = "A P25 radio of another make with the same ADP key and key ID plays our over from key-up and as a late entry, and we play its over; the debug link's p25.mi_step counts and p25.mi_jump stays 0 while receiving it (the MI LFSR confirmed)"
+manual = ["A P25 radio of another make with the same ADP key and key ID plays our over from key-up and as a late entry, and we play its over; the debug link's p25.mi_step counts and p25.mi_jump stays 0 while receiving it (the MI LFSR confirmed)"]
 
 [feature.p25_trunk]
 switch = "P25_TRUNK"
@@ -165,7 +171,7 @@ source = ["core/keypin/keypin.c", "core/ui/ui_svc_keypin.c"]
 [feature.dmr_aes]
 switch = "DMR_AES"
 spec = "docs/spec/dmr-voice.md"
-manual = "A receiver of another make with the same AES-256 key and key ID plays our over from key-up and when it joins after key-up, simplex and through a repeater (the missing-key refusal is test_dmr_aes.py)"
+manual = ["A receiver of another make with the same AES-256 key and key ID plays our over from key-up and when it joins after key-up, simplex and through a repeater (the missing-key refusal is test_dmr_aes.py)"]
 
 [feature.dmr_data_privacy]
 requires = "DMR_PRIVACY"
@@ -282,10 +288,34 @@ hardware = "a vibration motor"
 spec = "docs/spec/radio-features.md"
 
 [feature.bt_ptt]
-switch = "BT_PTT"
+switch = "BT"
 hardware = "a Bluetooth module on a UART"
-spec = "docs/spec/radio-features.md"
-source = ["drivers/input/bt_at", "hal/hal_input.h"]
+spec = "docs/spec/bluetooth.md"
+source = ["drivers/bluetooth", "core/bt", "hal/hal_bt.h"]
+
+[feature.bt_audio]
+switch = "BT_AUDIO"
+hardware = "a Bluetooth module with a hands-free audio path the board can switch"
+spec = "docs/spec/bluetooth.md"
+source = ["drivers/bluetooth/bt_at_ctl.h", "drivers/bluetooth/bt_at_dev.c"]
+
+[feature.bt_hostlink]
+switch = "BT_HOSTLINK"
+hardware = "a Bluetooth module with a serial data link"
+spec = "docs/spec/bluetooth.md"
+source = ["drivers/bluetooth/bt_at_stream.h", "drivers/bluetooth/bt_at_dev.c", "core/hostlink/hostlink.c"]
+
+[feature.bt01]
+switch = "BT01"
+hardware = "a Bluetooth module (the BT01 speaker microphone pairs with it)"
+spec = "docs/spec/bluetooth.md"
+source = ["drivers/accessory/bt01.h", "drivers/bluetooth/bt_at_mic_bt01.c", "drivers/bluetooth/bt_at_dev.c"]
+
+[feature.bt01_rf]
+switch = "BT01_RF"
+hardware = "a Bluetooth module (the BT01 speaker microphone pairs with it)"
+spec = "docs/spec/bluetooth.md"
+source = ["drivers/accessory/bt01_rf.h", "drivers/bluetooth/bt_at_mic_bt01.c", "core/ui/ui_bt01_rf.c"]
 
 [feature.gps]
 switch = "GPS"

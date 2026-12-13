@@ -40,7 +40,7 @@
 #define CODEPLUG_KEY_TLIST	0x1800u		// receive lists of call targets (0x1800-0x18FF)
 #define CODEPLUG_KEY_TRAFFIC	0x1900u		// traffic keys, each a system's (0x1900-0x1CFF)
 #define CODEPLUG_KEY_ZONE_TAG	0x1D00u		// reserved: per-zone mode records, 0x1D00 + zone (0x1D00-0x1DFF)
-#define CODEPLUG_KEY_OTAR_ROSTER	0x1E00u	// an OTAR net's members (docs/spec/otar.md 5): 0x1E00 + n, n < 64 (0x1E00-0x1E3F)
+#define CODEPLUG_KEY_BT_PEER	0x1E00u		// the Bluetooth paired list, 0x1E00 + slot (0x1E00-0x1E0F; core/bt)
 
 // How a key's value is encoded (docs/spec/codeplug-settings.md 3.1): the encoding, never a width. A type is never
 // redefined, only grown by appending bytes
@@ -189,11 +189,16 @@ static inline bool codeplug_kv_secret(uint16_t key)
 bool codeplug_kv_hidden(uint16_t key, const uint8_t *v, uint16_t n);
 // Guarded records (docs/spec/key-pin.md 10.2): no secret, so a cable reads them, but they say which channels encrypt
 // and with which key, and who a net hands its keys to. A locked cable can't change them: the channel tags (a channel's
-// kind, system, key reference, encrypted only), the reserved zone tags and the OTAR roster (public keys only)
+// kind, system, key reference, encrypted only), the reserved zone tags and the OTAR roster (public keys only).
+// The roster is a fork record (docs/spec/fork-codeplug-keys.md): an OTAR net's members, 0x7EC0 + n, n < 64
+// (0x7EC0-0x7EFF; docs/spec/otar.md 5). Builds before 2026-12-13 kept it at 0x1E00-0x1E3F, upstream's Bluetooth paired
+// list since bt-core: moved by otar_roster_migrate
+#define CODEPLUG_KEY_OTAR_ROSTER	0x7EC0u
 static inline bool codeplug_kv_guarded(uint16_t key)
 {
 	return (key >= CODEPLUG_KEY_CH_TAG && key < CODEPLUG_KEY_T3_POLL) ||
-	       (key >= CODEPLUG_KEY_ZONE_TAG && key < CODEPLUG_KEY_OTAR_ROSTER + 0x40u);
+	       (key >= CODEPLUG_KEY_ZONE_TAG && key <= 0x1DFFu) ||
+	       (key >= CODEPLUG_KEY_OTAR_ROSTER && key < CODEPLUG_KEY_OTAR_ROSTER + 0x40u);
 }
 // What a locked cable can't write: the secrets and the guarded records
 static inline bool codeplug_kv_locked(uint16_t key)

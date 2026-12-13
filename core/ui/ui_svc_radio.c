@@ -6,6 +6,8 @@
 // These are the strong definitions; ui_svc_stub.c keeps the weak ones for what other packages still have to provide.
 #include "ui_svc.h"
 #include "board.h"
+#include "hal_time.h"
+#include "radio/speaker_out.h"
 #include "radio/radio.h"
 #include "radio/beep.h"
 #include "radio/vibe.h"
@@ -18,6 +20,9 @@
 #include "settings/settings.h"
 #include <string.h>
 #include "config.h"
+#if CONFIG_BT
+#include "bt/bt.h"
+#endif
 #if CONFIG_POSITION
 #include "position/position.h"
 #endif
@@ -180,29 +185,30 @@ bool ui_svc_privacy(bool on)
 		radio_req_dmr_privacy(DMR_PRIVACY_OFF, 0);
 		return true;
 	}
-	// The slots are read in place (settings_peek), not from a copy: a settings_t is too big for the UI task's stack,
-	// and the static one this had was a settings_t of main RAM for three fields. The slot is picked under the lock
-	// (RAM only: a range check), the request is sent after it
-	const settings_t *st = settings_peek();
-	uint8_t type = DMR_PRIVACY_OFF;
-	uint16_t key = 0;
-	bool found = false;
-	for (int pass = 0; pass < 2 && !found; pass++) {
-		for (uint8_t i = 0; i < SETTINGS_PRIVACY_KEYS && !found; i++) {
-			if (pass == 0 && i + 1u != st->privacy_active) {
+	// The key slots alone, read in place: a settings_t copy is too big for the UI task's stack, and a static one
+	// cost its RAM for this one read
+	uint32_t keys[SETTINGS_PRIVACY_KEYS];
+	uint8_t types[SETTINGS_PRIVACY_KEYS];
+	const settings_t *st = settings_begin();
+	memcpy(keys, st->privacy_key, sizeof keys);
+	memcpy(types, st->privacy_type, sizeof types);
+	uint8_t active = st->privacy_active;
+	settings_end(hal_millis());	// nothing changed: nothing to save
+	for (int pass = 0; pass < 2; pass++) {
+		for (uint8_t i = 0; i < SETTINGS_PRIVACY_KEYS; i++) {
+			if (pass == 0 && i + 1u != active) {
 				continue;
 			}
-			type = st->privacy_type[i];
-			key = (uint16_t)st->privacy_key[i];
-			found = type != DMR_PRIVACY_OFF && type < DMR_PRIVACY_NUM_TYPES && st->privacy_key[i] <= 0xFFFFu &&
-				dmrPrivacyKeyIsValid((dmrPrivacyType_t)type, key);
+			uint8_t type = types[i];
+			uint16_t key = (uint16_t)keys[i];
+			if (type != DMR_PRIVACY_OFF && type < DMR_PRIVACY_NUM_TYPES && keys[i] <= 0xFFFFu &&
+					dmrPrivacyKeyIsValid((dmrPrivacyType_t)type, key)) {
+				radio_req_dmr_privacy(type, key);
+				return true;
+			}
 		}
 	}
-	settings_peek_end();
-	if (found) {
-		radio_req_dmr_privacy(type, key);
-	}
-	return found;
+	return false;
 }
 #endif
 #endif
@@ -224,6 +230,7 @@ uint32_t ui_svc_feat_radio(void)
 	       (knob ? UI_FEAT_VOLUME_KNOB : 0) |
 	       (radio_bcast_capable() ? UI_FEAT_BCAST : 0) | (CONFIG_POSITION && board_has_gps() ? UI_FEAT_GPS : 0) |
 	       (ref_trim_available() ? UI_FEAT_REF_TRIM : 0) |
+	       (speaker_out_available() != 0 ? UI_FEAT_SPEAKER_SELECT : 0) |
 #if CONFIG_P25
 	       (radio_p25_fits() ? UI_FEAT_P25 : 0) |
 #endif
@@ -348,7 +355,7 @@ bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out)
 			out->src = v->p25.src;
 			out->dst = v->p25.dst;
 			out->group = (v->p25.flags & RADIO_P25_UNIT) == 0;
-			strncpy(out->src_name, v->air_src_name, sizeof out->src_name - 1);
+			strncpy(out->src_name, RADIO_AIR_SRC_NAME(v), sizeof out->src_name - 1);
 		}
 #endif
 #if CONFIG_NXDN
@@ -357,7 +364,7 @@ bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out)
 			out->src = v->nxdn.src;
 			out->dst = v->nxdn.dst;
 			out->group = (v->nxdn.flags & RADIO_NXDN_UNIT) == 0;
-			strncpy(out->src_name, v->air_src_name, sizeof out->src_name - 1);
+			strncpy(out->src_name, RADIO_AIR_SRC_NAME(v), sizeof out->src_name - 1);
 		}
 #endif
 		return true;
@@ -479,6 +486,11 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		if (radio_set_ref_trim(value))
 			radio_req_retune();	// a board that applies it when it tunes
 		return;
+#if CONFIG_SPEAKER_SELECT
+	case UI_SET_HANDSET_SPK:	// the hand microphone's speaker beside the radio's own (radio/speaker_out.h)
+		radio_set_speaker_out(value != 0 ? SPK_OUT_HANDSET : 0u);
+		return;
+#endif
 #if CONFIG_DMR
 	case UI_SET_MIC_AGC:
 	case UI_SET_NOISE_REDUCTION: {	// tone frames stay on (no setting)
@@ -549,9 +561,22 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		rs.roam_probe = value != 0;
 		break;
 #endif
-	case UI_SET_BLUETOOTH:		// use the Bluetooth module or ignore it, now (not a radio core setting)
-		board_bt_enable(value != 0);
+	case UI_SET_BLUETOOTH:		// the Bluetooth settings, now (not radio core settings)
+	case UI_SET_BT_PTT_TOGGLE:
+	case UI_SET_BT_LOCAL_SPK:
+	case UI_SET_BT_MIC_POWER:
+	case UI_SET_BT_MIC_GAIN:
+	case UI_SET_BT_SPK_GAIN:
+	case UI_SET_BT_HOST_LINK:
+#if CONFIG_BT
+		bt_apply();
+#endif
 		return;
+#if CONFIG_POSITION
+	case UI_SET_TIME_ZONE:		// for the clocks shown in local time (not a radio core setting)
+		position_tz_set(value);
+		return;
+#endif
 	case UI_SET_GPS:		// the module's power and the position sources, now (not a radio core setting)
 		board_gps_enable(value != 0);
 #if CONFIG_GPS

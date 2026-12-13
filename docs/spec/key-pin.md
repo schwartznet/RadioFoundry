@@ -327,7 +327,7 @@ change, add or remove one (10.2, 10.3):
 |---|---|---|
 | 0x0400-0x07FF | Channel tags ([channel-modes.md](channel-modes.md) 2): a channel's kind, system, key reference, encrypted only | A tag changed or removed leaves a channel that talks in the clear, or under another key |
 | 0x1D00-0x1DFF | Zone tags (reserved, [channel-modes.md](channel-modes.md) 5.6) | The same, for a zone |
-| 0x1E00-0x1E3F | The OTAR roster ([otar.md](otar.md) 18): each member's DMR ID, rank, flags and public key. No private key: those are in the settings store | A net control sends the net's keys to every member on it, and a member obeys the net controls on it: a radio added by cable would be sent the keys, or could rekey and wipe |
+| 0x7EC0-0x7EFF | The OTAR roster ([otar.md](otar.md) 18): each member's DMR ID, rank, flags and public key. No private key: those are in the settings store | A net control sends the net's keys to every member on it, and a member obeys the net controls on it: a radio added by cable would be sent the keys, or could rekey and wipe |
 
 Not guarded, and written by a locked cable as before: system records and entries (0x0100-0x02FF: a change can stop a
 channel from transmitting, never make it talk in the clear, since an AES channel refuses an over it can't encrypt),

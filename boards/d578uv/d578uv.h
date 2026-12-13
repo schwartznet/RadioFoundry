@@ -56,6 +56,8 @@ bool d578uv_chip_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, boo
 int d578uv_chip_reg_bytes(uint8_t chip, uint8_t page, uint8_t reg, const uint8_t *data, uint8_t n, uint8_t *out,
 			  uint8_t cap);
 void d578uv_outputs_off(void);		// the shift register all off, for the standby (power_d578uv.c)
+bool d578uv_standby_bt(void);		// the standby keeps the Bluetooth module's supply: true if it was on
+extern volatile uint32_t d578uv_bt_conn;	// the BT module's link notices so far (bt_d578uv.c)
 bool d578uv_fan_on(void);		// the fan runs (chip 0's GPIO bit 1: transmitting or the PA hot)
 extern const hal_temp_t d578uv_temp;
 uint8_t d578uv_pot_percent(uint32_t raw);	// a volume pot's ADC reading as 0..100 (power_d578uv.c)
@@ -191,21 +193,16 @@ bool d578uv_flash_init(void);
 void d578uv_flash_ext_stats(nand_blocks_stats_t *st);	// the ID database's range
 #endif
 
-// --- Bluetooth PTT and keys (bt_d578uv.c), with CONFIG_BT_PTT. Input task ---
-#if CONFIG_BT_PTT
+// --- Bluetooth (bt_d578uv.c, drivers/bluetooth), with CONFIG_BT. Input task ---
+#if CONFIG_BT
+#include "bluetooth/bt_at_dev.h"
 void d578uv_bt_init(void);
-uint32_t d578uv_bt_scan(void);		// key bits from the module, the probe while nothing has answered
-void d578uv_bt_stats(hal_bt_stats_t *st);
+uint32_t d578uv_bt_scan(void);		// key bits from the module's linked devices
+int8_t d578uv_mic_key_bit(uint8_t code);	// a speaker microphone's key code as a key bit, -1 none
 bool d578uv_bt_supply(bool on);		// shift register bit 0x02, the module's supply, only while d578uv_bt_quiet
 bool d578uv_bt_quiet(void);		// no audio path live (radio_d578uv.c)
-int8_t d578uv_bt_detents(void);		// the hand mic's channel knob steps (input_d578uv.c encoder)
-void d578uv_bt_enable(bool on);		// the user's Bluetooth setting (hal_input_t.bt_enable)
-// The diagnostics line: the module's state (bt_at_session.h), versions, the APRS board's frames, supply restarts
-typedef struct {
-	const char *state, *module, *board;
-	uint32_t aprs, aprs_bad, restarts;
-} d578uv_bt_diag_t;
-void d578uv_bt_diag(d578uv_bt_diag_t *d);
+uint8_t d578uv_bt_radio_audio(void);	// what the radio's audio does (bt_at_ctl.h BT_AT_RADIO_*; radio_d578uv.c)
+void d578uv_bt_route(uint8_t path, bool local);	// the hands-free path (bt_at_dev.h BT_AT_ROUTE_*; radio_d578uv.c)
 #endif
 
 // --- GPS (gps_d578uv.c) ---

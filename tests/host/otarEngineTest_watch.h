@@ -910,3 +910,40 @@ static void test_names_clean(void)
 	CHECK(codeplug_kv_get(0x7E00, b, sizeof b) < 0 && codeplug_kv_get(0x7E01, b, sizeof b) < 0);
 	CHECK(otar_names_clean() == 0);
 }
+
+// The roster moved from its keys before 2026-12-13 (0x1E00-0x1E3F, upstream's Bluetooth paired list since bt-core):
+// member records go to the same slot of the roster's keys, a paired device's record (top bit of its first octet) and a
+// record of another length stay, a slot already moved keeps its copy, and a second run moves nothing
+static void test_roster_migrate(void)
+{
+	setup(1);
+	run(1000);
+	otar_member_t a = { .id = 4674719u, .rank = 0 }, b = { .id = 4678512u, .rank = 1 };
+	memset(a.pub, 0x11, sizeof a.pub);
+	memset(b.pub, 0x22, sizeof b.pub);
+	uint8_t ra[OTAR_REC_LEN], rb[OTAR_REC_LEN], got[OTAR_REC_LEN + 4];
+	otar_member_pack(&a, ra);
+	otar_member_pack(&b, rb);
+	for (uint16_t i = 0; i < 64u; i++)
+		(void)codeplug_kv_remove((uint16_t)(CODEPLUG_KEY_OTAR_ROSTER + i));
+	CHECK(codeplug_kv_set(0x1E03, ra, sizeof ra));
+	CHECK(codeplug_kv_set(0x1E21, rb, sizeof rb));
+	uint8_t peer[OTAR_REC_LEN];				// a paired device whose name makes it a member record's length
+	memset(peer, 'N', sizeof peer);
+	peer[0] = 0x81;
+	CHECK(codeplug_kv_set(0x1E00, peer, sizeof peer));
+	uint8_t shortrec[9] = { 0x81, 1, 2, 3, 4, 5, 6, 0x03, 'M' };
+	CHECK(codeplug_kv_set(0x1E01, shortrec, sizeof shortrec));
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_OTAR_ROSTER + 0x21u, rb, sizeof rb));	// a move cut short: already there
+	CHECK(otar_roster_migrate() == 2);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 3u, got, sizeof got) == (int)OTAR_REC_LEN && memcmp(got, ra, sizeof ra) == 0);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_OTAR_ROSTER + 0x21u, got, sizeof got) == (int)OTAR_REC_LEN &&
+	      memcmp(got, rb, sizeof rb) == 0);
+	CHECK(codeplug_kv_get(0x1E03, got, sizeof got) < 0 && codeplug_kv_get(0x1E21, got, sizeof got) < 0);
+	CHECK(codeplug_kv_get(0x1E00, got, sizeof got) == (int)sizeof peer && codeplug_kv_get(0x1E01, got, sizeof got) == 9);
+	otar_member_t e;
+	CHECK(otar_roster_find(4674719u, &e) && otar_roster_find(4678512u, &e) && e.rank == 1);
+	CHECK(otar_roster_migrate() == 0);
+	CHECK(!codeplug_kv_guarded(0x1E00) && !codeplug_kv_guarded(0x1E3F) && codeplug_kv_guarded(0x7EC0) &&
+	      codeplug_kv_guarded(0x7EFF) && !codeplug_kv_guarded(0x7EBF) && codeplug_kv_guarded(0x1DFF));
+}

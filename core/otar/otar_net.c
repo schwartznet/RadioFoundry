@@ -36,6 +36,40 @@ bool otar_member_unpack(const uint8_t *rec, int len, otar_member_t *m)
 	return m->id != 0 && m->id <= CODEPLUG_DMR_ID_MAX && m->rank <= OTAR_RANK_MAX;
 }
 
+// The roster's keys before 2026-12-13 (0x1E00-0x1E3F), upstream's Bluetooth paired list since bt-core: each member
+// record there moved to its slot of the roster's keys, the new key set and the old removed in one journaled write.
+// A paired device's record has its first octet's top bit set (core/bt BT_PEER_REC_FLAGS), a member's never (a DMR ID
+// below 0x800000), and a member record's length only by chance: both checked, so a pairing stays. How many moved;
+// housekeeping task, once after the start
+#define ROSTER_OLD	0x1E00u
+unsigned otar_roster_migrate(void)
+{
+	uint8_t rec[OTAR_REC_LEN];
+	uint64_t move = 0;
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	int len;
+	codeplug_kv_begin(&c, ROSTER_OLD, (uint16_t)(ROSTER_OLD + OTAR_ROSTER_MAX - 1u));
+	while ((len = codeplug_kv_next(&c, &k, rec, sizeof rec)) >= 0) {
+		otar_member_t m;
+		if ((rec[0] & 0x80u) == 0u && otar_member_unpack(rec, len, &m))
+			move |= (uint64_t)1u << (k - ROSTER_OLD);
+	}
+	unsigned moved = 0;
+	for (uint16_t i = 0; i < OTAR_ROSTER_MAX; i++) {
+		if (((move >> i) & 1u) == 0u || codeplug_kv_get((uint16_t)(ROSTER_OLD + i), rec, sizeof rec) != (int)OTAR_REC_LEN)
+			continue;
+		// A slot already taken in the new keys (a move cut short): the old copy goes, the new one stays
+		bool taken = codeplug_kv_get((uint16_t)(ROSTER_LO + i), NULL, 0) >= 0;
+		codeplug_kv_op_t ops[2] = {
+			{ (uint16_t)(ROSTER_LO + i), OTAR_REC_LEN, rec },
+			{ (uint16_t)(ROSTER_OLD + i), CODEPLUG_KV_REMOVE, NULL },
+		};
+		moved += codeplug_kv_write(taken ? &ops[1] : ops, taken ? 1u : 2u) ? 1u : 0u;
+	}
+	return moved;
+}
+
 uint16_t otar_roster_window(uint16_t first, otar_member_t *out, uint16_t max, uint16_t *total)
 {
 	uint8_t rec[OTAR_REC_LEN];

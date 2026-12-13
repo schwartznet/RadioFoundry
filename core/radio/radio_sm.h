@@ -390,7 +390,7 @@ typedef struct {
 	// An air-framed mode (P25, NXDN; radio_air.h)
 	bool air_tx;			// a transmission runs in the engine (from prepare until it is done and cleared)
 	bool air_keyed;			// board.radio->tx() keyed for it (until tx_off)
-	uint32_t air_name_id;		// the caller ID view.air_src_name was looked up for (0: none; a reload clears it)
+	uint32_t air_name_id;		// the caller ID RADIO_AIR_SRC_NAME(view) was looked up for (0: none; a reload clears it)
 #endif
 #if CONFIG_P25
 #if CONFIG_P25_TRUNK
@@ -467,6 +467,10 @@ typedef struct {
 	bool roger_lead;		// the tone running is the start tone on air (PTT is down): it ends with the microphone live
 	beep_seg_t roger_seg[SIG_STEPS];
 #endif
+#endif
+#if CONFIG_SIG_TONES
+	uint32_t fm_pre_ms;		// FM: PTT is down and the start tone plays on the speaker before keying (fm_start_before_key); its start, 0 = none
+	uint8_t fm_pre_go;		// ptt_down's second pass: 1 = the tone has played (key now), 2 = key without waiting
 #endif
 #if CONFIG_DTMF
 	bool dtmf_held;			// the key of the digit sounding (view.dtmf) is still down

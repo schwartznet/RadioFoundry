@@ -8,7 +8,9 @@ upstream key added later never takes one of them.
 The block's first numbers hold the fork's own records, written by their features and not settings keys: they have no
 row here and no row in the Editor. 0x7E00-0x7E3F the net's member names (otar.md 45), 0x7E40-0x7E5F key names
 (`key_name.h`), 0x7E60-0x7E66 the net's records (its log, tracking, area, key PIN, zone, policy), 0x7E67 the fork's
-options (lone worker, survival mode). The settings keys start at 0x7E68.
+options (lone worker, survival mode), and at the block's top 0x7EC0-0x7EFF the OTAR roster (otar.md 18; 0x1E00-0x1E3F
+before 2026-12-13, moved once after the start, since that range is upstream's Bluetooth paired list). The settings
+keys start at 0x7E68 and stay below 0x7EC0.
 
 ## 1. Where they are
 

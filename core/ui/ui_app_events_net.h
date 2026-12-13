@@ -60,7 +60,6 @@
 	case UI_EV_NET_HOP_BACK: {
 		const radio_view_t *hv = ui_view();
 		uint16_t zone = (uint16_t)ev->id;
-		uint8_t scan = (uint8_t)(ev->id >> 24);
 		if (ev->id & 0x10000u) {
 			if (!hv->vfo)
 				radio_req_vfo(true);
@@ -72,10 +71,10 @@
 			radio_req_zone_pos(ev->index);
 		}
 #if CONFIG_SCAN
+		uint8_t scan = (uint8_t)(ev->id >> 24);
 		if (scan == SCAN_ZONE || scan == SCAN_VFO)
 			(void)ui_svc_scan(true);	// in the channel or the VFO restored above: the scan it was
 #endif
-		ui_st.net_away = scan == SCAN_OFF;	// the strip's mark again (app_tick cleared it on the net's channel)
 		// The key came: an earlier "Key check failed" still up is out of date
 		if (ev->ok && ui_st.banner.kind != UI_BANNER_NONE &&
 		    strcmp(ui_st.banner.title, TR(NET_HOP_FAIL, "Key check failed")) == 0)
@@ -210,20 +209,6 @@
 		vibrate(UI_VIBE_MESSAGE);
 		break;
 	}
-	case UI_EV_NET_AWAY:
-		// A member tuned away from its net's channel (otar.md 35): it hears no new key there. Said once per leaving;
-		// the Net screen says where the net is all along
-		sb_str(&b, TR(NET_AWAY_BANNER, "Off the net channel"));
-		ui_st.net_away = true;	// the strip's mark, once the banner has gone, until the radio is back (app_tick)
-		{
-			char text[40];
-			sbuf_t tb;
-			sb_init(&tb, text, sizeof text);
-			sb_str(&tb, TR(NET_AWAY, "The net is on "));
-			sb_str(&tb, ev->name);
-			banner(UI_BANNER_INFO, true, 0, title, ev->name[0] != 0 ? text : "");
-		}
-		break;
 #if CONFIG_ZONE_SHARE
 	case UI_EV_NET_ZONE: {
 		// The net control's zone (otar.md 47.5), imported without asking: what it did, as a share's banner does

@@ -6,6 +6,8 @@
 //
 // Global keys, before any screen sees them:
 // - long BACK: Home, from anywhere (P4). Long QUICK: lock / unlock the keys. Long CONTEXT: the talk target picker.
+//   A mobile with no key lock (board.no_key_lock) is the intended exception: its held QUICK is Quick and its held
+//   CONTEXT off a DMR channel is Context, so a hand mic with Down and Up on * and # keeps both (ui.md, the key rule)
 // - PTT and MONITOR go to the radio core from the input layer; the UI only keeps the focused row's talk target
 //   current (ui_svc_focus_target) so a PTT press on a focused talkgroup or contact talks to it once.
 // - TALK_TARGET: the talk target picker. EMERGENCY (held): start / cancel emergency.
@@ -30,6 +32,9 @@
 #include "zeroize/zeroize.h"		// the wipe's key sequence (header only)
 #include "settings/settings.h"		// SETTINGS_WHY_* (header only)
 #include "keypin/keypin.h"		// the key PIN's unlocked state (CONFIG_KEY_PIN)
+#if CONFIG_BT
+#include "bt/bt.h"
+#endif
 #if CONFIG_HOTSPOT || (CONFIG_USB_NETWORK && CONFIG_HOSTLINK)
 #include "hostlink/hostlink.h"
 #endif
@@ -55,13 +60,60 @@ void ui_crit_exit(void);
 
 ui_state_t ui_st;
 ui_target_t ui_target;
+zone_t ui_tmp_zone;	// ui_nav.h
+channel_t ui_tmp_ch;	// ui_nav.h
 static const radio_view_t *view;
+
+#if CONFIG_BT01 && CONFIG_DUAL_WATCH
+// In a dual watch the microphone shows both bands: band sel is the view, the other band its pane, and its band key
+// picks the band PTT talks on. Not inlined: the UI task's stack has no room in ui_app_tick's frame
+static __attribute__((noinline)) void mic_dual(void)
+{
+	uint8_t band = bt_mic_band_take();	// the band key, from the last pass
+	if (band != 0xFFu)
+		ui_dual_select(band);	// nothing outside a dual watch
+	if (ui_st.dual.on) {
+		const ui_dual_pane_t *o = &ui_st.dual.pane[ui_st.dual.sel ^ 1u];
+		static hal_bt_mic_side_t s;
+		memset(&s, 0, sizeof(s));
+		s.rx_10hz = o->rx_hz / 10u;
+		s.mode = o->mode & 0x0Fu;
+		s.vfo = o->vfo;
+		s.number = o->number;
+		const char *n = o->vfo ? "VFO" : o->name;
+		memcpy(s.name, n, strnlen(n, sizeof(s.name)));
+		memcpy(s.zone_name, o->zone, strnlen(o->zone, sizeof(s.zone_name)));
+		bt_mic_dual(ui_st.dual.sel, &s);
+	} else {
+		bt_mic_dual(0, NULL);
+	}
+}
+#endif
+
+#if CONFIG_BT01
+// The speaker microphone each pass: its view (dual watch: both bands), and its backlight setting as the radio's
+// brightness. Not inlined: ui_app_tick's frame is on the UI task's deepest path
+static __attribute__((noinline)) void mic_tick(void)
+{
+#if CONFIG_DUAL_WATCH
+	mic_dual();
+#endif
+	uint8_t mic_bright = bt_mic_view(view, ui_st.brightness);
+	if (mic_bright != 0u && mic_bright != ui_st.brightness && ui_svc_setting_set(UI_SET_BRIGHTNESS, mic_bright))
+		ui_apply_setting(UI_SET_BRIGHTNESS, mic_bright);
+}
+#endif
+
 static const radio_view_t view_none;	// until the first tick (const: flash, not RAM)
 #if CONFIG_DUAL_WATCH
 static const radio_view_t *radio_view;	// the radio's view as the last tick had it (the UI task refreshes it in place)
 #endif
 static ui_frame_t stack[UI_STACK_MAX];
 static uint8_t sp;			// stack[sp] is on screen; stack[0] is Home
+#if CONFIG_BT01 && CONFIG_BT01_RF
+static bool mic_home;			// Home was gone to (ui_app_mic.h)
+static bool mic_built;			// the filtered list is the mic's (ui_app_mic.h)
+#endif
 static uint32_t toast_until, entry_last, last_refresh, now;
 #if CONFIG_VOLUME_BAR
 static uint32_t volbar_until;
@@ -122,6 +174,12 @@ bool ui_has_action(uint8_t action)
 		if (board.keymap[i].short_action == action || board.keymap[i].long_action == action)
 			return true;
 	return false;
+}
+
+// Without CONFIG_KEY_ASSIGN the board's key map is the one in use; ui_svc_storage.c's definition replaces this one
+__attribute__((weak)) bool ui_svc_ab_key(void)
+{
+	return ui_has_action(ACT_AB);
 }
 
 static void entry_cancel(void)
@@ -280,6 +338,9 @@ void ui_pop(void)
 
 void ui_go_home(void)
 {
+#if CONFIG_BT01 && CONFIG_BT01_RF
+	mic_home = true;
+#endif
 	cp_question_gone(1);
 	left(1);
 	sp = 0;
@@ -362,6 +423,9 @@ void ui_filter_rebuild(void)
 {
 	const ui_filter_def_t *f = ui_scr[stack[sp].scr]->filter;
 	filter_n = 0;
+#if CONFIG_BT01 && CONFIG_BT01_RF
+	mic_built = false;
+#endif
 	if (f == NULL)
 		return;
 	if (f->raw_each != NULL)
@@ -394,6 +458,11 @@ static void filter_type(char key)
 	update_focus_target();
 	dirty = true;
 }
+
+#if CONFIG_BT01 && CONFIG_BT01_RF
+#include "ui_bt01_rf.h"
+#include "ui_app_mic.h"	// a BT01 mic's view of the menus
+#endif
 
 // --- Recent: every call heard and made, newest first ---
 
@@ -691,10 +760,10 @@ __attribute__((noinline)) static int handle_event(const ui_event_t *ev)
 		{
 			// The banner shows two lines of the message: more than the event carries, from the inbox
 			ui_msg_t m;
-			bool got = ui_svc_msg_get(ev->index, &m);
-			banner(UI_BANNER_MESSAGE, false, ev->id, title, got ? m.text : ev->text);
+			uint16_t id = ui_svc_msg_get(ev->index, &m);
+			banner(UI_BANNER_MESSAGE, false, ev->id, title, id ? m.text : ev->text);
+			ui_st.banner.msg = id;
 		}
-		ui_st.banner.msg = ev->index;
 		if (ui_st.message_tone)
 			ui_svc_beep(UI_BEEP_MESSAGE);
 		vibrate(UI_VIBE_MESSAGE);
@@ -1064,7 +1133,6 @@ static bool target_manual(void)
 // Go to zone zi (leaving the VFO) and say so: "Zone: <name>", or "Home zone: <name>" for the Home zone side key
 static void zone_go(uint16_t zi, bool home)
 {
-	static zone_t z;	// large (80 channels): not on the task's stack
 	static char msg[CODEPLUG_NAME_LEN + 12];
 	if (view->vfo)
 		radio_req_vfo(false);
@@ -1072,8 +1140,9 @@ static void zone_go(uint16_t zi, bool home)
 	sbuf_t b;
 	sb_init(&b, msg, sizeof msg);
 	sb_str(&b, home ? TR(ZONE_TOAST_HOME_ZONE, "Home zone: ") : TR(ZONE_TOAST_ZONE, "Zone: "));
-	if (codeplug_zone(zi, &z))
-		sb_str(&b, z.name);
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (codeplug_zone_name(zi, name))
+		sb_str(&b, name);
 	ui_toast(msg);
 }
 
@@ -2369,6 +2438,10 @@ void ui_app_key(const input_event_t *ev)
 	// A board whose OK hold is held OK locks with long BACK from Home instead (board.lock_on_back)
 	if (board.lock_on_back && ev->action == ACT_BACK && ev->gesture == GESTURE_LONG && (sp == 0 || ui_st.locked))
 		lock_key = true;
+	// A radio with no key lock (board.no_key_lock, a mobile): no hold locks, and those holds reach the screen as presses
+	// below. A side key set to key lock still does, and then a held QUICK unlocks, as the lock toast says
+	if (board_no_key_lock())
+		lock_key = lock_key && ui_st.locked;
 	// A side key set to key lock (keyassign.h) locks and unlocks on a press or a long press, as long QUICK does
 	if (ev->action == ACT_LOCK && (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG))
 		lock_key = true;
@@ -2385,6 +2458,16 @@ void ui_app_key(const input_event_t *ev)
 		set_locked(true);
 		ui_toast(locked_text(true));
 		return;
+	}
+	// A radio with no key lock: a held QUICK is a QUICK press, and a held CONTEXT off a DMR channel a CONTEXT press, so
+	// a keypad with Down and Up on * and # (a mobile's hand mic) reaches Quick and Context from their holds. On a DMR
+	// channel a held CONTEXT stays the talk target picker, as everywhere. Not while typing, where a held * deletes
+	input_event_t held;
+	if (board_no_key_lock() && ev->gesture == GESTURE_LONG && !typing &&
+			(ev->action == ACT_QUICK || (ev->action == ACT_CONTEXT && !(CONFIG_DMR && view->ch.mode == RADIO_MODE_DMR)))) {
+		held = *ev;
+		held.gesture = GESTURE_PRESS;
+		ev = &held;
 	}
 #if CONFIG_HOTSPOT
 	if (in_hotspot()) {
@@ -2896,6 +2979,24 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 		}
 	}
 #endif
+#if CONFIG_BT01
+	// a speaker microphone's screen follows the call; its backlight setting is the radio's brightness. In dual watch
+	// it shows the selected channel (view), not whichever one the receiver is on at this tick
+	mic_tick();
+#endif
+#if CONFIG_BT
+	static uint32_t bt_checked;
+	if (now - bt_checked >= 1000u) {
+		bt_checked = now;	// bt_tick runs on the housekeeping task (core/app)
+#if UI_BT
+		if (ui_bt_tick())
+			wake_req = true;	// a device that linked unasked: the question
+		uint8_t scr = ui_frame()->scr;
+		if (scr >= SCR_BT && scr <= SCR_BT_ASK)
+			dirty = true;	// the module's state, a search's devices and the links come in on their own
+#endif
+	}
+#endif
 	bool scanning = v->scan != 0 && v->scan != 3;	// 3: dual watch, which Home shows on its own (ui_dual.c)
 #if CONFIG_DUAL_WATCH
 	if (ui_dual_tick(v, now_ms))
@@ -2935,7 +3036,7 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 		last_key_ms = now;
 		last_use_ms = now;
 	}
-	if (ui_st.auto_lock_s != 0 && has_unlock_key && !ui_st.locked && v->state != RS_TX &&
+	if (ui_st.auto_lock_s != 0 && has_unlock_key && !board_no_key_lock() && !ui_st.locked && v->state != RS_TX &&
 			now - last_key_ms >= (uint32_t)ui_st.auto_lock_s * 1000u) {
 		set_locked(true);
 	}
@@ -3109,7 +3210,8 @@ void ui_app_status(ui_app_status_t *s)
 	s->count = (d->flags & SF_LIST) && d->count != NULL ? d->count() : 0;
 	s->locked = ui_st.locked;
 	s->gps = ui_st.gps;
-	s->unlock_key = has_quick_key ? "quick" : has_unlock_key ? "back" : "none";
+	s->unlock_key = board_no_key_lock() ? "none" : has_quick_key ? "quick" : has_unlock_key ? "back" : "none";
+	s->ab_key = ui_svc_ab_key();
 	s->field_use = (d->flags & SF_FIELD) != 0;
 	s->banner = ui_st.banner.kind != UI_BANNER_NONE ? ui_st.banner.title : "";
 	s->toast = ui_st.toast != NULL ? ui_st.toast : "";

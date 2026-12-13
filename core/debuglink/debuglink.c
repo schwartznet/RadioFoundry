@@ -765,7 +765,8 @@ static size_t cmd_storage(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 		put32(out + 15, 2u * STORAGE_SECTOR);
 		put32(out + 19, m->calibration_addr);
 		put32(out + 23, m->calibration_size);
-		return 27;
+		out[27] = storage_range_foreign() ? 1u : 0u;	// flags; hosts that predate it read 27 bytes
+		return 28;
 	}
 	case DL_STORAGE_OP_READ: {
 		if (len != 7) {
@@ -804,7 +805,7 @@ static size_t cmd_storage(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 		if (!storage_claim_request()) {
 			return status_only(out, DL_ST_UNAVAILABLE);	// not foreign: nothing to claim
 		}
-		dlog("debuglink: storage region claimed, erasing");
+		dlog("debuglink: storage claimed, erasing");
 		out[0] = DL_ST_OK;
 		out[1] = DL_REBOOT_OK;
 		return 2;
@@ -902,6 +903,9 @@ static size_t serve(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out,
 	case DL_CMD_SNMP:
 		return debuglink_cmd_snmp(req, len, out, cap);
 	case DL_CMD_STUB:
+		if (hostlink_remote()) {
+			return status_only(out, DL_ST_UNAVAILABLE);	// the RAM monitor answers on the cable only
+		}
 		return stub_entry_request(req, len, out, cap);	// core/stubentry; unavailable without CONFIG_STUB_ENTRY
 	case DL_CMD_CRASH:
 		return debuglink_cmd_crash(req, len, out, cap);
@@ -936,6 +940,12 @@ static size_t serve(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out,
 		return debuglink_cmd_detour(req, len, out, cap);
 	case DL_CMD_DMRIP:
 		return debuglink_cmd_dmrip(req, len, out, cap);
+#endif
+	case DL_CMD_BT:
+#if CONFIG_BT && CONFIG_BT_HOSTLINK
+		return debuglink_cmd_bt(req, len, out, cap);
+#else
+		return status_only(out, DL_ST_UNAVAILABLE);
 #endif
 	case DL_CMD_CODEPLUG:
 #if CONFIG_CPS_FAST

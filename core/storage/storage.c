@@ -411,9 +411,15 @@ storage_region_t storage_region(void)
 	return region;
 }
 
+// A range of the flash the driver keeps unmounted for foreign data (board.flash_range), claimable with the region
+bool storage_range_foreign(void)
+{
+	return region == STORAGE_REGION_OURS && board.flash_range != NULL && board.flash_range->foreign();
+}
+
 bool storage_claim_request(void)
 {
-	if (region != STORAGE_REGION_FOREIGN) {
+	if (region != STORAGE_REGION_FOREIGN && !storage_range_foreign()) {
 		return false;
 	}
 	claim_pending = true;
@@ -430,41 +436,49 @@ bool storage_claim(void)
 	const hal_flash_map_t *m = storage_map();
 	bool ok = true;
 
-	storage_lock();
-	claim_pending = false;
-	if (region != STORAGE_REGION_FOREIGN) {
-		storage_unlock();
-		return false;
+	// Pending until the work is done: a host polling claim_pending then range_foreign must not see the range's
+	// state mid-claim. The range's claim runs outside the storage lock: the driver keeps the range to itself meanwhile,
+	// and the core's other flash users (a channel read by the UI, CPS) aren't held up while it erases each foreign block
+	if (storage_range_foreign()) {
+		ok = board.flash_range->claim();
+		claim_pending = false;
+		return ok;
 	}
-	// A cut anywhere in here must not leave a ring that reads as a new radio's (blank and ours): the settings would
-	// load as "nothing lost", and a radio locked for its lost settings (key-pin.md 5.1) would start open with its
-	// keys still stored. So before the ring's erases a slot with our magic and nothing else goes into a sector that
-	// is blank (or, when none is, into the first one, erased while the others still hold what makes the region
-	// foreign). It reads as a torn record of ours: the region stays foreign while other bytes are left, and after
-	// that the settings load says "lost" (settings_stats_t.lost) until a set is saved
-	uint32_t keep = m->settings_addr;
-	bool free_one = false;
-	for (uint32_t a = m->settings_addr; !free_one && a < m->settings_addr + m->settings_size; a += STORAGE_SECTOR) {
-		if (blank(a, STORAGE_SECTOR)) {
-			keep = a;
-			free_one = true;
+	storage_lock();
+	if (region != STORAGE_REGION_FOREIGN) {
+		ok = false;
+	} else {
+		// A cut anywhere in here must not leave a ring that reads as a new radio's (blank and ours): the settings would
+		// load as "nothing lost", and a radio locked for its lost settings (key-pin.md 5.1) would start open with its
+		// keys still stored. So before the ring's erases a slot with our magic and nothing else goes into a sector that
+		// is blank (or, when none is, into the first one, erased while the others still hold what makes the region
+		// foreign). It reads as a torn record of ours: the region stays foreign while other bytes are left, and after
+		// that the settings load says "lost" (settings_stats_t.lost) until a set is saved
+		uint32_t keep = m->settings_addr;
+		bool free_one = false;
+		for (uint32_t a = m->settings_addr; !free_one && a < m->settings_addr + m->settings_size; a += STORAGE_SECTOR) {
+			if (blank(a, STORAGE_SECTOR)) {
+				keep = a;
+				free_one = true;
+			}
+		}
+		uint8_t *r = region_slot;
+		put32(r, STORAGE_SLOT_MAGIC);
+		ok = (free_one || (er(keep) && blank(keep, STORAGE_SECTOR))) && wr(keep, r, 4) &&
+		     rd(keep, r, STORAGE_SLOT_SIZE) && storage_slot_check(r) == STORAGE_SLOT_TORN;
+		for (uint32_t a = m->settings_addr; ok && a < m->settings_addr + m->settings_size; a += STORAGE_SECTOR) {
+			ok = a == keep || (er(a) && blank(a, STORAGE_SECTOR));
+		}
+		for (uint32_t a = m->journal_addr; ok && a < m->journal_addr + 2u * STORAGE_SECTOR; a += STORAGE_SECTOR) {
+			ok = er(a) && blank(a, STORAGE_SECTOR);
+		}
+		if (ok) {
+			region = STORAGE_REGION_OURS;
+			stats.foreign_slots = 0;
+			mark(m);
 		}
 	}
-	uint8_t *r = region_slot;
-	put32(r, STORAGE_SLOT_MAGIC);
-	ok = (free_one || (er(keep) && blank(keep, STORAGE_SECTOR))) && wr(keep, r, 4) &&
-	     rd(keep, r, STORAGE_SLOT_SIZE) && storage_slot_check(r) == STORAGE_SLOT_TORN;
-	for (uint32_t a = m->settings_addr; ok && a < m->settings_addr + m->settings_size; a += STORAGE_SECTOR) {
-		ok = a == keep || (er(a) && blank(a, STORAGE_SECTOR));
-	}
-	for (uint32_t a = m->journal_addr; ok && a < m->journal_addr + 2u * STORAGE_SECTOR; a += STORAGE_SECTOR) {
-		ok = er(a) && blank(a, STORAGE_SECTOR);
-	}
-	if (ok) {
-		region = STORAGE_REGION_OURS;
-		stats.foreign_slots = 0;
-		mark(m);
-	}
+	claim_pending = false;
 	storage_unlock();
 	return ok;
 }
@@ -721,6 +735,7 @@ void storage_get_stats(storage_stats_t *s)
 {
 	*s = stats;
 	s->claim_pending = claim_pending;
+	s->range_foreign = storage_range_foreign();
 }
 
 #if CONFIG_ZEROIZE

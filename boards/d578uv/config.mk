@@ -34,7 +34,9 @@ CONFIG_FONT_XL ?= n
 CONFIG_NAND_STORAGE ?= y
 # PTT and keys from the Bluetooth module on UART4 (PC10 / PC11). Found by asking it at start,
 # so a radio without the module (not every model has it) only shows it absent
-CONFIG_BT_PTT ?= y
+CONFIG_BT ?= y
+# RadioFoundry's own frames for our BT01 mic firmware don't fit the GD32's RAM (392 bytes over); the AT32 has them
+CONFIG_BT01_RF ?= n
 # Air band AM and broadcast FM receive run on the KTMicro receiver on PB6/PB7, AM behind side B's chips
 #
 # APRS receive samples the receive audio on PC0 (afsk_d578uv.c). It doesn't fit with DMR on:
@@ -61,12 +63,16 @@ CONFIG_NET_USRP ?= n
 # docs/build-config.md, "Unsupported, not written, unconfirmed")
 BOARD_UNSUPPORTED += FONT_XL	# the 160x128 panel is too small for the large font (it is for 240 px and wider)
 BOARD_UNSUPPORTED += VIBRATE	# no vibration motor (a mobile)
+BOARD_UNSUPPORTED += SPEAKER_SELECT	# no speaker besides the one in the radio
 # Left out of tools/ci.sh's maximal configuration: what doesn't fit the RAM with DMR on (above). The USB network adapter
 # and everything that runs on it (about 30 KB together), zone sharing (about 6 KB there), Tier III trunking, P25
-# trunking and Phase 2 on it, satellite tracking, signaling tones and voice capture (off by default, a bench tool; about 330 bytes)
+# trunking and Phase 2 on it, satellite tracking, signaling tones and voice capture (off by default, a bench tool; about
+# 330 bytes), the Bluetooth host link (off by default; about 2.9 KB) and the BT01 mic firmware's own frames (392 bytes
+# over the GD32's RAM)
 MAXIMAL_SKIP := USB_NETWORK NET_PPP DMR_IP_GATEWAY NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL \
 	NET_APRSIS MDNS TFTP TFTP_IDDB SNMP DMR_CONTROL_STATION ZONE_SHARE APRS_RX APRS_IGATE DMR_TRUNK DMR_TRUNK_TX \
-	DMR_TRUNK_SUPL DMR_TRUNK_GW P25_TRUNK P25_PHASE2 SATELLITE_TLE SIG_TONES VOICE_CAPTURE
+	DMR_TRUNK_SUPL DMR_TRUNK_GW P25_TRUNK P25_PHASE2 SATELLITE_TLE SIG_TONES VOICE_CAPTURE BT_HOSTLINK \
+	BT01_RF
 # ... and the fork's key fill, group key fill, OTAR, APRS and P25 encryption, off by default for RAM (above)
 MAXIMAL_SKIP += KEY_FILL GROUP_KEY_FILL OTAR OTAR_EXPIRY APRS APRS_AFSK APRS_DMR P25_ADP P25_AES256
 # (those two follow the debug link and beeps by default, so the maximal configuration turns them off by name)

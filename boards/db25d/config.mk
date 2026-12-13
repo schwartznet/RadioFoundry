@@ -35,7 +35,7 @@ ifneq ($(DB25D_DMR_RF_MODE),)
 MCU_DEFS += -DDB25D_DMR_RF_MODE=$(DB25D_DMR_RF_MODE)
 endif
 ifneq ($(DB25D_DMR_AF_GAIN),)
-MCU_DEFS += -DDB25D_DMR_AF_GAIN=$(DB25D_DMR_AF_GAIN)u
+MCU_DEFS += -DDB25D_DMR_AF_GAIN=$(DB25D_DMR_AF_GAIN)
 endif
 DB25D_DMR_SPK_SWITCH ?= 0
 MCU_DEFS += -DDB25D_DMR_SPK_SWITCH=$(DB25D_DMR_SPK_SWITCH)
@@ -60,11 +60,26 @@ DB25D_TX_CENTER ?=
 ifneq ($(DB25D_TX_CENTER),)
 MCU_DEFS += -DDB25D_TX_CENTER_OVERRIDE=$(DB25D_TX_CENTER)
 endif
-# APRS receive needs the FM receive audio as PCM, which this radio doesn't give the core (its PCM path is the DMR
-# modem's), so the demodulator, the audio mux and the iGate would only take RAM: the application's RAM window ends where
-# the runtime stub's begins (fm_only.ld), and the CPS's request buffer needs the room (2 KB)
+# APRS AFSK's tone level (radio_db25d.c, hardware-db25d.md 4.9): make BOARD=db25d DB25D_AFSK_AMP=n sets the PCM amplitude
+# per level step for a bench sweep. Unset: the bench-set default
+ifneq ($(DB25D_AFSK_AMP),)
+MCU_DEFS += -DDB25D_AFSK_AMP=$(DB25D_AFSK_AMP)
+endif
+# APRS receive takes the main chip's FM audio from the modem's AF input (hardware-db25d.md 4.10), which needs the DMR
+# glue's system interrupt (platform/hrc7000/fm_rx_audio.c). Without DMR it would only take RAM: the application's RAM
+# window ends where the runtime stub's begins (fm_only.ld), and the CPS's request buffer needs the room (2 KB)
+ifneq ($(CONFIG_DMR),y)
+CONFIG_APRS_RX ?= n
+endif
+# Fork: APRS on FM (AFSK send, receive, the iGate) is about 30.6 KB of flash here. Upstream turned it on for this radio
+# at 0eddb58f6 (2026-12-12), and with the key features the default image came to 913,516 B of the 876 KB (16.5 KB
+# over); without, 882,872 B, as before that merge. APRS over DMR stays on. A custom build can still turn it on
+CONFIG_APRS_AFSK ?= n
 CONFIG_APRS_RX ?= n
 CONFIG_APRS_IGATE ?= n
+BOARD_DEFAULT_OFF += APRS_AFSK	# Off by default on this radio: its 876 KB of program memory has no room for APRS on FM beside the key features. APRS over DMR stays on.
+BOARD_DEFAULT_OFF += APRS_RX	# Off by default on this radio, with APRS on FM (APRS_AFSK): no room beside the key features.
+BOARD_DEFAULT_OFF += APRS_IGATE	# Off by default on this radio, with APRS receive: no room beside the key features.
 # The RDA5802N (CAP_BCAST_FM) isn't wired yet (the shared glue, platform/hrc7000 hrc_bcast, would carry it); the
 # radio has no air band receive
 CONFIG_BCAST_FM ?= n
@@ -84,9 +99,6 @@ BOARD_UNSUPPORTED += AM_RX	# no air band receive (owner, 2026-10-22)
 # maximal configuration too
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud; it stalled the link here
 BOARD_NOT_WRITTEN += HOTSPOT_SPLIT	# the per-burst TX path has no continuous base-station outbound yet (above)
-BOARD_NOT_WRITTEN += APRS_AFSK	# no AFSK modem driver (board.afsk) yet; APRS goes over DMR only
-BOARD_NOT_WRITTEN += APRS_RX	# FM receive audio isn't taken from the modem's AF ADC as PCM yet (above)
-BOARD_NOT_WRITTEN += APRS_IGATE	# needs APRS receive (above)
 BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5802N broadcast receiver is fitted, its glue isn't written
 BOARD_NOT_WRITTEN += VOX	# no hal_power_t.mic_level hook yet
 BOARD_NOT_WRITTEN += AUDIO_PROBE	# the probe's audio tap (board.audio_tap) isn't written for this radio
@@ -97,3 +109,5 @@ BOARD_REQUIRED := FM
 # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
 BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
 BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
+BOARD_NOT_WRITTEN += BT_HOSTLINK	# no Bluetooth serial link is given as the host link's second port
+BOARD_NOT_WRITTEN += BT_AUDIO	# no hands-free audio path is switched to a Bluetooth module

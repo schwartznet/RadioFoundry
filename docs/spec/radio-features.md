@@ -43,10 +43,10 @@ quick changes therefore never reads back a value from before its own last change
 | `vox` | off | off, on channels whose codeplug entry allows it, on every FM channel (CONFIG_VOX) |
 | `vox_level` | 5 | sensitivity 1 (loud voice needed) to 10 |
 | `vox_tail_ms` | 1500 | stays keyed this long after the voice stops |
-| `rx_save` | 0 (off) | receiver battery saving: sleep 200, 400 or 800 ms per 125 ms awake (1-3; 125 ms gives three squelch readings, so a wake hears a DMR portable's carrier, on one slot of two) |
+| `rx_save` | 0 (off) | receiver battery saving: sleep 200, 400 or 800 ms per 125 ms awake (1-3; 125 ms gives three squelch readings, so a wake hears a DMR portable's carrier, on one slot of two). A carrier heard in a listen window that the RX tone holds back keeps the receiver awake while it lasts: the tone detector takes longer than a window to report |
 | `rx_save_idle_s` | 10 | battery saving starts after this long without activity |
 | `battery_off_s` | 0 (never) | switch off after this long with the battery critical |
-| `backlight_dim_s`, `backlight_off_s` | 30, 120 | for the UI's backlight policy (`radio_backlight_pct`, 5.3) |
+| `backlight_dim_s`, `backlight_off_s` | 30, 120; both 0 on a radio with no battery | for the UI's backlight policy (`radio_backlight_pct`, 5.3). A radio on a fixed supply (`CAP_NO_BATTERY`) leaves its screen on: it is read at a glance rather than operated, and has no battery to save. Either way the user sets the times in Settings > Display > Backlight Dim/Off |
 
 TX time-out: one implementation for FM and DMR. A channel's codeplug `tot_s` wins; 0 there means the radio's
 `tot_s`. The value in effect is `tot_s` in the core view, and the DMR call stack gets the same value. Open-firmware
@@ -121,7 +121,8 @@ hears both at once. `radio_req_dual(ref, sel)` names the two, A and B: each a
 channel (zone index and position, any zone) or a VFO with its own settings. `ref[sel]` is the selected channel.
 `NULL` stops the watch on the selected channel. The view shows `scan=dual`, and the tuned channel as usual: its
 `zone_index`, `zone_pos` and zone name, or `vfo=1` and `vfo_index`, so the screens can tell which of the two the
-receiver is on.
+receiver is on. A tune closes the speaker before the receiver leaves the channel, so a hop from an open squelch never
+plays the new channel's noise.
 
 There are two VFOs, so each channel can have its own: a VFO ref's `pos` says which (0 or 1). The radio core keeps
 the one in use in `vfo_ch` and the other in `vfo_other`; a hop to a VFO pane swaps them first. Both are saved, with
@@ -444,9 +445,9 @@ pre-emphasis reads 3 to 7 dB higher on the carrier than it is received. Measured
 None of them needs a correction in the driver. The HIL test (`test_fm_tx_dtmf`) checks the received twist;
 `test_fm_tx_dtmf_stop` checks on air that a held digit ends with the carrier at PTT release and at the time-out.
 
-### 3.8 Bluetooth PTT and keys (CONFIG_BT_PTT)
+### 3.8 Bluetooth PTT and keys (CONFIG_BT)
 
-A board with a Bluetooth module on a UART reads its text lines (`drivers/input/bt_at`) and adds what they say to its
+A board with a Bluetooth module on a UART reads its text lines (`drivers/bluetooth`) and adds what they say to its
 key scan, so the core sees PTT and keys as from any other key. Which radios have a module:
 [feature-matrix.md](../feature-matrix.md); the module's lines are on each radio's hardware page.
 
@@ -462,7 +463,7 @@ are under **Keys** below. The parser also counts the links up (a connection line
 disconnection removes one, a restart clears them). A board whose module shares an audio line with a
 transmit path may power the module off for a transmission while no link is up, so the module starts clean after it.
 Present, PTT, the last key, the links, those power-offs and the counts are in the debug link's `input.bt_*` keys
-(`hal_input_t.bt_stats`). Pairing and Bluetooth audio aren't part of it.
+(`board.bt` status, `hal_bt_status_t`). Pairing, audio, the host link and the menu: [bluetooth.md](bluetooth.md).
 
 **Reading.** Lines up to 300 bytes are taken; the first 64 are kept for parsing. A data line that gives a payload
 length (the module's classic and LE data tunnels) is followed by that many bytes, read by count, not by line ends,
@@ -499,15 +500,14 @@ then starts again by itself after the transmission, whatever the session does: a
 meets a module starting up. The session only resumes the set-up from the role (Wake) and doesn't restart the module
 a second time when the role is already normal. A module that is off or not set up serves no link.
 
-**Setting.** Settings > Connections > Bluetooth (`UI_SET_BLUETOOTH`, `settings_t.bt_off`, 0 = on) calls
-`hal_input_t.bt_enable`. The row is dimmed while no module has answered (`hal_bt_stats_t.present`).
+**Setting.** Settings > Connections > Bluetooth opens the Bluetooth menu ([bluetooth.md](bluetooth.md) 7). Its first
+row turns the module on or off (`settings_t.bt_off`, 0 = on).
 
 **Data link.** The first payload from the module marks a data link up (a serial link prints no connection line); an
 error reply to a payload sent (the module's data send command, the length then the bytes) marks the link down. A
 restart clears the link. The link counts for `input.bt_links` and keeps the board from cutting the module's supply for a
-transmission. The board answers the hand mic's hello through the tunnel. No core service uses the data tunnel yet:
-a KISS bridge would add a decoder, an inbound ring and a send buffer, more RAM than the boards with a module have
-free.
+transmission. The board answers the hand mic's hello through the tunnel. The host link over the tunnel is
+[bluetooth.md](bluetooth.md) 6.
 
 ## 4. Beeps (CONFIG_BEEP)
 
@@ -689,6 +689,35 @@ the radio. No new view field: `follow_volume` already filters the knob (2 %, the
 of 3.6 (`core/dsp/miclimit.h`), so loud speech is held under full scale rather than clipped. The gain goes on before
 beeps are mixed in, so beeps keep their level. 0 = as decoded. Tests: `p25VoiceTest` (`testSpkVoiceGain`).
 
+### 4.2a Speaker outputs (CONFIG_SPEAKER_SELECT)
+
+Some radios have a speaker besides the one in the body: a speaker microphone's, wired to the microphone connector.
+The body speaker always plays; the other is the user's to switch on beside it, in Settings > Sound > Hand mic speaker.
+Which radios have one is in the [feature matrix](../feature-matrix.md).
+
+A board with one names it in `hal_radio_t.speaker_outputs`, a set of `SPK_OUT_*` bits, and switches the set in
+`hal_radio_t.speaker_select(outputs)`:
+
+| Bit | The speaker |
+|---|---|
+| `SPK_OUT_HANDSET` | the one in the hand microphone |
+
+`speaker_out_available()` (`core/radio/speaker_out.h`) is the set this radio has, 0 where it has none, and the row is
+then left out of Settings (`UI_FEAT_SPEAKER_SELECT`). `radio_set_speaker_out(outputs)` masks the set to that one
+before handing it to the board, so a settings record written on a radio with more outputs, or by a later firmware,
+switches on nothing this board can drive. The UI applies the setting at start-up and on every change
+(`ui_svc_apply`), and the board drives its own pins from its speaker path, so a sound already playing moves without a
+gap.
+
+The body speaker is never in the set: it is not the user's to switch off. How the board carries the audio to the
+other speaker, and whether its amplifier is shared with the body speaker's, is the board's own business
+([feature matrix](../feature-matrix.md) for which radios have one, and the radio's hardware page for its wiring).
+
+This is not 4.4, which is a second path to the *same* amplifier for while the stream's own output can't be heard.
+
+Stored in `settings_t.sound_flags` (`SETTINGS_SOUND_HANDSET_SPK`); a record written before it reads as off. Test:
+`speakerOutTest`.
+
 ### 4.3 Signaling tones (CONFIG_SIG_TONES)
 
 Short tone sequences at three events, on the speaker, on air or both, set separately for DMR and for FM
@@ -738,8 +767,14 @@ link that drops the first or last frames of a transmission (a hotspot, a repeate
 silence and not the tone. The guard counts in the tone's length for the tail hold: 900 ms and the longer guard (1000 ms) are inside the
 three superframes (1080 ms) the over is held for.
 
-On the speaker the start tone follows the board: a board with `CAP_BEEP_NOT_ON_AIR` plays a DMR start tone before keying,
-in the talk permit's hold (`permit_before_key`), and plays the FM start tone on the speaker as it keys (only the DMR engine closes the audio path). A board with `hal_radio_t.tx_tone_side` (the modem's sidetone) hears an FM start tone set to speaker + air from the tone sent on air: the core turns the sidetone on with the tone and off when it ends, and plays no separate beep. The end
+On the speaker the start tone follows the board. A board with `CAP_BEEP_NOT_ON_AIR` plays a DMR start tone before
+keying, in the talk permit's hold (`permit_before_key`). A board with `CAP_BEEP_NOT_IN_FM_TX` plays the FM start tone on
+the speaker before keying (`fm_start_before_key`): it can't play the speaker while it transmits FM (it gates the codec's
+speaker PCM because the ring playback mixes into the modulator, or it switches the speaker amplifier off). The two flags
+are independent: a radio can play beeps in one mode's transmission and not the other's, and the flag is set whether or
+not DMR is built in. The radio stays on the receive frequency while the tone plays, for at most `FM_PREKEY_MAX_MS`
+(1200 ms), and the carrier follows. The squelch handling doesn't run during the wait, so a signal that arrives then isn't
+heard. A PTT let go meanwhile never keys, and the channel is checked again before it does. A board with `hal_radio_t.tx_tone_side` (the modem's sidetone) hears an FM start tone set to speaker + air from the tone sent on air: the core turns the sidetone on with the tone and off when it ends, and plays no separate beep. The end
 tone plays once the transmitter is off, and on a board whose audio path is closed while the DMR engine sends its last burst
 (`hal_audio_t.speaker_blocked`) a little after that: audio queued while the path is closed is dropped when it opens, so the
 core waits for it, at most `DMR_END_WAIT_MS` (400 ms), and then plays it whole.

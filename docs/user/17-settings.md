@@ -37,6 +37,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 |---|---|---|---|---|
 | Key tones | On, Off | On | A short beep on each key press | Works |
 | Volume | 0 to 16 | 8 | The speaker volume, on radios without a volume knob only (the row is not shown on the others). 0 is mute. The **Volume** key opens a screen that changes it faster ([Radio reference](23-radios.md#key-roles)) | Works |
+| Hand mic speaker | On, Off | Off | Plays what you hear through the speaker in a speaker microphone as well as the radio's own speaker, so you can hold the microphone to your ear where road noise drowns the radio out. The volume setting covers both. Only on radios wired for it, where the row is shown ([Radio reference](23-radios.md)) | Works |
 | Tone volume | 0 to 10 | 5 | The loudest the radio's beeps get. Beeps follow the speaker volume up to this level, so turning the volume down makes them quieter too. On some radios beeps stop getting louder above volume step 7, so voice can be turned up without louder beeps. On others, beeps always play at this level unless the volume is all the way down ([Radios](23-radios.md)) | Works |
 | Talk permit tone | On, Off | On | The beep when a DMR transmission starts ([DMR](09-dmr.md)) | Works |
 | Call end tone | On, Off | On | The two-note beep when a DMR call you heard ends | Works |
@@ -54,7 +55,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 | Setting | Values | Default | What it does | Status |
 |---|---|---|---|---|
 | Brightness | 10 to 100 %, steps of 10 | 100 % | Backlight brightness. Also in quick settings, tile 9 | Works |
-| Backlight Dim/Off | 5s/20s, 10s/40s, 30s/2m, 1m/4m, 2m/8m, 10s/dim, 30s/dim, 1m/dim, 2m/dim, Never | 30s/2m (30s/dim on a radio made for vehicle power: [radio notes](23-radios.md)) | Without a key press, the backlight dims to a fifth after the first time and goes off after the second. The "dim" choices dim and never go off | Works |
+| Backlight Dim/Off | 5s/20s, 10s/40s, 30s/2m, 1m/4m, 2m/8m, 10s/dim, 30s/dim, 1m/dim, 2m/dim, Never | 30s/2m on a handheld; **Never** on a radio made for vehicle power, which is read at a glance while driving ([radio notes](23-radios.md)) | Without a key press, the backlight dims to a fifth after the first time and goes off after the second. The "dim" choices dim and never go off | Works |
 | Theme | Dark, Light, High contrast, Night (red) | Dark | The screen colors. Night (red) uses only shades of red on black, so your eyes stay adapted to the dark; RX, TX and warnings differ by brightness and their word, not color. The power-on screen keeps its own colors. Not on radios with a monochrome screen | Works |
 | Highlight color | Default, Red, Orange, Yellow, Teal, Light blue, Purple, Pink | Default | The color of the selected row or tile and of the channel number on Home. Not in the Night theme, which is always red. Not on radios with a monochrome screen | Works |
 | Filled status bar | On, Off | On | Fills the top status line with the highlight color (light gray with Default, white in the high-contrast theme, bright red in Night) and draws its text black. Not on radios with a monochrome screen | Works |
@@ -138,6 +139,7 @@ find a 4-digit code in moments: it only keeps the code from being read at a glan
 | Fixed position | Latitude, Longitude | Not set | A position you type in, for a radio without GPS or one that stays in place ([how to type it](13-aprs.md#position)) | Works |
 | Save GPS position | Action | | Save the current GPS fix as the fixed-position fallback. Requires a fresh fix | GPS builds |
 | Send in DMR calls | On, Off | Off | Put your position into your DMR voice calls ([DMR](09-dmr.md#position-in-calls)) | Works |
+| Time zone | UTC-12 to UTC+14, in half hours | UTC | Your local time's offset from UTC, for clocks shown in local time (a Bluetooth hand mic's). GPS gives UTC only: change it yourself for daylight saving (UTC-6 to UTC-5 for US Central summer time) | Works |
 
 #### Position
 
@@ -163,8 +165,37 @@ and by APRS. None of them needs the others: a radio without APRS still reports i
 | USB network at start | On, Off | Off | The radio starts as a USB network adapter instead of a serial port ([USB network](15-usb-network.md#starting-in-network-mode)) | Works |
 | PC answers data | On, Off | Off | Control station mode: while the computer is connected in USB network mode, it answers the data sent to your radio instead of the radio ([USB network](15-usb-network.md#control-station-for-dispatch-software)) | Works |
 | USB address | By DMR ID, 192.168.10.x | By DMR ID | The addresses of the USB network link: from your DMR ID, or the fixed pair 192.168.10.1 (radio) and 192.168.10.2 (computer) | Works |
-| Bluetooth | On, Off | On | Uses the Bluetooth module, on radios with one ([Radios](23-radios.md)). Off makes the radio ignore a paired PTT button or hand mic; the module stays powered. Dimmed until a module answers | Works |
+| Bluetooth | Menu | | Pairing and Bluetooth settings, on radios with a module ([Radios](23-radios.md)); see [Bluetooth](#bluetooth) below | Works |
 | Data services | ARS server, IP gateway: a DMR ID or Off | Off | Opens a screen with the ARS presence server ([ARS](10-messages-and-signaling.md#registration-ars-and-location-lrrp)) and the gateway radio for other networks ([USB network](15-usb-network.md#other-networks-through-a-gateway-radio)). Type an ID and press **OK**; 0 is Off. Both are saved in the codeplug | Works |
+
+#### Bluetooth
+
+| Row | What it does |
+|---|---|
+| Bluetooth | On or Off. Off makes the radio ignore every Bluetooth device; the module stays powered |
+| Pair a device | Searches for devices in pairing mode. Select a device and press **OK** to connect. The radio remembers the last 8 devices |
+| Pair a PTT button | Press the PTT button when the radio asks |
+| Paired devices | The devices the radio remembers. Select one to connect, disconnect or forget the device, and to choose what the device may do: **Auto connect** (connects when Bluetooth comes on), **Audio**, **PTT and keys**, **Computer link** |
+| Disconnect all | Ends every Bluetooth connection |
+| Forget all devices | Clears the paired list and ends every connection, after a question that defaults to **No** |
+| Radio name | The name other devices show for the radio. A new module gets the radio name from the codeplug |
+| Pairing PIN | The 4- or 6-digit code a phone or computer asks for |
+| PTT button press | **Hold** transmits while the button is held; **Toggles** starts and stops with a press each |
+| Headset mic level, Headset volume | 5 steps each, on radios with Bluetooth audio |
+| Radio speaker too | The radio's speaker plays as well while a headset is connected |
+| Computer link | A paired phone or computer gets the same link as the USB cable. Off after every restart, on firmware built with the option |
+
+A device you search for or connect gets the usual choices for its kind: a headset gets audio and PTT, a phone gets PTT
+only. A device that connects without a search first shows **Bluetooth Pairing**: choose **Pair** to keep the device, or
+**Don't pair** (or Back) to turn the device away. Until you answer, the device can't key the radio or use its audio.
+A device turned away gets nothing until the next search or restart. The radio disconnects the device unless that
+would also disconnect another device, since the module ends every classic connection together. **Forget** works the
+same way: the device leaves the list and can't key the radio or use its audio at once, but stays connected while
+another headset, car kit or phone is connected. For the same reason a device's **Disconnect** row reads **Disconnect
+all** while another such device is connected.
+
+Rows that need the module are dimmed until the module is on. A BT01 speaker microphone pairs as a device; its PTT and
+keys work like the radio's own.
 
 ### Power saving (key 7)
 
@@ -280,9 +311,10 @@ sound** (the permit beep at the start, the call end beep at the end and when idl
 - The tone is sent as a tone frame of the voice codec. A steady tone passes well; fast sequences may sound rough, and
   other makes of radio may play them differently. Try it with a second radio before you rely on it.
 - An end tone on air counts in the transmit time-out.
-- On a radio that cannot beep while it transmits, the DMR start tone on the speaker plays just before the radio keys.
-  The FM start tone on the speaker comes from the radio's own tone sidetone where it has one: you hear the tone that
-  goes on air, as it goes. Without that, such a radio has no FM start tone on the speaker.
+- On a radio that cannot beep while it transmits, the start tone on the speaker plays just before the radio keys, in
+  DMR and in FM: the radio stays on the receive frequency while it plays (at most about a second), the carrier
+  follows, and a **PTT** let go meanwhile never keys. Where the radio has a tone sidetone, an FM start tone set to
+  Speaker + air is the one that goes on air, heard as it goes, so it keys at once.
 - Output Default always plays the radio's own tone, whatever the chain says: pick Speaker, On air or both to use it.
 
 ## Factory reset

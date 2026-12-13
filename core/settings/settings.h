@@ -270,9 +270,10 @@ typedef struct {
 	// copy 60 bytes
 	uint8_t sig_dmr[3];
 	uint8_t sig_fm[3];
-	uint8_t bt_off;			// Settings > Connections > Bluetooth off (board_bt_enable; was reserved11[0]: an
-					// older record reads 0, on, as before)
-	uint8_t reserved11;		// 0
+	uint8_t bt_off;			// SETTINGS_BT_*: bit 0 Settings > Connections > Bluetooth off (bt_apply; was
+					// reserved11[0]: an older record reads 0, on, as before)
+	uint8_t bt_flags;		// Bluetooth's levels and options (core/bt/bt.h BT_FLAG_*; was reserved11: an older
+					// record reads the defaults)
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
@@ -296,6 +297,21 @@ typedef struct {
 // 2); app.c keeps it equal to codeplug_acceptance(), which a codeplug written by a CPS or TFTP drops
 #define SETTINGS_CP_ACCEPTED		0x01u
 #define SETTINGS_CP_RX_EXT		0x02u	// receive past the band table is on (not about the codeplug: the free bit here)
+// Settings > Location > Time zone in cp_flags' free bits 2-7 (not about the codeplug either): the local time's offset
+// from UTC in half hours, signed (-24..+28, UTC-12 to UTC+14); 0 in an older record, UTC
+#define SETTINGS_CP_TZ_SHIFT		2
+#define SETTINGS_TZ_MIN_LO		(-720)
+#define SETTINGS_TZ_MIN_HI		840
+static inline int32_t settings_tz_min(uint8_t cp_flags)
+{
+	return (int32_t)((int8_t)(cp_flags & 0xFCu) >> SETTINGS_CP_TZ_SHIFT) * 30;
+}
+static inline uint8_t settings_tz_set(uint8_t cp_flags, int32_t minutes)
+{
+	int32_t m = minutes < SETTINGS_TZ_MIN_LO ? SETTINGS_TZ_MIN_LO : minutes > SETTINGS_TZ_MIN_HI ? SETTINGS_TZ_MIN_HI : minutes;
+	int32_t h = m >= 0 ? (m + 15) / 30 : -((-m + 15) / 30);	// the nearest half hour
+	return (uint8_t)((cp_flags & 0x03u) | (uint8_t)((uint32_t)h << SETTINGS_CP_TZ_SHIFT));
+}
 #define SETTINGS_T3_STUN		0x80u	// t3_stun: a stun is kept (bits 0-6 say on which system)
 #define SETTINGS_T3_KILLED		0x01u	// t3_kill: killed
 
@@ -311,6 +327,14 @@ typedef struct {
 // (1) both accept
 static inline bool settings_zs_accept_of(uint8_t zs_offers) { return zs_offers != SETTINGS_ZS_OFF; }
 static inline bool settings_zs_accept(const settings_t *s) { return settings_zs_accept_of(s->zs_offers); }
+
+// settings_t.bt_off: bit 0 Bluetooth off; bit 2 Settings > Connections > Bluetooth > Mic powers radio turned off (on by
+// default: a speaker microphone and the radio turn off and on together; an older record reads 0, on). Bit 1, the
+// setting's first form (set = on), is no longer read and is cleared when the setting is written
+#define SETTINGS_BT_OFF			0x01u
+#define SETTINGS_BT_MIC_POWER_OLD	0x02u
+#define SETTINGS_BT_MIC_POWER_OFF	0x04u
+#define SETTINGS_BT_MIC_POWER_ON(v)	(((v) & SETTINGS_BT_MIC_POWER_OFF) == 0u)
 
 // The DMR VFO's talk target (docs/spec/settings-store.md 3): a 24-bit ID and a private call flag, packed into bytes
 // that were reserved or held a small value, so the record stays 236 bytes and an older record reads as "none" (0).
@@ -420,8 +444,10 @@ static inline void settings_set_crash_contact(settings_t *s, uint16_t num)
 	s->updown_home = (uint8_t)((s->updown_home & 0x83u) | (((num >> 6) & 0x1Fu) << 2));
 }
 
-// settings_t.sound_flags (bits 1..3 reserved, 0)
+// settings_t.sound_flags (bits 2..3 reserved, 0)
 #define SETTINGS_KNOB_LOCK		0x01u	// the volume knob does nothing while the keys are locked (Settings > Key lock > Knob when locked Off)
+#define SETTINGS_SOUND_HANDSET_SPK	0x02u	// the hand microphone's speaker plays beside the radio's own (Settings > Sound > Hand mic
+						// speaker; 0 = off, as an older record reads). radio_set_speaker_out, SPK_OUT_HANDSET
 #define SETTINGS_TONES_OFF_SHIFT	4	// radio_settings_t.tones_off, the radio's own copy of the codeplug's tone keys
 #define SETTINGS_TONES_OFF_MASK		0xF0u
 
@@ -525,13 +551,13 @@ typedef enum {
 typedef struct {
 	uint8_t load;		// settings_load_t
 	bool dirty;		// changes not saved yet
+	uint16_t skipped;	// unusable slots seen at load (torn writes); here, as padding after the bytes would cost RAM
 	uint32_t seq;		// sequence number of the newest page 0 record, the set in force (0 = none)
 	uint32_t saves;		// records written since boot
 	uint32_t erases;	// sectors erased since boot
 	uint32_t failures;	// saves that failed
 	uint16_t sector;	// ring sector holding the newest record (of any page: where the next save follows)
 	uint16_t slot;		// its slot in the sector
-	uint16_t skipped;	// unusable slots seen at load (torn writes)
 	uint16_t untagged;	// valid records without our owner tag seen at load (another firmware's, or ours from before the tag)
 	bool untagged_read;	// the set in force came from such records (no tagged one existed): saved again, tagged, at the next poll
 	bool stale;		// at load: the set in force is ours, but records that aren't ours were written after it (another
@@ -544,6 +570,12 @@ void settings_defaults(settings_t *s);
 
 // Load the newest valid record (after storage_init). Call once, before anything reads the settings
 settings_load_t settings_init(void);
+// The power level count the loaded record was saved under (0: a record from before the count was stored); the board's
+// count when no record was loaded
+uint8_t settings_power_levels_loaded(void);
+// After a channel power migration that failed (codeplug_power_migrate): saves keep the loaded count, so the next start
+// runs the migration again
+void settings_power_levels_keep_loaded(void);
 
 // A consistent copy
 void settings_read(settings_t *out);

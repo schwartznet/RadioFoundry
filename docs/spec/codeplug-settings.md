@@ -193,7 +193,7 @@ The settings ring (0.12 per rekey, 96 years) is then the first to wear.
 | 0x1800 | Target lists | record list | 0x1800-0x18FF: receive lists of targets ([channel-modes.md](channel-modes.md) 5.3) | none | a kind that uses them built |
 | 0x1900 | Traffic keys | record list | 0x1900-0x1CFF: keys that encrypt traffic, each a system's ([channel-modes.md](channel-modes.md) 5.4) | none | a type that uses them built |
 | 0x1D00 | Zone tags | record list | 0x1D00-0x1DFF: reserved for per-zone mode records ([channel-modes.md](channel-modes.md) 5.6) | none | none yet |
-| 0x1E00 | OTAR roster | record list | 0x1E00-0x1E3F: the members of the OTAR net this radio is in, one record each: DMR ID, rank, flags and public key, no secret ([otar.md](otar.md) 13) | none | OTAR in the build (`CONFIG_OTAR`) |
+| 0x1E00 | Bluetooth devices | record list | 0x1E00-0x1E0F: the Bluetooth paired list, oldest first: kind (1 byte, bit 7 set: a choices byte follows the address), address (6 bytes, most significant first), choices (1 byte: bits 0-2 Audio, PTT and keys, Computer link; bit 7 Auto connect), name (the rest, at most 20 bytes). A record with bit 7 clear has no choices byte and takes its kind's defaults ([bluetooth.md](bluetooth.md) 3) | none | Bluetooth in the build (`CONFIG_BT`) |
 
 **Radio's own copy** is the setting's field in the settings store ([settings-store.md](settings-store.md) 3). Every
 scalar key has one (3.2).
@@ -411,7 +411,7 @@ With a key PIN set and the radio locked ([key-pin.md](key-pin.md) 10), every pat
 0x1900-0x1CFF) with their value octets 0 (a traffic key's first 5 kept) and the header CRC of the area as shown, and the
 commit keeps each secret the radio holds whatever the file has (hidden, a new value, or none), and adds none. The
 same holds for the guarded records, which read as stored: the channel tags (0x0400-0x07FF), the zone tags
-(0x1D00-0x1DFF) and the OTAR roster (0x1E00-0x1E3F); and a channel number that has a tag keeps its record in the
+(0x1D00-0x1DFF) and the OTAR roster (0x7EC0-0x7EFF, [fork-codeplug-keys.md](fork-codeplug-keys.md)); and a channel number that has a tag keeps its record in the
 open-firmware layout ([key-pin.md](key-pin.md) 10.2).
 
 Locked or not, with a PIN or none, the commit never stores a hidden secret (key octets all 0, as such a read gives

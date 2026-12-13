@@ -323,7 +323,6 @@ settings_load_t settings_init(void)
 			}
 		}
 		stats.load = whole ? SETTINGS_LOADED : SETTINGS_UPGRADED;
-		power_levels_check(&live);
 		// Read without a tag (RadioFoundry's own from before the tag, as far as anything can tell): the next poll
 		// saves the set with the tag, and from then on an untagged record is someone else's
 		retag = !own0;
@@ -336,15 +335,35 @@ settings_load_t settings_init(void)
 	}
 	// The defaults over a ring that held something: settings may have been lost, a key PIN with them (key-pin.md 5.1)
 	stats.lost = stats.load == SETTINGS_DEFAULTS && held_any;
+	uint8_t levels = live.power_levels;	// as loaded (settings_power_levels_loaded reads it from saved)
+	power_levels_check(&live);	// the defaults hold the board's count: nothing to do
 	storage_unlock();
 	saved = live;
-	dirty = false;
+	// The board's count goes into the next save: until then each start would read the record as of the old count
+	saved.power_levels = levels;
+	dirty = levels != live.power_levels;
 #if CONFIG_OTAR
 	if (stats.stale) {
 		stale_net_drop();
 	}
 #endif
 	return (settings_load_t)stats.load;
+}
+
+uint8_t settings_power_levels_loaded(void)
+{
+	storage_quick_lock();
+	uint8_t n = saved.power_levels;	// the stored record's until a save writes the board's
+	storage_quick_unlock();
+	return n;
+}
+
+void settings_power_levels_keep_loaded(void)
+{
+	storage_quick_lock();
+	live.power_levels = saved.power_levels;	// saves keep the old count, so the next start migrates again
+	dirty = memcmp(&live, &saved, sizeof(live)) != 0;
+	storage_quick_unlock();
 }
 
 // Before settings_init: the defaults
@@ -650,8 +669,11 @@ static void attach(uint32_t now_ms)
 
 void settings_poll(uint32_t now_ms)
 {
-	if (storage_claim_pending() && storage_claim()) {
-		attach(now_ms);
+	if (storage_claim_pending()) {
+		bool region = storage_region() == STORAGE_REGION_FOREIGN;	// not a range claim: the settings area is new
+		if (storage_claim() && region) {
+			attach(now_ms);
+		}
 	}
 	// A save that failed is not tried again at every poll: a flash whose programs fail (worn, write-protected) took
 	// up to four slots and a sector erase per record ten times a second, on the housekeeping task, for as long as a

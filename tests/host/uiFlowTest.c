@@ -42,10 +42,10 @@ typedef struct {
 } flow_t;
 
 #define CALLER	"call:9991234,91,g wait:11000 "
-// Tools > Keys (the keys handled by hand): above Net, Tools' last row and 0, so Up twice (docs/spec/otar.md 58.1); 0
-// itself in a build without the net
+// Key fill (the keys handled by hand): Net's last row now (docs/spec/otar.md 58.1), reached by Up from the first row;
+// in a build without the net it stays Tools > Keys at 0
 #if CONFIG_OTAR
-#define KEYS_OPEN	"ok 6 up up ok"
+#define KEYS_OPEN	"ok 6 0 up ok"
 #else
 #define KEYS_OPEN	"ok 6 0"
 #endif
@@ -343,6 +343,7 @@ static const flow_t flows[] = {
 	{ "1 USB network: SCAN wins the strip's word", "usbnet:on", "ok 6 1", "scanning=1 shows=SCAN hides=IP", 3, false },
 	{ "1 USB network from Tools: IP", "", "ok 6 4 ok", "usbnet=1 shows=IP", 4, false },
 	{ "2 zone 2 positions away", "", "ok 4 down down ok", "zone=2 screen=home", 5, false },
+	{ "2 zone list names the zone chosen", "", "ok 4 down down ok", "zone=2 toast=Zone:_Hotspots", 5, false },
 	{ "3 one-shot TG, 2nd in picker", "", "tt down ptt", "txid=91 txpriv=0", 3, false },
 	{ "3 one-shot typed TG 3100", "", "3 1 0 0 ptt", "txid=3100 txpriv=0", 5, false },
 	{ "3 permanent TG", "", "tt down long:ok", "talk=91 writes=1", 4, true },
@@ -376,16 +377,17 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	// Zones/Chs Received comes before Auto DMR ID, Keys and Net (Tools' last row, otar.md 58.1): Up from the first row
+	// Zones/Chs Received comes before Auto DMR ID and Net (Tools' last row, otar.md 58.1; Keys no longer in Tools): Up from
+	// the first row. The sticky offer banner is hidden first (BACK, the offer stays pending), then Tools reaches it
 #if CONFIG_AUTO_DMR_ID && CONFIG_OTAR
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up up ok",
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up up ok",
 	  "banner=none shows=Import", 7, false },
-#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up up ok",
+#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR	// one of them: the offer sits above Net (OTAR) or Keys, under Satellite if shown
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up ok",
 	  "banner=none shows=Import", 6, false },
 #else	// Keys alone after it
-	{ "zone offer banner goes when Tools opens the offer", "zoneoffer:9991234", "ok 6 up up ok", "banner=none shows=Import",
-	  5, false },
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up ok", "banner=none shows=Import",
+	  6, false },
 #endif
 	// Trunked channels whose system isn't set up here: dimmed in the preview, said after the import (and in the offer's
 	// text, where the screen has room for it)
@@ -982,15 +984,15 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Keys and Net (otar.md 58.1), so Up from
-	// the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py gives); # the
-	// next candidate; OK saves it as the DMR ID
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Net (otar.md 58.1; Keys no longer in Tools),
+	// so Up from the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py
+	// gives); # the next candidate; OK saves it as the DMR ID
 #if CONFIG_OTAR
-#define AUTOID_AT	"ok 6 up up up"
+#define AUTOID_AT	"ok 6 up up"
 #else
 #define AUTOID_AT	"ok 6 up"
 #endif
-	{ "A auto DMR ID is the last tool before Keys", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
+	{ "A auto DMR ID is the last tool before Net", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
 	{ "A auto DMR ID needs a chip ID", "", AUTOID_AT " ok", "screen=tools toast=This_radio_has_no_chip_ID", 7, false },
 	{ "A auto DMR ID shows the ID", "chipuid", AUTOID_AT " ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 7,
 	  false },
@@ -1011,6 +1013,41 @@ static const flow_t flows[] = {
 	{ "S DMR ID: past the last is refused", "ok 7 0 ok", "1 6 7 7 6 4 1 6", "toast=IDs_go_up", 8, false },
 	{ "S DMR ID: the refused digit isn't kept", "ok 7 0 ok", "1 6 7 7 6 4 1 6 ok", "set76=1677641", 9, false },
 	{ "S DMR ID 0 is refused", "ok 7 0 ok 3 1 ok", "0 ok", "set76=31 toast=IDs_start screen=dmr-id", 2, false },
+#if CONFIG_BT
+	// Bluetooth (Settings > Connections, the row above Data services): the page, a search, the paired list, a device
+	{ "S Bluetooth opens", "bt:on", "ok 7 6 up up ok", "screen=bluetooth shows=Pair_a_device shows=Paired_devices", 6,
+	  false },
+	{ "S Bluetooth search lists devices", "bt:on ok 7 6 up up ok", "down ok", "screen=bluetooth-found shows=Car_kit", 2,
+	  false },
+	{ "S Bluetooth paired list", "bt:on ok 7 6 up up ok", "down down down ok",
+	  "screen=bluetooth-paired shows=Headset_H5", 4, false },
+	{ "S Bluetooth device actions", "bt:on ok 7 6 up up ok down down down ok", "ok",
+	  "screen=bluetooth-device shows=Disconnect shows=Auto_connect", 1, false },
+	{ "S Bluetooth device choices", "bt:on ok 7 6 up up ok down down down ok ok", "up up",
+	  "screen=bluetooth-device focus=PTT_and_keys", 2, false },
+	{ "S Bluetooth device: Auto connect turns off", "bt:on ok 7 6 up up ok down down down ok ok", "down ok",
+	  "screen=bluetooth-device focus=Auto_connect shows=Off", 2, false },
+	// Forget all devices, on the page below Disconnect all: a question that defaults to No
+	{ "S Bluetooth Forget all asks", "bt:on ok 7 6 up up ok", "down down down down down ok",
+	  "screen=bluetooth-forget-all shows=No,_keep_them shows=Yes,_forget_all", 6, false },
+	{ "S Bluetooth Forget all: No keeps the list", "bt:on ok 7 6 up up ok down down down down down ok", "ok",
+	  "screen=bluetooth focus=Forget_all_devices", 1, false },
+	{ "S Bluetooth Forget all: Yes", "bt:on ok 7 6 up up ok down down down down down ok", "down ok",
+	  "toast=All_devices_forgotten screen=bluetooth", 2, false },
+	// A device the user didn't pair links: the question comes up by itself; Pair keeps it, Back refuses it
+	{ "S Bluetooth asks about a device", "bt:ask", "wait:1500", "screen=bluetooth-ask shows=Stranger shows=Don't_pair",
+	  0, false },
+	{ "S Bluetooth asks about an unnamed device", "bt:ask-unnamed", "wait:1500",
+	  "screen=bluetooth-ask shows=Bluetooth_Pairing shows=Device shows=00:1A:7D:DA:71:09 shows=wants_to_connect", 1, false },
+	{ "S Bluetooth question: Pair", "bt:ask wait:1500", "ok", "toast=Paired screen=home", 1, false },
+	{ "S Bluetooth question: Back refuses", "bt:ask wait:1500", "back wait:1500", "screen=home", 1, false },
+	{ "S Bluetooth serial bridge: connect from the peer", "bt:serial ok 7 6 up up ok", "down ok",
+	  "screen=bluetooth toast=Connect_from_the_phone_or_computer", 2, false },
+	{ "S Bluetooth serial bridge: no pairing", "bt:serial ok 7 6 up up ok", "down down ok",
+	  "screen=bluetooth toast=Not_on_this_radio", 3, false },
+	{ "S Bluetooth without a module says so", "bt:none", "ok 7 6 up up ok",
+	  "toast=No_Bluetooth_module_found", 6, false },
+#endif
 	// Data services (Settings > Connections, the last row; set86 ARS server, set87 IP gateway, the codeplug's settings
 	// area): typed as the DMR ID, 0 turns the service off
 	{ "S data services opens", "", "ok 7 6 up ok", "screen=data-services shows=ARS_server shows=IP_gateway shows=Off", 5,
@@ -1081,12 +1118,12 @@ static const flow_t flows[] = {
 	{ "S privacy key typed", "", "ok 7 4 ok down ok 1 2 3 ok", "set31=1 set32=123", 10, false },
 	// Radio silence (docs/spec/radio-silence.md 4): Settings > Privacy, its last row (Up from the first); a side key;
 	// Home says SIL
-	{ "S radio silence on", "", "ok 7 4 up ok", "set167=1 shows=On", 6, false },
+	{ "S radio silence on", "", "ok 7 4 up ok", "set175=1 shows=On", 6, false },
 	{ "S radio silence shows on Home", "ok 7 4 up ok", "long:back", "screen=home shows=SIL", 1, false },
-	{ "S radio silence off again", "ok 7 4 up ok", "ok", "set167=0", 1, false },
-	{ "S radio silence from a side key", "", "silencekey", "set167=1 toast=Radio_silence:_only_PTT screen=home shows=SIL",
+	{ "S radio silence off again", "ok 7 4 up ok", "ok", "set175=0", 1, false },
+	{ "S radio silence from a side key", "", "silencekey", "set175=1 toast=Radio_silence:_only_PTT screen=home shows=SIL",
 	  1, false },
-	{ "S radio silence side key again: off", "silencekey", "silencekey", "set167=0 toast=Radio_silence_off hides=SIL", 1,
+	{ "S radio silence side key again: off", "silencekey", "silencekey", "set175=0 toast=Radio_silence_off hides=SIL", 1,
 	  false },
 	{ "S privacy key out of range", "ok 7 4 ok down", "ok 3 0 0 ok", "toast=Not_changed set32=0", 5, false },
 	{ "S privacy key needs a type", "ok 7 4 down", "ok", "toast=Pick_a_key", 1, false },
@@ -1309,6 +1346,16 @@ static const flow_t flows[] = {
 	  "screen=message shows=Hello_APRS", 1, false },
 	{ "A newer DMR message sorts before APRS", "aprs:message wait:1100 msg:9991234,Newer wait:9000 ok 2", "ok",
 	  "screen=message shows=Newer", 1, false },
+	{ "DMR arrivals keep the open reply target",
+	  "msg:9991234,Opened wait:9000 ok 2 ok msg:9995678,Newer msg:9992222,Newest wait:9000", "ok",
+	  "sent=1 txid=9991234 text=OK", 1, false },
+	{ "DMR arrivals keep the open delete target",
+	  "msg:9991234,Opened wait:9000 ok 2 ok msg:9995678,Newer msg:9992222,Newest wait:9000",
+	  "down down down ok ok", "screen=message shows=Newest", 5, false },
+	{ "Deleting an evicted DMR message returns to Messages",
+	  "msg:9991234,Opened wait:9000 ok 2 ok msg:1,One msg:2,Two msg:3,Three msg:4,Four "
+	  "msg:5,Five msg:6,Six msg:7,Seven msg:8,Eight wait:9000",
+	  "down down down ok", "screen=messages toast=Message_deleted", 4, false },
 	{ "A new DMR message does not change an open APRS reply", "aprs:message ok 2 ok msg:9991234,Newer wait:9000", "ok",
 	  "sent=1 aprs_to=Q4WAB-9 text=OK", 1, false },
 	{ "A not in this build", "aprs:off", "ok 6 8 2", "toast=APRS:_not aprs_auto=0", 4, false },
@@ -1516,6 +1563,12 @@ static const flow_t flows_mono[] = {
 #endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },
 	{ "2 Left steps back a zone", "right", "left", "zone=0 screen=home", 1, false },
+	// Dual watch with an A/B key on the board (SK2): the arrows step the selected channel's zone, as on the single
+	// Home, instead of picking A or B (#1434)
+	{ "11 dual watch: Right moves A to the next zone", "quick 7 ctx 3 5 ok", "right",
+	  "dual=1 sel=A azone=1 apos=1 bzone=0 bpos=5 toast=A_zone:_Simplex", 1, false },
+	{ "11 dual watch: Left moves B to the previous zone", "quick 7 ctx 3 5 ok ctx 1", "left",
+	  "dual=1 sel=B bzone=2 bpos=1 azone=0 apos=3", 1, false },
 	// The talk line on the smallest display (#336): an icon, not "PTT->" or "Reply->", so the label keeps its room
 	{ "2 the talk line: an arrow, no PTT word", "", "", "screen=home shows=TG_3100_USA hides=PTT", 0, false },
 	{ "4 reply window: a long label is cut, not dropped", "call:3101234,201,g", "", "shows=TG_201_Main_O hides=Reply", 0, false },
@@ -1598,8 +1651,8 @@ static const flow_t flows_k[] = {
 	// The dot marks a temporary power only (RADIO_TEMP_POWER), not a level that is the channel's or the radio's own
 	{ "K a saved power has no dot", "power:3", "", "power=3 hides=\x81", 0, false },
 	{ "K a key set to power: the dot", "", "powerkey", "power=5 shows=\x81", 1, false },
-	{ "K a key set to the next zone", "", "zone+", "zone=1", 1, false },
-	{ "K a key set to the previous zone", "", "zone-", "zone=2", 1, false },
+	{ "K a key set to the next zone", "", "zone+", "zone=1 toast=Zone:_Simplex", 1, false },
+	{ "K a key set to the previous zone", "", "zone-", "zone=2 toast=Zone:_Hotspots", 1, false },
 	{ "K a key set to scan, from a menu", "ok 7", "scankey", "scanning=1", 1, false },
 	// Scan skip (KEYFN_SCAN_SKIP): "Skip channel for now" on a key, a press or a long press, only while scanning
 	{ "K a key set to scan skip, not scanning", "", "skipkey", "scanning=0 toast=Not_scanning", 1, false },
@@ -1796,6 +1849,22 @@ static const flow_t flows_lb[] = {
 	{ "B long Back on Home locks", "", "long:back", "locked=1", 1, false },
 	{ "B long Back while locked unlocks", "long:back", "long:back", "locked=0", 1, false },
 	{ "B long Back in a menu goes Home, no lock", "ok", "long:back", "screen=home locked=0", 1, false },
+};
+// A radio with no key lock (board.no_key_lock, a mobile): no hold locks and auto lock never fires. A held * is a
+// Quick press and a held # the talk target picker on a DMR channel and Context on an FM one, so a hand mic with Down
+// and Up on * and # reaches both from their holds. Settings keeps the Key lock group's number, dimmed, and OK on it
+// says why
+static const flow_t flows_nl[] = {
+	{ "N held * on Home opens Quick, no lock", "", "long:quick", "screen=quick locked=0", 1, false },
+	{ "N held * in a menu opens Quick", "ok", "long:quick", "screen=quick locked=0", 1, false },
+	{ "N held # on a DMR channel is the talk target picker", "", "long:ctx", "screen=picker locked=0", 1, false },
+	{ "N held # on an FM channel is Context", "dlmode:fm", "long:ctx", "toast=No_calls_heard_yet locked=0", 1, false },
+	{ "N auto lock never fires", "autolock:30", "wait:31000", "locked=0", 0, false },
+	{ "N Settings > Key lock is dimmed and says why", "ok 7", "9", "screen=settings toast=Not_on_this_radio", 1, false },
+	// A side key set to key lock still locks, and a held * unlocks it as the lock toast says ("hold * to unlock")
+	{ "N a side key set to key lock still locks", "", "lockkey", "locked=1", 1, false },
+	{ "N the side key unlocks", "lockkey", "lockkey", "locked=0", 1, false },
+	{ "N held * unlocks a side key's lock", "lockkey", "long:quick", "locked=0 screen=home", 1, false },
 };
 // The AnyTone keypad (board.text_star_space): * types a space, held it deletes; 0 starts at + (the signs printed on
 // the keys). The name is cleared with Back first, since * no longer deletes
@@ -2706,6 +2775,10 @@ int main(void)
 	for (size_t i = 0; i < sizeof flows_lb / sizeof flows_lb[0]; i++)
 		run_flow(&flows_lb[i], gf, SIM_MAP_K, "B lock on Back");
 	sim_lock_on_back(false);
+	sim_no_key_lock(true);
+	for (size_t i = 0; i < sizeof flows_nl / sizeof flows_nl[0]; i++)
+		run_flow(&flows_nl[i], gf, SIM_MAP_K, "N no key lock");
+	sim_no_key_lock(false);
 	sim_star_space(true);
 	for (size_t i = 0; i < sizeof flows_ss / sizeof flows_ss[0]; i++)
 		run_flow(&flows_ss[i], sim_geom_find("160x120i5"), SIM_MAP_K, "T AnyTone keypad");

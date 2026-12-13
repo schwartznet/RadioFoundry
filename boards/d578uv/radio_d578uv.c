@@ -47,6 +47,18 @@
 #include "pins.h"
 #include "mcu_io.h"
 #include "hal_time.h"
+#if CONFIG_BT
+#include "bluetooth/bt_at_ctl.h"
+#if CONFIG_BT_AUDIO
+#include "bluetooth/bt_at_dev.h"
+#endif
+// A BT01 running RadioFoundry's mic firmware sets the received audio's level with its own volume (bt01_rf.h 7B)
+#define BT_MIC_VOL	(CONFIG_BT_AUDIO && CONFIG_BT01 && CONFIG_BT01_RF && D578UV_LEVEL_IC)
+#if CONFIG_BT_AUDIO && CONFIG_BT01 && CONFIG_BT01_RF
+#include "bluetooth/bt_at_mic.h"
+#include "accessory/bt01_rf.h"
+#endif
+#endif
 #if CONFIG_VOX
 #include "audio/miclevel/miclevel.h"
 #endif
@@ -115,6 +127,9 @@
 // rxtap_d578uv.c), ahead of the squelch and the speaker gate; clear, PC0 is flat (measured on a radio). Set in receive,
 // cleared while transmitting
 #define GPIO_B_RX_TAP		0x0040u
+// Chip 1 GPIO bit 7: set sends the received audio to the Bluetooth module (a hands-free link: a BT01, a headset), as the
+// stock firmware's Bluetooth mode (measured on a radio)
+#define GPIO_B_BT_AUDIO		0x0080u
 
 // Shift register bits (roles inferred)
 #define SR_BOOT			0x02u	// the Bluetooth module's supply, on from boot (bt_d578uv.c); off for a P25 or
@@ -551,7 +566,20 @@ void d578uv_outputs_off(void)
 	sr_set(0, 0xFFu);
 }
 
-#if CONFIG_BT_PTT
+#if CONFIG_BT
+// The standby with the Bluetooth module still powered (Mic powers radio): every other output off. False when the
+// module's supply was held off (no link to wake on)
+bool d578uv_standby_bt(void)
+{
+	if (bt_supply_off) {
+		return false;
+	}
+	sr_set(SR_BOOT, (uint8_t)~SR_BOOT);
+	return true;
+}
+#endif
+
+#if CONFIG_BT
 // No audio path live: not keyed, no receive audio to the speaker. The module loads the microphone line: its supply or
 // state changes only then, so a level never moves under a transmission or a call
 static bool bt_quiet(void)
@@ -566,6 +594,31 @@ static bool bt_quiet(void)
 bool d578uv_bt_quiet(void)
 {
 	return bt_quiet();
+}
+
+#if CONFIG_BT_AUDIO
+// The hands-free path the module's driver asked for (bt_at_port_t.route, from the input task): audio_route applies it
+static volatile uint8_t bt_route;
+static volatile bool bt_local;
+static uint8_t bt_route_done;	// bt_route | bt_local << 7 as audio_route last applied
+#if BT_MIC_VOL
+static int8_t bt_vol_done = -1;	// the mic's volume audio_route last applied
+#endif
+
+void d578uv_bt_route(uint8_t path, bool local)
+{
+	bt_local = local;
+	bt_route = path;
+}
+#endif
+
+uint8_t d578uv_bt_radio_audio(void)
+{
+	bool rx = main_audio;
+#if CONFIG_DUAL_WATCH
+	rx = rx || (b_audio && b_open);
+#endif
+	return transmitting ? BT_AT_RADIO_TX : rx ? BT_AT_RADIO_RX : BT_AT_RADIO_IDLE;
 }
 
 // The Bluetooth module's supply (and the APRS add-on board's), from the input task (bt_d578uv.c); false, not now
@@ -750,6 +803,17 @@ static void audio_route(void)
 	int16_t code_b = swap ? level_code_vol : kt_out || level_code_b < 0 ? level_code_vol : level_code_b;
 	bool zero_a = swap ? vol_b_zero : vol_zero;
 	bool zero_b = swap ? vol_zero : level_code_b < 0 ? vol_zero : vol_b_zero;
+#if BT_MIC_VOL
+	// Received audio to the hand mic alone: the module takes it after the level device, so a BT01 running our mic
+	// firmware sets it with its own volume (knob A at 6 of 16 was barely heard on it, and the module's speaker gain did
+	// nothing, 2026-12-12). The knobs again once the path or the link goes
+	int8_t bv = bt_at_mic_volume();
+	bt_vol_done = bv;
+	if (bv >= 0 && bt_route == BT_AT_ROUTE_RX && !bt_local && !transmitting) {
+		code_a = code_b = bv == 0 ? 0 : level_code((uint8_t)((bv * 32 + BT01_RF_VOL_MAX / 2) / BT01_RF_VOL_MAX));
+		zero_a = zero_b = bv == 0;
+	}
+#endif
 	// In DMR side A's RF chip audio is the demodulator's 4FSK, which the gate keeps off the speaker but for a beep or
 	// the KTMicro receiver; the baseband's voice reaches the speaker without it
 	// A beep's silent lead (beep_tone(): the chip's output held silent) opens the gate and powers the amplifier ahead
@@ -778,6 +842,28 @@ static void audio_route(void)
 	if (chips_ready && !transmitting) {
 		chip1_gpio(GPIO_B_A_AUDIO, a_rf ? GPIO_B_A_AUDIO : 0);
 	}
+#if CONFIG_BT_AUDIO
+	// Received audio to the module: chip 1's GPIO7 sends it there. Without Radio speaker too the receive audio gate is
+	// off and the speaker stays off, as the stock firmware's Bluetooth mode. The transmit side needs nothing: the
+	// module's microphone is on the microphone line
+	static bool gate_off;
+	bt_route_done = (uint8_t)(bt_route | (bt_local ? 0x80u : 0u));
+	bool to_bt = bt_route == BT_AT_ROUTE_RX && !transmitting;
+	bool cut = to_bt && !bt_local;
+	if (cut) {
+		sr_set(0, SR_RX_AUDIO);	// again each time: a receive set-up in between sets it
+	} else if (gate_off && !transmitting) {
+		sr_set(SR_RX_AUDIO, 0);
+	}
+	gate_off = cut;
+	if (chips_ready && !transmitting) {
+		chip1_gpio(GPIO_B_BT_AUDIO, to_bt ? GPIO_B_BT_AUDIO : 0);
+	}
+	if (cut) {
+		amp = false;
+		mcu_pin_write(PIN_SPK_MUTE, true);
+	}
+#endif
 	if (amp) {
 		mcu_pin_write(PIN_SPK_MUTE, false);
 	}
@@ -786,6 +872,17 @@ static void audio_route(void)
 // Every status poll: the amplifier off once its hang has run out (with a hang: front_io.h)
 static void amp_service(void)
 {
+#if CONFIG_BT_AUDIO
+	// The module's driver changed the hands-free path (d578uv_bt_route, the input task), or the hand mic its volume
+	bool bt_new = bt_route_done != (uint8_t)(bt_route | (bt_local ? 0x80u : 0u));
+#if BT_MIC_VOL
+	bt_new = bt_new || bt_at_mic_volume() != bt_vol_done;
+#endif
+	if (bt_new) {
+		audio_route();
+		return;
+	}
+#endif
 	if (amp_hang.hanging && (int32_t)(hal_millis() - amp_hang.until) >= 0) {
 		audio_route();
 	}

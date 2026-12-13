@@ -51,6 +51,7 @@ BOARD_UNSUPPORTED += FONT_AA	# a monochrome panel draws anti-aliased fonts as pl
 BOARD_UNSUPPORTED += AM_RX	# no air band receiver (docs/spec/airband-and-broadcast.md)
 BOARD_UNSUPPORTED += BCAST_FM	# no broadcast receiver (docs/spec/airband-and-broadcast.md)
 BOARD_UNSUPPORTED += VIBRATE	# no vibration motor
+BOARD_UNSUPPORTED += SPEAKER_SELECT	# no speaker besides the one in the radio
 BOARD_UNSUPPORTED += NAND_STORAGE	# the data flash is SPI NOR
 BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and the one UART is the GPS receive line
 # FM receive is the checked path: the matrix has no FM-less configuration
@@ -79,3 +80,5 @@ CONFIG_SATELLITE_TLE ?= n
 BOARD_DEFAULT_OFF += SATELLITE_TLE	# Off by default on this radio: its 720 KB of program memory has no room for it beside the key features, and a mobile radio's fixed antenna can't follow a pass. FM satellites still work as ordinary channels.
 CONFIG_RX_EXT ?= n
 BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and an IF chain, no single receiver chip)
+BOARD_NOT_WRITTEN += BT_HOSTLINK	# no Bluetooth serial link is given as the host link's second port
+BOARD_NOT_WRITTEN += BT_AUDIO	# no hands-free audio path is switched to a Bluetooth module

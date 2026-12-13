@@ -567,36 +567,9 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		mcol = swarn;
 	}
 #endif
-#if CONFIG_OTAR
-	// Off the net's channel (otar.md 35), for as long as it lasts: a new key isn't heard here. After the mode where
-	// both fit, else in the mode's place (the chips name the mode's settings; a strip with room for three letters
-	// would never say it), shorter when the padlock and other marks leave no room for that; the other words follow
-	// where there is room
-	const char *away = s->net_away ? TR(TOP_CHIP_NET_AWAY, "OFF NET") : NULL;
-#if CONFIG_RADIO_SILENCE
-	// Radio silence goes before it: OFF NET took the room SIL needed (found on the bench, a silenced radio off the
-	// net's channel showed no SIL)
-	if (away != NULL && v->silence)
-		away = TR(TOP_CHIP_NET_AWAY_SHORT, "NET?");
-#endif
-	bool alone = false;
-#if CONFIG_RADIO_SILENCE
-	if (away != NULL && sil_mode && !strip_fits(f, x + gfx_text_width(f, mw), rx, away))
-		away = NULL;	// SIL in the mode's place keeps it: silence before the net's channel
-#endif
-	if (away != NULL && !strip_fits(f, x + gfx_text_width(f, mw), rx, away)) {
-		if (x + gfx_text_width(f, away) + f->w / 2 > rx)
-			away = TR(TOP_CHIP_NET_AWAY_SHORT, "NET?");
-		alone = x + gfx_text_width(f, away) + f->w / 2 <= rx;
-		if (!alone)
-			away = NULL;
-	}
-	int lx = alone ? x - f->w : gfx_text(f, x, ty, mw, mcol);
-	if (away != NULL)
-		lx = gfx_text(f, lx + f->w, ty, away, swarn);
-#else
+	// No "off the net channel" mark: the radio hops to the net's channel on schedule to catch rekeys and
+	// CHANGEOVERs (otar.md 44), so being tuned away is routine and the radio is free for other uses
 	int lx = gfx_text(f, x, ty, mw, mcol);
-#endif
 #if CONFIG_RADIO_SILENCE
 	// Radio silence first: the one word that says the radio won't answer or beacon (radio-silence.md 4)
 	if (v->silence && !sil_mode && strip_fits(f, lx, rx, TR(TOP_CHIP_SILENCE, "SIL")))
@@ -2513,7 +2486,7 @@ typedef struct {
 
 static bool air_call(const radio_view_t *v, air_call_t *c)
 {
-	c->name = v->air_src_name;
+	c->name = RADIO_AIR_SRC_NAME(v);
 #if CONFIG_P25
 	if (v->ch.mode == RADIO_MODE_P25 && (v->p25.flags & RADIO_P25_RX) != 0) {
 		const radio_p25_view_t *p = &v->p25;

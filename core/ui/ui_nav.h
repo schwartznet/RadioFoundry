@@ -47,6 +47,9 @@ typedef enum {
 	SCR_SATELLITE,			// selected satellite: live pass details and tracking controls
 	SCR_SATELLITE_TEXT,		// one 69-character TLE line
 	SCR_SIG_CHAIN,			// Settings > Signaling tones: one event's five steps (arg = sig_event_t)
+	// Settings > Connections > Bluetooth (UI_BT, ui_bt.c): the page, a search's devices, the paired devices, one,
+	// and the question for a device that linked unasked
+	SCR_BT, SCR_BT_FOUND, SCR_BT_PAIRED, SCR_BT_DEVICE, SCR_BT_ASK, SCR_BT_FORGET_ALL,
 	SCR_KEYS,			// Settings > Privacy > Keys: every stored key and its check value (codeplug/key_store.h)
 	SCR_KEY_SEND, SCR_KEY_FILL,	// key fill (CONFIG_KEY_FILL): a stored key's receiver; the session's steps
 	SCR_GROUP_KEY,			// group key fill (CONFIG_GROUP_KEY_FILL): arg 0 receive, 1 + a stored key's index send
@@ -104,6 +107,17 @@ typedef struct {
 	char name[CODEPLUG_NAME_LEN + 1];
 } ui_target_t;
 
+// The Bluetooth pages: only where Settings is built
+#define UI_BT		(CONFIG_BT && CONFIG_UI_SETTINGS)
+#if UI_BT
+// Type a name starting from start (at most max bytes, and the name entry's limit of CODEPLUG_NAME_LEN); done once
+// the text is kept, and reads it with ui_menus_text_kept (ui_menus.c)
+void ui_menus_text(const char *start, uint8_t max, void (*done)(void));
+const char *ui_menus_text_kept(void);
+// After bt_tick: the pairing question up or down (ui_bt.c); true when it changed the screen
+bool ui_bt_tick(void);
+#endif
+
 #if CONFIG_SATELLITE_TLE
 void ui_menus_satellite_text(char *target, uint8_t line, void (*done)(void));
 void ui_satellite_passes_tick(void);
@@ -154,6 +168,11 @@ typedef struct {
 extern const ui_scr_def_t *const ui_scr[SCR_COUNT];
 extern ui_state_t ui_st;
 extern ui_target_t ui_target;		// the target of SCR_ACTIONS / SCR_COMPOSE
+// The screens' one zone record for reading a zone and being done with it (a zone is too big for the UI task's stack,
+// and a copy per function took about 1 KB): read into it, use it, and call nothing that reads another zone into it
+// before the last use. A zone kept across calls (a list's, an editor's) has its own. The same for a channel record
+extern zone_t ui_tmp_zone;
+extern channel_t ui_tmp_ch;
 
 const radio_view_t *ui_view(void);
 ui_frame_t *ui_frame(void);

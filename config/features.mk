@@ -244,16 +244,34 @@ CONFIG_VOX ?= $(CONFIG_FM)
 # reference oscillator trim: Settings > Advanced > Freq trim moves receive and transmit together (needs the board's
 # hal_radio_t.ref_trim; docs/spec/radio-features.md 6.1)
 CONFIG_REF_TRIM ?= y
+# a speaker the radio has besides the one in its body: Settings > Sound > Hand mic speaker turns it on beside it
+# (needs the board's hal_radio_t.speaker_select; docs/spec/radio-features.md 4.2a)
+CONFIG_SPEAKER_SELECT ?= y
 # receiver battery saving: FM receiver duty cycling while idle (needs FM)
 CONFIG_BATTERY_SAVE ?= $(CONFIG_FM)
 # vibration alerts on the board's motor (hal_power_t.vibrate) for messages, call alerts, private calls and emergencies,
 # Settings > Sound > Vibrate (core/radio/vibe.c, docs/spec/radio-features.md 4.1). On for radios with a motor (their
 # config.mk); a board without one shows the setting dimmed
 CONFIG_VIBRATE ?= n
-# Bluetooth PTT and keys: the radio's Bluetooth module on a UART, its PTT button and its hand mic's PTT and keys
-# (drivers/input/bt_at, hal_input_t.bt_stats; docs/spec/radio-features.md 3.8). Audio stays with the module and isn't
-# written. On for radios with such a module (their config.mk)
-CONFIG_BT_PTT ?= n
+# Bluetooth: the radio's Bluetooth module on a UART as one service (drivers/bluetooth, board.bt, core/bt; docs/spec/
+# bluetooth.md): pairing, the paired list, PTT and keys of a PTT button, a speaker mic or a headset, and Settings >
+# Connections > Bluetooth. On for radios with such a module (their config.mk)
+CONFIG_BT ?= n
+# its hands-free audio: received audio to a headset or headphones, a headset's microphone on PTT (the module's audio
+# commands and the board's audio path, bluetooth.md 5; needs BT)
+CONFIG_BT_AUDIO ?= $(CONFIG_BT)
+# the host link over Bluetooth: a phone or computer paired over the module's serial link gets the same host link as the
+# USB cable (debug link, CPS, KISS TNC, PPP; bluetooth.md 6). Anyone paired gets every debug link command but STUB:
+# off by default (needs BT and HOSTLINK). About 3 KB RAM
+CONFIG_BT_HOSTLINK ?= n
+# the BT01 speaker microphone over Bluetooth: its link, PTT and keys (drivers/accessory/bt01.h, bluetooth.md 8; needs
+# BT). About 20 bytes of RAM
+CONFIG_BT01 ?= $(CONFIG_BT)
+# RadioFoundry's own frames with a BT01 running RadioFoundry's mic firmware (drivers/accessory/bt01_rf.h,
+# core/ui/ui_bt01_rf.c; bluetooth.md 8.1): the signal, encryption, caller and supply for its screen, key functions and
+# keypad entry from it, the radio's messages, a copy of its settings, its Recent calls, messages and Net pages, and the
+# radio's own menus shown on the mic. A stock mic never asks for them. Needs BT01. About 1.6 KB of RAM
+CONFIG_BT01_RF ?= $(CONFIG_BT01)
 # the GPS receiver: the board's module driver and its NMEA parsing (drivers/gps, platform/*/gps*, CAP_GPS). Off, the
 # radio has no GPS: DMR_GPS, LRRP and APRS send the fixed position when one is set (core/position), else none. Off
 # where the radio has none
@@ -308,9 +326,13 @@ CONFIG_FAULT_TRACE ?= y
 # (docs/feature-matrix.md); off, such a radio runs on the default settings and stores nothing. Radios with SPI NOR don't use it
 CONFIG_NAND_STORAGE ?= n
 
+## CONFIG_APRS's default: FM, where one of its backends can be on. A CONFIG_DMR=n build of a radio whose AFSK is off
+## (APRS_AFSK in BOARD_NOT_WRITTEN or BOARD_UNSUPPORTED, or CONFIG_APRS_AFSK=n) has none, so APRS is off there instead
+## of stopping the build. $(value) reads APRS_AFSK's setting as written, without expanding its default (which depends on
+## APRS); that setting must be a plain y or n. ci.sh's registry step resolves every board with DMR or FM off
 # APRS (core/aprs, docs/spec/aprs.md): our position sent by the beacon triggers, its settings and its page. The engine
 # only: it sends through the two backends below, and needs at least one. Transmit stays off until the user turns it on
-CONFIG_APRS ?= $(CONFIG_FM)
+CONFIG_APRS ?= $(if $(and $(filter y,$(CONFIG_FM)),$(or $(filter-out n,$(value CONFIG_APRS_AFSK)),$(filter y,$(CONFIG_DMR)))),y,n)
 # APRS on FM: position, status and message packets as AX.25 / 1200 baud AFSK through board.afsk, a KISS TNC on the host
 # port (needs APRS and FM). Off, APRS goes over DMR only and nothing of AX.25 is built
 CONFIG_APRS_AFSK ?= $(if $(and $(filter y,$(CONFIG_APRS)),$(filter y,$(CONFIG_FM))),y,n)
@@ -374,7 +396,7 @@ CONFIG_SATELLITE_TLE ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP DEBUG_MEM CPS_OPENFW CPS_FAST VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES FM_TX_TONES DTMF \
-	RX_EXT VOX REF_TRIM BATTERY_SAVE VIBRATE BT_PTT GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_ADP P25_AES256 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER AIR_RAW
+	RX_EXT VOX REF_TRIM SPEAKER_SELECT BATTERY_SAVE VIBRATE BT BT_AUDIO BT_HOSTLINK BT01 BT01_RF GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_ADP P25_AES256 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER AIR_RAW
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -516,6 +538,26 @@ endif
 ifneq ($(call feature_on,SNMP),)
   ifeq ($(call feature_on,DMR_IP_GATEWAY),)
     $(error CONFIG_SNMP=y needs CONFIG_DMR_IP_GATEWAY=y)
+  endif
+endif
+ifneq ($(call feature_on,BT_AUDIO),)
+  ifeq ($(call feature_on,BT),)
+    $(error CONFIG_BT_AUDIO=y needs CONFIG_BT=y)
+  endif
+endif
+ifneq ($(call feature_on,BT01),)
+  ifeq ($(call feature_on,BT),)
+    $(error CONFIG_BT01=y needs CONFIG_BT=y)
+  endif
+endif
+ifneq ($(call feature_on,BT01_RF),)
+  ifeq ($(call feature_on,BT01),)
+    $(error CONFIG_BT01_RF=y needs CONFIG_BT01=y)
+  endif
+endif
+ifneq ($(call feature_on,BT_HOSTLINK),)
+  ifneq ($(call feature_on,BT)$(call feature_on,HOSTLINK),yy)
+    $(error CONFIG_BT_HOSTLINK=y needs CONFIG_BT=y and CONFIG_HOSTLINK=y)
   endif
 endif
 ifneq ($(call feature_on,DEBUGLINK_DMRIP),)
