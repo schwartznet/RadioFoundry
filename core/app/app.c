@@ -30,6 +30,9 @@
 #include "ui/ui.h"
 #include "ui/ui_svc.h"
 #include "config.h"
+#if CONFIG_BT
+#include "bt/bt.h"
+#endif
 #if CONFIG_HOSTLINK
 #include "hostlink/hostlink.h"
 #endif
@@ -68,6 +71,9 @@
 static __attribute__((noinline)) void power_off(bool knob)
 {
 	radio_req_ptt(false);		// stop any transmission first
+#if CONFIG_BT01
+	bt_mic_power_off();		// a linked speaker microphone turns off too (Mic powers radio), in the wait below
+#endif
 	radio_req_power_off();		// then what has to go out before the supply drops (ARS deregistration)
 	hal_delay_ms(POWER_OFF_TX_MS);
 	for (unsigned t = 0; t < POWER_OFF_DEREG_MS && radio_power_off_busy(); t += 50) {
@@ -205,9 +211,20 @@ static void startup_task(void *arg)
 		hal_delay_ms(HOUSEKEEPING_MS);
 		settings_poll(hal_millis());	// saves here, so no other task waits for the flash
 		storage_job_poll();		// and the codeplug writes the UI asks for (save to channel, factory reset)
+#if CONFIG_BT
+		static uint8_t bt_passes;
+		if (++bt_passes >= 1000u / HOUSEKEEPING_MS) {
+			bt_passes = 0;
+			bt_tick();		// the paired list and the links: Bluetooth's flash writes, off the UI task
+		}
+#endif
 		accept_sync();
-		if (!board.power->switch_on() || radio_power_off_wanted()) {
-			power_off(true);	// the knob, or the radio core after a long critical battery (battery_off_s)
+		bool off = !board.power->switch_on() || radio_power_off_wanted();
+#if CONFIG_BT01
+		off = off || bt_mic_power_off_due();	// the speaker microphone turned off (Mic powers radio)
+#endif
+		if (off) {
+			power_off(true);	// the knob, the radio core after a long critical battery (battery_off_s), the mic
 		} else if (ui_app_power_off_due()) {
 			power_off(false);	// Settings > Power saving > Auto power off
 		}

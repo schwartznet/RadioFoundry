@@ -3626,6 +3626,20 @@ static const ui_scr_def_t net_keys_screen = {
 	.hint_fn = nk_hint,
 	.count = nk_count, .item = nk_item, .select = nk_select, .body = nk_body, .key = nk_key, .enter = nk_enter,
 };
+
+#if CONFIG_BT01 && CONFIG_BT01_RF
+// The Net screen's words, then the Net keys screen's (the keys in use and coming), for a BT01 mic's Net page
+// (ui_bt01_rf.c), in t
+void ui_net_mic_text(char *t, size_t cap)
+{
+	str_copy(t, cap, net_body());
+	size_t n = strlen(t);
+	if (n + 2u < cap) {
+		t[n++] = '\n';
+		str_copy(t + n, cap - n, nk_body());
+	}
+}
+#endif
 #endif
 
 #endif
