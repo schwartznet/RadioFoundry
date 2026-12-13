@@ -377,24 +377,10 @@
 	{ "O away from the net channel", NET_JOINED, "netaway", "shows=The_net_is_on_NET_CH", 0, false },
 	{ "O asking for keys away from the net channel", NET_JOINED " nethello", "netaway",
 	  "shows=The_net_is_on_NET_CH", 0, false },
-	// Off it for 3 s (otar.md 35): the banner once, then OFF NET on the status strip for as long as it lasts
-	{ "O off the net channel: the banner", NET_JOINED " long:back", "netawaysaid",
-	  "screen=home shows=Off_the_net_channel shows=The_net_is_on_NET_CH", 0, false },
-	{ "O off the net channel: Home says so after the banner", NET_JOINED " long:back netawaysaid", "wait:20000",
-	  "screen=home shows=OFF_NET hides=Off_the_net_channel", 0, false },
-	{ "O back on the net channel: the mark goes", NET_JOINED " long:back netawaysaid wait:20000", "netback",
-	  "screen=home hides=OFF_NET", 0, false },
-	// ... or when a scan, dual watch or a roaming zone starts: the engine isn't "away" there (otar.md 36)
-	{ "O off the net channel, then a scan: the mark goes", NET_JOINED " long:back netawaysaid wait:20000", "scankey",
-	  "screen=home scanning=1 hides=OFF_NET", 1, false },
-#if CONFIG_DUAL_WATCH
-	{ "O off the net channel, then dual watch: the mark goes", NET_JOINED " long:back netawaysaid wait:20000",
-	  "dualkey", "screen=home dual=1 hides=OFF_NET", 1, false },
-#endif
-#if CONFIG_DMR_ROAMING
-	{ "O off the net channel, then roaming: the mark goes", NET_JOINED " long:back netawaysaid wait:20000",
-	  "ok 6 6 1 long:back", "screen=home roamzone=1 hides=OFF_NET", 5, false },
-#endif
+	// Off it for long (otar.md 35): nothing on Home, no banner and no mark (the radio hops back to it on schedule for
+	// rekeys, otar.md 44; both dropped 2026-12-12)
+	{ "O off the net channel: Home shows nothing", NET_JOINED " long:back", "netaway wait:20000",
+	  "screen=home hides=OFF_NET hides=NET? hides=Off_the_net_channel", 0, false },
 	{ "O on the net channel: no mark", NET_JOINED, "long:back", "screen=home hides=OFF_NET", 1, false },
 	{ "O asking for keys on the net channel", NET_JOINED, "nethello",
 	  "shows=Requesting_rekey hides=The_net_is_on", 0, false },

@@ -6594,17 +6594,16 @@ static void test_wipe_removed_and_ranks(void)
 }
 
 // ===================== otar.md 35
-static int away_events;		// UI_EV_NET_AWAY seen, counted from ev_n by away_seen
-static int away_ev_n;
+static int away_events;		// UI events of any kind since away_ev_n: none is raised for being off the net's channel
+static int away_ev_n;		// (the off-net banner and status mark were dropped 2026-12-12, a25a75ec4)
 static int away_seen(void)
 {
-	if (ev_n != away_ev_n && ev_last.kind == UI_EV_NET_AWAY)
-		away_events += ev_n - away_ev_n;
+	away_events += ev_n - away_ev_n;
 	away_ev_n = ev_n;
 	return away_events;
 }
 
-// A member tuned away from its net's channel: told once per leaving, its own HELLOs held until it is back, and back
+// A member tuned away from its net's channel: nothing shown, its own HELLOs held until it is back, and back
 // after 10 s or more it asks for the key at once (with the wait every HELLO sent by itself has)
 static void test_away(void)
 {
@@ -6645,12 +6644,12 @@ static void test_away(void)
 	run(2800);
 	CHECK(away_seen() == 0);
 	run(400);
-	CHECK(away_seen() == 1 && memcmp(ev_last.name, "AES TEST", 9) == 0);
+	CHECK(away_seen() == 0);
 	run(120000);
 	dmr_channel("FM CALL", 446000000u, 0, 1);
 	view.ch.mode = RADIO_MODE_FM;
 	run(60000);
-	CHECK(away_seen() == 1 && out_n == 0);
+	CHECK(away_seen() == 0 && out_n == 0);
 	// A call under a key it doesn't hold, heard on the other channel of the system: it would ask by itself (30.1),
 	// but not from there, where its net control can't hear it
 	dmr_channel("AES TEST 2", 464600000u, 1, 1);
@@ -6658,7 +6657,7 @@ static void test_away(void)
 	run(1000);
 	key_missed(99);
 	run(90000);
-	CHECK(out_n == 0 && away_seen() == 1);
+	CHECK(out_n == 0 && away_seen() == 0);
 	// Back on the net's channel: the HELLO, after this radio's wait and not before
 	dmr_channel("AES TEST", 464500000u, 1, 1);
 	view.ch.kind = CODEPLUG_KIND_DMR_AES;
@@ -6673,7 +6672,7 @@ static void test_away(void)
 	out_n = 0;
 	dmr_channel("AES TEST 2", 464600000u, 1, 1);
 	run(5000);
-	CHECK(away_seen() == 2);
+	CHECK(away_seen() == 0);
 	dmr_channel("AES TEST", 464500000u, 1, 1);
 	run(70000);
 	CHECK(out_n == 0);
@@ -6682,7 +6681,7 @@ static void test_away(void)
 	run(1000);
 	dmr_channel("AES TEST", 464500000u, 1, 1);
 	run(10000);
-	CHECK(away_seen() == 2 && out_n == 0);
+	CHECK(away_seen() == 0 && out_n == 0);
 
 	// Away while a HELLO of its own is still asked (no answer yet): the retries wait, they aren't sent from the other
 	// channel; back, it goes at once
@@ -6698,7 +6697,7 @@ static void test_away(void)
 	CHECK(out_n == 1);
 	dmr_channel("AES TEST 2", 464600000u, 1, 1);
 	run(280000);			// its retry at 1 minute falls here
-	CHECK(out_n == 1 && away_seen() == 4);
+	CHECK(out_n == 1 && away_seen() == 0);
 	// ... but not for ever: after 5 minutes off the net's channel it goes from where the radio is (the stored net
 	// channel may be the wrong one, and the answer carries the right one)
 	run(120000);
@@ -6719,7 +6718,7 @@ static void test_away(void)
 	dmr_channel("AES TEST 2", 464600000u, 1, 1);
 	out_n = 0;
 	run(60000);
-	CHECK(away_seen() == 4 && out_n == 0);
+	CHECK(away_seen() == 0 && out_n == 0);
 
 	// A move that leaves this radio behind (no channel there) says so itself: "off the net channel" isn't said over it
 	chans_n = 0;
@@ -6739,7 +6738,7 @@ static void test_away(void)
 	live.otar_chan.cc_ts = 1u;
 	dmr_channel("AES TEST 2", 464600000u, 1, 1);
 	run(30000);
-	CHECK(away_seen() == 4);
+	CHECK(away_seen() == 0);
 	memset(&view.ch, 0, sizeof view.ch);
 }
 
@@ -7599,7 +7598,7 @@ static void test_away_bounds(void)
 	// ... without a scan the same 30 s are said, and asked about at the return
 	dmr_channel("OTHER", 464700000u, 1, 1);
 	run(30000);
-	CHECK(away_seen() == 1);
+	CHECK(away_seen() == 0);
 	dmr_channel("REAL NET", 464600000u, 1, 1);
 	view.ch.kind = CODEPLUG_KIND_DMR_AES;
 	run(wait + 3000);

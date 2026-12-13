@@ -86,16 +86,6 @@
 		advance(200);
 		return true;
 	}
-	if (strcmp(t, "netawaysaid") == 0) {	// ... for 3 s: the engine says so once (UI_EV_NET_AWAY)
-		ui_event_t ev;
-		net_sim.away = true;
-		memset(&ev, 0, sizeof ev);
-		ev.kind = UI_EV_NET_AWAY;
-		snprintf(ev.name, sizeof ev.name, "NET CH");
-		ui_notify(&ev);
-		advance(200);
-		return true;
-	}
 	if (strcmp(t, "netback") == 0) {	// ... and back on it
 		net_sim.away = false;
 		changed();

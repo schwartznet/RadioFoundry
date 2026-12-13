@@ -46,14 +46,6 @@ static const struct { const char *name, *script; } gallery[] = {
 #if CONFIG_RADIO_SILENCE
 	{ "home_radio_silence", "silencekey wait:2500" },	// SIL on the status strip (radio-silence.md 4)
 #endif
-#if CONFIG_OTAR
-	// A member off its net's channel: OFF NET on the status strip (otar.md 35), alone and with radio silence
-	{ "home_off_net", "ok 6 0 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000" },
-#if CONFIG_RADIO_SILENCE
-	{ "home_off_net_silence", "ok 6 0 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
-		"silencekey wait:2500" },
-#endif
-#endif
 #if CONFIG_DMR_AES
 	{ "home_encrypted", "aeschan" },	// an AES channel: its type in a badge on the name's line
 	{ "home_no_key", "aeschangone" },	// an AES channel whose key is gone: NO KEY in the warning color
@@ -343,10 +335,6 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_status_marks", "msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 quick 5 6 back ok 6 1 power:3 "
 		"battery:5 long:quick" },
 	{ "w_fm_marks", "down quick 5 7 1 back battery:100" },
-#if CONFIG_OTAR
-	{ "w_status_marks_off_net", "ok 6 0 2 kf:full kf:peer ok kf:peer back long:back netawaysaid wait:20000 "
-		"msg:9999999," LONG_MSG " msg:9998765,OK wait:9000 gps:fix power:3 battery:100 long:quick" },
-#endif
 	{ "w_tx", "power:3 pttdown" },
 	{ "w_tx_private", "9 9 9 9 9 9 9 ok wait:5000 pttdown" },
 	{ "w_banner_message", "msg:9999999," LONG_MSG },
@@ -495,7 +483,6 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "net_keys_ask_off", "aeschan ok 6 0 3 ok 1 7 7 ok up ok" },
 	{ "net_keys_entry", "aeschan ok 6 0 3 ok 1 7" },
 	{ "net_keys_clock", "aeschan ok 6 0 3 ok 1 7 7 ok 5 2 6" },
-	{ "banner_net_away", SIM_MB " long:back netawaysaid" },
 	{ "banner_net_moved", SIM_MB " long:back netmoved:5" },
 	{ "banner_net_moved_none", SIM_MB " long:back netmoved:0" },
 #endif
