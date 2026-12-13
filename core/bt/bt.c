@@ -440,7 +440,7 @@ void bt_apply(void)
 	hal_bt_peer_t p;
 	hal_bt_config_t c = {
 		.on = (SETTINGS_FIELD(bt_off) & SETTINGS_BT_OFF) == 0,
-		.mic_power = CONFIG_BT01 && (SETTINGS_FIELD(bt_off) & SETTINGS_BT_MIC_POWER) != 0,
+		.mic_power = CONFIG_BT01 && SETTINGS_BT_MIC_POWER_ON(SETTINGS_FIELD(bt_off)),
 		.ptt_toggle = (f & BT_FLAG_PTT_TOGGLE) != 0,
 		.local_speaker = (f & BT_FLAG_LOCAL_SPK) != 0,
 		.host_link = CONFIG_BT_HOSTLINK && host_link,
@@ -563,7 +563,7 @@ static volatile bool mic_off_due;	// the microphone turned off, and the user ask
 
 static bool mic_power(void)
 {
-	return (SETTINGS_FIELD(bt_off) & SETTINGS_BT_MIC_POWER) != 0;
+	return SETTINGS_BT_MIC_POWER_ON(SETTINGS_FIELD(bt_off));
 }
 
 bool bt_mic_power_off_due(void)
