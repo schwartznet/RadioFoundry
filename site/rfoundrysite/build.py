@@ -660,6 +660,13 @@ class Site:
 		self.page(lang, "radios/index.html", self.t(lang, "radios.title"),
 			  self.tpl.render("radios", ctx, lang), "radios", nav="radios")
 
+	def mic_note(self, lang):
+		"""The Install page's pointer to the BT01 mic's own installer (its page), when the release carries the mic"""
+		if not self.mic:
+			return ""
+		return '<p class="notice info">%s <a href="{{home}}radios/bt01.html#web-install">%s</a></p>' % (
+			html.escape(self.t(lang, "flash.mic_note")), html.escape(self.t(lang, "flash.mic_link")))
+
 	def bt01_page(self, lang):
 		"""The BT01 mic's page: what its firmware does, its files from the release, and how to install them with
 		AnyTone's own updater (the mic's update mode)."""
@@ -667,10 +674,16 @@ class Site:
 			       % (html.escape(f["name"]), html.escape(f["name"]), "{:,} B".format(f["size"]), f["sha256"])
 			       for f in self.mic["files"])
 		radios = sorted({"%s %s" % (m["board"], m["version"]) for m, _ in self.releases if m["board"].startswith("d578")})
+		# the page's installer (static/js/bt01flash.js) fetches the three files from the site root
+		depth = (self.i18n.prefix(lang) + "radios/bt01.html").count("/")
+		files = ["../" * depth + "downloads/bt01/" + f["name"] for f in self.mic["files"]]
 		ctx = {"badge": self.badge(lang, "testing"), "build": self.mic["build"], "rows": rows,
-		       "radio_builds": html.escape(", ".join(radios) or "—")}
+		       "radio_builds": html.escape(", ".join(radios) or "—"), "files_json": json.dumps(files)}
+		strings = json.dumps(self.i18n.subset(lang, ("bt01.web.",)), ensure_ascii=False).replace("</", "<\\/")
+		scripts = ('<script type="application/json" id="i18n">%s</script>'
+			   '<script type="module" src="{{root}}static/js/bt01flash.js?v=%s"></script>' % (strings, self.asset_version))
 		self.page(lang, "radios/bt01.html", self.t(lang, "bt01.title"), self.tpl.render("bt01", ctx, lang), "radio",
-			  description=self.t(lang, "bt01.lead"), nav="radios")
+			  description=self.t(lang, "bt01.lead"), scripts=scripts, nav="radios")
 
 	def radio_page(self, lang, b):
 		# features: one row per switch the board can run, a column per variant
@@ -846,7 +859,7 @@ class Site:
 			   '<script type="module" src="{{root}}static/js/flasher/app.js?v=%s"></script>' % (strings, self.asset_version))
 		# the beta notice, opened once per browser session (static/js/flasher/beta.js)
 		beta = self.tpl.partial("beta_notice", {"repo": self.repo_url, "community": COMMUNITY_URL, "home": "{{home}}"}, lang)	# page() fills in home
-		self.page(lang, "flash/index.html", self.t(lang, "flash.title"), self.tpl.render("flash", {"beta": beta}, lang),
+		self.page(lang, "flash/index.html", self.t(lang, "flash.title"), self.tpl.render("flash", {"beta": beta, "mic_note": self.mic_note(lang)}, lang),
 			  "flash", scripts=scripts, nav="flash", footer=self.tpl.partial("flash_log", {"errors": self.errors_paragraph(lang)}, lang))
 
 	def tools_page(self, lang):
