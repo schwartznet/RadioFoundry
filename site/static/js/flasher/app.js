@@ -17,7 +17,8 @@
 // on its stock firmware (no hardware; for trying the flow), #sim=<board> for one that already runs RadioFoundry, #sim for the
 // first radio on stock firmware. The fake is built from the board's data.
 
-import { micInstaller } from "../bt01flash.js";
+import { micInstaller, MIC } from "../bt01flash.js";
+import { readDeviceLog, submitLog } from "./logs.js";
 import { count } from "../count.js";
 import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js";
 import { unzip } from "./zip.js";
@@ -381,6 +382,7 @@ const STEPS = {
 	restart: ["radio", "restart"],
 	restore: ["bundle", "restore"],
 	help: ["radio", "symptom", "recover"],
+	logs: ["logs"],
 };
 // An update before the radio is known; its backend then says how it is reached (backends.js)
 STEPS.update = ["update", "write", "done"];
@@ -848,7 +850,7 @@ function render() {
 	// a step this browser can't run (no WebUSB or Web Serial): the manual install kit in its place
 	const missing = S.radio && !S.sim && missingApi(S.radio, S.task, step, { usb: usbSupported(), serial: serialSupported(), stub: stubRoute() });
 	const view = (missing && (() => kitView(missing))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
-		|| { update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
+		|| { update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView, logs: logsView }[step];
 	// no page-wide "stay on this page": each progress bar shows it while its transfer runs (dom.js progressBar), so it
 	// appears once, and only when a transfer is under way
 	app.append(view());
@@ -913,7 +915,7 @@ function startView() {
 		...support,
 		panel(t("flash.start.title"),
 			h("div", { class: "choice-grid" }, choice("update", "⟳"), choice("install", "⤓"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻"),
-				choice("help", "?"))),
+				choice("help", "?"), choice("logs", "✉"))),
 		h("details", { class: "small" }, h("summary", {}, t("flash.start.privacy_title")), h("p", {}, t("flash.start.privacy"))),
 		h("p", { class: "small muted" }, S.sim ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); location.hash = ""; location.reload(); } }, t("flash.sim.leave"))
 			: simLinks()));
@@ -3254,6 +3256,56 @@ const SYMPTOMS = ["dark", "stuck", "stopped", "novoice", "channels", "revert"];
 // through an update mode the radio stays in when its application is incomplete (recovery.extra, stuck); it is listed
 // after the dark screen it is mistaken for
 const symptoms = () => (backend().recovery.extra?.(S.radio, fb()).some((x) => x.stuck) ? ["dark", "iap", ...SYMPTOMS.slice(1)] : SYMPTOMS);
+
+// Submit logs: a radio running RadioFoundry or a BT01 on its USB cable gives its own log, which goes with a note to the
+// developers (logs.js, the self-hosted copy's server). A copy can be saved too
+function logsView() {
+	const note = h("textarea", { rows: 4, class: "logs-note", placeholder: t("flash.logs.note_hint"), maxlength: 2000 });
+	const status = h("div", { role: "status", "aria-live": "polite" });
+	let every = false, last = null;
+	const say = (text, kind) => status.replaceChildren(notice(text, kind));
+	const send = button(t("flash.logs.button"), async () => {
+		send.disabled = true;
+		let stream = null;
+		try {
+			await dropSerial();
+			if (!serialSupported()) throw new Error(t("flash.err.no_serial"));
+			say(t("flash.logs.pick"), "info");
+			const port = await serialApi().requestPort(every ? {} : { filters: [RFOUNDRY_USB, MIC.running] });
+			stream = await SerialStream.open(port);
+			say(t("flash.logs.reading"), "info");
+			last = await readDeviceLog(new Link(stream));
+			last.note = note.value.trim();
+			await stream.close().catch(() => {});
+			stream = null;
+			say(t("flash.logs.sending"), "info");
+			const id = await submitLog(last);
+			status.replaceChildren(notice(t("flash.logs.sent", { id }), "ok"), saveCopy());
+		} catch (e) {
+			if (noDeviceChosen(e)) say(t("flash.logs.no_port"), "warn");
+			else status.replaceChildren(notice(t("flash.logs.failed", { why: e?.message || String(e) }), "bad"), last ? saveCopy() : "");
+		} finally {
+			try { await stream?.close(); } catch (e) { /* gone */ }
+			send.disabled = false;
+		}
+	}, { primary: true });
+	// the log as a file: to keep, or to send another way when the server can't be reached
+	const saveCopy = () => h("p", { class: "small" }, h("a", { href: "#", onclick: (e) => {
+		e.preventDefault();
+		download(`rfoundry-${last.device.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-log.txt`, new TextEncoder().encode(
+			(last.note ? `note:\n${last.note}\n\n` : "") + last.text), "text/plain");
+	} }, t("flash.logs.save_copy")));
+	const all = h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); every = true; say(t("flash.logs.all_ports"), "info"); } },
+		t("flash.logs.all_link"));
+	S.forward(send);
+	return panel(t("flash.logs.title"),
+		h("p", {}, t("flash.logs.lead")),
+		h("ol", {}, h("li", {}, t("flash.logs.step_on")), h("li", {}, t("flash.logs.step_cable")), h("li", {}, t("flash.logs.step_note"))),
+		h("label", { class: "small" }, t("flash.logs.note_label")), note,
+		h("p", {}, all),
+		status,
+		h("p", { class: "small muted" }, t("flash.logs.privacy")));
+}
 
 // From a failure: the radio is known, so the page asks what's wrong right away
 function startHelp() {
