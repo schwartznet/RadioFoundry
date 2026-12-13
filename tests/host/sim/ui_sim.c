@@ -2558,6 +2558,7 @@ uint8_t bt_mic_band_take(void) { return 0xFFu; }
 #if CONFIG_BT01 && CONFIG_BT01_RF
 void bt_mic_rf_frame(const uint8_t *f, uint16_t n) { (void)f; (void)n; }
 uint16_t bt_mic_rf_take(uint32_t *arg) { *arg = 0; return 0; }
+bool bt_mic_rf_free(void) { return true; }
 uint8_t keyassign_action(uint8_t fn) { (void)fn; return 0; }
 input_inject_t input_inject_action(uint8_t action, uint8_t gesture, int8_t value)
 {
