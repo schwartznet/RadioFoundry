@@ -2750,7 +2750,7 @@
  "bt01.web.connecting": "Hablando con el micrófono…",
  "bt01.web.writing": "Escribiendo el firmware. Deja el cable conectado.",
  "bt01.web.finishing": "Terminando…",
- "bt01.web.done": "Hecho: el micrófono confirmó los {frames} bloques. Desconecta el cable USB y enciende el micrófono con su tecla de encendido.",
+ "bt01.web.done": "Hecho: el micrófono confirmó los {frames} bloques. Se reinicia solo con la nueva versión en unos segundos.",
  "bt01.web.failed": "La instalación se detuvo: {why}. El micrófono sigue en modo de actualización o vuelve a él: si hace falta, ponlo otra vez en modo de actualización y pulsa Instalar de nuevo.",
  "flash.mic_note": "¿Vas a instalar el micrófono Bluetooth AnyTone BT01? Se instala desde su propia página, de la misma manera.",
  "flash.mic_link": "Instalar el micrófono BT01",

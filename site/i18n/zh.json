@@ -2750,7 +2750,7 @@
  "bt01.web.connecting": "正在与手咪通信…",
  "bt01.web.writing": "正在写入固件。请不要拔线。",
  "bt01.web.finishing": "正在完成…",
- "bt01.web.done": "完成：手咪已确认全部 {frames} 个数据块。拔下 USB 线，用电源键打开手咪。",
+ "bt01.web.done": "完成：手咪已确认全部 {frames} 个数据块。几秒后会自动以新版本重启。",
  "bt01.web.failed": "安装中断：{why}。手咪仍处于或会回到升级模式：如有需要请让它重新进入升级模式，再点安装。",
  "flash.mic_note": "要安装 AnyTone BT01 蓝牙手咪？请在它自己的页面用同样的方法安装。",
  "flash.mic_link": "安装 BT01 手咪",
