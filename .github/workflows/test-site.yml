@@ -4,7 +4,8 @@
 # build service or backend. Runs when a release is published here, or by hand (Actions > Test site > Run workflow).
 #
 # Needs: Settings > Pages > Source "GitHub Actions". A release's assets are tools/release.py's files
-# (rfoundry-<board>-<version>.bin and .json, SHA256SUMS). Its tag must not start with "v", so release.yml leaves it alone.
+# (rfoundry-<board>-<version>.bin and .json, SHA256SUMS), and the BT01 mic's BT01_RF_alpha<N>.spi/.CDI/.CDD if it
+# carries them (the BT01 page). Its tag must not start with "v", so release.yml leaves it alone.
 name: Test site
 
 on:
@@ -44,7 +45,7 @@ jobs:
           name=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json name --jq .name)
           when=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json publishedAt --jq .publishedAt)
           mkdir -p build/dist
-          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D build/dist -p 'rfoundry-*' -p SHA256SUMS
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D build/dist -p 'rfoundry-*' -p 'BT01_RF_*' -p SHA256SUMS
           (cd build/dist && sha256sum -c SHA256SUMS)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "name=${name:-$tag}" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,47 @@
+<section class="wrap section page-head">
+	<h1>{{t bt01.title}}</h1>
+	<p>{{{ badge }}}</p>
+	<p class="lead">{{t bt01.lead}}</p>
+</section>
+<section class="wrap section">
+	<div class="cards">
+		<article class="card">
+			<img src="{{root}}static/img/radios/bt01.svg" alt="" width="230" loading="lazy">
+		</article>
+		<article class="card">
+			<h2>{{t bt01.what_title}}</h2>
+			<ul>
+				<li>{{t bt01.what_home}}</li>
+				<li>{{t bt01.what_keys}}</li>
+				<li>{{t bt01.what_menu}}</li>
+				<li>{{t bt01.what_power}}</li>
+				<li>{{t bt01.what_update}}</li>
+			</ul>
+			<p class="small">{{t bt01.needs}} {{{ radio_builds }}}</p>
+		</article>
+	</div>
+</section>
+<section class="wrap section" id="download">
+	<h2>{{t bt01.files_title}} — {{ build }}</h2>
+	<p>{{t bt01.files_text}}</p>
+	<div class="table-wrap">
+		<table class="data">
+			<thead><tr><th scope="col">{{t bt01.col_file}}</th><th scope="col">{{t bt01.col_size}}</th><th scope="col">SHA-256</th></tr></thead>
+			<tbody>{{{ rows }}}</tbody>
+		</table>
+	</div>
+</section>
+<section class="wrap section" id="install">
+	<h2>{{t bt01.install_title}}</h2>
+	<ol>
+		<li>{{t bt01.step1}}</li>
+		<li>{{t bt01.step2}}</li>
+		<li>{{t bt01.step3}}</li>
+		<li>{{t bt01.step4}}</li>
+		<li>{{t bt01.step5}}</li>
+		<li>{{t bt01.step6}}</li>
+	</ol>
+	<p>{{t bt01.later}}</p>
+	<p>{{t bt01.back}}</p>
+	<p>{{t bt01.report}}</p>
+</section>

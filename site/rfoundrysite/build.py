@@ -12,6 +12,7 @@ Layout of the output:
   downloads/rfoundry-tool.zip                             the rfoundry tool for the flasher's manual install kit
 """
 import datetime
+import glob
 import hashlib
 import html
 import importlib.util
@@ -66,6 +67,29 @@ def test_when(iso):
 	return t.strftime("%Y-%m-%d %H:%M UTC")
 
 
+
+def bt01_files(dist):
+	"""The newest BT01 mic build among the release's files: BT01_RF_<build>.spi with its .CDI and .CDD beside it (the
+	updater's three files), as {"build": "alpha63", "files": [{name, path, size, sha256}]}; None without one."""
+	if not dist:
+		return None
+	best = None
+	for spi in glob.glob(os.path.join(dist, "BT01_RF_*.spi")):
+		stem = spi[:-4]
+		m = re.match(r"BT01_RF_alpha(\d+)$", os.path.basename(stem))
+		paths = [stem + ext for ext in (".spi", ".CDI", ".CDD")]
+		if m and all(os.path.isfile(p) for p in paths) and (best is None or int(m.group(1)) > best[0]):
+			best = (int(m.group(1)), paths)
+	if best is None:
+		return None
+	files = []
+	for p in best[1]:
+		with open(p, "rb") as f:
+			data = f.read()
+		files.append({"name": os.path.basename(p), "path": p, "size": len(data),
+			      "sha256": hashlib.sha256(data).hexdigest()})
+	return {"build": "Alpha %d" % best[0], "files": files}
+
 class Site:
 	def __init__(self, out, repo_url, ref, firmware=None, strict=False, log=print, beta="", i18n_dir=None, test_site="",
 		     test_date=""):
@@ -97,6 +121,7 @@ class Site:
 		self.git_full = repo.git("rev-parse", "HEAD", default="")
 		self.asset_version = self.static_hash()
 		self.tool = None	# downloads/rfoundry-tool.zip, once built (toolzip.write)
+		self.mic = None		# the BT01 mic's files in the release (bt01_files), once copied
 
 	@staticmethod
 	def static_hash():
@@ -386,6 +411,9 @@ class Site:
 		self.docs = docsmod.Docs(self.repo_url, self.ref, self.i18n.codes, self.i18n.default)
 		shutil.copytree(repo.path("site", "static"), os.path.join(self.out, "static"))
 		self.version_imports(os.path.join(self.out, "static", "js"))
+		# accessories' drawings are used as they are (no screenshot goes in them)
+		shutil.copy2(repo.path("site", "static", "img", "radios", "src", "bt01.svg"),
+			     os.path.join(self.out, "static", "img", "radios", "bt01.svg"))
 		shutil.rmtree(os.path.join(self.out, "static", "img", "radios", "src"), ignore_errors=True)
 		# the drawings with the boot screen in them follow the pages: its copy's scale depends on where they show it
 		for b in self.boards:
@@ -407,6 +435,8 @@ class Site:
 			self.radios_index(lang)
 			for b in self.boards:
 				self.radio_page(lang, b)
+			if self.mic:
+				self.bt01_page(lang)
 			self.screenshots_page(lang)
 			self.features_page(lang)
 			self.flash_page(lang)
@@ -506,6 +536,13 @@ class Site:
 					raise repo.SourceError("%s doesn't match its manifest" % img)
 		if self.releases:
 			self.log("firmware: %d image(s) from %s" % (len(self.releases), self.firmware))
+		self.mic = bt01_files(self.firmware)
+		if self.mic:
+			d = os.path.join(self.out, "downloads", "bt01")
+			os.makedirs(d, exist_ok=True)
+			for f in self.mic["files"]:
+				shutil.copy2(f["path"], d)
+			self.log("BT01 mic: %s" % self.mic["build"])
 
 	def docs_assets(self, lang):
 		n = self.docs.copy_assets(os.path.join(self.out, self.i18n.prefix(lang)))
@@ -611,11 +648,29 @@ class Site:
 			entries.append((BOARD_ORDER[st], 1 + n, p["radio"], self.tpl.partial("radio_row", {
 				"name": html.escape(p["radio"]), "also": "", "badge": self.badge(lang, st), "cpu": "—", "display": "—",
 				"support": note}, lang)))
-		ctx = {"cards": "".join(self.radio_card(lang, b) for b in self.boards),
+		cards = "".join(self.radio_card(lang, b) for b in self.boards)
+		if self.mic:
+			cards += self.tpl.partial("radio_card", {
+				"id": "bt01", "name": self.t(lang, "bt01.card_name"), "also": self.t(lang, "bt01.card_for"),
+				"badge": self.badge(lang, "testing"), "modes": self.t(lang, "bt01.card_kind"), "bands": self.mic["build"],
+				"href": "radios/bt01.html"}, lang)
+		ctx = {"cards": cards,
 		       "rows": "".join(e[3] for e in sorted(entries, key=lambda e: e[:2])),
 		       "request_card": self.request_card(lang)}
 		self.page(lang, "radios/index.html", self.t(lang, "radios.title"),
 			  self.tpl.render("radios", ctx, lang), "radios", nav="radios")
+
+	def bt01_page(self, lang):
+		"""The BT01 mic's page: what its firmware does, its files from the release, and how to install them with
+		AnyTone's own updater (the mic's update mode)."""
+		rows = "".join('<tr><td><a href="{{home}}downloads/bt01/%s" download>%s</a></td><td>%s</td><td><code>%s</code></td></tr>'
+			       % (html.escape(f["name"]), html.escape(f["name"]), "{:,} B".format(f["size"]), f["sha256"])
+			       for f in self.mic["files"])
+		radios = sorted({"%s %s" % (m["board"], m["version"]) for m, _ in self.releases if m["board"].startswith("d578")})
+		ctx = {"badge": self.badge(lang, "testing"), "build": self.mic["build"], "rows": rows,
+		       "radio_builds": html.escape(", ".join(radios) or "—")}
+		self.page(lang, "radios/bt01.html", self.t(lang, "bt01.title"), self.tpl.render("bt01", ctx, lang), "radio",
+			  description=self.t(lang, "bt01.lead"), nav="radios")
 
 	def radio_page(self, lang, b):
 		# features: one row per switch the board can run, a column per variant
