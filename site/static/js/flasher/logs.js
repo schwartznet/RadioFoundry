@@ -22,7 +22,8 @@ export async function readDeviceLog(link, { now = new Date() } = {}) {
 	const v = await link.version();
 	const dec = new TextDecoder();
 	let view = "";
-	try { view = dec.decode(await link.request(VIEW)); } catch (e) { view = `(no state: ${e.message})`; }
+	// A device without VIEW (the BT01 mic) refuses it with a status: its log then has no state section
+	try { view = dec.decode(await link.request(VIEW)); } catch (e) { if (!(e instanceof LinkError && e.status !== undefined)) view = `(no state: ${e.message})`; }
 	let log = "", dropped = false;
 	let from = Uint8Array.of(1);
 	for (let i = 0; i < 128; i++) {
@@ -41,7 +42,7 @@ export async function readDeviceLog(link, { now = new Date() } = {}) {
 	}
 	const device = String(v.board || "?");
 	const build = String(v.build || v.git || "?");
-	const text = `RadioFoundry ${device} log, read ${now.toISOString()}\nbuild: ${build}\n\n---- state ----\n${view.replace(/\r/g, "").trim()}\n\n` +
+	const text = `RadioFoundry ${device} log, read ${now.toISOString()}\nbuild: ${build}\n\n${view ? `---- state ----\n${view.replace(/\r/g, "").trim()}\n\n` : ""}` +
 		`---- log ----\n${dropped ? "(older lines dropped: the log keeps the newest)\n" : ""}${log}`;
 	return { device, build, text };
 }

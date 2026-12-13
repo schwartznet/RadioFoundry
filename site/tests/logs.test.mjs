@@ -12,7 +12,7 @@ import { Link, frame, parseFrames } from "../static/js/flasher/link.js";
 import { concat } from "../static/js/flasher/bytes.js";
 
 // A device on its debug link: VERSION, VIEW and LOG in parts. fromByte: it takes LOG 01 (else status 2 for a payload)
-function device({ board = "BT01", build = "BT01 mic test firmware Alpha 70", fromByte = true, parts = ["[1.0] a\r\n", "[2.0] b\r\n"], dropped = 0 } = {}) {
+function device({ board = "BT01", build = "BT01 mic test firmware Alpha 70", fromByte = true, view = true, parts = ["[1.0] a\r\n", "[2.0] b\r\n"], dropped = 0 } = {}) {
 	const d = { logAt: 0, asked: [] };
 	const s = {
 		buf: new Uint8Array(0),
@@ -22,7 +22,7 @@ function device({ board = "BT01", build = "BT01 mic test firmware Alpha 70", fro
 			for (const f of parseFrames(b)) {
 				const reply = (body, st = 0) => { s.buf = concat(s.buf, frame(f.cmd | 0x80, f.seq, Uint8Array.of(st, ...body))); };
 				if (f.cmd === 0x02) reply(new TextEncoder().encode(`board=${board}\nbuild=${build}\n`));
-				else if (f.cmd === 0x09) reply(new TextEncoder().encode("state=run\r\n"));
+				else if (f.cmd === 0x09) view ? reply(new TextEncoder().encode("state=run\r\n")) : reply([], 2);
 				else if (f.cmd === 0x08) {
 					d.asked.push([...f.payload]);
 					if (f.payload.length && !fromByte) { reply([], 2); continue; }
@@ -48,6 +48,13 @@ test("logs: a mic's whole log, its state and build, from the oldest line", async
 	assert.match(r.text, /\[1\.0\] a\n\[2\.0\] b\n$/);
 	assert.doesNotMatch(r.text, /\r/);
 	assert.deepEqual(d.asked, [[1], []]);
+});
+
+test("logs: a device without a state view (the mic) gives no state section", async () => {
+	const { link } = device({ view: false });
+	const r = await readDeviceLog(link);
+	assert.doesNotMatch(r.text, /state|status/);
+	assert.match(r.text, /---- log ----\n\[1\.0\] a\n/);
 });
 
 test("logs: a radio that refuses the from-the-oldest byte is asked again without it", async () => {
