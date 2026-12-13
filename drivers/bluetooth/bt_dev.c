@@ -499,6 +499,11 @@ static uint16_t hal_mic_rf_take(uint32_t *arg)
 	unlock();
 	return w;
 }
+
+static bool hal_mic_rf_free(void)
+{
+	return bt_spkmic_rf_free();
+}
 #endif
 
 uint8_t bt_dev_mic_key(void)
@@ -780,6 +785,7 @@ const hal_bt_t bt_dev_hal = {
 #if CONFIG_BT01_RF
 	.mic_rf_frame = hal_mic_rf_frame,
 	.mic_rf_take = hal_mic_rf_take,
+	.mic_rf_free = hal_mic_rf_free,
 #endif
 #endif
 #if CONFIG_BT_HOSTLINK
