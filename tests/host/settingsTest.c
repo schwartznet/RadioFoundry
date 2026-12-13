@@ -1054,7 +1054,7 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, sig_dmr), 400 },
 		{ offsetof(settings_t, sig_fm), 403 },
 		{ offsetof(settings_t, bt_off), 406 },
-		{ offsetof(settings_t, reserved11), 407 },
+		{ offsetof(settings_t, bt_flags), 407 },
 		{ offsetof(settings_t, aes_mi_res), 408 },	// DMR AES (dmr-voice.md 5.1), appended
 		{ offsetof(settings_t, zz_flags), 412 },	// the emergency wipe (zeroize.md 5), appended
 		{ offsetof(settings_t, zz_why), 413 },

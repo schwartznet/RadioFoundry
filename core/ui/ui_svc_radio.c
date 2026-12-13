@@ -20,6 +20,9 @@
 #include "settings/settings.h"
 #include <string.h>
 #include "config.h"
+#if CONFIG_BT
+#include "bt/bt.h"
+#endif
 #if CONFIG_POSITION
 #include "position/position.h"
 #endif
@@ -558,9 +561,22 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		rs.roam_probe = value != 0;
 		break;
 #endif
-	case UI_SET_BLUETOOTH:		// use the Bluetooth module or ignore it, now (not a radio core setting)
-		board_bt_enable(value != 0);
+	case UI_SET_BLUETOOTH:		// the Bluetooth settings, now (not radio core settings)
+	case UI_SET_BT_PTT_TOGGLE:
+	case UI_SET_BT_LOCAL_SPK:
+	case UI_SET_BT_MIC_POWER:
+	case UI_SET_BT_MIC_GAIN:
+	case UI_SET_BT_SPK_GAIN:
+	case UI_SET_BT_HOST_LINK:
+#if CONFIG_BT
+		bt_apply();
+#endif
 		return;
+#if CONFIG_POSITION
+	case UI_SET_TIME_ZONE:		// for the clocks shown in local time (not a radio core setting)
+		position_tz_set(value);
+		return;
+#endif
 	case UI_SET_GPS:		// the module's power and the position sources, now (not a radio core setting)
 		board_gps_enable(value != 0);
 #if CONFIG_GPS

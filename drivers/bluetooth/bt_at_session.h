@@ -13,9 +13,12 @@
 //   boot      BT_AT_BOOT_MS for the module to start (its +READY ends the wait early), at power-on and after a
 //             restart
 //   probe     BT_AT_PROBE every BT_AT_PROBE_MS, BT_AT_PROBES times; any line is the module (or the APRS board in
-//             front of it). No line: the supply goes off for BT_AT_CUT_MS and on again, and after BT_AT_BOOT_MS the
-//             probe runs once more (a module that went deaf answers only after a restart). Still none: absent, for
-//             good (a model without the module)
+//             front of it). No line: the hello, then the probe once more. Still none: the supply goes off for
+//             BT_AT_CUT_MS and on again, and after BT_AT_BOOT_MS the probe and the hello run once more (a module that
+//             went deaf answers only after a restart). Still none: absent, for good (a model without the module)
+//   hello     the APRS board stays silent until it gets BT_AT_BOARD_HELLO (measured on an APRS+BT board, V1.06:
+//             nothing at any rate before it, then an ACK byte and +READY). Sent BT_AT_HELLOS times
+//             BT_AT_HELLO_MS apart; its +READY within BT_AT_BOOT_MS is the board, so the set-up starts with AT+BTON
 //   set-up    with the user's setting on: AT+BTON first when the APRS board is there (it switches the module on
 //             itself), then the module's own set-up (bt_at_setup_steps); each command waits for its reply and is
 //             sent again a few times without one, then the next follows anyway
@@ -39,6 +42,9 @@
 #define BT_AT_RESTART_MS	2500u	// AT+AGHF=0 restarts the module: its +READY
 #define BT_AT_HOLDOFF_MS	3000u	// quiet this long before the session acts (a reply keyed right after an over)
 #define BT_AT_WAKE_MS		3000u	// after a restored supply, the module's +READY within this, else it is asked
+#define BT_AT_BOARD_HELLO	"\xEE\x01\x06"	// the APRS board's wake-up (binary, no line end)
+#define BT_AT_HELLOS		3u
+#define BT_AT_HELLO_MS		50u
 
 typedef enum {
 	BT_AT_S_PROBE,		// asking whether a module is there
@@ -49,6 +55,7 @@ typedef enum {
 	BT_AT_S_ON,
 	BT_AT_S_OFF,
 	BT_AT_S_WAKE,		// the supply restored after a transmission: waiting for the module
+	BT_AT_S_HELLO,		// the APRS board's wake-up sent: waiting for its +READY
 } bt_at_state_t;
 
 typedef struct {
@@ -58,12 +65,12 @@ typedef struct {
 	uint16_t wait_ms;
 } bt_at_step_t;
 
-// The module's set-up. The first queries read nothing back here but answer for a module that works. AGHF? asks the
-// role; AGHF=0, sent only when the answer isn't 0 (or there was none), picks the normal role and restarts the module
-// (+READY). AUTOCONN=1 reconnects the last device by itself; the gains are the middle of the module's range; SPKEN=0
-// keeps the headset's speaker path off until audio is routed. These four have no query form the radio knows of, so
-// they are sent again each time
-#define BT_AT_SETUP_STEPS	9u
+// The module's set-up. The first queries read the module's PIN, its name and its link (bt_at.h keeps them). AGHF?
+// asks the role; AGHF=0, sent only when the answer isn't 0 (or there was none), picks the normal role and restarts the
+// module (+READY). AUTOCONN=1 reconnects the last device by itself; SPKEN=0 keeps the headset's speaker path off until
+// audio is routed. These two have no query form the radio knows of, so they are sent again each time. The levels
+// follow once the module is on (bt_at_ctl.h): their range is the module firmware's
+#define BT_AT_SETUP_STEPS	7u
 #define BT_AT_STEP_RESUME	3u	// AGHF?: where a module back from a supply cut picks up
 #define BT_AT_STEP_ROLE		4u	// AGHF=0
 static const bt_at_step_t bt_at_setup_steps[BT_AT_SETUP_STEPS] = {
@@ -73,8 +80,6 @@ static const bt_at_step_t bt_at_setup_steps[BT_AT_SETUP_STEPS] = {
 	{ "AT+AGHF?\r\n", BT_AT_R_AGHF, 4, BT_AT_REPLY_MS },
 	{ "AT+AGHF=0\r\n", BT_AT_R_READY, 1, BT_AT_RESTART_MS },
 	{ "AT+AUTOCONN=1\r\n", BT_AT_R_OK, 2, BT_AT_REPLY_MS },
-	{ "AT+MICGAIN=230\r\n", BT_AT_R_OK, 2, BT_AT_REPLY_MS },
-	{ "AT+SPKGAIN=235\r\n", BT_AT_R_OK, 2, BT_AT_REPLY_MS },
 	{ "AT+SPKEN=0\r\n", BT_AT_R_OK, 2, BT_AT_REPLY_MS },
 };
 // The APRS board's own command: the module on behind it (the board may hold it off from before)
@@ -92,6 +97,9 @@ typedef struct {
 	bool restarted;		// the probe already restarted the module (once at most; diagnostics too)
 	bool want_on;		// the user's setting
 	bool sent;		// the step's command went out (it waits for the reply)
+	uint8_t steps;		// the set-up steps this module takes, from the first (bt_at_session_steps)
+	bool helloed;		// the hello went since the last supply on
+	bool board;		// the APRS board answered the hello: AT+BTON before the set-up
 	uint32_t t;		// when the state or the last send began
 	uint32_t busy;		// the last time an audio path was live (bt_at_session_may)
 } bt_at_session_t;
@@ -109,6 +117,14 @@ static inline void bt_at_session_init(bt_at_session_t *s, bool on, uint32_t now)
 	s->want_on = on;
 	s->t = now;
 	s->busy = now - BT_AT_HOLDOFF_MS;	// no hold-off at power-on: the probe's timing matters there
+	s->steps = BT_AT_SETUP_STEPS;
+}
+
+// A module whose firmware takes only the first n set-up steps (through the role, BT_AT_STEP_ROLE + 1, at least): the
+// rest aren't known to work there
+static inline void bt_at_session_steps(bt_at_session_t *s, uint8_t n)
+{
+	s->steps = n < BT_AT_STEP_ROLE + 1u ? (uint8_t)(BT_AT_STEP_ROLE + 1u) : n > BT_AT_SETUP_STEPS ? BT_AT_SETUP_STEPS : n;
 }
 
 // Whether the session may act now: no audio path live (quiet, from the board) and none for BT_AT_HOLDOFF_MS
@@ -161,7 +177,7 @@ static inline void bt_at_session_found(bt_at_session_t *s, const bt_at_t *b, uin
 {
 	s->readies = b->readies;
 	if (s->want_on) {
-		bt_at_session_go(s, BT_AT_S_SETUP, b->aprs_board ? BT_AT_STEP_BOARD : 0, now);
+		bt_at_session_go(s, BT_AT_S_SETUP, b->aprs_board || s->board ? BT_AT_STEP_BOARD : 0, now);
 	} else {
 		bt_at_session_go(s, BT_AT_S_OFF, 0, now);
 	}
@@ -221,7 +237,12 @@ static inline bt_at_do_t bt_at_session_tick(bt_at_session_t *s, const bt_at_t *b
 				d.cmd = BT_AT_PROBE;
 			}
 		} else if (now - s->t >= BT_AT_PROBE_MS) {
-			if (s->restarted) {
+			if (!s->helloed) {
+				s->helloed = true;
+				s->readies = b->readies;
+				bt_at_session_go(s, BT_AT_S_HELLO, 0, now);
+				return bt_at_session_tick(s, b, now);
+			} else if (s->restarted) {
 				bt_at_session_go(s, BT_AT_S_ABSENT, 0, now);
 			} else {
 				s->restarted = true;
@@ -230,8 +251,25 @@ static inline bt_at_do_t bt_at_session_tick(bt_at_session_t *s, const bt_at_t *b
 			}
 		}
 		break;
+	case BT_AT_S_HELLO:
+		if (b->readies != s->readies) {
+			s->board = true;	// its +READY: the board, holding the module off until AT+BTON
+			bt_at_session_found(s, b, now);
+			return bt_at_session_tick(s, b, now);
+		}
+		if (s->tries < BT_AT_HELLOS) {
+			if (s->tries == 0 || now - s->t >= BT_AT_HELLO_MS) {
+				s->tries++;
+				s->t = now;
+				d.cmd = BT_AT_BOARD_HELLO;
+			}
+		} else if (now - s->t >= BT_AT_BOOT_MS) {
+			bt_at_session_go(s, BT_AT_S_PROBE, 0, now);
+		}
+		break;
 	case BT_AT_S_CUT:
 		if (now - s->t >= BT_AT_CUT_MS) {
+			s->helloed = false;	// a board that restarts wants its hello again
 			bt_at_session_go(s, BT_AT_S_BOOT, 0, now);
 			d.supply = 1;
 		}
@@ -255,7 +293,7 @@ static inline bt_at_do_t bt_at_session_tick(bt_at_session_t *s, const bt_at_t *b
 			if (next == BT_AT_STEP_ROLE && bt_at_aghf(b) == 0) {
 				next++;		// already the normal role: no restart
 			}
-			if (next < BT_AT_SETUP_STEPS) {
+			if (next < s->steps) {
 				bt_at_session_go(s, BT_AT_S_SETUP, next, now);
 			} else {
 				bt_at_session_go(s, BT_AT_S_ON, 0, now);

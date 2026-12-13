@@ -32,6 +32,9 @@
 #include "zeroize/zeroize.h"		// the wipe's key sequence (header only)
 #include "settings/settings.h"		// SETTINGS_WHY_* (header only)
 #include "keypin/keypin.h"		// the key PIN's unlocked state (CONFIG_KEY_PIN)
+#if CONFIG_BT
+#include "bt/bt.h"
+#endif
 #if CONFIG_HOTSPOT || (CONFIG_USB_NETWORK && CONFIG_HOSTLINK)
 #include "hostlink/hostlink.h"
 #endif
@@ -66,6 +69,10 @@ static const radio_view_t *radio_view;	// the radio's view as the last tick had 
 #endif
 static ui_frame_t stack[UI_STACK_MAX];
 static uint8_t sp;			// stack[sp] is on screen; stack[0] is Home
+#if CONFIG_BT01 && CONFIG_BT01_RF
+static bool mic_home;			// Home was gone to (ui_app_mic.h)
+static bool mic_built;			// the filtered list is the mic's (ui_app_mic.h)
+#endif
 static uint32_t toast_until, entry_last, last_refresh, now;
 #if CONFIG_VOLUME_BAR
 static uint32_t volbar_until;
@@ -290,6 +297,9 @@ void ui_pop(void)
 
 void ui_go_home(void)
 {
+#if CONFIG_BT01 && CONFIG_BT01_RF
+	mic_home = true;
+#endif
 	cp_question_gone(1);
 	left(1);
 	sp = 0;
@@ -372,6 +382,9 @@ void ui_filter_rebuild(void)
 {
 	const ui_filter_def_t *f = ui_scr[stack[sp].scr]->filter;
 	filter_n = 0;
+#if CONFIG_BT01 && CONFIG_BT01_RF
+	mic_built = false;
+#endif
 	if (f == NULL)
 		return;
 	if (f->raw_each != NULL)
@@ -404,6 +417,11 @@ static void filter_type(char key)
 	update_focus_target();
 	dirty = true;
 }
+
+#if CONFIG_BT01 && CONFIG_BT01_RF
+#include "ui_bt01_rf.h"
+#include "ui_app_mic.h"	// a BT01 mic's view of the menus
+#endif
 
 // --- Recent: every call heard and made, newest first ---
 
@@ -2918,6 +2936,26 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 			ui_st.gps = gps;
 			dirty = true;
 		}
+	}
+#endif
+#if CONFIG_BT01
+	// a speaker microphone's screen follows the call; its backlight setting is the radio's brightness. In dual watch
+	// it shows the selected channel (view), not whichever one the receiver is on at this tick
+	uint8_t mic_bright = bt_mic_view(view, ui_st.brightness);
+	if (mic_bright != 0u && mic_bright != ui_st.brightness && ui_svc_setting_set(UI_SET_BRIGHTNESS, mic_bright))
+		ui_apply_setting(UI_SET_BRIGHTNESS, mic_bright);
+#endif
+#if CONFIG_BT
+	static uint32_t bt_checked;
+	if (now - bt_checked >= 1000u) {
+		bt_checked = now;	// bt_tick runs on the housekeeping task (core/app)
+#if UI_BT
+		if (ui_bt_tick())
+			wake_req = true;	// a device that linked unasked: the question
+		uint8_t scr = ui_frame()->scr;
+		if (scr >= SCR_BT && scr <= SCR_BT_ASK)
+			dirty = true;	// the module's state, a search's devices and the links come in on their own
+#endif
 	}
 #endif
 	bool scanning = v->scan != 0 && v->scan != 3;	// 3: dual watch, which Home shows on its own (ui_dual.c)

@@ -34,7 +34,7 @@ CONFIG_FONT_XL ?= n
 CONFIG_NAND_STORAGE ?= y
 # PTT and keys from the Bluetooth module on UART4 (PC10 / PC11). Found by asking it at start,
 # so a radio without the module (not every model has it) only shows it absent
-CONFIG_BT_PTT ?= y
+CONFIG_BT ?= y
 CONFIG_SATELLITE_TLE ?= n	# RAM: about 1.2 KB, and this build is about 0.9 KB short with APRS receive on
 CONFIG_SIG_TONES ?= n	# RAM: about 0.7 KB, which P25 and NXDN take here
 # The fork's key features (config/fork.mk: key check, key fill, group key fill, OTAR, the emergency wipe, the key PIN)
@@ -54,9 +54,9 @@ BOARD_UNSUPPORTED += SPEAKER_SELECT	# no speaker besides the one in the radio
 # TCP and the services on it, and the zone and channel control over UDP (about 100 bytes, built by default: the maximal
 # set's languages and fonts take that RAM); satellite tracking and signaling tones (off by default, above); voice capture (off by default, a
 # bench tool; about 330 bytes); mDNS (about 430 bytes, which the maximal set's P25 and NXDN take); and PPP, which
-# stands in for the USB network adapter on radios without one
+# stands in for the USB network adapter on radios without one; the Bluetooth host link (off by default; about 2.9 KB)
 MAXIMAL_SKIP := NET_PPP NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS SATELLITE_TLE \
-	SNMP P25_TRUNK P25_PHASE2 SIG_TONES VOICE_CAPTURE MDNS
+	SNMP P25_TRUNK P25_PHASE2 SIG_TONES VOICE_CAPTURE MDNS BT_HOSTLINK
 # ... and the USB network adapter with what runs on it (the IP gateway, TFTP, the control station), off by default
 # for the fork's key features (above)
 MAXIMAL_SKIP += USB_NETWORK DMR_IP_GATEWAY TFTP TFTP_IDDB DMR_CONTROL_STATION
