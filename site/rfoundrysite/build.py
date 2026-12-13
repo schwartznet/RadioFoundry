@@ -216,7 +216,8 @@ class Site:
 			"site.json": {"format": "rfoundry-site/1", "git": self.git, "version": self.version, "built": self.built,
 				      "release": self.release, "beta": self.beta, "test_site": self.test_site,
 				      "branch": self.branch, "repo": self.repo_url, "community": COMMUNITY_URL, "languages": self.i18n.languages, "default_language": self.i18n.default,
-				      "reports": {"sentry_dsn": self.sentry_dsn}, "tool": self.tool},
+				      "reports": {"sentry_dsn": self.sentry_dsn}, "tool": self.tool,
+				      "mic": {"build": self.mic["build"], "page": "radios/bt01.html#web-install", "image": "static/img/radios/bt01.svg"} if self.mic else None},
 			"radios.json": {"radios": radios, "planned": planned},
 			"features.json": {"groups": self.groups, "features": features, "reported": repo.reported_features()},
 			"variants.json": {"variants": self.variants},
@@ -425,10 +426,10 @@ class Site:
 		with open(os.path.join(self.out, "static", "img", "social.png"), "wb") as f:
 			f.write(social.png(social.card(self.boards)))
 		self.tool = toolzip.write(os.path.join(self.out, "downloads"))
+		self.copy_firmware()	# first: it finds the BT01 mic's files, which site.json names
 		data = self.json_data()
 		for name, obj in data.items():
 			self.write("data/" + name, json.dumps(obj, indent=1, ensure_ascii=False) + "\n")
-		self.copy_firmware()
 		for lang in self.i18n.codes:
 			self.docs_assets(lang)
 			self.home(lang)

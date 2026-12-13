@@ -1135,6 +1135,14 @@ function radioView() {
 		h("span", { class: "small" }, ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
 		...variantLines(r));
 	}));
+	// the BT01 mic, when this site carries its firmware: it installs from its own page (bt01flash.js), so its card
+	// goes there
+	const mic = S.data.site?.mic;
+	if (mic && !S.sim && (S.task === "install" || S.task === "update"))
+		list.append(h("a", { class: "choice", href: ROOT + mic.page },
+			h("img", { src: ROOT + mic.image, alt: "" }), h("strong", {}, t("flash.mic.name")),
+			h("span", { class: "small muted" }, t("flash.mic.kind")),
+			h("span", { class: "small" }, t("flash.mic.go", { build: mic.build }))));
 	const detect = button(t("flash.radio.detect"), async () => {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
