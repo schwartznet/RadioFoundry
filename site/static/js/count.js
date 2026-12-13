@@ -32,6 +32,15 @@ export function countVisit() {
 		if (first) localStorage.setItem("rfoundry-seen", today());
 	} catch (e) { /* private mode: counted as a page view only */ }
 	count("visit", { page: pagePath(), first });
+	// the totals page lives on this server only (site/server/stats): a link to it in the footer, on this host alone
+	const row = document.querySelector(".site-footer .footer-row p");
+	if (row && !row.querySelector(".stats-link")) {
+		const l = document.createElement("a");
+		l.className = "stats-link";
+		l.href = new URL("stats/", ROOT).href;
+		l.textContent = "Site stats";
+		row.append(" · ", l);
+	}
 	// a file downloaded by hand: a link to a firmware file or the downloads folder
 	document.addEventListener("click", (e) => {
 		const a = e.target.closest?.("a[href]");
