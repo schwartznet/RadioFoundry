@@ -335,6 +335,7 @@ static bool carrier_restart(void)
 	s.slot_hunt = 0;
 	s.rehunted = false;
 	s.st.carrier_rearms++;
+	s.vf_io = 0;	// the route again (vf_route): after a re-arm the chip may have dropped it
 	return true;
 }
 
@@ -853,8 +854,10 @@ static void rx_voice_clear(void)
 
 static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n)
 {
-	if (!s.rv[0].on && !s.rv[1].on)
+	if (!s.rv[0].on && !s.rv[1].on) {
 		vf_clear();	// the frames of a call before
+		s.vf_io = 0;	// and the route sent again (vf_route): a call whose frames never came played noise
+	}
 	s.rv[slot].on = true;
 	s.rv[slot].ts = ts;
 	s.rv[slot].cc = s.rx_cc;
