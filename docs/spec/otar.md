@@ -3809,3 +3809,122 @@ default, so an image short of flash doesn't pay for it.
    changeover, but a revoked radio keeps it until a new seed is sent)?
 3. Who listens on the rally channel: the senior net control, or a member it names?
 4. After a 60 s wait during a call, should the move end the call or skip that radio until the call ends?
+
+## 65. Stun, revive and kill: names anyone knows, a stun you can still find, a kill for good (design, 2026-12-13)
+
+The owner's ask: the remote disable commands should be recognisable whatever radio the user came from, with the other
+makers' names beside ours where they differ. Stun and revive are built (52); zeroize (7.5) and sanitize (7.10) are
+built. What commercial systems have that we lack is a kill: a radio dead for good, not just erased. And a stunned
+commercial radio still answers its system, so it can be found; ours doesn't.
+
+### 65.1 What the makers call them
+
+Stun, revive and kill checked against makers' manuals and dealer pages, 2026-12-13; the key-erase names are from
+memory and want checking before the guide prints them:
+
+| Our word | What it does | Motorola MOTOTRBO | Motorola / L3Harris / Kenwood / Tait P25 | Kenwood NXDN, ETSI DMR Tier III, Tait | Low-cost DMR (TYT, Anytone, others) |
+|---|---|---|---|---|---|
+| **Stun** | Looks dead, keeps everything, undone over the air | Radio Disable (conventional, Capacity Plus); Stun (Capacity Max) | Radio Inhibit | Stun | Remote stun |
+| **Revive** | Undoes a stun | Radio Enable; Revive | Radio Uninhibit | Revive | Remote revive (or activate) |
+| **Kill** | Dead for good; only a shop (a PC) brings it back | Kill (Capacity Max: back to a repair depot) | (no single command: inhibit plus key erase) | Kill | Remote kill |
+| **Zeroize** | Erases the keys only | Key erase | Key zeroize | Key erase | (none) |
+| **Sanitize** | Erases everything: a factory reset | (none over the air) | (none over the air) | (none over the air) | (none) |
+
+The trap: Motorola's "Radio Disable" is temporary, a stun. So "disable" never names our kill anywhere: a MOTOTRBO
+user reading "disable" would expect to undo it. "Death" is no maker's word and isn't used. The kill gets a type of its
+own (65.3), and we keep the military words for keys (zeroize, sanitize, 41).
+
+Upstream's DMR Tier III trunking has its own Stun and Kill (user guide, DMR > Stun and kill): sent by a trunked
+system, not by our net, and its kill stops DMR only. The radio's notices say which one it was: "Stunned by the
+system" against "Stunned by net control".
+
+### 65.2 Both names on the radio
+
+Each action keeps one word on its row, as 12 and 41 require, and its other names show where there is room, never as
+a second name for something else:
+
+| Where | Shown |
+|---|---|
+| A member's row | `Stun (inhibit)` with its value On / Off / On?; `Kill (permanent)`. Within the 36-character label buffer; whether each fits beside its value on a 128x64 display is uiSim's to say. Zeroize and Sanitize stay as they are |
+| The question | "Stun (inhibit) 4674131? Dark and silent until revived. Up/Down: revive"; "Revive (uninhibit) 4674131? Its voice and screen back"; "Kill 4674131 for good? Erased, then dead until a PC reprograms it. Can't be undone"; Zeroize asks "...(erase keys)", Sanitize "...(factory wipe)" |
+| Toasts, net log, banners | The one word: "Stun sent", "Killed", "Stunned by net control" |
+| Net policy | `Remote stun` gets a row of its own (65.5); Remote zeroize's help says "zeroize, sanitize or kill" |
+| User guide | A "Coming from another radio?" table: 65.1's, with each maker's name leading to ours |
+| Glossary (`docs/glossary.json`) | Aliases: Stun: radio inhibit, radio disable, selective inhibit; Revive: uninhibit, radio enable; Kill: radio kill, permanent kill; Zeroize: key erase, key zeroize; Sanitize: factory wipe, remote wipe. The site's search and tooltips find ours from theirs |
+
+Each is checked with `uiSim --layout` on every display before it's built; a label that doesn't fit is cut at the
+parenthesis, never inside our word.
+
+### 65.3 Kill
+
+Threat: a radio confirmed stolen or captured. Sanitize (7.10) erases it, but leaves a working factory radio that the
+holder can program and use. A kill erases it the same way and then leaves it dead.
+
+| What | Design |
+|---|---|
+| Message | KILL, type 31 (30 is CARRY's, 61): the member's DMR ID (3), as WIPE's. A type of its own, as WIPE took one: a radio from before drops it unread and its net control sees "no answer", never a kill taken as something less |
+| Taken | As WIPE (7.10): from a net control on the roster that ranks above it, not revoked, fresh, Remote zeroize allowed by the net's policy. KILLED (ACK result 19) first, then the kill (or a minute on) |
+| What it does | Sanitize's whole wipe (zeroize.md 4: keys, codeplug, settings), then one settings bit `killed` written into the fresh settings. Started up with it set: the screen dark, every key dead, receive and transmit off, no LED. Nothing is answered: no keys survive to answer with |
+| Undone by | A PC only: a factory reset or codeplug write over USB (rfoundry or the CPS), which writes new settings; or a firmware update. Never from the keypad: the keys are dead, and the radio's own factory reset (zeroize.md) refuses while `killed` is set |
+| Net control | Member page, after Stun: `Kill (permanent)`. Hold OK, the key PIN when set, and the two-person rule (51: CONSENT action 4, KILL), as Sanitize. Screen: "Kill: sending, killed, refused, no answer". The member is then revoked by itself (7.12's Revoke), as nothing it holds is the net's any more |
+| Logged | "Kill" on the net control; nothing on the member (its log is erased) |
+
+What a kill does not do: this is open firmware, and anyone with the USB cable and the tools can reprogram or reflash
+the radio. A kill protects the net's secrets (as sanitize does) and leaves a worthless radio to a thief who has no
+PC tools; it doesn't brick the hardware. Commercial kills are much the same: a radio shop revives them. The user guide
+says so in plain words.
+
+Stun first, kill later: a killed radio can't be found (65.4 needs keys). The guide's advice: stun a missing radio,
+locate it, and kill it once it won't be recovered.
+
+### 65.4 A stunned radio can still be found
+
+MOTOTRBO's disabled radio and a Capacity Max stunned radio keep answering location and remote monitor. Ours turns
+radio silence on (52), so it answers nothing: a stunned radio can't be found.
+
+Change: a stun no longer sets radio silence. Instead `stunned`:
+
+- refuses every transmission the radio's holder starts: PTT, data, a HELLO or emergency started by a key;
+- answers the net control's LOCATE (7.7), TRACK (53), STATUS_Q (57) and LISTEN (55), each as now, from a net control
+  that ranks above it. Their own switches still apply (the net's Remote locate);
+- shows nothing while it sends: the screen stays dark, the red transmit LED off;
+- still takes REKEY, ZEROIZE, WIPE, KILL and the revive, so it stays in step and can be killed later.
+
+The holder's own radio silence is unchanged and still stops every answer. A member from before 65 keeps its stun as
+silence and answers nothing; the net control shows "no answer" as today.
+
+### 65.5 Policy
+
+`Remote stun` is a new Net policy row (58.2): the bit `OTAR_POL_NO_STUN` (0x20, free in POLICY's flags; a radio from
+before sends it 0 and doesn't read it). Until now Remote silence decided stun too, so nobody could find it. On by
+default; when off, a stun is refused and silence still works. Kill stays under Remote zeroize.
+
+### 65.6 Size and stack
+
+| Part | Flash, estimated | RAM |
+|---|---|---|
+| KILL (message, the member's path through WIPE's, the dark start, the row, two-person action) | 1.0-1.5 KB | 0 (a bit in the settings' padding, as stun's) |
+| Stun answers (65.4): the gates move from silence to `stunned` | about 300 B | 0 |
+| Remote stun row, labels with both names | about 300 B, mostly strings | 0 |
+
+The UI task's stack is tight on the D578 (84 B free, 2026-12-13): the kill's wipe runs where WIPE's does (the storage
+task), and the rows add no frame. Measured per board when built (the RAM/flash/stack rule). Behind `CONFIG_OTAR` as
+the rest; no new switch, as stun has none.
+
+### 65.7 Tests to come
+
+- `otarEngineTest`: KILL taken (KILLED, then the wipe and `killed`), refused from a worse rank or with Remote zeroize
+  off, from a radio from before (dropped); the dark start; the keypad's factory reset refused while killed; a PC
+  factory reset clears it.
+- Stun: LOCATE, STATUS_Q and LISTEN answered while stunned, the holder's PTT and HELLO refused, no LED; the holder's
+  own silence still stops the answers; Remote stun off refuses a stun.
+- `uiFlowTest`: both rows, the questions with both names, the two-person rule for Kill; `uiSim --layout` on every
+  display.
+- Bench: a DM-32 stunned, located while dark, then killed and brought back by a PC factory reset.
+
+### 65.8 Open questions for the owner
+
+1. Kill on a net control: only the senior net control, or any better rank (as Sanitize)? Proposed: as Sanitize.
+2. Should Sanitize the net (40.2) get a third choice, "Kill the net"? Proposed: no; a whole net lost at once is a
+   sanitize.
+3. A transmit-only stun (some makers offer one: the radio still listens). Proposed: not now.
