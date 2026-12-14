@@ -534,6 +534,39 @@ static void testData(void)
 	      strcmp(dmrPrivacyTypeName(DMR_PRIVACY_NUM_TYPES), "Off") == 0, "names");
 }
 
+// A modem that plays through the MCU stands in the coded silence frame for a frame that never came (SCT on the D578):
+// received, it stays as it is under every scheme, never descrambled into noise, and is counted. Sent, it is still
+// scrambled as the scheme does (Kenwood: every frame)
+static void testSilenceStandIn(void)
+{
+	static const dmrPrivacyType_t types[] = { DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP, DMR_PRIVACY_KENWOOD_SCR };
+	for (unsigned t = 0; t < sizeof types / sizeof types[0]; t++)
+	{
+		for (uint8_t seq = 0; seq < 6; seq++)
+		{
+			uint8_t burst[27];
+			for (int f = 0; f < 3; f++)
+			{
+				memcpy(&burst[f * 9], SILENCE_FRAME, 9);
+			}
+			uint32_t before = dmrPrivacyRxSilenceKept();
+			dmrPrivacyApplyBurst(types[t], 1028, burst, seq, true);
+			for (int f = 0; f < 3; f++)
+			{
+				CHECK(memcmp(&burst[f * 9], SILENCE_FRAME, 9) == 0, "type %d burst %u frame %d: the stand-in plays as silence", (int)types[t], seq, f);
+			}
+			CHECK(dmrPrivacyRxSilenceKept() - before == 3, "type %d: the three stand-ins counted", (int)types[t]);
+		}
+	}
+	uint8_t burst[27];
+	for (int f = 0; f < 3; f++)
+	{
+		memcpy(&burst[f * 9], SILENCE_FRAME, 9);
+	}
+	dmrPrivacyApplyBurst(DMR_PRIVACY_KENWOOD_SCR, 1028, burst, 0, false);
+	CHECK(memcmp(burst, SILENCE_FRAME, 9) != 0, "KW-SCR still scrambles a silence frame it sends");
+}
+
 int main(void)
 {
 	srand(1);
@@ -542,6 +575,7 @@ int main(void)
 	testAnytoneBP();
 	testKenwoodScrambler();
 	testHyteraBP();
+	testSilenceStandIn();
 	testSignaling();
 	testData();
 

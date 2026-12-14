@@ -418,6 +418,15 @@ void dmrPrivacyApplyBurst(dmrPrivacyType_t type, uint16_t key, uint8_t *ambe, ui
 	}
 }
 
+// Received frames left clear as the silence stand-in (dmrPrivacyApplyBurstKey): a call that runs them up had no voice
+// from its modem
+static volatile uint32_t rxSilenceKept;
+
+uint32_t dmrPrivacyRxSilenceKept(void)
+{
+	return rxSilenceKept;
+}
+
 void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors)
 {
 	dmrPrivacyType_t type = key->type;
@@ -436,6 +445,15 @@ void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t 
 		if (correctErrors)
 		{
 			ambeFecDecode(frame, bits, NULL);
+			// Received: the exact AMBE+2 silence frame is the modem's own stand-in for a frame that never came (a
+			// modem that plays through the MCU, SCT: vf_take), not one off the air, where a scrambled frame lands
+			// on it about once in 2^49. Left as it is it plays a gap; descrambled it played noise, the whole call
+			// when the chip sent none (Kenwood on the D578)
+			if (frameIsSilence(bits))
+			{
+				rxSilenceKept++;
+				continue;
+			}
 		}
 		else
 		{

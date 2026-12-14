@@ -79,6 +79,9 @@ bool dmrPrivacyWideLenOk(dmrPrivacyType_t type, unsigned len);
 bool dmrPrivacyKeyOk(const dmrPrivacyKey_t *key);
 // dmrPrivacyApplyBurst with the whole key (a wide one too)
 void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors);
+// Received frames left clear because they were the AMBE+2 silence frame, the stand-in a modem gives for a frame that
+// never came: a scrambled call that runs it up played gaps, its voice never reached the MCU
+uint32_t dmrPrivacyRxSilenceKept(void);
 
 // The call stack's voice privacy hook (dmr_privacy_fn, core/dmr/call/dmr_call.h): ctx is a dmrPrivacyKey_t. RX bursts
 // are FEC corrected (core/dmr/ambe/ambeFec) before the keystream is removed, TX bursts are taken as encoded
