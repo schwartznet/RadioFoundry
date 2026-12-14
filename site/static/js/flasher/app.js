@@ -1224,6 +1224,17 @@ function variantLines(r) {
 // a fork's own preset marked first (config/variants/<id>.mk "## first: yes"), or undefined
 const firstVariant = () => S.data.variants.find((v) => v.first);
 
+// The preset a radio's card starts with. A test site installs only the images it carries (releases.json), so it starts
+// with one it has for this radio or the boards its hardware variants run: the first preset, else the full build, else
+// the first it carries. Elsewhere the first preset, else the full build
+function startVariant(r) {
+	const pick = firstVariant()?.id || "full";
+	if (!TEST_SITE) return pick;
+	const boards = new Set([r.id, r.flash?.board, ...(r.variants || []).map((v) => v.runs?.board)].filter(Boolean));
+	const have = S.data.releases.filter((x) => boards.has(x.board)).map((x) => x.variant);
+	return [pick, "full", ...have].find((id) => have.includes(id)) || pick;
+}
+
 function selectRadio(r) {
 	// S.radio is a variant board's record once its variant is known: the card says whether this is another radio
 	if (S.radio && (S.card || S.radio).id !== r.id) {
@@ -1237,7 +1248,7 @@ function selectRadio(r) {
 	S.board = fb().boards[r.flash.board];
 	S.selection = new Selection(r, S.data.features, S.data.variants);
 	// the preset to start with: a fork's own one marked first (config/variants/<id>.mk "## first: yes"), else the full build
-	S.selection.useVariant(firstVariant()?.id || "full");
+	S.selection.useVariant(startVariant(r));
 	S.langAdded = null;
 	S.firmware = null;
 	S.buildOptions = {};
@@ -1447,7 +1458,8 @@ function buildView() {
 				S.radio.status !== "supported" ? notice(t(S.radio.backup?.stock === "none" ? "flash.build.untested_keep_file" : "flash.build.untested", { name: S.radio.name }), "bad") : null,
 				gate?.view(),
 				...options,
-				h("p", {}, firstVariant() ? t("flash.build.lead_first", { first: vtitle(firstVariant()) }) : t("flash.build.lead")),
+				h("p", {}, ((sv) => sv && sv.id !== "full" ? t("flash.build.lead_first", { first: vtitle(sv) }) : t("flash.build.lead"))(
+					S.data.variants.find((v) => v.id === startVariant(S.card || S.radio)))),
 				h("div", { class: "choice-grid", role: "radiogroup" }, cards),
 				packNotice(),
 				startChoice(),
