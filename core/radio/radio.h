@@ -71,6 +71,7 @@ typedef enum {
 	TXDENY_NOT_DMR, TXDENY_DATA_ENCRYPTED,
 	TXDENY_MODEM_FAULT,	// the DMR modem chip stopped answering and is being restarted
 	TXDENY_MODEM_VERSION,	// air modes: the modem's software version is unsupported (board_t.modem_version_unsupported)
+	TXDENY_NO_PA_CAL,	// the board refused and has no drive for this power level here (hal_radio_t.tx_drive_level 0)
 	TXDENY_KEY_MISSING,	// the channel transmits encrypted and its key is not in the codeplug (P25 ADP)
 } tx_deny_t;
 

@@ -941,7 +941,10 @@ a low fixed value or refuses to transmit; the board's hardware page says which. 
 (`board_hwopt_pending`, `hal/hal_hwopt.h`: unset, or stored and waiting for a restart) the core refuses PTT itself with
 `tx_deny=hwopt` (the screen names the option), before the board is asked: a board may still key while a restart is
 due. When the board's `tx` refuses a frequency inside its bands, the reason is `tx_deny=hwopt` while an option is
-pending, else `tx_deny=refused` ("Radio refused to send"); never `band`. A P25 or NXDN transmission whose provider path fails
+pending, then `tx_deny=no_pa_cal` ("Power level not calibrated", hint "Pick another power level") when the board's
+`tx_drive_level` gives the power level no drive at the frequency but another level one, else `tx_deny=refused` ("Radio
+refused to send"); never
+`band`. A P25 or NXDN transmission whose provider path fails
 mid-call ends with `tx_deny=refused` too, while PTT is held ([air-interface.md](air-interface.md) 6.2).
 
 ### 6.1 Reference trim
@@ -992,9 +995,10 @@ A board may list receive-only ranges past its rated bands: the last `board_t.rx_
 | Modes | FM only, as in any receive-only band: the channel editor refuses DMR there. |
 | Turning it off | The radio core reloads. A VFO past the table returns to a band; a channel there stays stored and doesn't tune. |
 
-A board's ranges come from its receiver chip's documents. Nothing past the rated bands is
-measured: front-end filters may cut sensitivity well inside the chip's range, and spurs aren't specified.
-A radio's ranges are on its hardware page.
+A board's ranges come from its receiver chip's documents and, where measured, from where its synthesizer locks.
+Ranges are separate entries, so a gap between them (where the synthesizer can't lock) is refused like any frequency
+outside the table. Front-end filters may cut sensitivity well inside a range, and spurs aren't specified. A radio's
+ranges, and which of them are measured, are on its hardware page.
 
 ### 6.3 Talkaround and reverse
 
