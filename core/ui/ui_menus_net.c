@@ -696,8 +696,8 @@ static bool net_ask_body(sbuf_t *b)
 			sb_str(b, TR(NET_TP_ASKS, " asks: "));
 			sb_str(b, q.action == UI_TPA_SANITIZE_NET ? TR(NET_WIPE_NET, "Sanitize the net") :
 				  q.action == UI_TPA_ZEROIZE_NET ? TR(NET_TP_ZEROIZE_NET, "Zeroize the net") :
-				  TR(NL_SANITIZE, "Sanitize "));
-			if (q.action == UI_TPA_SANITIZE)
+				  q.action == UI_TPA_KILL ? TR(NL_KILL, "Kill ") : TR(NL_SANITIZE, "Sanitize "));
+			if (q.action == UI_TPA_SANITIZE || q.action == UI_TPA_KILL)
 				net_name(b, q.target);
 			sb_str(b, net_ask == ASK_TP_YES ? TR(NET_TP_AGREE_Q, ". Can't be undone. Agree?") :
 				  TR(NET_TP_REFUSE_Q, ". Refuse?"));
@@ -1469,11 +1469,11 @@ static const ui_scr_def_t net_pin_screen = {
 // the rules, and OK says who sets them. A member's (Net policy) is read only: the net's channel, its schedule and what
 // a net control may do to this radio
 // Lone worker and survival mode (58.6) came after Change PIN and Sanitize the net, which keep their digits
-// Net data (60) came after them
+// Net data (60) came after them, then Remote stun (65.5: before it Remote silence decided stun too)
 enum { PO_CHAN, PO_SCHED, PO_CO, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_GPS, PO_PIN, PO_WIPE_NET, PO_LONE, PO_SURV,
-       PO_DSLOT, PO_ROWS };
+       PO_DSLOT, PO_STUN, PO_ROWS };
 static const uint8_t po_member_rows[] = { PO_CHAN, PO_SCHED, PO_ZEROIZE, PO_SILENCE, PO_LOCATE, PO_LONE, PO_SURV,
-					  PO_DSLOT };
+					  PO_DSLOT, PO_STUN };
 static bool po_open;		// the PIN typed right on this visit
 static uint8_t po_pending;	// the row the PIN was asked for
 
@@ -1503,7 +1503,8 @@ static void po_item(uint16_t i, ui_item_t *it)
 						TRN(NET_REMOTE_SILENCE, "Remote silence"), TRN(NET_SHARE_LOC, "Remote locate"),
 						TRN(PO_GPS_TIME, "Send GPS time"), TRN(KP_ROW_CHANGE, "Change PIN"),
 						TRN(NET_WIPE_NET, "Sanitize the net"), TRN(SET_LABEL_LONE, "Lone worker"),
-						TRN(SET_LABEL_SURVIVAL, "Survival mode"), TRN(PO_DSLOT, "Net data") };
+						TRN(SET_LABEL_SURVIVAL, "Survival mode"), TRN(PO_DSLOT, "Net data"),
+						TRN(NET_REMOTE_STUN, "Remote stun") };
 	uint8_t row = po_row(i);
 	str_copy(it->label, sizeof it->label, tr(names[row]));
 	item_num(it, (uint16_t)(i + 1u));
@@ -1519,8 +1520,10 @@ static void po_item(uint16_t i, ui_item_t *it)
 	case PO_CO: net_co_text(&b, p.co); break;
 	case PO_ZEROIZE:
 	case PO_SILENCE:
+	case PO_STUN:
 	case PO_LOCATE: {
-		bool on = row == PO_ZEROIZE ? n.remote_wipe : row == PO_SILENCE ? n.remote_silence : n.share_location;
+		bool on = row == PO_ZEROIZE ? n.remote_wipe : row == PO_SILENCE ? n.remote_silence :
+			  row == PO_STUN ? n.remote_stun : n.share_location;
 		sb_str(&b, on ? TR(NET_ON, "On") : TR(NET_OFF, "Off"));
 		if (n.rank == 0 && ui_svc_net_decides())
 			it->flags |= UI_ITEM_DIM;	// set by the net (otar.md 58.2): OK says so
@@ -1638,11 +1641,13 @@ static void po_do(uint8_t row)
 	}
 	case PO_ZEROIZE:
 	case PO_SILENCE:
+	case PO_STUN:
 	case PO_LOCATE:
 	case PO_GPS: {
 		// A switch: flipped, every radio told
 		uint8_t bit = row == PO_ZEROIZE ? OTAR_POL_NO_ZEROIZE : row == PO_SILENCE ? OTAR_POL_NO_SILENCE :
-			      row == PO_LOCATE ? OTAR_POL_NO_LOCATE : OTAR_POL_NO_GPS_TIME;
+			      row == PO_STUN ? OTAR_POL_NO_STUN : row == PO_LOCATE ? OTAR_POL_NO_LOCATE :
+			      OTAR_POL_NO_GPS_TIME;
 		if (ui_svc_net_set_policy(v, (uint8_t)(p.flags ^ bit), p.co) == UI_NET_OK)
 			ui_toast(TR(NET_CHAN_SENDING, "Telling every member"));
 		break;
@@ -1660,7 +1665,9 @@ static void po_select(uint16_t i, bool hold)
 	net_view_now(&n);
 	if (n.rank == 0) {
 		// A member's are read only. Its three permissions are the net's while it is in one; revoked, its own again
-		if (row == PO_ZEROIZE || row == PO_SILENCE || row == PO_LOCATE) {
+		if (row == PO_STUN) {
+			ui_toast(TR(NET_SET_BY_NET, "Set by the net"));	// outside a net Remote silence decides (65.5)
+		} else if (row == PO_ZEROIZE || row == PO_SILENCE || row == PO_LOCATE) {
 			if (ui_svc_net_decides()) {
 				ui_toast(TR(NET_SET_BY_NET, "Set by the net"));
 			} else if (row == PO_ZEROIZE) {
@@ -2072,7 +2079,9 @@ static void members_enter(void)
 // on the text screen, so only with it. First, not last: the answers above the rows (its key, silence, location) pushed
 // a last row below the screen on the DM-32 (found on the bench, 2026-12-03). Key expiry (46): its limit (net control
 // 1), and Approve for a member held after a silence past it, after Role (the owner's layout, 58.1). Past row 9, with no
-// digit: Sanitize, Silent revoke, Stun (52), Listen (55), Send a zone (47.1) and Get status (57)
+// digit: Sanitize, Silent revoke, Stun (52), Kill (65.3), Listen (55), Send a zone (47.1) and Get status (57). Stun
+// and Kill carry the other makers' word in brackets (65.2): inhibit (P25, Motorola), permanent (a kill, never "disable",
+// which is Motorola's stun)
 enum {
 #if CONFIG_CHANNEL_EDIT
        NM_NAME,
@@ -2082,6 +2091,7 @@ enum {
        NM_EXPIRY, NM_APPROVE,
 #endif
        NM_LOC, NM_SILENCE, NM_WIPE, NM_REVOKE, NM_INV, NM_WIPE_ALL, NM_SREVOKE, NM_STUN,	// Stun: otar.md 52
+       NM_KILL,		// Kill: otar.md 65.3
        NM_LISTEN,	// Listen: otar.md 55
        NM_ZONE, NM_STATUS, NM_ROWS };
 #define OTAR_RANK_MAX_UI	4u	// net controls 1-4 (otar_net.h OTAR_RANK_MAX)
@@ -2202,7 +2212,8 @@ static void nm_item(uint16_t at, ui_item_t *it)
 					 TRN(NM_LOC, "Locate"), TRN(NM_SILENCE_ROW, "Silence"),
 					 TRN(NM_WIPE, "Zeroize"), TRN(NM_REMOVE, "Remove from roster"),
 					 TRN(NM_INV, "Key inventory"), TRN(NM_WIPE_ALL, "Sanitize"),
-					 TRN(NM_SREVOKE, "Silent revoke"), TRN(NM_STUN, "Stun"), TRN(NM_LISTEN, "Listen"),
+					 TRN(NM_SREVOKE, "Silent revoke"), TRN(NM_STUN, "Stun (inhibit)"),
+					 TRN(NM_KILL, "Kill (permanent)"), TRN(NM_LISTEN, "Listen"),
 					 TRN(NM_ZONE, "Send a zone"), TRN(NM_STATUS, "Get status"),
 	};
 	_Static_assert(sizeof names / sizeof names[0] == NM_ROWS, "a label per row");
@@ -2357,12 +2368,13 @@ static const char *nm_body(void)
 #endif
 		sb_str(&b, nm_ask == NM_REVOKE ? TR(NM_ASK_REVOKE, "Revoke for good? If lost, zeroize\037first") :
 			   nm_ask == NM_SREVOKE ? TR(NM_ASK_SREVOKE, "Silent revoke for good? It isn't told") :
-			   nm_ask == NM_STUN && nm_stun_on ? TR(NM_ASK_STUN, "Stun it? Dark and silent until revived. Up/Down: revive") :
-			   nm_ask == NM_STUN ? TR(NM_ASK_REVIVE, "Revive it? Its voice and screen back. Up/Down: stun") :
+			   nm_ask == NM_STUN && nm_stun_on ? TR(NM_ASK_STUN, "Stun (inhibit)? Dark, no PTT, still found. Up/Down: revive") :
+			   nm_ask == NM_STUN ? TR(NM_ASK_REVIVE, "Revive (uninhibit)? Voice and screen back. Up/Down: stun") :
+			   nm_ask == NM_KILL ? TR(NM_ASK_KILL, "Kill for good? Erased, dead until a PC reprograms it") :
 			   nm_ask == NM_LISTEN && nm_ls_secs == 10u ? TR(NM_ASK_LS10, "Listen 10 s? It transmits to you. Up/Down") :
 			   nm_ask == NM_LISTEN && nm_ls_secs == 30u ? TR(NM_ASK_LS30, "Listen 30 s? It transmits to you. Up/Down") :
 			   nm_ask == NM_LISTEN ? TR(NM_ASK_LS60, "Listen 60 s? It transmits to you. Up/Down") :
-			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize it? Keys, channels, settings") :
+			   nm_ask == NM_WIPE_ALL ? TR(NM_ASK_WIPE_ALL, "Sanitize (factory wipe)? Keys, channels, settings") :
 						   TR(NM_ASK_WIPE, "Zeroize its keys? It leaves the net"));
 		return id_body;
 	}
@@ -2401,11 +2413,13 @@ static const char *nm_body(void)
 	uint8_t zz = ui_svc_net_wipe_state(id);
 	if (zz != UI_ZZ_NONE) {
 		sb_chr(&b, '\n');
-		bool whole = ui_svc_net_wipe_whole(id);
-		if (zz == UI_ZZ_WIPED) {	// "Zeroized", "Sanitized": done, said in one word
-			sb_str(&b, whole ? TR(NM_WIPE_ALL_DONE, "Sanitized") : TR(NM_WIPE_DONE, "Zeroized"));
+		bool whole = ui_svc_net_wipe_whole(id), kill = ui_svc_net_wipe_kill(id);
+		if (zz == UI_ZZ_WIPED) {	// "Zeroized", "Sanitized", "Killed": done, said in one word
+			sb_str(&b, kill ? TR(NM_KILL_DONE, "Killed") : whole ? TR(NM_WIPE_ALL_DONE, "Sanitized") :
+				   TR(NM_WIPE_DONE, "Zeroized"));
 		} else {
-			sb_str(&b, whole ? TR(NM_WIPE_ALL_IS, "Sanitize: ") : TR(NM_WIPE_IS, "Zeroize: "));
+			sb_str(&b, kill ? TR(NM_KILL_IS, "Kill: ") : whole ? TR(NM_WIPE_ALL_IS, "Sanitize: ") :
+				   TR(NM_WIPE_IS, "Zeroize: "));
 			sb_str(&b, zz == UI_ZZ_SENDING ? TR(NM_WIPE_SENDING, "sending") :
 				   zz == UI_ZZ_REFUSED ? TR(NM_WIPE_REFUSED, "refused") :
 				   // A radio that wiped can't answer the tries after a lost WIPED: not "no answer" (found
@@ -2550,6 +2564,12 @@ static void nm_do(uint16_t i)
 			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
 		break;
 	}
+	case NM_KILL:
+		res = ui_svc_net_kill(v, id);
+		ui_toast(res == UI_NET_OK ? TR(NM_KILL_SENT, "Kill sent") :
+			 res == UI_NET_ASKING ? TR(NET_TP_ASKING, "Asking the other NC to agree") :
+			 res == UI_NET_BUSY ? TR(NM_INV_BUSY, "Still asking") : TR(NM_WHY_MEMBER, "Not for this radio"));
+		break;
 	case NM_SREVOKE:
 		res = ui_svc_net_silent_revoke(v, id);
 		ui_toast(res == UI_NET_OK ? TR(NM_SR_SENT, "Revoking it silently") :
@@ -2696,7 +2716,7 @@ static void nm_select(uint16_t at, bool hold)
 			nm_ask_id = id;
 			nm_ask = NM_STUN;
 		}
-	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE) {
+	} else if (i == NM_REVOKE || i == NM_WIPE || i == NM_WIPE_ALL || i == NM_SREVOKE || i == NM_KILL) {
 		if (nm_member(&id, &r, &f, fp)) {
 			nm_ask_id = id;
 			nm_ask = (uint8_t)i;
@@ -3462,6 +3482,10 @@ static void netlog_item(uint16_t i, ui_item_t *it)
 		what = TR(NL_SILENT_ALARM, "Silent alarm ");
 	else if (e.kind == UI_NL_SILENCED && (e.arg & 2u))
 		what = whole ? TR(NL_STUNNED_BY, "Stunned by ") : TR(NL_SILENCE_OFF, "Unsilenced ");
+	else if (e.kind == UI_NL_WIPE && (e.arg & 2u))
+		what = TR(NL_KILL, "Kill ");	// otar.md 65.3
+	else if (e.kind == UI_NL_WIPED && (e.arg & 2u))
+		what = TR(NL_KILLED_BY, "Kill from ");
 	else if (e.kind == UI_NL_WIPE && whole)
 		what = TR(NL_SANITIZE, "Sanitize ");
 	else if (e.kind == UI_NL_WIPED && whole)

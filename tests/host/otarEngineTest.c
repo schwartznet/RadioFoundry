@@ -830,6 +830,7 @@ static int build(uint8_t type, otar_msg_t *m, uint8_t *out)
 	case OTAR_MOVE: return otar_move_build(out, &a, kmac, m);
 	case OTAR_WITHDRAW: return otar_withdraw_build(out, &a, kmac, m);
 	case OTAR_WIPE: return otar_wipe_build(out, &a, kmac, m);
+	case OTAR_KILL: return otar_kill_build(out, &a, kmac, m);
 	case OTAR_SILENCE: return otar_silence_build(out, &a, kmac, m);
 	case OTAR_SAYHELLO: return otar_sayhello_build(out, &a, kmac, m);
 	case OTAR_LEFT: return otar_left_build(out, &a, kmac, m);
@@ -1721,6 +1722,83 @@ static void test_wipe_radio(void)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
 	run(500);
 	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_WIPED);
+}
+
+// ===================== KILL (otar.md 65.3): the engine a member, then net control 1
+static void test_kill(void)
+{
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	run(25000);
+	uint8_t buf[OTAR_MSG_MAX];
+	otar_msg_t m, r;
+	// Remote zeroize off: REFUSED, nothing wiped, not killed
+	pol_flags(OTAR_POL_NO_ZEROIZE);
+	wipes = wipe_alls = 0;
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.target = ENGINE_ID;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_KILL, &m, buf));
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_REFUSED && r.echo == m.msgnum);
+	CHECK(wipes == 0 && wipe_alls == 0 && !(live.otar_sil & SETTINGS_OSIL_KILLED) && !ui_svc_net_stunned());
+	// On: KILLED first, then the whole radio's wipe; the mark saved with the wipe's, dark from the KILLED on
+	pol_flags(0);
+	saved = live;
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.target = ENGINE_ID;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_KILL, &m, buf));
+	run(5000);
+	CHECK(out_open(0, &r) && r.type == OTAR_ACK && r.result == OTAR_ACK_KILLED && r.echo == m.msgnum);
+	CHECK(wipe_alls == 1 && wipes == 0);
+	CHECK((live.otar_sil & SETTINGS_OSIL_KILLED) && (saved.otar_sil & SETTINGS_OSIL_KILLED) && ui_svc_net_stunned());
+	live.otar_sil = 0;
+	saved = live;
+
+	// A net control not above: refused
+	setup(2);
+	roster_add(PEER_ID, 3, peer_pub);
+	run(1000);
+	wipes = wipe_alls = 0;
+	memset(&m, 0, sizeof m);
+	m.rank = 3;
+	m.target = ENGINE_ID;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_KILL, &m, buf));
+	run(5000);
+	CHECK(wipe_alls == 0 && !(live.otar_sil & SETTINGS_OSIL_KILLED));
+
+	// The net control: KILL sent, shown as a kill; KILLED is its "Killed"
+	setup(1);
+	roster_add(ENGINE_ID, 1, eng_pub);
+	roster_add(PEER_ID, 0, peer_pub);
+	run(3000);
+	out_n = 0;
+	CHECK(ui_svc_net_kill(v_now(), PEER_ID) == UI_NET_OK);
+	run(1000);
+	CHECK(out_n == 1 && last_out(&r) && r.type == OTAR_KILL && r.target == PEER_ID);
+	CHECK(ui_svc_net_wipe_kill(PEER_ID) && ui_svc_net_wipe_whole(PEER_ID));
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_KILLED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) == UI_ZZ_WIPED);
+	// A sanitize's WIPED doesn't end a kill, nor a kill's KILLED a sanitize
+	out_n = 0;
+	CHECK(ui_svc_net_wipe(v_now(), PEER_ID, true) == UI_NET_OK);
+	run(1000);
+	CHECK(last_out(&r) && r.type == OTAR_WIPE && !ui_svc_net_wipe_kill(PEER_ID));
+	memset(&m, 0, sizeof m);
+	m.result = OTAR_ACK_KILLED;
+	m.echo = r.msgnum;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_ACK, &m, buf));
+	run(500);
+	CHECK(ui_svc_net_wipe_state(PEER_ID) != UI_ZZ_WIPED);
+	run(65000);
 }
 
 // ===================== SILENCE answered (otar.md 7.11): the engine a member, the test its net control
@@ -10618,7 +10696,7 @@ static void test_policy_member(void)
 	memset(&m, 0, sizeof m);
 	m.rank = 1;
 	m.pol.co_min = 5;
-	m.flags = OTAR_POL_DSLOT | 0x20u;
+	m.flags = OTAR_POL_DSLOT | 0x40u;	// 0x20 is Remote stun's (65.5)
 	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_POLICY, &m, buf));
 	run(1000);
 	CHECK(otar_policy_get(&p) && p.flags == OTAR_POL_DSLOT && ui_svc_net_dslot());
@@ -10689,6 +10767,7 @@ int main(void)
 	test_zeroize_member();
 	test_zeroize_nc();
 	test_wipe_radio();
+	test_kill();
 	test_silence_remote_member();
 	test_silence_left_pending();
 	test_silence_remote_nc();

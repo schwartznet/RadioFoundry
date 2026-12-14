@@ -2630,6 +2630,62 @@ static void test_vfo_quick_settings_kept(void)
 	setup_codeplug();
 }
 
+#if CONFIG_OTAR
+// Stunned or killed by a net control (otar.md 52, 65.4): PTT refused and the LEDs dark, the stun a field of its own
+// (a save of the radio's settings while stunned stores no TX inhibit: before 65 the stun was folded into it, and a
+// save would have kept the radio from transmitting after the revive), and taken from a record whose radio settings
+// were never stored (a killed radio's are the defaults; before 65 it was read only past them)
+static void test_net_stun(void)
+{
+	dmr_start(true);
+	settings_t *st = settings_begin();
+	st->otar_sil = SETTINGS_OSIL_STUN;
+	settings_end(now);
+	req(RREQ_RELOAD, 0);
+	run(50);
+	CHECK(sm.set.stunned && !sm.set.tx_inhibit);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX_DENIED && sm.view.tx_deny == TXDENY_INHIBIT && !hw.keyed);
+	req(RREQ_PTT, 0);
+	run(600);
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(sm.view.state == RS_RX && !hw.led[LED_GREEN] && !hw.led[LED_RED]);
+	hear_call(true, 201, 9991234, 2, 1, true);
+	run(600);
+	radio_settings_t set = sm.set;
+	radio_sm_set_settings(&sm, &set, now);
+	st = settings_begin();
+	CHECK(!(st->rs_flags & SETTINGS_RS_TX_INHIBIT));
+	settings_end(now);
+	// Killed, the radio's own settings never stored
+	st = settings_begin();
+	settings_defaults(st);
+	st->otar_sil = SETTINGS_OSIL_KILLED;
+	settings_end(now);
+	req(RREQ_RELOAD, 0);
+	run(50);
+	CHECK(sm.set.stunned);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.tx_deny == TXDENY_INHIBIT && !hw.keyed);
+	req(RREQ_PTT, 0);
+	run(600);
+	// Revived: PTT keys again
+	st = settings_begin();
+	st->otar_sil = 0;
+	settings_end(now);
+	req(RREQ_RELOAD, 0);
+	run(50);
+	CHECK(!sm.set.stunned);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX && hw.keyed);
+	req(RREQ_PTT, 0);
+	run(600);
+	settings_defaults(settings_begin());
+	settings_end(now);
+	setup_codeplug();
+}
+#endif
+
 // Talkaround on a DMR repeater channel: direct, TX on the RX frequency. No reverse on DMR, and a channel made DMR
 // for now leaves reverse
 static void test_split_dmr(void)
@@ -13565,6 +13621,9 @@ int main(void)
 	test_dmr_modem_fault();
 	test_dmr_list_talk_target();
 	test_split_dmr();
+#if CONFIG_OTAR
+	test_net_stun();
+#endif
 #if CONFIG_VFO_DMR
 	test_vfo_dmr();
 #else

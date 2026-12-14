@@ -932,6 +932,11 @@ static void outputs(radio_sm_t *sm)
 		green = false;	// a broadcast station playing isn't a call: the LED stays dark (after dual watch's use above)
 	}
 	led_signals(sm, &red, &green);
+#if CONFIG_OTAR
+	if (sm->set.stunned) {
+		red = green = false;	// stunned (otar.md 52, 65.4): it looks dead, also while it answers its net control
+	}
+#endif
 	bool blue = false;
 	if ((board.caps & CAP_LED_RGB) != 0) {
 		blue = digital_rx && green && !red;	// cyan
@@ -1667,14 +1672,22 @@ static bool sfr_repeats_now(void)
 // trunking, the hotspot, a CW ID, a beacon), is checked here and not only by each path: TX inhibit, a hardware option
 // still pending, a critical battery. The test TX limit (tx_limit.h) refuses what it doesn't allow, as a board that
 // can't key there would
-static bool tx_held(const radio_sm_t *sm)
+// data: a DMR data burst (data_send). A radio stunned by a net control (otar.md 52, 65.4) keys for nothing else: its
+// holder can't talk, but it still answers its net control (Locate, Get status, Listen) and gives link ACKs
+static bool tx_held_as(const radio_sm_t *sm, bool data)
 {
-	return sm->set.tx_inhibit || (board_hwopt_pending() != NULL) || (sm->batt.level == BATT_CRITICAL);
+	return sm->set.tx_inhibit || (!data && sm->set.stunned) || (board_hwopt_pending() != NULL) ||
+	       (sm->batt.level == BATT_CRITICAL);
 }
 
-static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+static bool tx_held(const radio_sm_t *sm)
 {
-	if (tx_held(sm)) {
+	return tx_held_as(sm, false);
+}
+
+static bool key_tx_as(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone, bool data)
+{
+	if (tx_held_as(sm, data)) {
 		return false;
 	}
 	if (!tx_limit_allows(hz)) {
@@ -1687,12 +1700,18 @@ static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t pow
 	return board.radio->tx(hz, bw, power, tone);
 }
 
-static uint8_t tx_check(const radio_sm_t *sm)
+static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+{
+	return key_tx_as(sm, hz, bw, power, tone, false);
+}
+
+// data: as tx_held_as, a stun doesn't refuse a data burst
+static uint8_t tx_check_as(const radio_sm_t *sm, bool data)
 {
 	const channel_t *ch = &sm->view.ch;
 	// A trunked channel's frequencies are the system's: checked when it keys (p25t_tick, p25t_burst)
 	bool trunk = ch->kind == CODEPLUG_KIND_P25_TRUNK;
-	if (sm->set.tx_inhibit || (!trunk && !tx_limit_allows(ch->tx_hz))) {
+	if (sm->set.tx_inhibit || (!data && sm->set.stunned) || (!trunk && !tx_limit_allows(ch->tx_hz))) {
 		return TXDENY_INHIBIT;		// the test TX limit denies PTT as the inhibit does
 	}
 #if CONFIG_AM_RX
@@ -1752,6 +1771,11 @@ static uint8_t tx_check(const radio_sm_t *sm)
 		return TXDENY_BUSY;
 	}
 	return TXDENY_NONE;
+}
+
+static uint8_t tx_check(const radio_sm_t *sm)
+{
+	return tx_check_as(sm, false);
 }
 
 // The board didn't key a frequency tx_check passed: a hardware option it still needs, or its own refusal (no
@@ -3028,7 +3052,7 @@ static uint8_t data_deny_as(const radio_sm_t *sm, bool clear)
 	if (sm->hotspot) {
 		return TXDENY_HOTSPOT;
 	}
-	uint8_t why = tx_check(sm);
+	uint8_t why = tx_check_as(sm, true);	// a stun lets data go (otar.md 65.4)
 #if CONFIG_DMR_AES
 	if (clear && (why == TXDENY_AES_KEY || why == TXDENY_AES_WAIT)) {
 		why = TXDENY_NONE;
@@ -3083,7 +3107,7 @@ static bool data_send(radio_sm_t *sm, const dmrBurst_t *bursts, int count)
 		static const subtone_t none = { TONE_NONE, 0 };
 		const channel_t *ch = &sm->view.ch;
 		dmr_call_key_listening();
-		if (!key_tx(sm, ch->tx_hz, (radio_bw_t)ch->bw, sm->view.power, &none)) {
+		if (!key_tx_as(sm, ch->tx_hz, (radio_bw_t)ch->bw, sm->view.power, &none, true)) {
 			dmr_call_key_refused();
 			return false;
 		}
@@ -3461,7 +3485,7 @@ static uint32_t t3_base_talk_id(bool *group);
 static void emergency_tick(radio_sm_t *sm, uint32_t now_ms)
 {
 	dmr_emergency_channel_t c = {
-		.can_transmit = data_can_send(sm),
+		.can_transmit = data_can_send(sm) && !sm->set.stunned,	// a stunned holder raises no alarm (otar.md 65.4)
 		.talk_id = sm->manual ? sm->manual_id : sm->talk_id,
 		.talk_private = sm->manual ? sm->manual_private : sm->talk_private,
 	};
@@ -7450,7 +7474,7 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 	end_reception(sm, now_ms);
 
 	if (reason != TXDENY_NONE) {
-		if (reason == TXDENY_INHIBIT && !sm->set.tx_inhibit) {
+		if (reason == TXDENY_INHIBIT && !sm->set.tx_inhibit && !sm->set.stunned) {
 			tx_limit_refused(sm->view.ch.tx_hz);	// counted here: tx_check is also a plain test elsewhere
 		}
 		sm->deny_rx = reason == TXDENY_BUSY && was_rx && sm->view.ch.mode == RADIO_MODE_FM;
@@ -8573,6 +8597,12 @@ static void settings_to_radio(const settings_t *st, radio_settings_t *s)
 		s->sig_fm[i] = st->sig_fm[i];
 	}
 #endif
+#if CONFIG_OTAR
+	// Stunned or killed by a net control (otar.md 52, 65): its own field, never the user's TX inhibit (saved with the
+	// radio's settings, it would outlive the revive), and taken whether or not the radio's own settings were ever
+	// stored (a killed radio's are the defaults)
+	s->stunned = (st->otar_sil & (SETTINGS_OSIL_STUN | SETTINGS_OSIL_KILLED)) != 0;
+#endif
 	if (st->rs_stored != 1) {
 		return;
 	}
@@ -8581,10 +8611,6 @@ static void settings_to_radio(const settings_t *st, radio_settings_t *s)
 	s->bcl = st->rs_bcl;
 	s->roger_beep = (st->rs_flags & SETTINGS_RS_ROGER_BEEP) != 0;
 	s->tx_inhibit = (st->rs_flags & SETTINGS_RS_TX_INHIBIT) != 0;
-#if CONFIG_OTAR
-	s->stunned = (st->otar_sil & SETTINGS_OSIL_STUN) != 0;	// stunned by a net control (otar.md 52)
-	s->tx_inhibit = s->tx_inhibit || s->stunned;
-#endif
 	s->silence = CONFIG_RADIO_SILENCE && (st->rs_flags & SETTINGS_RS_SILENCE) != 0;
 	s->scan_priority = (st->rs_flags & SETTINGS_RS_SCAN_PRIORITY) != 0;
 	s->scan_beep = (st->rs_flags & SETTINGS_RS_SCAN_BEEP) != 0;
@@ -8658,7 +8684,8 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now_ms)
 {
 #if CONFIG_DMR
-	bool inhibit_changed = s->tx_inhibit != sm->set.tx_inhibit || s->silence != sm->set.silence;
+	bool inhibit_changed = s->tx_inhibit != sm->set.tx_inhibit || s->silence != sm->set.silence ||
+			       s->stunned != sm->set.stunned;
 	bool reply_changed = s->reply_s != sm->set.reply_s || s->sfr_rx != sm->set.sfr_rx ||
 		s->talk_permit != sm->set.talk_permit	// the permit hold (permit_before_key)
 #if CONFIG_SIG_TONES

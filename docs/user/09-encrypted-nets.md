@@ -48,6 +48,19 @@ press away without the PIN: Move net, Rekey now, Change over now, Send, and Loca
 | Keyset | The number of the key change, so radios can tell which key is newer |
 | Zeroize | Erase the keys only |
 | Sanitize | Erase everything: keys, channels, contacts, settings (a factory reset) |
+| Stun | Make a radio look dead until a net control revives it. Nothing is erased |
+| Kill | Sanitize a radio, then leave it dead until it is reprogrammed from a PC |
+
+**Coming from another radio?** Other makers use other words for the same things:
+
+| Here | Motorola MOTOTRBO | P25 (Motorola, L3Harris, Kenwood, Tait) | Kenwood NXDN, DMR Tier III, Tait |
+|---|---|---|---|
+| Stun | Radio Disable (Stun on Capacity Max) | Radio Inhibit | Stun |
+| Revive | Radio Enable (Revive on Capacity Max) | Radio Uninhibit | Revive |
+| Kill | Kill (Capacity Max) | no single command | Kill |
+| Zeroize | Key erase | Key zeroize | Key erase |
+
+Careful with Motorola's **Radio Disable**: it is a stun, undone over the air. A kill here is never undone over the air.
 
 ## Starting a net
 
@@ -155,7 +168,8 @@ hour, with its age ("5 sent, 12 min ago").
 | Change PIN | The old PIN, then the new one twice |
 | Sanitize the net | Erases every radio's keys, or everything (below). Asks for the PIN every time |
 | Lone worker (0) | **Own** (each radio's own setting, the default), or 5, 10, 15, 30 or 60 minutes for every radio of the net ([Lone worker](11-lone-worker-survival.md)) |
-| Survival mode (last row) | **Own** (the default), **On**, or **Low batt** (on at each radio's low battery warning) for every radio of the net |
+| Survival mode | **Own** (the default), **On**, or **Low batt** (on at each radio's low battery warning) for every radio of the net |
+| Remote stun (last row) | Whether a net control may stun one radio. When turned off, a radio stunned now is revived |
 
 - The first change on each visit asks for the **net PIN**; leaving Policy locks it again. Each choice shows what OK
   will set; **Up** and **Down** change it before **OK**.
@@ -186,9 +200,11 @@ hour, with its age ("5 sent, 12 min ago").
 | Key inventory | Asks which key it holds: "Its key: keyset 2 OK" |
 | Sanitize | Erases everything on it: keys, channels, contacts, settings. Hold **OK** |
 | Silent revoke | Takes it out without telling it: it gets a throwaway key and is dropped from the net. Hold **OK** |
+| Stun (inhibit) | Makes it look dead until you revive it: dark screen, no sound, no PTT, every key dead. It keeps its keys and still answers Locate and Get status, so it can be found (Listen is refused while it is stunned). **Down** turns the question into Revive. Hold **OK** |
+| Kill (permanent) | Sanitizes it, then leaves it dead until it is reprogrammed from a PC. Can't be undone over the air. Hold **OK** |
 
 With key expiry built in, **Key expiry** and **Approve keys** come right after Role, and the rows from Locate move down
-two. Sanitize is then **0**; Silent revoke, Stun, Listen, Send a zone and Get status follow without a number (press
+two. Sanitize is then **0**; Silent revoke, Stun, Kill, Listen, Send a zone and Get status follow without a number (press
 **Up** from the first row for the last ones).
 
 Locate, Silence and Zeroize need no PIN: they are urgent. Whether a member allows them is the net's Policy (Remote
@@ -205,6 +221,21 @@ when it is back on.
 A radio told to go silent, or to zeroize or sanitize, can't answer once it has, so its last reply can be lost: the
 member screen then says "sent, unconfirmed" (for silence "on sent, unconfirmed", and the row reads **On?**: **OK** then
 sends off). A silenced radio shows `SIL` on Home.
+
+### A lost or stolen radio: stun, then kill
+
+1. **Stun** it first. Whoever has it sees a dead radio: no screen, no sound, no PTT, no lights. It still answers you,
+   so **Locate** shows where it is. Found it? **Revive** it and it works as before, keys and all.
+2. **Kill** it once you know it won't come back. It erases everything (as **Sanitize**) and stays dead after that.
+   Only reprogramming it from a PC (writing a codeplug with the CPS) brings it back, and then it needs a key fill to
+   join a net again.
+
+A kill protects the net: the radio's keys and channels are gone for good. It does not destroy the radio. Anyone with
+the USB cable and the free PC tools can reprogram it, as a radio shop can bring back a killed commercial radio. Kill,
+like Sanitize, needs a second net control's yes when the net has one.
+
+**Remote stun** in Policy decides whether the net allows stuns; Kill follows **Remote zeroize**. A radio that is
+switched off or out of range gets neither until it is back.
 
 ## Moving the net
 

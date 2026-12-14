@@ -33,7 +33,7 @@ enum { OTAR_REKEY = 1, OTAR_ACK = 2, OTAR_CHANGEOVER = 3, OTAR_HELLO = 4, OTAR_I
        OTAR_TIME = 7, OTAR_ZEROIZE = 8, OTAR_LOCATE = 10, OTAR_POSITION = 11, OTAR_NETCHAN = 12,
        OTAR_WITHDRAW = 13, OTAR_SILENCE = 14, OTAR_WIPE = 15, OTAR_MOVE = 16, OTAR_SAYHELLO = 17,
        OTAR_LEFT = 18, OTAR_ZSEG = 19, OTAR_ZONE = 20, OTAR_CONSENT = 21, OTAR_TRACK = 22, OTAR_FENCE = 23, OTAR_EMERGENCY = 24, OTAR_LISTEN = 25, OTAR_KEYPAIR = 26,
-       OTAR_STATUS_Q = 27, OTAR_STATUS = 28, OTAR_POLICY = 29 };
+       OTAR_STATUS_Q = 27, OTAR_STATUS = 28, OTAR_POLICY = 29, OTAR_KILL = 31 };	// 30: CARRY's (61, design)
 // STATUS_Q, STATUS (otar.md 57): a net control asks one member for its status (battery, last transmit and receive,
 // uptime, build, key, clock, GPS); the member answers under the pair's keys, its body encrypted. As LOCATE and
 // POSITION: a build before them drops both types unread (otar_peek), so the net control sees "no answer"
@@ -118,7 +118,7 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
        OTAR_ACK_NOT_MANAGED = 5, OTAR_ACK_REFUSED = 6, OTAR_ACK_ASKED = 7, OTAR_ACK_WIPED = 8, OTAR_ACK_CURRENT = 9,
        OTAR_ACK_MSGNUM = 10, OTAR_ACK_DROPPED = 11, OTAR_ACK_SILENT = 12, OTAR_ACK_SPEAKING = 13,
        OTAR_ACK_MOVING = 14, OTAR_ACK_NO_CHANNEL = 15, OTAR_ACK_ROSTER = 16, OTAR_ACK_STUNNED = 17,
-       OTAR_ACK_APPROVAL = 18 };
+       OTAR_ACK_APPROVAL = 18, OTAR_ACK_KILLED = 19 };	// KILLED: the kill follows this ACK (otar.md 65.3)
 // ROSTER: a REKEY's, refused because its sender isn't the net's authority on this radio's roster (10), though it is a
 // net control there: send the roster first (35's open point, 2026-11-30). A build before it answers REFUSED, and a net
 // control before it takes ROSTER as REFUSED (any result but STORED or HELD), so the two still work together
@@ -157,6 +157,7 @@ enum { OTAR_ACK_STORED = 0, OTAR_ACK_HELD = 1, OTAR_ACK_OLD = 2, OTAR_ACK_STORE_
 #define OTAR_LISTEN_LEN		(OTAR_HDR + 1u + OTAR_MAC)				// 19
 #define OTAR_KEYPAIR_LEN	(OTAR_HDR + 32u + OTAR_MAC)				// 50
 #define OTAR_WIPE_LEN		OTAR_ZEROIZE_LEN
+#define OTAR_KILL_LEN		OTAR_ZEROIZE_LEN	// KILL (otar.md 65.3): WIPE's body under a type of its own
 #define OTAR_MOVE_LEN		OTAR_NETCHAN_LEN
 #define OTAR_POLICY_LEN		(OTAR_HDR + 1u + 2u + 1u + OTAR_MAC)			// 22
 #define OTAR_POLICY_PIN_LEN	(OTAR_POLICY_LEN + OTAR_PIN_SALT_LEN + OTAR_PIN_HASH_LEN)	// 42: to a net control
@@ -230,6 +231,7 @@ int otar_roster_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OT
 // ZEROIZE (otar.md 7.5): a net control tells one member to wipe its keys, under the pair's MAC key. WIPE (7.10): the
 // whole radio; the same body
 int otar_wipe_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
+int otar_kill_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // SILENCE (7.11): a net control turns one member's radio silence on or off, under the pair's MAC key; on 2 stuns it
 // (otar.md 52: silent, muted, dark, keys dead), 0 also revives it
 #define OTAR_SIL_STUN	2u
@@ -255,7 +257,7 @@ int otar_keypair_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[O
 #define OTAR_EM_SILENT	0x01u	// the duress PIN's: nothing shown on the radio
 #define OTAR_EM_CANCEL	0x02u	// the emergency is over
 #define OTAR_EM_FIX	0x04u	// lat, lon hold its position
-enum { OTAR_TP_NONE, OTAR_TP_SANITIZE = 1, OTAR_TP_SANITIZE_NET = 2, OTAR_TP_ZEROIZE_NET = 3, OTAR_TP_ACTIONS };
+enum { OTAR_TP_NONE, OTAR_TP_SANITIZE = 1, OTAR_TP_SANITIZE_NET = 2, OTAR_TP_ZEROIZE_NET = 3, OTAR_TP_KILL = 4, OTAR_TP_ACTIONS };
 int otar_zeroize_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);
 // INVENTORY (otar.md 7, 9): a net control asks a member what it holds; no body. The member answers an ACK per keyset
 int otar_inventory_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m);

@@ -272,8 +272,10 @@ static uint8_t run(uint8_t want)
 		memset(st->otar_run, 0, sizeof(st->otar_run));
 	} else {
 		uint8_t why = st->zz_why;
+		uint8_t killed = st->otar_sil & SETTINGS_OSIL_KILLED;	// a net control's kill (otar.md 65.3) outlives its wipe
 		settings_defaults(st);		// as a factory reset: the wipe code goes too
 		st->zz_why = why;		// ... but why, said at the next start (4.7)
+		st->otar_sil |= killed;
 	}
 	// The scrubbed set holds the mark (cleared below, when all went). With the keys out of a keys-only wipe it names
 	// the clean-up alone: a start that finds it scrubs again and takes no key away. (A whole wipe owed stays one
