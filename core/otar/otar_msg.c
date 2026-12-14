@@ -193,6 +193,11 @@ int otar_wipe_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR
 	return wipe_build(OTAR_WIPE, out, a, k_mac, m);
 }
 
+int otar_kill_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
+{
+	return wipe_build(OTAR_KILL, out, a, k_mac, m);
+}
+
 int otar_silence_build(uint8_t *out, const otar_addr_t *a, const uint8_t k_mac[OTAR_KEY_LEN], const otar_msg_t *m)
 {
 	header(out, OTAR_SILENCE, m);
@@ -429,6 +434,7 @@ static int len_of(uint8_t type)
 	case OTAR_LISTEN: return (int)OTAR_LISTEN_LEN;
 	case OTAR_KEYPAIR: return (int)OTAR_KEYPAIR_LEN;
 	case OTAR_WIPE: return (int)OTAR_WIPE_LEN;
+	case OTAR_KILL: return (int)OTAR_KILL_LEN;
 	case OTAR_POLICY: return (int)OTAR_POLICY_LEN;
 	case OTAR_STATUS_Q: return (int)OTAR_STATUS_Q_LEN;
 	case OTAR_STATUS: return (int)OTAR_STATUS_LEN;
@@ -551,6 +557,7 @@ static bool parse(otar_msg_t *m, const uint8_t *p, const uint8_t *ukek)
 		return true;
 	case OTAR_ZEROIZE:
 	case OTAR_WIPE:
+	case OTAR_KILL:
 		m->target = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
 		return true;
 	case OTAR_SILENCE:

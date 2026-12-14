@@ -91,6 +91,7 @@ typedef struct {
 	bool remote_wipe;	// a net control may wipe this radio's keys (Remote wipe)
 	bool share_location;	// a net control may ask where this radio is (Share location, LOCATE)
 	bool remote_silence;	// a net control may turn radio silence on and off (Remote silence, SILENCE)
+	bool remote_stun;	// a net control may stun this radio (Remote stun, otar.md 65.5)
 	bool silenced_by_nc;	// radio silence is on because a net control turned it on
 	bool removed;		// a net control revoked this radio: "Removed from the net"
 	uint8_t sched_days;	// a net control's rekey schedule: every this many days (OTAR_SCHED_HOURS: hours), 0 by hand
@@ -257,7 +258,7 @@ bool ui_svc_net_log_item(uint8_t i, ui_nl_entry_t *e);
 void ui_svc_net_log_close(void);
 // Two-person rule (otar.md 51): the asker's state, and the question this radio is asked
 enum { UI_TP_NONE, UI_TP_ASKING, UI_TP_AGREED, UI_TP_REFUSED, UI_TP_NO_ANSWER };
-enum { UI_TPA_SANITIZE = 1, UI_TPA_SANITIZE_NET = 2, UI_TPA_ZEROIZE_NET = 3 };	// the actions (OTAR_TP_*)
+enum { UI_TPA_SANITIZE = 1, UI_TPA_SANITIZE_NET = 2, UI_TPA_ZEROIZE_NET = 3, UI_TPA_KILL = 4 };	// the actions (OTAR_TP_*)
 typedef struct {
 	uint32_t from;		// the asker's question: the net control asked; this radio's: the net control asking
 	uint32_t target;	// the radio the action is for, 0 the net
@@ -322,6 +323,8 @@ uint8_t ui_svc_net_take_over_who(void);
 // A net control: ZEROIZE to member id (it wipes its keys when its Remote wipe is on), tried up to 3 times until it
 // answers; whole: WIPE instead, the whole radio (keys and codeplug, otar.md 7.10). BUSY: one is still being tried
 uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole);
+uint8_t ui_svc_net_kill(const radio_view_t *v, uint32_t id);	// otar.md 65.3
+bool ui_svc_net_wipe_kill(uint32_t id);	// the wipe shown for id is a kill
 // ... whether the wipe asked of member id was of the whole radio
 bool ui_svc_net_wipe_whole(uint32_t id);
 // ... and what member id answered, as its member screen shows it: wiped, refused (Remote wipe off, or it ranks the

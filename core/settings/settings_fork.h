@@ -44,6 +44,9 @@ uint8_t settings_fork_migrated(void);
 #define SETTINGS_OSIL_STUN	0x04u	// ... a net control stunned this radio (otar.md 52): no transmission, no sound, a dark
 				// screen, the keys dead, until it revives it; kept over a restart
 #define SETTINGS_OSIL_BY_NC	0x02u	// ... radio silence is on because a net control turned it on: its SILENCE off
+#define SETTINGS_OSIL_KILLED	0x08u	// ... a net control killed this radio (otar.md 65.3): wiped, then dark and deaf with
+				// the keys dead for good. Kept through the kill's own wipe; only a codeplug written from a PC
+				// (codeplug_written) clears it
 // settings_t.otar_xp_bits (otar.md 46)
 #define SETTINGS_XP_N		9u		// a net control's slots: its members with a limit, in DMR ID order
 #define SETTINGS_XP_EXPIRED	0x80000000u	// a member: the net's keys erased for the silence, until the next contact

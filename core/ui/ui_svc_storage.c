@@ -1776,7 +1776,9 @@ static void factory_reset_job(void *ctx)
 {
 	(void)ctx;
 	settings_t *st = settings_begin();
+	uint8_t killed = st->otar_sil & SETTINGS_OSIL_KILLED;	// a net control's kill (otar.md 65.3): a PC's codeplug only
 	settings_defaults(st);	// cp_flags too: "Use anyway" doesn't outlive a reset
+	st->otar_sil |= killed;
 	board_rx_ext_set(false);
 	settings_end(hal_millis());
 	codeplug_accept(false);

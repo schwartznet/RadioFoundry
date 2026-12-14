@@ -432,29 +432,37 @@
 	  false },
 	{ "O lone worker set for the net", NET_STARTED " 6", "0 " PIN8 " ok up ok",
 	  "toast=Telling_every_member shows=Policy:_sending", 12, false },
-	{ "O survival mode asks with Up/Down", "utc:2611231405 " NET_STARTED " 6 2 " PIN8 " ok down down ok up up up", "ok", "toast=none shows=Survival_mode:_On?", 1, false },
-	{ "O survival mode set for the net", "utc:2611231405 " NET_STARTED " 6 2 " PIN8 " ok down down ok up up up", "ok up ok", "toast=Telling_every_member", 3, false },
+	{ "O survival mode asks with Up/Down", "utc:2611231405 " NET_STARTED " 6 2 " PIN8 " ok down down ok up up up up", "ok", "toast=none shows=Survival_mode:_On?", 1, false },
+	{ "O survival mode set for the net", "utc:2611231405 " NET_STARTED " 6 2 " PIN8 " ok down down ok up up up up", "ok up ok", "toast=Telling_every_member", 3, false },
 	{ "O a backup can't set lone worker", NET_NC2 " 6", "0", "toast=Only_the_senior_net_control", 1, false },
-	{ "O a member sees the net's lone worker", NET_JOINED " netopts:3,2 3", "up up up",
-	  "screen=net-policy focus=Lone_worker shows=15_min", 3, false },
-	{ "O a member sees the net's survival mode", NET_JOINED " netopts:3,2 3", "up up",
-	  "focus=Survival_mode shows=Low_batt", 2, false },
-	{ "O a member's lone worker row is read only", NET_JOINED " netopts:3,2 3 up up up", "ok",
+	{ "O a member sees the net's lone worker", NET_JOINED " netopts:3,2 3", "up up up up",
+	  "screen=net-policy focus=Lone_worker shows=15_min", 4, false },
+	{ "O a member sees the net's survival mode", NET_JOINED " netopts:3,2 3", "up up up",
+	  "focus=Survival_mode shows=Low_batt", 3, false },
+	{ "O a member's lone worker row is read only", NET_JOINED " netopts:3,2 3 up up up up", "ok",
 	  "toast=Set_by_the_net_control", 1, false },
-	{ "O the radio's own, by default", NET_JOINED " 3", "up up", "focus=Survival_mode shows=Own", 2, false },
+	{ "O the radio's own, by default", NET_JOINED " 3", "up up up", "focus=Survival_mode shows=Own", 3, false },
 	// Net data on a repeater's other slot (otar.md 60): the senior net control's last row, off by default; on only once
 	// every member's build can take it
-	{ "W net data is on the voice slot by default", NET_STARTED " 6", "up", "focus=Net_data shows=Voice_slot", 1,
+	{ "W net data is on the voice slot by default", NET_STARTED " 6", "up up", "focus=Net_data shows=Voice_slot", 2,
 	  false },
-	{ "W net data refused while a member's build can't", "dslotmiss:2 " NET_STARTED " 6", "up ok " PIN8 " ok",
-	  "toast=2_members_need_a_newer_build focus=Net_data hides=Other_slot", 11, false },
-	{ "W net data to the other slot", NET_STARTED " 6", "up ok " PIN8 " ok",
-	  "toast=Telling_every_member shows=Other_slot shows=Policy:_sending", 11, false },
-	{ "W net data back to the voice slot", NET_STARTED " 6 up ok " PIN8 " ok", "ok",
+	{ "W net data refused while a member's build can't", "dslotmiss:2 " NET_STARTED " 6", "up up ok " PIN8 " ok",
+	  "toast=2_members_need_a_newer_build focus=Net_data hides=Other_slot", 12, false },
+	{ "W net data to the other slot", NET_STARTED " 6", "up up ok " PIN8 " ok",
+	  "toast=Telling_every_member shows=Other_slot shows=Policy:_sending", 12, false },
+	{ "W net data back to the voice slot", NET_STARTED " 6 up up ok " PIN8 " ok", "ok",
 	  "toast=Telling_every_member shows=Voice_slot", 1, false },
-	{ "W a member sees the net's data slot", NET_JOINED " netpolicy:16 3", "up",
-	  "focus=Net_data shows=Other_slot", 1, false },
-	{ "W a member's net data row is read only", NET_JOINED " 3 up", "ok", "toast=Set_by_the_net_control", 1, false },
+	{ "W a member sees the net's data slot", NET_JOINED " netpolicy:16 3", "up up",
+	  "focus=Net_data shows=Other_slot", 2, false },
+	{ "W a member's net data row is read only", NET_JOINED " 3 up up", "ok", "toast=Set_by_the_net_control", 1, false },
+	// Remote stun (otar.md 65.5): the last row, on by default; the senior net control turns it off for the net, a
+	// member sees it read only (before 65 Remote silence decided a stun too)
+	{ "O remote stun is on by default", NET_STARTED " 6", "up", "focus=Remote_stun shows=On", 1, false },
+	{ "O remote stun turned off for the net", NET_STARTED " 6", "up ok " PIN8 " ok",
+	  "toast=Telling_every_member focus=Remote_stun shows=Off shows=Policy:_sending", 11, false },
+	{ "O a member sees the net's remote stun", NET_JOINED " netpolicy:32 3", "up", "focus=Remote_stun shows=Off", 1,
+	  false },
+	{ "O a member's remote stun row is read only", NET_JOINED " 3 up", "ok", "toast=Set_by_the_net", 1, false },
 	// Move the net (otar.md 7.13): net control 1 picks an AES channel on the net's keys (the sim's chkind:n,aes ones),
 	// OK asks first; a member's radio goes there and says so, or says it has none
 	{ "O move the net lists the AES channels", MV_NC, "5",
@@ -615,8 +623,9 @@
 #define NM_REM_D	"8"
 #define NM_INV_D	"9"
 #define NM_SAN_D	"0"
-#define NM_SREV_D	"up up up up up ok"
-#define NM_STUN_D	"up up up up ok"
+#define NM_SREV_D	"up up up up up up ok"
+#define NM_STUN_D	"up up up up up ok"
+#define NM_KILL_D	"up up up up ok"	// Kill (otar.md 65.3): fourth from the end
 #define NM_DOWN_LOC	"down down down down"	// from Name to Locate
 #else
 #define NM_LOC_D	"3"
@@ -627,6 +636,7 @@
 #define NM_SAN_D	"8"
 #define NM_SREV_D	"9"
 #define NM_STUN_D	"0"
+#define NM_KILL_D	"up up up up ok"
 #define NM_DOWN_LOC	"down down"
 #endif
 	{ "O a member's page", NET_ADDED " 1", "down down ok", "screen=net-member shows=Name shows=Role shows=member", 3,
@@ -706,20 +716,20 @@
 	{ "O locate is a member's row after Role", NET_MEM, NM_DOWN_LOC, "screen=net-member shows=Locate", 4, false },
 	// Everything the net does to one radio (otar.md 7.10-7.12, 29): Sanitize, Silence, Silent revoke
 	{ "O a member's last row is Get status", NET_MEM, "up", "screen=net-member shows=Get_status", 1, false },
-	{ "O sanitize asks first", NET_MEM, NM_SAN_D, "toast=none shows=Sanitize_it? hides=Sanitize:", 1, false },
-	{ "O a press of OK doesn't sanitize the radio", NET_MEM, NM_SAN_D " ok ok", "toast=Hold_OK_yes shows=Sanitize_it? hides=Sanitize:",
+	{ "O sanitize asks first", NET_MEM, NM_SAN_D, "toast=none shows=Sanitize_(factory hides=Sanitize:", 1, false },
+	{ "O a press of OK doesn't sanitize the radio", NET_MEM, NM_SAN_D " ok ok", "toast=Hold_OK_yes shows=Sanitize_(factory hides=Sanitize:",
 	  3, false },
 	{ "O a sanitize sent", NET_MEM, NM_SAN_D " long:ok", "toast=Sanitize_sent shows=Sanitized", 2, false },
-	{ "O back keeps the radio", NET_MEM, NM_SAN_D " back", "toast=none hides=Sanitize_it? hides=Sanitize:", 2, false },
+	{ "O back keeps the radio", NET_MEM, NM_SAN_D " back", "toast=none hides=Sanitize_(factory hides=Sanitize:", 2, false },
 	{ "O a member's radio silence on", NET_MEM, NM_SIL_D, "toast=Silence_on_sent shows=Silence:_On", 1, false },
 	{ "O ... and off again", NET_MEM " " NM_SIL_D, NM_SIL_D, "toast=Silence_off_sent shows=Silence:_Off", 1, false },
-	{ "O silent revoke asks first", NET_MEM, NM_SREV_D, "toast=none shows=Silent_revoke_for hides=revoked", 6, false },
+	{ "O silent revoke asks first", NET_MEM, NM_SREV_D, "toast=none shows=Silent_revoke_for hides=revoked", 7, false },
 	{ "O a press of OK doesn't revoke in silence", NET_MEM, NM_SREV_D " ok ok",
-	  "toast=Hold_OK_yes shows=Silent_revoke_for hides=revoked", 8, false },
-	{ "O a member revoked in silence", NET_MEM, NM_SREV_D " long:ok", "toast=Revoking_it_silently shows=Revoked_silently", 7,
+	  "toast=Hold_OK_yes shows=Silent_revoke_for hides=revoked", 9, false },
+	{ "O a member revoked in silence", NET_MEM, NM_SREV_D " long:ok", "toast=Revoking_it_silently shows=Revoked_silently", 8,
 	  false },
 	{ "O back keeps the member from a silent revoke", NET_MEM, NM_SREV_D " back",
-	  "toast=none hides=Silent_revoke_for hides=revoked", 7, false },
+	  "toast=none hides=Silent_revoke_for hides=revoked", 8, false },
 	// Key expiry (otar.md 46): rows 3 and 4, after Role (58.1). The limit asks first, as Rank: Up and Down step it; a
 	// held member says so on the roster, its page and Rekey status, and a held OK approves it
 #if CONFIG_OTAR_EXPIRY
@@ -748,10 +758,19 @@
 	{ "O a member's keys expired", NET_JOINED, "netexpired", "shows=Net_keys_expired shows=Ask_your_NC", 0, false },
 #endif
 	// Stun (otar.md 52): asks first, a held OK sends it; Down turns it to revive
-	{ "O stun asks first", NET_MEM, NM_STUN_D, "toast=none shows=Stun_it?", 5, false },
-	{ "O stun sent", NET_MEM, NM_STUN_D " long:ok", "toast=Stun_sent", 6, false },
-	{ "O stun turns to revive with Down", NET_MEM, NM_STUN_D " down", "toast=none shows=Revive_it?", 6, false },
-	{ "O revive sent", NET_MEM, NM_STUN_D " down long:ok", "toast=Revive_sent", 7, false },
+	// Its row and question carry the other makers' word too (65.2): inhibit, uninhibit
+	{ "O stun asks first", NET_MEM, NM_STUN_D, "toast=none shows=Stun_(inhibit)? shows=still_found", 6, false },
+	{ "O stun sent", NET_MEM, NM_STUN_D " long:ok", "toast=Stun_sent", 7, false },
+	{ "O stun turns to revive with Down", NET_MEM, NM_STUN_D " down", "toast=none shows=Revive_(uninhibit)?", 7, false },
+	{ "O revive sent", NET_MEM, NM_STUN_D " down long:ok", "toast=Revive_sent", 8, false },
+	// Kill (otar.md 65.3): Stun's next row; asks first, a press of OK doesn't, a held OK sends it (one net control:
+	// nobody else to agree), the page then says Killed
+	{ "O kill asks first", NET_MEM, NM_KILL_D, "toast=none shows=Kill_for_good? shows=PC", 5, false },
+	{ "O a press of OK doesn't kill the radio", NET_MEM, NM_KILL_D " ok ok", "toast=Hold_OK_yes shows=Kill_for_good?",
+	  7, false },
+	{ "O a kill sent", NET_MEM, NM_KILL_D " long:ok", "toast=Kill_sent shows=Killed", 6, false },
+	{ "O back keeps the radio from a kill", NET_MEM, NM_KILL_D " back", "toast=none hides=Kill_for_good? hides=Killed",
+	  6, false },
 	// Listen (otar.md 55): the third row from the end; 30 s first, Up 60, held OK sends
 	{ "O listen asks first", NET_MEM, "up up up ok", "toast=none shows=Listen_30_s?", 4, false },
 	{ "O listen 60 s sent", NET_MEM, "up up up ok up long:ok", "toast=Asking_it_to_transmit", 6, false },
@@ -881,23 +900,26 @@
 	{ "O label: Remote zeroize", NC_POL(" down down"), "", "shows=Remote_zeroize", 0, false },
 	{ "O label: Remote silence", NC_POL(" down down down"), "", "shows=Remote_silence", 0, false },
 	{ "O label: Remote locate", NC_POL(" down down down down"), "", "shows=Remote_locate", 0, false },
-	{ "O label: Send GPS time", NC_POL(" up up up up up up up"), "", "shows=Send_GPS_time", 0, false },
-	{ "O label: Change PIN", NC_POL(" up up up up up up"), "", "shows=Change_PIN", 0, false },
-	{ "O label: Sanitize the net", NC_POL(" up up up up up"), "", "shows=Sanitize_the_net", 0, false },
-	{ "O label: Lone worker", NC_POL(" up up up up"), "", "shows=Lone_worker", 0, false },
-	{ "O label: Survival mode", NC_POL(" up up up"), "", "shows=Survival_mode", 0, false },
+	{ "O label: Send GPS time", NC_POL(" up up up up up up up up"), "", "shows=Send_GPS_time", 0, false },
+	{ "O label: Change PIN", NC_POL(" up up up up up up up"), "", "shows=Change_PIN", 0, false },
+	{ "O label: Sanitize the net", NC_POL(" up up up up up up"), "", "shows=Sanitize_the_net", 0, false },
+	{ "O label: Lone worker", NC_POL(" up up up up up"), "", "shows=Lone_worker", 0, false },
+	{ "O label: Survival mode", NC_POL(" up up up up"), "", "shows=Survival_mode", 0, false },
+	{ "O label: Remote stun", NC_POL(" up up"), "", "shows=Remote_stun", 0, false },
 	{ "W label: Net data", NC_POL(" up up"), "", "shows=Net_data shows=Voice_slot", 0, false },
 	{ "O label: a member's Request rekey", NET_JOINED, "", "shows=Request_rekey", 0, false },
 	{ "O label: a member's Net policy", NET_JOINED " down down", "", "shows=Net_policy", 0, false },
 	{ "O label: a member's Remote zeroize", NET_JOINED " 3 down down", "", "shows=Remote_zeroize", 0, false },
 	{ "O label: a member's Remote silence", NET_JOINED " 3 down down down", "", "shows=Remote_silence", 0, false },
-	{ "O label: a member's Remote locate", NET_JOINED " 3 up", "", "shows=Remote_locate", 0, false },
+	{ "O label: a member's Remote locate", NET_JOINED " 3 down down down down", "", "shows=Remote_locate", 0, false },
 	{ "O label: Name, Role", NET_MEM, "", "shows=Name shows=Role", 0, false },
 	{ "O label: Locate, Silence", NET_MEM " " NM_DOWN_LOC " down", "", "shows=Locate shows=Silence", 0, false },
 	{ "O label: Zeroize", NET_MEM " " NM_DOWN_LOC " down down", "", "shows=Zeroize", 0, false },
 	{ "O label: Remove from roster", NET_MEM " " NM_DOWN_LOC " down down down", "", "shows=Remove_from_roster", 0, false },
 	{ "O label: Key inventory", NET_MEM " " NM_DOWN_LOC " down down down down", "", "shows=Key_inventory", 0, false },
-	{ "O label: Sanitize", NET_MEM " up up up up up up", "", "shows=Sanitize", 0, false },
+	{ "O label: Sanitize", NET_MEM " up up up up up up up", "", "shows=Sanitize", 0, false },
+	{ "O label: Stun (inhibit)", NET_MEM " up up up up up", "", "shows=Stun_(inhibit)", 0, false },
+	{ "O label: Kill (permanent)", NET_MEM " up up up up", "", "shows=Kill_(permanent)", 0, false },
 	{ "O label: Silence, On", NET_MEM " " NM_SIL_D, "", "shows=Silence shows=On", 0, false },
 	// The row's label whole on every display (its value "removed" left "Remove ...lently" on a 160x128 display: the body says it)
 	{ "O label: Silent revoke, removed", NET_MEM " " NM_SREV_D " long:ok", "", "shows=Silent_revoke shows=Revoked_silently", 0,

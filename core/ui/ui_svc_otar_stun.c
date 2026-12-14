@@ -10,14 +10,20 @@
 //                    dark and the keys dead (ui_app). Kept over a restart. It still hears its net and takes a revive
 #ifdef UI_SVC_OTAR_PART
 
+// Dark and dead: stunned, or killed (otar.md 65.3)
 bool ui_svc_net_stunned(void)
+{
+	return (SETTINGS_FIELD(otar_sil) & (SETTINGS_OSIL_STUN | SETTINGS_OSIL_KILLED)) != 0;
+}
+
+static bool stun_bit(void)
 {
 	return (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_STUN) != 0;
 }
 
 static void stun_set(bool on)
 {
-	if (ui_svc_net_stunned() != on) {
+	if (stun_bit() != on) {
 		settings_t *st = settings_begin();
 		st->otar_sil = on ? (uint8_t)(st->otar_sil | SETTINGS_OSIL_STUN) : (uint8_t)(st->otar_sil & ~SETTINGS_OSIL_STUN);
 		settings_end(hal_millis());
@@ -32,7 +38,7 @@ static void stun_tick(void)
 	if (stn.boot)
 		return;
 	stn.boot = true;
-	if (ui_svc_net_stunned())
+	if (stun_bit())
 		stun_set(true);
 }
 
