@@ -325,6 +325,9 @@ bool ui_sb_gw_caller(sbuf_t *b, uint32_t src);
 // name
 bool ui_home_encrypted(const radio_view_t *v);
 bool ui_home_no_key(const radio_view_t *v);
+// Home's encryption badge text for the channel shown (AES256, KW-SCR, BP8, NO KEY ...), NULL when clear; the BT01
+// mic shows the same
+const char *ui_home_enc_badge(const radio_view_t *v);
 
 // The last Home frame drew the encryption type badge after the channel's name (else the padlock, or nothing)
 bool ui_home_badge_drawn(void);

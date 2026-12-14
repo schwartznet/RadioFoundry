@@ -1199,8 +1199,8 @@ static const char *bp_name(void)
 }
 
 // The encryption's short name for Home's badge: AES256, or BP8 / BP16 for basic privacy (by key size, not
-// translated); NULL when the channel is clear
-static const char *enc_badge_text(const radio_view_t *v)
+// translated); NULL when the channel is clear. The BT01 mic's badge is this same text (ui_bt01_rf.c)
+const char *ui_home_enc_badge(const radio_view_t *v)
 {
 	if (ui_home_no_key(v))
 		return TR(HOME_BADGE_NO_KEY, "NO KEY");	// in the warning color (draw_name)
@@ -1282,7 +1282,7 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 	// The encryption badge (AES256 / BP8 / BP16 / NO KEY) rides the zone line when Home has one, so the channel
 	// name line below keeps its full width (channel-modes.md). Computed once here; drawn on the zone line, or with
 	// no zone line (narrow boards) on the name line as before.
-	const char *badge = enc_badge_text(v);
+	const char *badge = ui_home_enc_badge(v);
 	bool no_key = ui_home_no_key(v);
 	int badge_w = badge != NULL ? gfx_text_width(L->small, badge) + 4 : 0;
 	bool badge_on_zone = false;
@@ -2774,7 +2774,7 @@ static void draw_home_large(const radio_view_t *v, const ui_state_t *s)
 	// An encrypted channel, as on normal Home: the type badge (in the medium font) under the name where the name's
 	// line leaves room for it, else a padlock at the right end of the name's line
 	// NO KEY in the warning color, as on normal Home; no padlock for it (the radio can't encrypt)
-	const char *badge = v->vfo ? NULL : enc_badge_text(v);
+	const char *badge = v->vfo ? NULL : ui_home_enc_badge(v);
 	bool no_key = badge != NULL && ui_home_no_key(v);
 	int lock_h = L->medium->ascent, badge_h = L->medium->ascent + 3;
 	const font_t *f = large_font(buf, room, w, form, sizeof form);

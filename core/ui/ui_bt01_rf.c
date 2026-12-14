@@ -105,18 +105,12 @@ static __attribute__((noinline)) void fill(const radio_view_t *v, uint32_t now, 
 		uint16_t u = ui_svc_msg_unread();
 		i->unread = (uint8_t)(u < 255u ? u : 255u);
 	}
-	// The channel's encryption, as Home shows it: an AES-256 channel, else a loaded privacy key (Home's "Priv" chip)
-	const char *b = NULL;
-#if CONFIG_DMR_AES
-	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
-		b = "AES256";
-#endif
-#if CONFIG_DMR
-	if (b == NULL && v->ch.mode == RADIO_MODE_DMR && v->dmr.privacy)
-		b = "Priv";
-#endif
+	// The channel's encryption badge, the very text Home shows (AES256, AES128, ARC4, BP8, KW-SCR, ADP, NO KEY)
+	const char *b = ui_home_enc_badge(v);
 	if (b != NULL) {
 		i->flags |= BT01_RF_ENC;
+		if (ui_home_no_key(v))
+			i->flags |= BT01_RF_NO_KEY;	// the mic draws it in the warning color, as Home does
 		put(i->badge, sizeof i->badge, b);
 	}
 	detail(v, i->detail, sizeof i->detail);
