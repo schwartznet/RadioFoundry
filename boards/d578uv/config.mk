@@ -35,8 +35,10 @@ CONFIG_NAND_STORAGE ?= y
 # PTT and keys from the Bluetooth module on UART4 (PC10 / PC11). Found by asking it at start,
 # so a radio without the module (not every model has it) only shows it absent
 CONFIG_BT ?= y
-# RadioFoundry's own frames for our BT01 mic firmware don't fit the GD32's RAM (392 bytes over); the AT32 has them
-CONFIG_BT01_RF ?= n
+# RadioFoundry's own frames for our BT01 mic firmware (about 1.6 KB of RAM) don't fit the GD32's RAM beside P25 (936
+# bytes over, measured 2026-12-14); the AT32 has them. Without P25 they fit with about 4 KB to spare, so a build
+# that leaves P25 out (make CONFIG_P25=n, or VARIANT=nop25) has them
+CONFIG_BT01_RF ?= $(if $(filter n,$(CONFIG_P25)),y,n)
 # Air band AM and broadcast FM receive run on the KTMicro receiver on PB6/PB7, AM behind side B's chips
 #
 # APRS receive samples the receive audio on PC0 (afsk_d578uv.c). It doesn't fit with DMR on:
