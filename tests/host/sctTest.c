@@ -1484,6 +1484,34 @@ static void test_dmr_carrier(void)
 	CHECK(nsent == n);
 }
 
+// A carrier on another color code (another user on the frequency, or noise that decodes) isn't the channel heard:
+// the chip set up on it is still re-armed, so it hears our call that comes later. Our own color code pushes it back
+static void test_dmr_carrier_rearm_other_cc(void)
+{
+	static const uint8_t other[2] = { SCT_F_DMR_CC, 5 };
+	static const uint8_t ours[2] = { SCT_F_DMR_CC, 2 };
+
+	start();
+	sct_dmr_poll(1000);
+	sct_dmr_carrier(2);
+	int n = nsent;
+	chip_packet(other, sizeof other, SCT_TYPE_READ, 1000 + SCT_DMR_CR_REARM_MS - 100);
+	sct_dmr_poll(1000 + SCT_DMR_CR_REARM_MS);
+	CHECK(nsent == n + 1);			// re-armed all the same: lost now, ready at the next reading
+	sct_dmr_carrier(2);
+	CHECK(nsent == n + 2);
+	// Our color code after a re-arm: heard, no re-arm when the next one was due
+	n = nsent;
+	chip_packet(ours, sizeof ours, SCT_TYPE_READ, 1000 + 2 * SCT_DMR_CR_REARM_MS - 100);
+	sct_dmr_poll(1000 + 2 * SCT_DMR_CR_REARM_MS);
+	CHECK(nsent == n);
+	// And another color code after it doesn't hold the next one off
+	chip_packet(other, sizeof other, SCT_TYPE_READ, 1000 + 3 * SCT_DMR_CR_REARM_MS - 200);
+	sct_dmr_poll(1000 + 3 * SCT_DMR_CR_REARM_MS - 100);
+	CHECK(nsent == n + 1);
+	m->stop();
+}
+
 // Ready held SCT_DMR_CR_REARM_MS with nothing heard from the chip: lost, then ready again. A slot report (the chip
 // synced) pushes the next one back; a steady "ready" from the board never stops it
 static void test_dmr_carrier_rearm(void)
@@ -3435,6 +3463,7 @@ int main(void)
 	test_dmr_options();
 	test_dmr_carrier();
 	test_dmr_carrier_rearm();
+	test_dmr_carrier_rearm_other_cc();
 	test_dmr_carrier_ends_call();
 	test_dmr_call_on_noise();
 	test_dmr_health();

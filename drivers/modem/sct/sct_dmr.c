@@ -91,6 +91,7 @@ static struct {
 
 	// RX
 	uint8_t rx_cc;
+	bool rx_cc_known;	// rx_cc reported since the start or the last re-arm (heard)
 	uint8_t sync;		// dmr_sync_family_t from the last DMR_SLOT_FOUND
 	int8_t ts;
 	bool slot_verified;	// a repeater's outbound: DMR_SLOT_FOUND said its slot numbering is settled, since the last return to receive
@@ -335,6 +336,7 @@ static bool carrier_restart(void)
 	s.slot_hunt = 0;
 	s.rehunted = false;
 	s.st.carrier_rearms++;
+	s.rx_cc_known = false;
 	s.vf_io = 0;	// the route again (vf_route): after a re-arm the chip may have dropped it
 	return true;
 }
@@ -346,6 +348,14 @@ static bool call_quiet(uint32_t ms)
 		if (s.rv[i].on && (int32_t)(s.now - s.rv[i].lc_ms) < (int32_t)ms)
 			return false;
 	return true;
+}
+
+// Something of the channel heard (before the chip has named a color code, anything): a carrier on another color code (another user on the frequency, or noise that
+// decodes) isn't, so the re-arm below still frees a chip set up on it (2026-12-14: our calls missed behind one)
+static void heard(uint32_t now_ms)
+{
+	if (s.cfg.cc < 0 || !s.rx_cc_known || s.rx_cc == (uint8_t)(s.cfg.cc & 0x0F))
+		s.cr_heard = now_ms;
 }
 
 // CARRIER_READY when the board's value differs from the chip's, in receive only. After a transmission, nothing until
@@ -1552,21 +1562,23 @@ static void packet(const uint8_t *pkt, uint16_t len, uint32_t now_ms)
 		switch (id) {
 		case SCT_F_DMR_CC:
 			s.rx_cc = d[0] & 0x0F;
-			s.cr_heard = now_ms;
+			s.rx_cc_known = true;
+			heard(now_ms);
 			break;
 		case SCT_F_DMR_SLOT_TYPE:
 			s.rx_cc = d[0] >> 4;
-			s.cr_heard = now_ms;
+			s.rx_cc_known = true;
+			heard(now_ms);
 			break;
 		case SCT_F_DMR_SLOT_FOUND:
-			s.cr_heard = now_ms;
+			heard(now_ms);
 			rx_slot_found(d[0]);
 			break;
 		case SCT_F_NEW_EVENT:
 			rx_event(d[0]);
 			break;
 		case SCT_F_DATA_FRAME:
-			s.cr_heard = now_ms;
+			heard(now_ms);
 			if (s.tx == TX_IDLE)
 				rx_frame(d, n);
 			break;
@@ -1898,6 +1910,7 @@ static bool x_start(const dmr_config_t *cfg, dmr_event_cb_t cb, void *ctx)
 	s.restart_ms = s.now;
 	s.start_wait = true;
 	s.vf_io = 0;	// a start resets the chip's route
+	s.rx_cc_known = false;
 	vf_clear();
 	s.start_retried = false;
 	s.start_timed = false;	// s.now can be old here (the first start waits out the boot): the poll times it
