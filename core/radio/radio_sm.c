@@ -1390,12 +1390,12 @@ static uint32_t vfo_default_hz(void)
 		}
 	}
 	for (uint8_t i = 0; i < board_band_count(); i++) {
-		if (board.bands[i].tx) {
-			uint32_t mid = board.bands[i].lo_hz + (board.bands[i].hi_hz - board.bands[i].lo_hz) / 2;
+		if (board_bands()[i].tx) {
+			uint32_t mid = board_bands()[i].lo_hz + (board_bands()[i].hi_hz - board_bands()[i].lo_hz) / 2;
 			return mid - mid % RADIO_VFO_STEP_HZ;
 		}
 	}
-	return board_band_count() > 0 ? board.bands[0].lo_hz : 0;
+	return board_band_count() > 0 ? board_bands()[0].lo_hz : 0;
 }
 
 // A new RX frequency. A split VFO keeps its offset within one transmit band (board_offset_carries); otherwise it is
@@ -1537,7 +1537,7 @@ static uint32_t band_wrap(uint32_t hz, int dir)
 	bool found = false;
 	uint32_t best = 0;
 	for (uint8_t i = 0; i < board_band_count(); i++) {
-		const band_t *b = &board.bands[i];
+		const band_t *b = &board_bands()[i];
 		if (dir > 0 && b->lo_hz > hz && (!found || b->lo_hz < best)) {
 			best = b->lo_hz;
 			found = true;
@@ -1550,7 +1550,7 @@ static uint32_t band_wrap(uint32_t hz, int dir)
 		return best;
 	}
 	for (uint8_t i = 0; i < board_band_count(); i++) {
-		const band_t *b = &board.bands[i];
+		const band_t *b = &board_bands()[i];
 		uint32_t edge = dir > 0 ? b->lo_hz : b->hi_hz;
 		if (!found || (dir > 0 ? edge < best : edge > best)) {
 			best = edge;
@@ -1758,6 +1758,11 @@ static uint8_t tx_check_as(const radio_sm_t *sm, bool data)
 #if CONFIG_TX_EXT
 	if (!trunk && tx_ext_in(ch->tx_hz) && ch->mode != RADIO_MODE_FM) {
 		return TXDENY_MODE;	// TX past bands is FM only (docs/spec/tx-ext.md)
+	}
+#endif
+#if CONFIG_SYNTH_LOCK
+	if (sm->view.rx_unlocked && ch->tx_hz == ch->rx_hz) {
+		return TXDENY_UNLOCKED;	// keying the frequency the synthesizer can't lock: off frequency (split: unknown)
 	}
 #endif
 	if (board_hwopt_pending() != NULL) {
@@ -5512,16 +5517,16 @@ static void scan_start(radio_sm_t *sm, uint8_t kind, uint32_t lo_hz, uint32_t hi
 		if (lo_hz == 0 && hi_hz == 0) {
 			// The band the VFO is in
 			for (uint8_t i = 0; i < board_band_count(); i++) {
-				if (sm->view.ch.rx_hz >= board.bands[i].lo_hz && sm->view.ch.rx_hz <= board.bands[i].hi_hz) {
-					lo_hz = board.bands[i].lo_hz;
-					hi_hz = board.bands[i].hi_hz;
+				if (sm->view.ch.rx_hz >= board_bands()[i].lo_hz && sm->view.ch.rx_hz <= board_bands()[i].hi_hz) {
+					lo_hz = board_bands()[i].lo_hz;
+					hi_hz = board_bands()[i].hi_hz;
 				}
 			}
 		}
 		// Both ends in one band, and room for two stops
 		bool same_band = false;
 		for (uint8_t i = 0; i < board_band_count(); i++) {
-			const band_t *b = &board.bands[i];
+			const band_t *b = &board_bands()[i];
 			if (lo_hz >= b->lo_hz && hi_hz <= b->hi_hz) {
 				same_band = true;
 			}
@@ -10680,6 +10685,9 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 {
 	radio_status_t st;
+#if CONFIG_SYNTH_LOCK
+	st.unlocked = false;	// a board that can't tell leaves it
+#endif
 	sm->led_now = now_ms;
 	if (sm->led_timed || sm->deny_led || ptt_line_stuck()) {
 		outputs(sm);	// as in radio_sm_tick: some paths below return before their outputs()
@@ -10779,6 +10787,16 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	   )
 		radio_sm_floor_track(sm, st.rssi_dbm, now_ms);	// idle, no call: what the channel sounds like empty
+#endif
+#if CONFIG_SYNTH_LOCK
+	// The lock bit can read wrong once while the synthesizer settles or hunts: a change counts after
+	// RADIO_UNLOCK_POLLS polls in a row that disagree with the view, either way
+	sm->unlock_polls = st.unlocked != sm->view.rx_unlocked ? (uint8_t)(sm->unlock_polls + 1u) : 0u;
+	if (sm->unlock_polls >= RADIO_UNLOCK_POLLS) {
+		sm->unlock_polls = 0;
+		sm->view.rx_unlocked = st.unlocked;
+		changed(sm);
+	}
 #endif
 #if CONFIG_DMR
 	// The modem may not report a level per burst: then the call's level is the held one while a call is heard. A

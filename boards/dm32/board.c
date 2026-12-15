@@ -29,6 +29,18 @@ static bool rx_ext_on;
 
 #include "bands.h"
 
+static bool bands_b_on;
+
+void bands_rf_section(bool setup_b)
+{
+	bands_b_on = setup_b;
+}
+
+const band_t *board_bands(void)
+{
+	return bands_b_on ? bands_b : bands;
+}
+
 // The power levels, per band (power_levels.h, hardware-dm32.md 11.4: set with a wattmeter). The lower four are the same
 // on both bands, the top is the high calibration row
 static const char *const power_names[] = { "500mW", "1W", "2.5W", "5W", "8W" };
@@ -82,16 +94,19 @@ void board_tx_ext_set(bool on)
 	static const uint32_t r[TX_EXT_ROWS][2] = {
 		{ TX_EXT_LO0, TX_EXT_HI0 }, { TX_EXT_LO1, TX_EXT_HI1 }, { TX_EXT_LO2, TX_EXT_HI2 },
 	};
-	for (unsigned i = 0; i < TX_EXT_ROWS; i++) {
-		band_t *b = &bands[BAND_TX_EXT + i];
-		if (on) {
-			b->lo_hz = r[i][0];
-			b->hi_hz = r[i][1];
-			b->tx = true;
-		} else {
-			b->tx = false;
-			b->lo_hz = 1;
-			b->hi_hz = 0;
+	band_t *const tables[] = { bands, bands_b };	// both RF sections (board_bands): the TX rows are the same in each
+	for (unsigned t = 0; t < sizeof tables / sizeof tables[0]; t++) {
+		for (unsigned i = 0; i < TX_EXT_ROWS; i++) {
+			band_t *b = &tables[t][BAND_TX_EXT + i];
+			if (on) {
+				b->lo_hz = r[i][0];
+				b->hi_hz = r[i][1];
+				b->tx = true;
+			} else {
+				b->tx = false;
+				b->lo_hz = 1;
+				b->hi_hz = 0;
+			}
 		}
 	}
 }
