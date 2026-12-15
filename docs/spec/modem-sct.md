@@ -300,8 +300,11 @@ the answer is never taken as a frame's answer or a NAK, OK or not.
   it. The stack holds the call as on other modems.
 - With voice frames through the MCU, the chip's frames (`CHAN_D` blocks of four) start at burst A of the superframe it
   found sync in, and a late entry's LC comes after that: 12 frames later, or 28 when the first superframe's LC was lost
-  (measured on a D578, 2026-12-15). The engine counts frames from the run's start, and a late entry's first burst takes
-  the newest whole burst held and its index, so each frame keeps its place in the superframe. A scrambler whose
+  (measured on a D578, 2026-12-15). The engine counts frames from the run's start, so each keeps its place in the
+  superframe, and a late entry starts with the oldest frame held (30 at most) and its burst index: they are the call's
+  first words. The call then runs that much behind the air (about 0.25 s, 0.55 s when an LC was lost), so a terminator,
+  sync lost or carrier lost goes to the stack once the frames held have played. A hotspot, and a call after a PI header
+  (the stack places its first burst by the time since it), start at the newest whole burst. A scrambler whose
   keystream goes by place (Kenwood's) played the whole call garbled when the count started at A. A block
   lost before the LC is told by the run's clock (one block each 80 ms). A new run starts after 260 ms without a block, sync or carrier lost, or a receiver re-arm.
 - The chip counts no slots, so the engine gives each burst event a slot count of its own (the `DMR_EV_BURST_RX`

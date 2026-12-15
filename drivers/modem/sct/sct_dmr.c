@@ -29,7 +29,11 @@
 #define REC_FRAMES		6	// encoder frames held for the MCU: a block (80 ms) and 40 ms of the MCU's lag
 #define VOCODER_IO_DEMOD_OUT	0x04	// VOCODER_IO_SET bit 2: the demodulator's frames to the MCU, the decoder still plays
 #define VOCODER_IO_MOD_IN	0x40	// VOCODER_IO_SET bit 6: the modulator's frames come from the MCU
-#define VF_FRAMES		32	// voice frames held (voice_frames): a full TX queue's and a block's
+#define VF_FRAMES		36	// voice frames held (voice_frames): a full TX queue's and a block's, or VF_KEEP and one
+#define VF_KEEP			30	// held at a late entry's LC and played: what came before it, two superframes' LC at most
+#define VF_PI_MS		1500	// a PI header this recent is the call's
+#define VF_TAIL_MS		120	// after a terminator, the call's last block may still come
+enum { RV_END_TERM = 1, RV_END_BAD, RV_END_LOST };	// a terminator, one with its CRC failed, the channel lost
 #define VF_BURST		(DMR_VOICE_BYTES / PLAY_FRAME_BYTES)
 #define VF_BLOCK_MS		80	// a CHAN_D block: PLAY_FRAMES frames of 20 ms
 #define VF_TX_PRIME		2	// blocks the modulator gets at the first voice burst, then one each VF_BLOCK_MS
@@ -123,6 +127,7 @@ static struct {
 		uint8_t index;		// the next burst's index, 0..5 (A..F)
 		uint8_t lc[LC_BYTES];	// its LC
 		bool voiced;		// a voice burst of the call has gone to the stack (in the LC's padding)
+		uint8_t end;		// over on air, its frames held still play: RV_END_*, 0 not
 		uint32_t next_ms;
 		uint32_t hold_ms;	// none reported before this: after a header, until the next one is clearly not coming
 		uint32_t lc_ms;		// the chip last reported its header or an LC of it
@@ -160,6 +165,7 @@ static struct {
 	uint8_t vf;		// hal_vf_mode_t
 	bool vf_feed;
 	uint8_t vf_io, vf_head, vf_n;
+	uint32_t pi_ms;		// the last PI header
 	uint8_t vf_pos;		// received: the next frame's place in its superframe (a run starts at burst A)
 	uint8_t vf_gone;	// received: blocks the run's clock says were lost, at the last block and (high nibble) before
 	uint16_t vf_blocks;	// received: the run's blocks, and when it started
@@ -332,6 +338,7 @@ static bool send_tx_fields(void)
 }
 
 static void rx_voice_clear(void);
+static bool rx_lost(void);
 static void vf_clear(void);
 
 // CARRIER_READY lost; ready follows at the next step, so the chip starts over on what it hears then
@@ -451,8 +458,10 @@ static void carrier_step(void)
 		// terminators and say SYNC_LOST only seconds later, and the stack would hold the call that long. A call that
 		// comes back is a late entry (the chip's next LC)
 		if (s.cr_want == 0 && (s.rv[0].on || s.rv[1].on)) {
-			rx_voice_clear();
-			emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
+			if (!rx_lost()) {
+				rx_voice_clear();
+				emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
+			}
 			s.sync = DMR_SYNC_NONE;
 		}
 	}
@@ -556,6 +565,9 @@ static bool vf_take(uint8_t *f)
 // late entry's LC, so the count from there is each frame's place (vf_late)
 static void vf_rx(const uint8_t *d, uint8_t n)
 {
+	for (uint8_t i = 0; i < 2; i++)
+		if (s.rv[i].on && s.rv[i].end != 0 && (s.now - s.rv[i].lc_ms) >= VF_TAIL_MS)
+			return;	// after the call's last
 	if (!s.rv[0].on && !s.rv[1].on && (s.now - s.vf_next) >= VF_RUN_GAP_MS)
 		vf_clear();
 	s.vf_next = s.now;
@@ -585,8 +597,9 @@ static uint8_t vf_oldest(void)
 	return (uint8_t)((s.vf_pos + 2u * VF_SF_FRAMES - s.vf_n) % VF_SF_FRAMES);
 }
 
-// A late entry's first burst: its index by the frames held, the newest whole burst of them (the older ones go: late
-// already). None held yet: the index before the next frame's burst, for a silent one. Started at A whatever had come,
+// A late entry's first burst: its index by the frames held. They are the call's first words, played from the oldest on
+// (the call then runs that much behind the air, to its end: rx_ended); for a hotspot only the newest whole burst of
+// them. None held yet: the index before the next frame's burst, for a silent one. Started at A whatever had come,
 // the frames went on 3 or more places off: basic privacy with a keystream by place (Kenwood's) played the whole call
 // garbled (2026-12-15)
 static uint8_t vf_late(void)
@@ -596,7 +609,12 @@ static uint8_t vf_late(void)
 	uint8_t gone = (uint8_t)(s.vf_gone & 0x0Fu) < (s.vf_gone >> 4) ? (uint8_t)(s.vf_gone & 0x0Fu) : (uint8_t)(s.vf_gone >> 4);
 
 	s.vf_pos = (uint8_t)((s.vf_pos + (uint32_t)gone * PLAY_FRAMES) % VF_SF_FRAMES);
-	while (s.vf_n != 0 && (s.vf_n >= 2u * VF_BURST || vf_oldest() % VF_BURST != 0))
+	// Held frames from before a loss are out of place. And after a PI header the stack places the first burst by the
+	// time since it, so nothing older goes up
+	bool keep = s.vf == HAL_VF_CODEC && gone == 0 && (s.now - s.pi_ms) >= VF_PI_MS;
+	uint8_t most = keep ? VF_KEEP : 2u * VF_BURST - 1u;
+
+	while (s.vf_n != 0 && (s.vf_n > most || vf_oldest() % VF_BURST != 0))
 		vf_take(drop);
 	uint8_t i = (uint8_t)(vf_oldest() / VF_BURST);
 
@@ -943,6 +961,7 @@ static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n, bool late)
 		s.vf_io = 0;	// and the route sent again (vf_route): a call whose frames never came played noise
 	}
 	s.rv[slot].on = true;
+	s.rv[slot].end = 0;
 	s.rv[slot].ts = ts;
 	s.rv[slot].cc = s.rx_cc;
 	s.rv[slot].index = first && late && s.vf ? vf_late() : 0;
@@ -956,6 +975,57 @@ static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n, bool late)
 	s.rv[slot].lc_ms = s.now;
 	s.rv[slot].slot_n = slot_n;	// the header's or LC's: burst A comes one burst after it
 	s.rv[slot].voiced = false;
+}
+
+// A call over on air (RV_END_*) while frames of it are still held: the stack hears of it once they have played
+// (rx_voice_step). False: nothing held, over now
+static bool rx_ended(uint8_t slot, uint8_t how)
+{
+	if (!s.rv[slot].on || s.vf != HAL_VF_CODEC || s.tx != TX_IDLE)
+		return false;
+	if (s.rv[slot].end == 0) {
+		if (s.vf_n < VF_BURST)
+			return false;
+		s.rv[slot].end = how;
+		s.rv[slot].lc_ms = s.now;
+	}
+	return true;
+}
+
+// The end held back goes up: the terminator, then sync lost if the channel went too
+static void rx_end_now(uint8_t slot)
+{
+	uint8_t how = s.rv[slot].end;
+	dmr_burst_t b;
+
+	s.rv[slot].on = false;
+	s.rv[slot].end = 0;
+	if (how != RV_END_LOST) {
+		memset(&b, 0, sizeof(b));
+		b.kind = DMR_BURST_TERMINATOR_LC;
+		b.sync = s.sync;
+		b.cc = s.rv[slot].cc;
+		b.ts = s.rv[slot].ts;
+		b.crc_ok = how == RV_END_TERM;
+		b.lc_valid = b.crc_ok;
+		b.in_step = true;
+		memcpy(b.lc, s.rv[slot].lc, LC_BYTES);
+		memcpy(b.payload, s.rv[slot].lc, LC_BYTES);
+		b.len = LC_BYTES;
+		emit(DMR_EV_BURST_RX, b.ts, slot_take(b.ts, s.rv[slot].slot_n + 2u), &b);
+	}
+	if (s.sync == DMR_SYNC_NONE) {
+		rx_voice_clear();
+		emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
+	}
+}
+
+// Sync or the carrier lost: every call is over. True: one still has frames to play, and says so itself then
+static bool rx_lost(void)
+{
+	bool held = rx_ended(0, RV_END_LOST);
+
+	return rx_ended(1, RV_END_LOST) || held;
 }
 
 // A PI header in a call's lead-in (an encrypted call: headers, the PI header, then burst A). Burst A is on air a burst
@@ -1024,6 +1094,13 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 			return;
 		uint8_t slot = b.ts == 2 ? 1 : 0;
 
+		if ((prop & SCT_PROP_TYPE) == DMR_BURST_TERMINATOR_LC && !embedded) {
+			if (rx_ended(slot, b.crc_ok ? RV_END_TERM : RV_END_BAD))
+				return;
+		} else if (s.rv[slot].on && s.rv[slot].end != 0) {
+			rx_end_now(slot);	// another call: the last one's end first
+			vf_clear();
+		}
 		if (embedded && s.rv[slot].on && memcmp(data, s.rv[slot].lc, LC_BYTES) == 0) {
 			s.rv[slot].lc_ms = s.now;
 			return;	// the running call's own LC from a superframe: nothing new
@@ -1084,8 +1161,10 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 		}
 	} else {
 		b.kind = prop & SCT_PROP_TYPE;
-		if (b.kind == DMR_BURST_PI_HEADER)
+		if (b.kind == DMR_BURST_PI_HEADER) {
+			s.pi_ms = s.now;
 			rx_pi_lead_in(b.ts);
+		}
 		if (n > DMR_PAYLOAD_MAX)
 			n = DMR_PAYLOAD_MAX;
 		memcpy(b.payload, data, n);
@@ -1112,6 +1191,11 @@ static void rx_voice_step(void)
 	for (uint8_t i = 0; i < 2; i++) {
 		if (s.rv[i].on && (int32_t)(s.now - s.rv[i].hold_ms) < 0)
 			continue;	// right after a header: maybe another comes
+		if (s.rv[i].on && s.rv[i].end != 0 && s.vf_n < VF_BURST) {
+			if (s.rv[i].end == RV_END_LOST || (s.now - s.rv[i].lc_ms) >= VF_TAIL_MS)
+				rx_end_now(i);
+			continue;
+		}
 		for (int n = 0; s.rv[i].on && s.tx == TX_IDLE && (int32_t)(s.now - s.rv[i].next_ms) >= 0 && n < 4; n++) {
 			dmr_burst_t b;
 
@@ -1293,9 +1377,11 @@ static void rx_event(uint8_t code)
 		s.slot_verified = false;
 		s.slot_hunt = 0;
 		s.rehunted = false;
-		rx_voice_clear();
-		if (s.tx == TX_IDLE)
-			emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
+		if (!rx_lost()) {
+			rx_voice_clear();
+			if (s.tx == TX_IDLE)
+				emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
+		}
 		s.sync = DMR_SYNC_NONE;
 		break;
 	case SCT_EV_UNSUPPORTED_CALL:

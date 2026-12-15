@@ -2244,8 +2244,68 @@ static void voice_frames_late(int before, uint32_t lc_after, int miss, bool late
 	m->stop();
 }
 
+// A late entry from its first word to its last: the frames that came before the LC play, and the call's end waits for
+// the ones still held. lost: no terminator, the chip says sync lost
+static void voice_frames_whole(int before, bool lost)
+{
+	static const uint8_t lc[12] = { 0x43, SCT_PROP_VOICE | 1, 9, 0, 0, 0, 0, 0, 0x09, 0x2F, 0x52, 0x5C };
+	static const uint8_t term[12] = { 0x43, DMR_BURST_TERMINATOR_LC, 9, 0, 0, 0, 0, 0, 0x09, 0x2F, 0x52, 0x5C };
+	static const uint8_t gone[2] = { SCT_F_NEW_EVENT, SCT_EV_SYNC_LOST };
+	uint8_t rep[2 + 36];
+	const uint32_t t = 5000, t_lc = t + 80u * (uint32_t)(before / 4 - 1) + 20u;
+	const uint32_t t_end = t + 80u * 17u + 30u;	// two more blocks' frames are on their way then
+	int k = 0, next = 0, bad = 0, ends = 0, after = 0;
+
+	start();
+	m->voice_frames(HAL_VF_CODEC);
+	answer_start(t - 1000);
+	nev = 0;
+	rep[0] = SCT_F_CHAN_D;
+	rep[1] = 36;
+	for (uint32_t q = t - 20; q <= t_end + 1500; q += 5) {
+		if (q >= t && (q - t) % 80 == 0 && k < 72) {
+			for (uint8_t i = 0; i < 4; i++, k++)
+				memset(&rep[2 + 9 * i], 0x10 + k, 9);
+			chip_packet(rep, sizeof(rep), 0x30, q);
+		}
+		if (q == t_lc)
+			chip_packet(lc, sizeof(lc), 0x30, q);
+		if (!lost && (q == t_end || q == t_end + 60))
+			chip_packet(term, sizeof(term), 0x30, q);
+		if (q == t_end + (lost ? 0 : 200))
+			chip_packet(gone, sizeof(gone), 0x30, q);
+		sct_dmr_poll(q);
+	}
+	for (int i = 0; i < nev && i < EV_MAX; i++) {
+		if (evs[i].kind == DMR_EV_SYNC_LOST) {
+			ends += lost;
+			continue;
+		}
+		if (evs[i].kind != DMR_EV_BURST_RX)
+			continue;
+		if (ev_bursts[i].kind == DMR_BURST_TERMINATOR_LC) {
+			ends += lost ? 10 : 1;
+			CHECK(ev_bursts[i].lc_valid && ev_bursts[i].lc[8] == 0x5C);
+			continue;
+		}
+		after += ends != 0;
+		for (int f = 0; f < 3; f++, next++)
+			bad += ev_bursts[i].payload[9 * f] != 0x10 + next || ev_bursts[i].voice_index != (next / 3) % 6;
+	}
+	if (next != 72 || bad != 0 || ends != 1 || after != 0)
+		printf("# voice_frames_whole(%d, %d): %d frames of 72, %d wrong, %d ends, %d bursts after the end\n", before, lost,
+		       next, bad, ends, after);
+	CHECK(next == 72 && bad == 0 && ends == 1 && after == 0);
+	m->voice_frames(HAL_VF_OFF);
+	m->stop();
+}
+
 static void test_dmr_voice_frames_late(void)
 {
+	for (int before = 12; before <= 28; before += 4) {
+		voice_frames_whole(before, false);
+		voice_frames_whole(before, true);
+	}
 	for (int before = 4; before <= 56; before += 4)	// past the ring's 32 too
 		for (uint32_t after = 0; after < 80; after += 20)
 			voice_frames_late(before, after, -1, false);
