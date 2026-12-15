@@ -33,7 +33,6 @@ BOARD_UNSUPPORTED += BT01_RF	# no Bluetooth module
 BOARD_UNSUPPORTED += GPS_SKY	# needs the GPS receiver (above)
 # What the hardware can do but this radio's driver or glue doesn't yet, the same way: off by default, and off in ci's
 # maximal configuration too
-BOARD_NOT_WRITTEN += AUDIO_PROBE	# the probe's audio tap (board.audio_tap) isn't written for this radio
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud
 # Left out of tools/ci.sh's maximal configuration: French (about 26 KB), off by default, so that the maximal build
 # keeps every key feature (OTAR among them) and still fits the 880 KB: with it the image was 3,380 B over

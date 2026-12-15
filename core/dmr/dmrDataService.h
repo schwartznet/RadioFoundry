@@ -265,8 +265,8 @@ void dmrDataServicePostEvent(uint8_t kind, uint32_t id);
 // Our transmissions are spaced: a list other than a reply (an ACK, a CSBK answer) starts at the earliest the guard
 // after our previous list ended (#154: receivers lost a packet sent in a new transmission right after ours; 250 ms
 // was enough in every trial, the cause is not known). A workaround, so a build value and a RAM override for the
-// bench; packets that can go together go in one transmission instead (dmrDataServiceSendIPChain)
-#define DMR_DATA_TX_GUARD_MS		CONFIG_DMR_DATA_TX_GUARD_MS
+// bench; packets that can go together go in one transmission instead (dmrDataServiceSendIPChain). The value is
+// DMR_DATA_TX_GUARD_MS, a board value (Makefile, default in config.h)
 // Preamble CSBKs ahead of a link response (dmr-data.md 12.3): an AT-D578UV's modem missed most lone response headers
 // right after its own transmission, and heard them all with one preamble in front
 #define DMR_DATA_REPLY_PREAMBLES	1

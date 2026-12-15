@@ -4,11 +4,6 @@
 # the codec sectors 10 and 11 are never linked into (boards/mduv380/memory.ld, docs/spec/codec-placement.md).
 # 160x128 display, every row visible. The fault trace, the large font and LTO follow the platform
 # (platform/stm32f4/config.mk)
-# Safe area: the TYT housing's edge crowds the top row and the two left columns; unconfirmed on this radio
-# (hardware-mduv380.md 4)
-CONFIG_DISPLAY_INSET ?= 0
-CONFIG_DISPLAY_INSET_TOP ?= 1
-CONFIG_DISPLAY_INSET_LEFT ?= 2
 # Fork: no Spanish on the MD-UV380 (the user's English-only rule for the fork, as on the DM-32). The board still had it
 # on by oversight; with Spanish the default image overflowed flash by 3,668 B and did not link. Off frees about 34 KB,
 # restoring headroom and making the key features' flash arithmetic above comfortable again (measured 2026-12-03).
