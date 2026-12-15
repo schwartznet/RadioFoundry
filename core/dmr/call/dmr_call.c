@@ -182,6 +182,7 @@ static struct {
 	uint32_t tx_heard_ms;	// listening: the repeater's last burst heard during the over, or the over's first burst
 	bool drop_wait;		// the repeater dropped under our over: ended, the repeater woken once the modem is done
 	bool rpt_bursts;	// this channel's modem reports the repeater's bursts (BS sync), not only its slot numbers
+	bool rx_over;		// the call heard has ended on air, the modem still plays what it held (dmr_burst_t.over)
 	bool rx_echo;		// the call heard (RXC_OTHER) is our own over echoed by the repeater (own_echo)
 #if CONFIG_DMR_AES
 	bool rx_clear;		// the call heard (RXC_OTHER) is in the clear on an encrypted-only channel (rx_ignored)
@@ -1246,8 +1247,11 @@ static void rx_burst(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 		TR_WHAT('t');
 		return;
 	}
-	s.last_any_ms = now;
-	s.any_seen = true;
+	if (!b->over) {
+		s.last_any_ms = now;
+		s.any_seen = true;
+	}
+	s.rx_over = b->over;
 
 	if (cc_other(b)) {
 		stats.rx_cc_dropped++;
@@ -1481,7 +1485,7 @@ static bool repeater_up(uint32_t now)
 // Our own over echoed by the repeater (the voice restarted after it dropped under us) doesn't make the channel busy
 static bool voice_channel_busy(uint32_t now)
 {
-	bool call = s.rx != RXC_NONE && !(s.rx == RXC_OTHER && s.rx_echo) && !rx_ignored();
+	bool call = s.rx != RXC_NONE && !s.rx_over && !(s.rx == RXC_OTHER && s.rx_echo) && !rx_ignored();
 
 	switch (s.cfg.access) {
 	case DMR_ACCESS_POLITE_CC:

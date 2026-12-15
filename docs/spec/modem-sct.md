@@ -139,7 +139,9 @@ bursts on color code 0, and the chip heard nothing else, the net's data and a re
 header or LC of it from the chip for `SCT_DMR_CR_CALL_REARM_MS` (30 s) gets lost, then ready too: a real one is
 reported again as a late entry (its LC within a superframe or two); one not reported within
 `SCT_DMR_CR_CALL_CHECK_MS` (1.5 s) ends with sync lost (`rx_calls_noise`). A real call longer than 30 s loses a
-superframe or so of voice at each such re-arm. A board that never calls it gets no CARRIER_READY and sets bit 6. The chip's squelch then
+superframe or so of voice at each such re-arm. In direct mode a call's end brings the same re-arm 120 ms later (`cr_end`): with the
+carrier standing on noise the chip heard nothing after a call until the 2 s one, and a reply lost up to its first 2 s
+(D578, 2026-12-15). Not on a repeater, whose signal and slot timing go on. A board that never calls it gets no CARRIER_READY and sets bit 6. The chip's squelch then
 works with SQ_LEVEL's thresholds, its defaults unless the board sends its own.
 
 After a transmission the chip looks for sync only once CARRIER_READY says ready, and a direct-mode reply (a link ACK,
@@ -303,7 +305,12 @@ the answer is never taken as a frame's answer or a NAK, OK or not.
   (measured on a D578, 2026-12-15). The engine counts frames from the run's start, so each keeps its place in the
   superframe, and a late entry starts with the oldest frame held (30 at most) and its burst index: they are the call's
   first words. The call then runs that much behind the air (about 0.25 s, 0.55 s when an LC was lost), so a terminator,
-  sync lost or carrier lost goes to the stack once the frames held have played. A hotspot, and a call after a PI header
+  sync lost or carrier lost goes to the stack once the frames held have played. Those
+  bursts carry `over`: the channel is free, so a polite key-up doesn't wait for them, and it drops them. Frames of a
+  next call that come meanwhile are a new run, kept apart. A call heard from its header starts burst A when its first
+  block comes (400 ms at most after the last header heard): counted from the header it ran early when later headers
+  were missed. No block for 260 ms ends a call: the chip misses a terminator now and then, and said sync lost only
+  most of a second later. A hotspot, and a call after a PI header
   (the stack places its first burst by the time since it), start at the newest whole burst. A scrambler whose
   keystream goes by place (Kenwood's) played the whole call garbled when the count started at A. A block
   lost before the LC is told by the run's clock (one block each 80 ms). A new run starts after 260 ms without a block, sync or carrier lost, or a receiver re-arm.

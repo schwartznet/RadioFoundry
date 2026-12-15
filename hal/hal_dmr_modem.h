@@ -62,6 +62,7 @@ typedef struct {
 	int8_t ts;		// 1 or 2, 0 = unknown
 	bool crc_ok;
 	bool pi;		// EMB pre-emption and power control indicator (RC in burst F's field), not privacy
+	bool over;		// a voice burst held back by the modem: its call has ended on air, the channel is free
 	bool in_step;		// reported in time to be trusted (HR_C6000: unreliable while we transmit)
 	bool lc_valid;		// lc[] holds a complete embedded LC (voice F) or the header / terminator LC
 	int16_t rssi_dbm;	// 0 = unknown

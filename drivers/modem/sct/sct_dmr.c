@@ -32,8 +32,9 @@
 #define VF_FRAMES		36	// voice frames held (voice_frames): a full TX queue's and a block's, or VF_KEEP and one
 #define VF_KEEP			30	// held at a late entry's LC and played: what came before it, two superframes' LC at most
 #define VF_PI_MS		1500	// a PI header this recent is the call's
+#define VF_START_MS		400	// a call heard from its header waits this long for its first frames
 #define VF_TAIL_MS		120	// after a terminator, the call's last block may still come
-enum { RV_END_TERM = 1, RV_END_BAD, RV_END_LOST };	// a terminator, one with its CRC failed, the channel lost
+enum { RV_END_TERM = 1, RV_END_BAD = 2, RV_END_LOST = 4 };	// a terminator, one with its CRC failed, the channel lost
 #define VF_BURST		(DMR_VOICE_BYTES / PLAY_FRAME_BYTES)
 #define VF_BLOCK_MS		80	// a CHAN_D block: PLAY_FRAMES frames of 20 ms
 #define VF_TX_PRIME		2	// blocks the modulator gets at the first voice burst, then one each VF_BLOCK_MS
@@ -147,6 +148,7 @@ static struct {
 	bool cr_late;		// a carrier came up SCT_DMR_CR_LATE_MS or more after it: lost, then ready
 	uint32_t cr_due;
 	uint32_t cr_heard;	// the chip last reported a sync, a slot or a frame, or CARRIER_READY last said ready
+	uint32_t cr_end;	// a direct-mode call has ended: the re-arm is due then (0: none)
 	uint32_t cr_check;	// a re-arm during a call went out then (never 0): the call ends unless reported again
 
 	uint8_t option[5];	// DMR_CALL_OPTION: the port's, unless a bench poke changed a byte
@@ -165,6 +167,9 @@ static struct {
 	uint8_t vf;		// hal_vf_mode_t
 	bool vf_feed;
 	uint8_t vf_io, vf_head, vf_n;
+	uint8_t vf_tail;	// received: the oldest frames held that are a call's that has ended (rx_ended)
+	bool vf_over;		// received: the run ended at vf_over_ms, what comes VF_TAIL_MS later is a new one
+	uint32_t vf_over_ms;
 	uint32_t pi_ms;		// the last PI header
 	uint8_t vf_pos;		// received: the next frame's place in its superframe (a run starts at burst A)
 	uint8_t vf_gone;	// received: blocks the run's clock says were lost, at the last block and (high nibble) before
@@ -340,6 +345,7 @@ static bool send_tx_fields(void)
 static void rx_voice_clear(void);
 static bool rx_lost(void);
 static void vf_clear(void);
+static void vf_run_over(uint32_t wait_ms, bool keep);
 
 // CARRIER_READY lost; ready follows at the next step, so the chip starts over on what it hears then
 static bool carrier_restart(void)
@@ -359,7 +365,7 @@ static bool carrier_restart(void)
 	s.rx_cc_known = false;
 	s.vf_io = 0;	// the route again (vf_route): after a re-arm the chip may have dropped it
 	if (!s.rv[0].on && !s.rv[1].on)
-		vf_clear();	// and what it hears next starts a new run of frames
+		vf_run_over(0, false);	// and what it hears next starts a new run of frames
 	return true;
 }
 
@@ -423,6 +429,13 @@ static void carrier_step(void)
 		if (carrier_restart())
 			s.cr_check = s.now | 1u;
 		return;
+	} else if (s.cr_end != 0 && s.cr_used && s.cr_want != 0 && s.cr_sent == s.cr_want &&
+		   (int32_t)(s.now - s.cr_end) >= 0) {
+		// Where the carrier reading stands on noise, the chip heard nothing after a call until the re-arm below: a
+		// reply lost all of its first two seconds (D578, 2026-12-15)
+		if (carrier_restart())
+			s.cr_end = 0;
+		return;
 	} else if (s.cr_used && s.cr_want != 0 && s.cr_sent == s.cr_want && !call &&
 		   (int32_t)(s.now - s.cr_heard) >= SCT_DMR_CR_REARM_MS) {
 		// Ready this long and the chip heard nothing: it may have set itself up on what it heard when ready went out
@@ -448,6 +461,7 @@ static void carrier_step(void)
 		else
 			s.cr_blind = false;
 		if (s.cr_want == 0) {
+			s.cr_end = 0;	// the chip starts over anyway
 			s.slot_verified = false;
 			s.slot_hunt = 0;
 			s.rehunted = false;
@@ -528,6 +542,8 @@ static void vf_clear(void)
 {
 	s.vf_head = 0;
 	s.vf_n = 0;
+	s.vf_tail = 0;
+	s.vf_over = false;
 	s.vf_pos = 0;
 	s.vf_gone = 0;
 	s.vf_blocks = 0;
@@ -542,6 +558,8 @@ static void vf_put(const uint8_t *f)
 	if (s.vf_n == VF_FRAMES) {
 		s.vf_head = (uint8_t)((s.vf_head + 1u) % VF_FRAMES);
 		s.vf_n--;
+		if (s.vf_tail != 0)
+			s.vf_tail--;
 		s.st.vf_lost++;
 	}
 	memcpy(&s.vf_buf[((s.vf_head + s.vf_n) % VF_FRAMES) * PLAY_FRAME_BYTES], f, PLAY_FRAME_BYTES);
@@ -558,22 +576,65 @@ static bool vf_take(uint8_t *f)
 	memcpy(f, &s.vf_buf[s.vf_head * PLAY_FRAME_BYTES], PLAY_FRAME_BYTES);
 	s.vf_head = (uint8_t)((s.vf_head + 1u) % VF_FRAMES);
 	s.vf_n--;
+	if (s.vf_tail != 0)
+		s.vf_tail--;
 	return true;
+}
+
+// The run of received frames is over. The next one starts at burst A again, after wait_ms: the chip's last blocks come
+// after a terminator. With keep the frames held still play, as the ended call's
+static void vf_run_over(uint32_t wait_ms, bool keep)
+{
+	if (s.tx != TX_IDLE)
+		return;
+	if (!keep)
+		vf_clear();
+	s.vf_tail = s.vf_n;
+	s.vf_over = true;
+	s.vf_over_ms = s.now - (VF_TAIL_MS - wait_ms);
+}
+
+static void vf_run_new(void)
+{
+	s.vf_over = false;
+	s.vf_pos = 0;
+	s.vf_gone = 0;
+	s.vf_blocks = 0;
+}
+
+// The frames of the call that has ended go, a later run's stay
+static void vf_drop_tail(void)
+{
+	uint8_t drop[PLAY_FRAME_BYTES];
+
+	while (s.vf_tail != 0)
+		vf_take(drop);
 }
 
 // A received block's frames. The chip starts a run of them at burst A of the superframe it found sync in, long before a
 // late entry's LC, so the count from there is each frame's place (vf_late)
 static void vf_rx(const uint8_t *d, uint8_t n)
 {
-	for (uint8_t i = 0; i < 2; i++)
-		if (s.rv[i].on && s.rv[i].end != 0 && (s.now - s.rv[i].lc_ms) >= VF_TAIL_MS)
-			return;	// after the call's last
-	if (!s.rv[0].on && !s.rv[1].on && (s.now - s.vf_next) >= VF_RUN_GAP_MS)
+	bool tail = false;
+
+	if (s.vf_over && (s.now - s.vf_over_ms) < VF_TAIL_MS) {
+		tail = true;	// the ended call's last
+	} else if (s.vf_over) {
+		vf_run_new();	// another call's first, maybe behind frames of the last one still to play
+	} else if (!s.rv[0].on && !s.rv[1].on && (s.now - s.vf_next) >= VF_RUN_GAP_MS)
 		vf_clear();
 	s.vf_next = s.now;
 	// One block each VF_BLOCK_MS from the run's first: fewer than that, and one was lost or is late
-	if (s.vf_blocks == 0)
+	if (s.vf_blocks == 0) {
 		s.vf_run_ms = s.now;
+		// The first of a call heard from its header: burst A is here. Counted from the header it was due early when the
+		// headers after that one were missed, and once a wait ran out the frames went on a place late
+		for (uint8_t i = 0; i < 2 && !tail; i++)
+			if (s.rv[i].on && s.rv[i].end == 0) {
+				s.rv[i].index = 0;
+				s.rv[i].next_ms = s.rv[i].hold_ms = s.now;
+			}
+	}
 	uint32_t due = (s.now - s.vf_run_ms + VF_BLOCK_MS / 2) / VF_BLOCK_MS;
 	int16_t gone = (int16_t)(due - s.vf_blocks);
 
@@ -586,6 +647,8 @@ static void vf_rx(const uint8_t *d, uint8_t n)
 	s.vf_blocks++;
 	for (uint8_t at = 0; (uint8_t)(n - at) >= PLAY_FRAME_BYTES; at = (uint8_t)(at + PLAY_FRAME_BYTES)) {
 		vf_put(d + at);
+		if (tail)
+			s.vf_tail = s.vf_n;
 		s.vf_pos = (uint8_t)((s.vf_pos + 1u) % VF_SF_FRAMES);
 	}
 	s.st.vf_rx += n / PLAY_FRAME_BYTES;
@@ -608,6 +671,7 @@ static uint8_t vf_late(void)
 	// Blocks lost on the way still had their place. A late one only looks lost until the next comes: the smaller count
 	uint8_t gone = (uint8_t)(s.vf_gone & 0x0Fu) < (s.vf_gone >> 4) ? (uint8_t)(s.vf_gone & 0x0Fu) : (uint8_t)(s.vf_gone >> 4);
 
+	vf_drop_tail();
 	s.vf_pos = (uint8_t)((s.vf_pos + (uint32_t)gone * PLAY_FRAMES) % VF_SF_FRAMES);
 	// Held frames from before a loss are out of place. And after a PI header the stack places the first burst by the
 	// time since it, so nothing older goes up
@@ -943,12 +1007,18 @@ static bool cach_on_air(void)
 	return s.cfg.repeater;
 }
 
+// A call's end on air. Not on a repeater: its signal goes on, and the next call needs the slot timing the chip has
+static void rx_over(void)
+{
+	if (!s.cfg.repeater && s.tx == TX_IDLE)
+		s.cr_end = (s.now + VF_TAIL_MS) | 1u;
+}
+
 static void rx_voice_clear(void)
 {
 	s.rv[0].on = false;
 	s.rv[1].on = false;
-	if (s.tx == TX_IDLE)
-		vf_clear();	// sync found again starts a new run of frames
+	vf_run_over(0, false);	// sync found again starts a new run of frames
 }
 
 static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n, bool late)
@@ -960,6 +1030,7 @@ static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n, bool late)
 			vf_clear();	// the frames of a call before
 		s.vf_io = 0;	// and the route sent again (vf_route): a call whose frames never came played noise
 	}
+	s.cr_end = 0;
 	s.rv[slot].on = true;
 	s.rv[slot].end = 0;
 	s.rv[slot].ts = ts;
@@ -988,6 +1059,9 @@ static bool rx_ended(uint8_t slot, uint8_t how)
 			return false;
 		s.rv[slot].end = how;
 		s.rv[slot].lc_ms = s.now;
+		vf_run_over(how == RV_END_LOST ? 0 : VF_TAIL_MS, true);
+	} else if (how == RV_END_LOST) {
+		s.rv[slot].end |= RV_END_LOST;
 	}
 	return true;
 }
@@ -1000,13 +1074,14 @@ static void rx_end_now(uint8_t slot)
 
 	s.rv[slot].on = false;
 	s.rv[slot].end = 0;
-	if (how != RV_END_LOST) {
+	vf_drop_tail();
+	if ((how & (RV_END_TERM | RV_END_BAD)) != 0) {
 		memset(&b, 0, sizeof(b));
 		b.kind = DMR_BURST_TERMINATOR_LC;
 		b.sync = s.sync;
 		b.cc = s.rv[slot].cc;
 		b.ts = s.rv[slot].ts;
-		b.crc_ok = how == RV_END_TERM;
+		b.crc_ok = (how & RV_END_TERM) != 0;
 		b.lc_valid = b.crc_ok;
 		b.in_step = true;
 		memcpy(b.lc, s.rv[slot].lc, LC_BYTES);
@@ -1014,10 +1089,8 @@ static void rx_end_now(uint8_t slot)
 		b.len = LC_BYTES;
 		emit(DMR_EV_BURST_RX, b.ts, slot_take(b.ts, s.rv[slot].slot_n + 2u), &b);
 	}
-	if (s.sync == DMR_SYNC_NONE) {
-		rx_voice_clear();
+	if ((how & RV_END_LOST) != 0)
 		emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
-	}
 }
 
 // Sync or the carrier lost: every call is over. True: one still has frames to play, and says so itself then
@@ -1095,11 +1168,12 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 		uint8_t slot = b.ts == 2 ? 1 : 0;
 
 		if ((prop & SCT_PROP_TYPE) == DMR_BURST_TERMINATOR_LC && !embedded) {
+			if (s.rv[slot].on)
+				rx_over();
 			if (rx_ended(slot, b.crc_ok ? RV_END_TERM : RV_END_BAD))
 				return;
 		} else if (s.rv[slot].on && s.rv[slot].end != 0) {
 			rx_end_now(slot);	// another call: the last one's end first
-			vf_clear();
 		}
 		if (embedded && s.rv[slot].on && memcmp(data, s.rv[slot].lc, LC_BYTES) == 0) {
 			s.rv[slot].lc_ms = s.now;
@@ -1151,6 +1225,8 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 			b.len = LC_BYTES;
 			if (b.kind == DMR_BURST_TERMINATOR_LC) {
 				s.rv[slot].on = false;
+				if (!s.rv[slot ^ 1u].on)
+					vf_run_over(VF_TAIL_MS, false);
 			} else {
 				// The chip voices the call from here on and says no more until it ends: the stack gets a voice
 				// burst per slot, as it would from a burst modem, so it holds the call. A repeated header (when
@@ -1188,18 +1264,33 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 // reported, a burst waiting up to VF_RX_WAIT_MS for its block
 static void rx_voice_step(void)
 {
+	// A call over with its terminator missed: the frames stop, and the chip says sync lost only most of a second later,
+	// deaf to a reply until then (measured, about one call in 25). Their stopping is the end
+	if (s.vf == HAL_VF_CODEC && s.tx == TX_IDLE && s.vf_blocks != 0 && !s.vf_over &&
+	    ((s.rv[0].on && s.rv[0].end == 0) || (s.rv[1].on && s.rv[1].end == 0)) &&
+	    (s.now - s.vf_next) >= VF_RUN_GAP_MS) {
+		rx_over();
+		if (!rx_lost()) {
+			rx_voice_clear();
+			emit(DMR_EV_SYNC_LOST, s.ts, next_counter(), NULL);
+		}
+	}
 	for (uint8_t i = 0; i < 2; i++) {
 		if (s.rv[i].on && (int32_t)(s.now - s.rv[i].hold_ms) < 0)
 			continue;	// right after a header: maybe another comes
-		if (s.rv[i].on && s.rv[i].end != 0 && s.vf_n < VF_BURST) {
-			if (s.rv[i].end == RV_END_LOST || (s.now - s.rv[i].lc_ms) >= VF_TAIL_MS)
+		if (s.rv[i].on && s.rv[i].end != 0 && s.vf_tail < VF_BURST) {
+			if ((s.rv[i].end & RV_END_LOST) != 0 || (s.now - s.rv[i].lc_ms) >= VF_TAIL_MS)
 				rx_end_now(i);
 			continue;
 		}
 		for (int n = 0; s.rv[i].on && s.tx == TX_IDLE && (int32_t)(s.now - s.rv[i].next_ms) >= 0 && n < 4; n++) {
 			dmr_burst_t b;
 
+			if (s.rv[i].end != 0 && s.vf_tail < VF_BURST)
+				break;
 			if (s.vf && s.vf_n < VF_BURST && (int32_t)(s.now - s.rv[i].next_ms) < VF_RX_WAIT_MS)
+				break;
+			if (s.vf && s.vf_blocks == 0 && !s.rv[i].voiced && (s.now - s.rv[i].lc_ms) < VF_START_MS)
 				break;
 			memset(&b, 0, sizeof(b));
 			b.kind = DMR_BURST_VOICE;
@@ -1210,6 +1301,7 @@ static void rx_voice_step(void)
 			b.crc_ok = true;
 			b.in_step = true;
 			b.len = DMR_VOICE_BYTES;
+			b.over = s.rv[i].end != 0 && s.vf_over;	// nobody else's frames since
 			vf_burst(&b);
 			s.rv[i].index = (uint8_t)((s.rv[i].index + 1) % 6);
 			s.rv[i].next_ms += SCT_DMR_SLOT_MS;
@@ -1218,7 +1310,8 @@ static void rx_voice_step(void)
 			s.st.rx_voice++;
 			emit(DMR_EV_BURST_RX, b.ts, s.rv[i].slot_n, &b);
 		}
-		if (s.rv[i].on && (int32_t)(s.now - s.rv[i].next_ms) >= (s.vf ? VF_RX_WAIT_MS : 0)) {
+		if (s.rv[i].on && (int32_t)(s.now - s.rv[i].next_ms) >=
+		    (s.vf ? (s.vf_blocks == 0 && !s.rv[i].voiced ? VF_START_MS : VF_RX_WAIT_MS) : 0)) {
 			s.rv[i].next_ms = s.now + SCT_DMR_SLOT_MS;	// fell behind (a stalled task): no burst storm
 			if (s.tx == TX_IDLE) {	// four bursts caught up and still late (keyed, none are due)
 				health_mark();
@@ -1374,6 +1467,8 @@ static void rx_event(uint8_t code)
 		break;
 	case SCT_EV_SYNC_LOST:
 	case SCT_EV_CARRIER_LOST:
+		if (s.rv[0].on || s.rv[1].on)
+			rx_over();
 		s.slot_verified = false;
 		s.slot_hunt = 0;
 		s.rehunted = false;
@@ -2128,6 +2223,7 @@ static void x_stop(void)
 		s.vf_io = 0;
 	}
 	vf_clear();
+	s.cr_end = 0;
 	s.running = false;
 	s.started = false;
 	rx_voice_clear();
@@ -2215,6 +2311,7 @@ static bool x_tx_begin(dmr_timing_t timing, int8_t ts, dmr_access_t access)
 	s.tx_edges = s.port->burst_edges != NULL ? s.port->burst_edges() : 0;
 	rx_voice_clear();
 	s.cr_want = 0;	// the board's next reading after the transmission says what is there
+	s.cr_end = 0;
 	s.tx_ts = (int8_t)(ts == 2 ? 2 : 1);
 	s.q_count = 0;
 	s.waiting = false;
