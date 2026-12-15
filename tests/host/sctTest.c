@@ -2183,6 +2183,67 @@ static void voice_frames_pi(uint32_t first_block)
 	m->stop();
 }
 
+// A late entry: the chip's frames start at burst A of the superframe it found sync in, its LC comes after burst E, and
+// the bursts from there on must carry the frames of their own place (a scrambler's keystream is by place). Measured on
+// a D578 (2026-12-15): 12 frames before the LC, or 28 when the first superframe's LC was lost. Frame k is all 0x10 + k
+static void voice_frames_late(int before, uint32_t lc_after)
+{
+	static const uint8_t lc[12] = { 0x43, SCT_PROP_VOICE | 1, 9, 0, 0, 0, 0, 0, 0x09, 0x2F, 0x52, 0x5C };
+	uint8_t rep[2 + 36];
+	const uint32_t t = 5000;
+	uint32_t t_lc = t + 80u * (uint32_t)(before / 4 - 1) + lc_after;
+	int k = 0, voice = 0, bad = 0, silent = 0;
+
+	start();
+	m->voice_frames(HAL_VF_CODEC);
+	answer_start(t - 1000);
+	nev = 0;
+	rep[0] = SCT_F_CHAN_D;
+	rep[1] = 36;
+	for (uint32_t q = t - 20; q <= t_lc + 700; q += 5) {
+		if (before == 0 ? q >= t + 60 && (q - t - 60) % 80 == 0 : q >= t && (q - t) % 80 == 0) {
+			for (uint8_t i = 0; i < 4; i++, k++)
+				memset(&rep[2 + 9 * i], 0x10 + k, 9);
+			chip_packet(rep, sizeof(rep), 0x30, q);
+		}
+		if (before == 0 ? q == t : q == t_lc)
+			chip_packet(lc, sizeof(lc), 0x30, q);
+		sct_dmr_poll(q);
+		if (before == 0)
+			t_lc = t;
+	}
+	int last = -1;
+	for (int i = 0; i < nev && i < EV_MAX; i++) {
+		if (evs[i].kind != DMR_EV_BURST_RX || ev_bursts[i].kind != DMR_BURST_VOICE)
+			continue;
+		voice++;
+		if (ev_bursts[i].payload[0] == 0xB9) {	// the silence stand-in
+			silent++;
+			continue;
+		}
+		for (int f = 0; f < 3; f++) {
+			int n = ev_bursts[i].payload[9 * f] - 0x10;
+			if (n % 18 != 3 * ev_bursts[i].voice_index + f || (last >= 0 && n != last + 1))
+				bad++;
+			last = n;
+		}
+	}
+	if (bad != 0 || silent > (before == 0))
+		printf("# voice_frames_late(%d, %u): %d voice bursts, %d frames out of place, %d bursts silent\n", before,
+		       (unsigned)lc_after, voice, bad, silent);
+	CHECK(voice >= 10 && bad == 0 && silent <= (before == 0));
+	m->voice_frames(HAL_VF_OFF);
+	m->stop();
+}
+
+static void test_dmr_voice_frames_late(void)
+{
+	for (int before = 4; before <= 56; before += 4)	// past the ring's 32 too
+		for (uint32_t after = 0; after < 80; after += 20)
+			voice_frames_late(before, after);
+	voice_frames_late(0, 0);	// the LC before any frame: its burst is silent, the next is A
+}
+
 static void test_dmr_voice_frames_pi(void)
 {
 	voice_frames_pi(300);	// as measured: the chip's first block 120 ms after the PI header
@@ -3606,6 +3667,7 @@ int main(void)
 	test_dmr_carrier_late();
 	test_dmr_voice_frames();
 	test_dmr_voice_frames_pi();
+	test_dmr_voice_frames_late();
 	test_dmr_voice_codec();
 	test_dmr_tx_early_end();
 	test_dmr_tx_fields();

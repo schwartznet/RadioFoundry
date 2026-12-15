@@ -290,13 +290,20 @@ the answer is never taken as a frame's answer or a NAK, OK or not.
   between a direct mode call's bursts comes up as such frames, and passed up they stepped the call's burst count.
 - The chip reports a voice call by its header (each repeat, when the board has DMR_CALL_OPTION report them), or by
   the first superframe's LC on a late entry. From there the engine reports a voice burst without payload every
-  60 ms, from burst A (a late entry's LC is burst A itself), at most 4 catching up at once, until the terminator,
+  60 ms, from burst A (a late entry's LC is burst A itself; with voice frames through the MCU, the burst the frames
+  held belong to, below), at most 4 catching up at once, until the terminator,
   sync lost or carrier lost, or until a board that reports its carrier (`sct_dmr_carrier`) sends `CARRIER_READY`
   lost, which then also reports sync lost: on a weak signal the chip missed every terminator and said sync lost only
   about 2 s later (measured), and the stack held the call that long. After a header, the bursts are counted half a slot after their time on air (burst A at 90 ms): the terminator comes 61 slots after the last header, and a count on the slot boundary reported a 61st burst when the terminator's report came a little late. None is reported for 210 ms after a header (`SCT_DMR_HDR_HOLD_MS`), and the ones due by then (A, B, C) go together: the chip misses a header of the lead-in now and then, and bursts counted in the gap before the next header were too many. A repeated header starts the count again, and so does a PI header before the first voice burst: an encrypted call's burst A comes a burst after its PI header, not after the last voice header (issue 1731); a superframe's LC
   during the call doesn't. The call's own LC from a superframe isn't reported at all: it brings nothing new. A
   different LC (a new talker without a header) takes the place of the next voice burst, and the count goes on from
   it. The stack holds the call as on other modems.
+- With voice frames through the MCU, the chip's frames (`CHAN_D` blocks of four) start at burst A of the superframe it
+  found sync in, and a late entry's LC comes after that: 12 frames later, or 28 when the first superframe's LC was lost
+  (measured on a D578, 2026-12-15). The engine counts frames from the run's start, and a late entry's first burst takes
+  the newest whole burst held and its index, so each frame keeps its place in the superframe. A scrambler whose
+  keystream goes by place (Kenwood's) played the whole call garbled when the count started at A. A new run starts after
+  160 ms without a block, sync or carrier lost, or a receiver re-arm.
 - The chip counts no slots, so the engine gives each burst event a slot count of its own (the `DMR_EV_BURST_RX`
   arg, [dmr-modem.md](dmr-modem.md)): one per 30 ms on a running clock, odd on TS2, rising on each slot. A frame the
   chip reports counts from its time on air. The voice bursts of a call, and any frame on that slot while the call

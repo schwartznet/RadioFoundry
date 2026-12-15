@@ -38,6 +38,8 @@
 // chip's delay: 70 ms measured on a radio (issue 1731). Less, and a burst that gave up took silence, and every
 // burst after it carried frames from an earlier position
 #define VF_RX_WAIT_MS		(VF_BLOCK_MS + 40)
+#define VF_SF_FRAMES		18	// a superframe's
+#define VF_RUN_GAP_MS		(2 * VF_BLOCK_MS)	// no block this long: the next starts a new run of frames
 // The host PCM stream (pcm_start, modem-sct.md 7.3). A block is field 0x00: `00 A0` (160 words) and the samples. The
 // chip sends the microphone's in a report (TYPE 0x20), samples LSB first; the MCU sends the speaker's as a control
 // write (TYPE 0), samples MSB first
@@ -158,7 +160,8 @@ static struct {
 	uint8_t vf;		// hal_vf_mode_t
 	bool vf_feed;
 	uint8_t vf_io, vf_head, vf_n;
-	uint32_t vf_next;
+	uint8_t vf_pos;		// received: the next frame's place in its superframe (a run starts at burst A)
+	uint32_t vf_next;	// received: when the last block came
 	uint8_t vf_buf[VF_FRAMES * PLAY_FRAME_BYTES];
 
 	// The host PCM stream (pcm_start): the caller's buffer, a speaker block made and not sent yet, a request from the
@@ -326,6 +329,7 @@ static bool send_tx_fields(void)
 }
 
 static void rx_voice_clear(void);
+static void vf_clear(void);
 
 // CARRIER_READY lost; ready follows at the next step, so the chip starts over on what it hears then
 static bool carrier_restart(void)
@@ -344,6 +348,8 @@ static bool carrier_restart(void)
 	s.st.carrier_rearms++;
 	s.rx_cc_known = false;
 	s.vf_io = 0;	// the route again (vf_route): after a re-arm the chip may have dropped it
+	if (!s.rv[0].on && !s.rv[1].on)
+		vf_clear();	// and what it hears next starts a new run of frames
 	return true;
 }
 
@@ -510,6 +516,7 @@ static void vf_clear(void)
 {
 	s.vf_head = 0;
 	s.vf_n = 0;
+	s.vf_pos = 0;
 	s.vf_feed = false;
 	if (s.vf == HAL_VF_CODEC && !s.play && !s.rec)
 		s.play_n = s.rec_n = 0;	// the decoder's part block and the encoder's frames (rec_frame) of a call before
@@ -538,6 +545,41 @@ static bool vf_take(uint8_t *f)
 	s.vf_head = (uint8_t)((s.vf_head + 1u) % VF_FRAMES);
 	s.vf_n--;
 	return true;
+}
+
+// A received block's frames. The chip starts a run of them at burst A of the superframe it found sync in, long before a
+// late entry's LC, so the count from there is each frame's place (vf_late)
+static void vf_rx(const uint8_t *d, uint8_t n)
+{
+	if (!s.rv[0].on && !s.rv[1].on && (s.now - s.vf_next) >= VF_RUN_GAP_MS)
+		vf_clear();
+	s.vf_next = s.now;
+	for (uint8_t at = 0; (uint8_t)(n - at) >= PLAY_FRAME_BYTES; at = (uint8_t)(at + PLAY_FRAME_BYTES)) {
+		vf_put(d + at);
+		s.vf_pos = (uint8_t)((s.vf_pos + 1u) % VF_SF_FRAMES);
+	}
+	s.st.vf_rx += n / PLAY_FRAME_BYTES;
+}
+
+// The place of the oldest frame held
+static uint8_t vf_oldest(void)
+{
+	return (uint8_t)((s.vf_pos + 2u * VF_SF_FRAMES - s.vf_n) % VF_SF_FRAMES);
+}
+
+// A late entry's first burst: its index by the frames held, the newest whole burst of them (the older ones go: late
+// already). None held yet: the index before the next frame's burst, for a silent one. Started at A whatever had come,
+// the frames went on 3 or more places off: basic privacy with a keystream by place (Kenwood's) played the whole call
+// garbled (2026-12-15)
+static uint8_t vf_late(void)
+{
+	uint8_t drop[PLAY_FRAME_BYTES];
+
+	while (s.vf_n != 0 && (s.vf_n >= 2u * VF_BURST || vf_oldest() % VF_BURST != 0))
+		vf_take(drop);
+	uint8_t i = (uint8_t)(vf_oldest() / VF_BURST);
+
+	return s.vf_n >= VF_BURST ? i : (uint8_t)((i + 5u) % 6u);
 }
 
 // The vocoder's route, sent when it changes. The block of four frames first, as the chip reports them in a call
@@ -866,18 +908,23 @@ static void rx_voice_clear(void)
 {
 	s.rv[0].on = false;
 	s.rv[1].on = false;
+	if (s.tx == TX_IDLE)
+		vf_clear();	// sync found again starts a new run of frames
 }
 
-static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n)
+static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n, bool late)
 {
-	if (!s.rv[0].on && !s.rv[1].on) {
-		vf_clear();	// the frames of a call before
+	bool first = !s.rv[0].on && !s.rv[1].on;
+
+	if (first) {
+		if (!late)
+			vf_clear();	// the frames of a call before
 		s.vf_io = 0;	// and the route sent again (vf_route): a call whose frames never came played noise
 	}
 	s.rv[slot].on = true;
 	s.rv[slot].ts = ts;
 	s.rv[slot].cc = s.rx_cc;
-	s.rv[slot].index = 0;
+	s.rv[slot].index = first && late && s.vf ? vf_late() : 0;
 	// Burst A is on air a slot after the header, but its count comes half a slot later: the terminator is on air 61
 	// slots after the last header, and counted from a slot after it the 61st burst fell due as it was reported: one
 	// burst too many, now and then (HIL test_dmr_rx_counters). And none is reported for SCT_DMR_HDR_HOLD_MS: the chip
@@ -985,7 +1032,7 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 			// burst A; a new talker's takes the place of the next burst, and the bursts go on from it
 			if (!s.rv[slot].on) {
 				slot_n = air_slot_take(b.ts);
-				rx_voice_start(slot, b.ts, slot_n);
+				rx_voice_start(slot, b.ts, slot_n, true);
 			} else {
 				slot_n = slot_take(b.ts, s.rv[slot].slot_n + 2u);
 				s.rv[slot].slot_n = slot_n;
@@ -1011,7 +1058,7 @@ static void rx_frame(const uint8_t *f, uint8_t flen)
 				// burst per slot, as it would from a burst modem, so it holds the call. A repeated header (when
 				// the board has every one reported) starts the count again: the voice follows the last header
 				slot_n = air_slot_take(b.ts);
-				rx_voice_start(slot, b.ts, slot_n);
+				rx_voice_start(slot, b.ts, slot_n, false);
 			}
 		}
 	} else {
@@ -1561,9 +1608,7 @@ static void packet(const uint8_t *pkt, uint16_t len, uint32_t now_ms)
 			continue;
 		}
 		if (id == SCT_F_CHAN_D && s.vf && s.running && s.tx == TX_IDLE) {
-			for (uint8_t at = 0; (uint8_t)(n - at) >= PLAY_FRAME_BYTES; at = (uint8_t)(at + PLAY_FRAME_BYTES))
-				vf_put(d + at);
-			s.st.vf_rx += n / PLAY_FRAME_BYTES;
+			vf_rx(d, n);
 			continue;
 		}
 		if (!s.running)
