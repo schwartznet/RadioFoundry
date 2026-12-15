@@ -1124,9 +1124,21 @@ test("the backup after a first install reads through the loader the new build of
 test("a radio's install starts with the preset marked first, else the full build", () => {
 	const app = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
 	assert.match(app, /const firstVariant = \(\) => S\.data\.variants\.find\(\(v\) => v\.first\);/);
-	assert.match(app, /S\.selection\.useVariant\(firstVariant\(\)\?\.id \|\| "full"\);/);
+	assert.match(app, /S\.selection\.useVariant\(startVariant\(r\)\);/);
 	// the lead under "Select Features" names the preset picked to start with
-	assert.match(app, /firstVariant\(\) \? t\("flash\.build\.lead_first", \{ first: vtitle\(firstVariant\(\)\) \}\) : t\("flash\.build\.lead"\)/);
+	assert.match(app, /S\.data\.variants\.find\(\(v\) => v\.id === startVariant\(S\.card \|\| S\.radio\)\)/);
+
+	const src = app.match(/function startVariant\(r\) \{\n[\s\S]*?\n\}/)[0];
+	const start = (testSite, first, images) => new Function("firstVariant", "TEST_SITE", "S", `${src}\nreturn startVariant;`)(
+		() => first && { id: first }, testSite, { data: { releases: images.map(([board, variant]) => ({ board, variant })) } })(
+		{ id: "d578uv", flash: { board: "d578uv" }, variants: [{ runs: { board: "d578uva" } }] });
+	assert.equal(start(false, "offgrid", []), "offgrid");
+	assert.equal(start(false, undefined, []), "full");
+	// a test site starts with a preset it has an image of for this radio, or a board its variants run
+	assert.equal(start(true, "offgrid", [["d578uv", "offgrid"], ["d578uv", "full"]]), "offgrid");
+	assert.equal(start(true, "offgrid", [["dm32", "offgrid"], ["d578uv", "nop25"], ["d578uva", "full"]]), "full");
+	assert.equal(start(true, "offgrid", [["dm32", "offgrid"], ["d578uv", "nop25"]]), "nop25");
+	assert.equal(start(true, "offgrid", [["dm32", "offgrid"]]), "offgrid");
 });
 
 // A test site carries prebuilt images only: no offer to add a radio language, which would need a build it doesn't have
