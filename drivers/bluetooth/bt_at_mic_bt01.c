@@ -87,7 +87,8 @@ uint16_t bt_at_mic_next(bool send_wait, const char *module_ver, uint32_t now, ui
 		// the core's frame for our mic firmware, its sum its last byte, between the BT01's own payloads
 		rf_due = false;
 		memcpy(out, rf_out, BT01_RF_INFO_LEN);
-		mic.sent_ms = (uint16_t)now;
+		// The BT01's pushes don't wait their whole gap again behind it: with one at each stop of a scan they never went
+		mic.sent_ms = (uint16_t)(now - (BT01_PUSH_GAP_MS - BT01_HOP_GAP_MS));
 		n = BT01_RF_INFO_LEN;
 	}
 #endif

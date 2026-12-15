@@ -32,6 +32,8 @@
 #define BT01_HEAD		16u	// "+ADATA:00,NNN" CR LF, or "AT+ADATA=01,NNN" without its CR LF
 #define BT01_IDLE_RESET		300u	// cable: a header this long without its LF starts over
 #define BT01_PUSH_GAP_MS	200u	// pushes go once each, this far apart: the microphone never acknowledges them
+#define BT01_HOP_GAP_MS		20u	// ... a channel record while the radio moves on faster than that (a scan: 150 ms a stop):
+					// the transport paces it (Bluetooth: the module's answer to each send)
 #define BT01_SET_BACKLIGHT	0x0Cu	// id 8's setting: the backlight level, settings A 0x1D
 #define BT01_SET_ZONE		0x39u	// id 8's setting: the zone, 0-based, settings A 0x17
 #define BT01_SET_BAND		0x19u	// id 8's setting: the main band, 0 A, 1 B, settings A 0x23
@@ -81,6 +83,7 @@ typedef struct {
 	uint8_t step : 3;		// the next block of a zone or channel push
 	bool again : 1;			// the status push goes once more (a lost one leaves its TX lamp on)
 	bool spk : 1;			// received audio goes to it over the module's voice link: its speaker amplifier on
+	bool moving : 1;		// the channel changed again before its record went: the radio scans (bt01_changed)
 	uint8_t key;			// the key code held, 0 none; one byte, read without the lock
 	uint8_t ack_id, ack_arg, ack_arg2;	// the answer 03 id arg arg2 (arg2: RadioFoundry's hello, bt01_rf.h)
 	uint8_t block;			// a settings block asked for (id 4), BT01_NO_BLOCK none
@@ -265,14 +268,21 @@ static inline void bt01_payload(bt01_t *m, const uint8_t *p, uint16_t kept, uint
 }
 
 // The core's view changed: what the microphone shows goes again
-// what: BT01_P_* of what changed (the status push goes with any change)
+// what: BT01_P_* of what changed (the status push goes with any change, but not with each step of a scan: ahead of the
+// channel record every time, with steps shorter than the push gap, it kept the record back until the scan stopped)
 static inline void bt01_changed(bt01_t *m, uint8_t what)
 {
 	if (m->linked) {
-		if ((what & (BT01_P_ZONE | BT01_P_CHANNEL)) != 0u) {
-			m->step = 0;	// a block push under way starts over with the new state
+		if ((what & BT01_P_ZONE) != 0u || ((what & BT01_P_CHANNEL) != 0u && (m->due & BT01_P_ZONE) == 0u)) {
+			// a block push under way starts over with the new state (the zone's not for a channel: a scan begun
+			// right after a zone change kept it at its first block, and the channel waiting behind it)
+			m->step = 0;
 		}
-		m->due |= (uint8_t)(what | BT01_P_STATUS);
+		if (what == BT01_P_CHANNEL && (m->due & BT01_P_CHANNEL) != 0u) {
+			m->moving = true;
+		} else {
+			m->due |= (uint8_t)(what | BT01_P_STATUS);
+		}
 		if ((what & BT01_P_CALL) != 0u) {
 			m->again = true;
 		}
@@ -807,10 +817,11 @@ static inline uint16_t bt01_next(bt01_t *m, const hal_bt_mic_view_t *v, const ch
 		out[0] = BT01_ID_LEAVE;
 		n = 1;
 	} else if (m->linked && m->checked && m->due != 0u) {
-		if ((uint16_t)((uint16_t)now - m->sent_ms) < BT01_PUSH_GAP_MS) {
+		uint8_t push = (uint8_t)(m->due & (uint8_t)-m->due);	// the lowest owed
+		bool hop = m->moving && push == BT01_P_CHANNEL && m->step == 0u;
+		if ((uint16_t)((uint16_t)now - m->sent_ms) < (hop ? BT01_HOP_GAP_MS : BT01_PUSH_GAP_MS)) {
 			return 0;
 		}
-		uint8_t push = (uint8_t)(m->due & (uint8_t)-m->due);	// the lowest owed
 		m->due = (uint8_t)(m->due & ~push);
 		if (push == BT01_P_CALL && v->mode == RADIO_MODE_FM) {
 			// A stock radio sends no call push on FM, only the status; with one the microphone sends hiss and no
@@ -834,6 +845,7 @@ static inline uint16_t bt01_next(bt01_t *m, const hal_bt_mic_view_t *v, const ch
 				m->due |= push;	// its next block goes after the gap
 			} else {
 				m->step = 0;
+				m->moving = m->moving && zp;	// the channel's blocks all went: it stands
 			}
 		} else if (push == BT01_P_CALL) {
 			out[0] = BT01_ID_CALL;

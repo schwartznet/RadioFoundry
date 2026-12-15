@@ -93,6 +93,8 @@ static __attribute__((noinline)) void fill(const radio_view_t *v, uint32_t now, 
 		i->rx_band = d->rx;	// UI_DUAL_NONE (0xFF) when nothing plays
 	}
 #endif
+	if (ui_st.scanning)
+		i->dual |= BT01_RF_SCAN;
 	bool rx = v->state == RS_RX, tx = v->state == RS_TX;
 	if (rx)
 		i->flags |= BT01_RF_RX;
@@ -691,9 +693,13 @@ __attribute__((noinline)) void ui_bt01_rf_tick(const radio_view_t *v, uint32_t n
 			return;
 		}
 	}
+	// The channel changed (a scan's every stop): its line and badge go with its name, not up to a second after it
+	static uint32_t hz;
+	static uint16_t number;
+	bool moved = (v->ch.rx_hz != hz || v->channel_number != number) && now - sent >= PACE_MS;
 	// The state frame on time, between the other frames (the mic counts the radio gone after 6 s without one)
-	if (now - last < (v->state == RS_RX ? RF_RX_MS : RF_IDLE_MS) ||
-	    ((sy.on || pg.on) && now - sent < PACE_MS)) {
+	if (!moved && (now - last < (v->state == RS_RX ? RF_RX_MS : RF_IDLE_MS) ||
+		       ((sy.on || pg.on) && now - sent < PACE_MS))) {
 		// a page's rows first, then the settings' (one frame a pace)
 		if (now - sent >= PACE_MS && (pg_tick(f) || sy_tick(f))) {
 			bt_mic_rf_frame(f, BT01_RF_INFO_LEN);
@@ -703,6 +709,8 @@ __attribute__((noinline)) void ui_bt01_rf_tick(const radio_view_t *v, uint32_t n
 	}
 	last = now;
 	sent = now;
+	hz = v->ch.rx_hz;
+	number = v->channel_number;
 	fill(v, now, &info);
 	bt_mic_rf_frame(f, bt01_rf_info_frame(&info, f));
 }

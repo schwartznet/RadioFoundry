@@ -6,7 +6,8 @@
 //
 //   mic   7F 'R' 'F' ver 00 ...            hello, 23 bytes. Our radio: 03 7F 'R' ver sum (a stock one: 03 7F 00 00)
 //   radio 70 ver flags ...                 the radio's state for the mic's screen, BT01_RF_INFO_LEN bytes, sum last;
-//                                          once a second, four times a second while receiving. Not acknowledged
+//                                          once a second, four times a second while receiving, and as the
+//                                          channel changes. Not acknowledged
 //   mic   71 fn gesture 00 ...             a radio key function (core/input/keyassign.h KEYFN_*), 23 bytes;
 //                                          gesture 0 a press, 1 a long press. 03 71 busy 00 sum. A function the radio
 //                                          doesn't have is ignored. BT01_RF_FN_ZEROIZE is kept for a radio's own
@@ -113,6 +114,7 @@ enum { BT01_RF_GO_STAY, BT01_RF_GO_OPEN, BT01_RF_GO_BACK, BT01_RF_GO_HOME, BT01_
 #define BT01_RF_LASTS		0x80u	// idle on a digital channel: the radio says its last call (none without _LAST: "No
 					// calls heard yet"). An older radio never sets it
 #define BT01_RF_LAST_PRIV	0x80000000u
+#define BT01_RF_SCAN		0x80u	// bt01_rf_info_t.dual: a scan runs (the radio's SCAN). An older radio never sets it
 
 typedef struct {
 	uint8_t flags;
@@ -122,7 +124,7 @@ typedef struct {
 	char badge[8];		// "AES256", "BP8", "NO KEY", "" for a clear channel
 	char caller[24];	// the call heard: talker alias, contact, or "" (caller_id then)
 	uint8_t rx_band;	// dual watch: the band receiving, 0 A, 1 B; 0xFF none or no dual watch
-	uint8_t dual;		// dual watch on (1), the selected band in bit 1
+	uint8_t dual;		// dual watch on (1), the selected band in bit 1; BT01_RF_SCAN
 	uint8_t unread;		// messages not read yet (255 at most)
 	char detail[18];	// the channel's line, as the radio writes it: "TG 9 CC1 TS2", the FM tone; "" none
 } bt01_rf_info_t;
