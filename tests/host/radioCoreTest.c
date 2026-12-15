@@ -2311,6 +2311,8 @@ static void burst_lc(const uint8_t lc[9], uint8_t cc, bool terminator)
 	sim_rx(&b);
 }
 
+static uint8_t voice_fill;	// 0: the voice frames are silence
+
 static void burst_voice(uint8_t index, uint8_t cc, const uint8_t *lc)
 {
 	dmr_burst_t b;
@@ -2325,6 +2327,8 @@ static void burst_voice(uint8_t index, uint8_t cc, const uint8_t *lc)
 	b.len = 27;
 	for (int f = 0; f < 3; f++) {
 		memcpy(&b.payload[f * 9], dmr_ambe_silence, 9);
+		if (voice_fill != 0)
+			memset(&b.payload[f * 9], voice_fill, 9);
 	}
 	if (lc != NULL) {
 		b.lc_valid = true;
@@ -7832,9 +7836,9 @@ static void test_modem_voice(void)
 // Privacy on a modem that plays the voice itself: the frames through the MCU (HAL_VF_CODEC) while a key is on, so
 // the stack can scramble them. A clear call's frames go to the decoder as heard; an over's come from the encoder
 static hal_dmr_modem_t cv_modem;
-static int cv_vf = -1, cv_played, cv_encoded;
+static int cv_vf = -1, cv_played, cv_silent, cv_encoded;
 static void cv_voice_frames(uint8_t mode) { cv_vf = mode; }
-static void cv_play(const uint8_t ambe72[9]) { (void)ambe72; cv_played++; }
+static void cv_play(const uint8_t ambe72[9]) { cv_played++; cv_silent += memcmp(ambe72, dmr_ambe_silence, 9) == 0; }
 static bool cv_rec(uint8_t ambe72[9]) { memset(ambe72, cv_encoded++ & 0xFF, 9); return true; }
 
 static void test_modem_voice_codec(void)
@@ -7845,7 +7849,7 @@ static void test_modem_voice_codec(void)
 	cv_modem.rec_frame = cv_rec;
 	board.dmr = &cv_modem;
 	dmr_start(false);
-	CHECK(cv_vf == HAL_VF_OFF);
+	CHECK(cv_vf == HAL_VF_PLAY);	// a clear channel: receive only
 	req(RREQ_DMR_PRIVACY, (int32_t)((1u << 16) | 7u));
 	CHECK(sm.view.dmr.privacy && cv_vf == HAL_VF_CODEC);
 	hear_call(true, 201, 3101234, 2, 1, true);
@@ -7857,10 +7861,34 @@ static void test_modem_voice_codec(void)
 	req(RREQ_PTT, 0);
 	run(1000);
 	req(RREQ_DMR_PRIVACY, 0);
-	CHECK(!sm.view.dmr.privacy && cv_vf == HAL_VF_OFF);
-	cv_played = 0;
+	CHECK(!sm.view.dmr.privacy && cv_vf == HAL_VF_PLAY);
+	cv_played = cv_silent = 0;
+	voice_fill = 0x55;
 	hear_call(true, 201, 3101234, 2, 1, true);
-	CHECK(cv_played == 0);	// the modem plays the call itself
+	CHECK(cv_played == 18 && cv_silent == 0);
+	cv_played = cv_encoded = 0;
+	hear_call(true, 3100, 3107777, 2, 1, true);	// not in the listen list: nothing of it to the decoder
+	CHECK(cv_played == 0);
+	// Encrypted, and no key here: the decoder gets silence in place of every frame
+	uint8_t lc[9];
+	dmr_lc_t enc = { .flco = DMR_FLCO_GROUP_VOICE, .svc = DMR_SVC_PRIVACY, .dst = 201, .src = 3101234 };
+	run(1000);
+	dmr_lc_pack(&enc, lc);
+	burst_lc(lc, 2, false);
+	run(60);
+	for (int i = 0; i < 6; i++) {
+		burst_voice((uint8_t)i, 2, i == 5 ? lc : NULL);
+		run(60);
+	}
+	CHECK(cv_played == 18 && cv_silent == 18);
+	voice_fill = 0;
+	burst_lc(lc, 2, true);
+	run(1000);
+	req(RREQ_PTT, 1);
+	run(1000);
+	CHECK(sm.view.state == RS_TX && cv_encoded == 0);	// the modem's own encoder keys the over
+	req(RREQ_PTT, 0);
+	run(1000);
 	board.dmr = &sim_modem;
 }
 #endif

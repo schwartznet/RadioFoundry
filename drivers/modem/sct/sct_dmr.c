@@ -538,6 +538,18 @@ static void audio_rx(void)
 
 // --- Voice frames through the MCU (voice_frames) ---
 
+// The decoder plays the stack's frames in receive
+static bool vf_plays(void)
+{
+	return s.vf == HAL_VF_CODEC || s.vf == HAL_VF_PLAY;
+}
+
+// The modulator sends the stack's frames
+static bool vf_sends(void)
+{
+	return s.vf == HAL_VF_CODEC || s.vf == HAL_VF_RELAY;
+}
+
 static void vf_clear(void)
 {
 	s.vf_head = 0;
@@ -548,7 +560,7 @@ static void vf_clear(void)
 	s.vf_gone = 0;
 	s.vf_blocks = 0;
 	s.vf_feed = false;
-	if (s.vf == HAL_VF_CODEC && !s.play && !s.rec)
+	if (vf_plays() && !s.play && !s.rec)
 		s.play_n = s.rec_n = 0;	// the decoder's part block and the encoder's frames (rec_frame) of a call before
 }
 
@@ -672,10 +684,14 @@ static uint8_t vf_late(void)
 	uint8_t gone = (uint8_t)(s.vf_gone & 0x0Fu) < (s.vf_gone >> 4) ? (uint8_t)(s.vf_gone & 0x0Fu) : (uint8_t)(s.vf_gone >> 4);
 
 	vf_drop_tail();
+	if ((s.now - s.vf_next) >= VF_RUN_GAP_MS) {	// what is held is an earlier call's, not this one's start
+		vf_clear();
+		gone = 0;
+	}
 	s.vf_pos = (uint8_t)((s.vf_pos + (uint32_t)gone * PLAY_FRAMES) % VF_SF_FRAMES);
 	// Held frames from before a loss are out of place. And after a PI header the stack places the first burst by the
 	// time since it, so nothing older goes up
-	bool keep = s.vf == HAL_VF_CODEC && gone == 0 && (s.now - s.pi_ms) >= VF_PI_MS;
+	bool keep = vf_plays() && gone == 0 && (s.now - s.pi_ms) >= VF_PI_MS;
 	uint8_t most = keep ? VF_KEEP : 2u * VF_BURST - 1u;
 
 	while (s.vf_n != 0 && (s.vf_n > most || vf_oldest() % VF_BURST != 0))
@@ -689,9 +705,12 @@ static uint8_t vf_late(void)
 static void vf_route(void)
 {
 	static const uint8_t block[3] = { SCT_F_CHAN_D, CHAN_D_CTL_LEN, CHAN_D_CTL_4FRAMES };
-	bool codec = s.vf == HAL_VF_CODEC;
-	uint8_t io = s.vf == HAL_VF_OFF ? 0u : s.tx != TX_IDLE ? (uint8_t)(VOCODER_IO_MOD_IN | (codec ? VOCODER_IO_MCU_OUT : 0u)) :
-		(uint8_t)(VOCODER_IO_DEMOD_OUT | (codec ? VOCODER_IO_MCU_IN : 0u));
+	uint8_t io = 0;
+
+	if (s.tx != TX_IDLE && vf_sends())
+		io = (uint8_t)(VOCODER_IO_MOD_IN | (s.vf == HAL_VF_CODEC ? VOCODER_IO_MCU_OUT : 0u));
+	else if (s.tx == TX_IDLE && s.vf != HAL_VF_OFF)
+		io = (uint8_t)(VOCODER_IO_DEMOD_OUT | (vf_plays() ? VOCODER_IO_MCU_IN : 0u));
 	sct_pkt_t p;
 
 	if (!s.running || s.start_wait || io == s.vf_io)
@@ -744,7 +763,7 @@ static void vf_feed_step(void)
 
 static void vf_feed_start(void)
 {
-	if (!s.vf || s.vf_feed)
+	if (!vf_sends() || s.vf_feed)
 		return;
 	s.vf_feed = true;
 	for (uint8_t i = 0; i < VF_TX_PRIME; i++)
@@ -1052,7 +1071,7 @@ static void rx_voice_start(uint8_t slot, int8_t ts, uint32_t slot_n, bool late)
 // (rx_voice_step). False: nothing held, over now
 static bool rx_ended(uint8_t slot, uint8_t how)
 {
-	if (!s.rv[slot].on || s.vf != HAL_VF_CODEC || s.tx != TX_IDLE)
+	if (!s.rv[slot].on || !vf_plays() || s.tx != TX_IDLE)
 		return false;
 	if (s.rv[slot].end == 0) {
 		if (s.vf_n < VF_BURST)
@@ -1266,7 +1285,7 @@ static void rx_voice_step(void)
 {
 	// A call over with its terminator missed: the frames stop, and the chip says sync lost only most of a second later,
 	// deaf to a reply until then (measured, about one call in 25). Their stopping is the end
-	if (s.vf == HAL_VF_CODEC && s.tx == TX_IDLE && s.vf_blocks != 0 && !s.vf_over &&
+	if (vf_plays() && s.tx == TX_IDLE && s.vf_blocks != 0 && !s.vf_over &&
 	    ((s.rv[0].on && s.rv[0].end == 0) || (s.rv[1].on && s.rv[1].end == 0)) &&
 	    (s.now - s.vf_next) >= VF_RUN_GAP_MS) {
 		rx_over();
@@ -1896,7 +1915,7 @@ static bool x_play_begin(void)
 
 static void x_play_frame(const uint8_t ambe72[PLAY_FRAME_BYTES])
 {
-	if (!s.play && !(s.vf == HAL_VF_CODEC && s.running && s.tx == TX_IDLE))
+	if (!s.play && !(vf_plays() && s.running && s.tx == TX_IDLE))
 		return;
 	memcpy(&s.play_buf[s.play_n * PLAY_FRAME_BYTES], ambe72, PLAY_FRAME_BYTES);
 	if (++s.play_n == PLAY_FRAMES)
@@ -2254,6 +2273,8 @@ static void x_rx_restart(void)
 	s.rehunted = false;
 	s.sync = DMR_SYNC_NONE;
 	s.fec_err = false;
+	if (!s.rv[0].on && !s.rv[1].on)
+		vf_run_over(0, false);	// another frequency: frames held of the last one aren't the next call's
 	if (s.tx == TX_IDLE)
 		send_rx_mode();
 }
@@ -2330,7 +2351,7 @@ static bool x_tx_queue(const dmr_tx_burst_t *b)
 	s.q[(s.q_head + s.q_count) % TXQ_DEPTH] = *b;
 	s.q_count++;
 	// The voice goes to the modulator ahead of the bursts: their frames, as queued
-	if (s.vf && b->kind == DMR_BURST_VOICE && b->len >= DMR_VOICE_BYTES)
+	if (vf_sends() && b->kind == DMR_BURST_VOICE && b->len >= DMR_VOICE_BYTES)
 		for (uint8_t i = 0; i < VF_BURST; i++)
 			vf_put(&b->payload[i * PLAY_FRAME_BYTES]);
 	tx_pump();

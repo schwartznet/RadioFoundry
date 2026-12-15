@@ -2595,6 +2595,56 @@ static void test_dmr_voice_codec(void)
 	m->stop();
 }
 
+// A clear channel (HAL_VF_PLAY): received frames go through the MCU, a late entry's from its first one on, and a
+// transmission is the chip's own vocoder's alone. Frames held from another frequency or long before aren't the call's
+static void test_dmr_voice_play(void)
+{
+	static const uint8_t io_rx[] = { SCT_F_VOCODER_IO_SET, 0x0C }, io_off[] = { SCT_F_VOCODER_IO_SET, 0x00 };
+	static const uint8_t lc[12] = { 0x43, SCT_PROP_VOICE | 1, 9, 0, 0, 0, 0, 0, 0x09, 0x2F, 0x52, 0x5C };
+	uint8_t rep[2 + 36], f[9];
+
+	for (int how = 0; how < 3; how++) {	// a late entry; a retune before its LC; its LC long after the frames
+		int k = 0, first = -1;
+
+		start();
+		m->voice_frames(HAL_VF_PLAY);
+		answer_start(1000);
+		CHECK(pkt_is(nsent - 1, SCT_TYPE_CONTROL, io_rx, sizeof(io_rx)));
+		nev = 0;
+		rep[0] = SCT_F_CHAN_D;
+		rep[1] = 36;
+		for (uint32_t q = 2000; q <= 3000; q += 5) {
+			if ((q - 2000) % 80 == 0 && (how == 0 || k < 12)) {
+				for (uint8_t i = 0; i < 4; i++, k++)
+					memset(&rep[2 + 9 * i], 0x10 + k, 9);
+				chip_packet(rep, sizeof(rep), 0x30, q);
+			}
+			if (how == 1 && q == 2200)
+				m->rx_restart();
+			if (q == (how == 2 ? 2600u : 2220u))
+				chip_packet(lc, sizeof(lc), 0x30, q);
+			sct_dmr_poll(q);
+		}
+		for (int i = 0; i < nev && i < EV_MAX && first < 0; i++)
+			if (evs[i].kind == DMR_EV_BURST_RX && ev_bursts[i].kind == DMR_BURST_VOICE)
+				first = ev_bursts[i].payload[0];
+		CHECK(first == (how == 0 ? 0x10 : 0xB9));
+		if (how == 0) {
+			nsent = 0;
+			fake_now = 3000;
+			CHECK(tx_begin_answered(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));
+			CHECK(pkt_is(nsent - 1, SCT_TYPE_CONTROL, io_off, sizeof(io_off)));
+			chip_packet(rep, sizeof(rep), 0x20, 3030);
+			CHECK(!m->rec_frame(f));
+			m->tx_abort();
+			sct_dmr_poll(3300);
+			CHECK(pkt_is(nsent - 1, SCT_TYPE_CONTROL, io_rx, sizeof(io_rx)));
+		}
+		m->voice_frames(HAL_VF_OFF);
+		m->stop();
+	}
+}
+
 static uint32_t t_edges = 0xFFFFFFF0u;	// any start: the engine takes differences (and this one wraps)
 
 static uint32_t d_burst_edges(void)
@@ -3953,6 +4003,7 @@ int main(void)
 	test_dmr_rearm_after_call();
 	test_dmr_voice_frames_stop();
 	test_dmr_voice_codec();
+	test_dmr_voice_play();
 	test_dmr_tx_early_end();
 	test_dmr_tx_fields();
 	test_dmr_codec_start();

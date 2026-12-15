@@ -2032,23 +2032,19 @@ static bool hear_all_on(const radio_sm_t *sm)
 	return sm->hear_all_latch;
 }
 
-#if CONFIG_DMR_PRIVACY
-// A modem with its own vocoder, on a channel with privacy or a key: the voice frames through the MCU, so the stack
-// scrambles and descrambles them (hal_vf_mode_t). The hotspot sets its own route
-static bool modem_codec;
-static void modem_codec_set(const radio_sm_t *sm, bool on)
+// A modem with its own vocoder: the voice frames received go through the MCU (hal_vf_mode_t), so a call heard late plays
+// from its first words. With privacy or a key the encoder's too, so the stack scrambles and descrambles them. The
+// hotspot sets its own route
+static uint8_t modem_vf;
+static void modem_vf_set(const radio_sm_t *sm, bool privacy)
 {
 	const hal_dmr_modem_t *m = board.dmr;
 
 	if (sm->hotspot || !board_modem_voice() || m == NULL || m->voice_frames == NULL)
 		return;
-	modem_codec = on && m->rec_frame != NULL && m->play_frame != NULL;
-	m->voice_frames(modem_codec ? HAL_VF_CODEC : HAL_VF_OFF);
+	modem_vf = m->play_frame == NULL ? HAL_VF_OFF : privacy && m->rec_frame != NULL ? HAL_VF_CODEC : HAL_VF_PLAY;
+	m->voice_frames(modem_vf);
 }
-#define MODEM_CODEC	modem_codec
-#else
-#define MODEM_CODEC	false
-#endif
 
 static void dmr_configure(radio_sm_t *sm)
 {
@@ -2209,9 +2205,7 @@ static void dmr_configure(radio_sm_t *sm)
 	find_name(sm, cfg.talk_target.id, !cfg.talk_target.private_call, sm->view.dmr.target_name);
 	sm->view.dmr.alias_tx = alias;
 	sm->view.dmr.privacy = privacy;
-#if CONFIG_DMR_PRIVACY
-	modem_codec_set(sm, privacy);
-#endif
+	modem_vf_set(sm, privacy);
 }
 
 // The VFO's talk target (typed, a contact): a setting of the VFO, kept with it, and in force from now on
@@ -2408,11 +2402,11 @@ static bool sfr_rpt_begin(radio_sm_t *sm)
 
 // A modem with its own voice (CAP_MODEM_VOICE): the stack still paces the call's bursts, but nothing it gives the
 // modem is voiced and nothing it hears is played. The modem keys its vocoder and speaker path itself. With the
-// frames through the MCU (MODEM_CODEC) the encoder's frames are the source and the decoder plays what the stack gives
+// frames through the MCU (modem_vf) the encoder's frames are the source and the decoder plays what the stack gives
 static bool modem_voice_next(uint8_t ambe72[DMR_AMBE_FRAME_BYTES], void *ctx)
 {
 	(void)ctx;
-	if (MODEM_CODEC)
+	if (modem_vf == HAL_VF_CODEC)
 		return board.dmr->rec_frame(ambe72);
 	memset(ambe72, 0, DMR_AMBE_FRAME_BYTES);
 	return true;
@@ -2421,13 +2415,14 @@ static bool modem_voice_next(uint8_t ambe72[DMR_AMBE_FRAME_BYTES], void *ctx)
 static void modem_voice_frame(const uint8_t ambe72[DMR_AMBE_FRAME_BYTES], void *ctx)
 {
 	(void)ctx;
-	if (MODEM_CODEC)
+	if (modem_vf != HAL_VF_OFF)
 		board.dmr->play_frame(ambe72);
 }
 
+// A frame that isn't played (a call encrypted with a key this radio hasn't): silence, so the decoder has nothing else
 static void modem_voice_lost(void *ctx)
 {
-	(void)ctx;
+	modem_voice_frame(dmr_ambe_silence, ctx);
 }
 
 static const dmr_voice_source_t modem_voice_source = { .next = modem_voice_next };

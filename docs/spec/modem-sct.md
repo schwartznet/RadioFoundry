@@ -455,6 +455,11 @@ leave the modulator without symbols. A microphone block that arrives while the c
 
 ### 7.5 Voice frames through the MCU (`voice_frames`)
 
+Why clear channels too: the speaker opens only once an LC says whose call it is, and by then the chip's own decoder has
+played the start of a late entry to a closed speaker, 0.2 to 1.3 s of it (D578, 2026-12-15). Held frames play from the
+call's first one instead. A call that isn't played gives the decoder nothing, and a voice burst that can't be decrypted
+gives it silence. Frames held from another frequency (`rx_restart`), or 260 ms and more before the LC, are dropped.
+
 `hal_dmr_modem_t.voice_frames` takes a mode. The driver sets the route from the mode and the transmit state, and
 resends it only when it changes; `01 FF 00` goes ahead of each nonzero value.
 
@@ -462,7 +467,8 @@ resends it only when it changes; `01 FF 00` goes ahead of each nonzero value.
 | --- | --- | --- | --- |
 | `HAL_VF_RELAY` | the hotspot, for its session | 0x04: the frames go into the received voice bursts, and the chip still plays them | 0x40: the queued bursts' frames go to the modulator |
 | `HAL_VF_CODEC` | a channel with privacy or an AES key (`radio_sm`) | 0x0C: the frames go into the voice bursts, and the decoder plays only what `play_frame` gives it | 0x50: the encoder's frames come to the MCU (`rec_frame`), and the queued bursts' frames go to the modulator |
-| `HAL_VF_OFF` | everything else | 0 | 0 |
+| `HAL_VF_PLAY` | any other DMR channel (`radio_sm`) | 0x0C, as `HAL_VF_CODEC` | 0: the chip's own encoder |
+| `HAL_VF_OFF` | at start, and after a hotspot session | 0 | 0 |
 
 | Step | What the driver does |
 | --- | --- |
