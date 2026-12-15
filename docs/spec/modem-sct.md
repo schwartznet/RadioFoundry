@@ -302,8 +302,8 @@ the answer is never taken as a frame's answer or a NAK, OK or not.
   found sync in, and a late entry's LC comes after that: 12 frames later, or 28 when the first superframe's LC was lost
   (measured on a D578, 2026-12-15). The engine counts frames from the run's start, and a late entry's first burst takes
   the newest whole burst held and its index, so each frame keeps its place in the superframe. A scrambler whose
-  keystream goes by place (Kenwood's) played the whole call garbled when the count started at A. A new run starts after
-  160 ms without a block, sync or carrier lost, or a receiver re-arm.
+  keystream goes by place (Kenwood's) played the whole call garbled when the count started at A. A block
+  lost before the LC is told by the run's clock (one block each 80 ms). A new run starts after 260 ms without a block, sync or carrier lost, or a receiver re-arm.
 - The chip counts no slots, so the engine gives each burst event a slot count of its own (the `DMR_EV_BURST_RX`
   arg, [dmr-modem.md](dmr-modem.md)): one per 30 ms on a running clock, odd on TS2, rising on each slot. A frame the
   chip reports counts from its time on air. The voice bursts of a call, and any frame on that slot while the call

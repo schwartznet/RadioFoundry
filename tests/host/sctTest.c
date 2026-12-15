@@ -2186,7 +2186,8 @@ static void voice_frames_pi(uint32_t first_block)
 // A late entry: the chip's frames start at burst A of the superframe it found sync in, its LC comes after burst E, and
 // the bursts from there on must carry the frames of their own place (a scrambler's keystream is by place). Measured on
 // a D578 (2026-12-15): 12 frames before the LC, or 28 when the first superframe's LC was lost. Frame k is all 0x10 + k
-static void voice_frames_late(int before, uint32_t lc_after)
+// Block miss (-1 none) never comes, or with late set comes with the next one
+static void voice_frames_late(int before, uint32_t lc_after, int miss, bool late)
 {
 	static const uint8_t lc[12] = { 0x43, SCT_PROP_VOICE | 1, 9, 0, 0, 0, 0, 0, 0x09, 0x2F, 0x52, 0x5C };
 	uint8_t rep[2 + 36];
@@ -2202,9 +2203,16 @@ static void voice_frames_late(int before, uint32_t lc_after)
 	rep[1] = 36;
 	for (uint32_t q = t - 20; q <= t_lc + 700; q += 5) {
 		if (before == 0 ? q >= t + 60 && (q - t - 60) % 80 == 0 : q >= t && (q - t) % 80 == 0) {
+			bool skip = k / 4 == miss;
+			if (late && miss >= 0 && k / 4 == miss + 1) {
+				for (uint8_t i = 0; i < 4; i++)
+					memset(&rep[2 + 9 * i], 0x10 + k - 4 + i, 9);
+				chip_packet(rep, sizeof(rep), 0x30, q);
+			}
 			for (uint8_t i = 0; i < 4; i++, k++)
 				memset(&rep[2 + 9 * i], 0x10 + k, 9);
-			chip_packet(rep, sizeof(rep), 0x30, q);
+			if (!skip)
+				chip_packet(rep, sizeof(rep), 0x30, q);
 		}
 		if (before == 0 ? q == t : q == t_lc)
 			chip_packet(lc, sizeof(lc), 0x30, q);
@@ -2229,8 +2237,8 @@ static void voice_frames_late(int before, uint32_t lc_after)
 		}
 	}
 	if (bad != 0 || silent > (before == 0))
-		printf("# voice_frames_late(%d, %u): %d voice bursts, %d frames out of place, %d bursts silent\n", before,
-		       (unsigned)lc_after, voice, bad, silent);
+		printf("# voice_frames_late(%d, %u, %d, %d): %d voice bursts, %d frames out of place, %d bursts silent\n", before,
+		       (unsigned)lc_after, miss, late, voice, bad, silent);
 	CHECK(voice >= 10 && bad == 0 && silent <= (before == 0));
 	m->voice_frames(HAL_VF_OFF);
 	m->stop();
@@ -2240,8 +2248,14 @@ static void test_dmr_voice_frames_late(void)
 {
 	for (int before = 4; before <= 56; before += 4)	// past the ring's 32 too
 		for (uint32_t after = 0; after < 80; after += 20)
-			voice_frames_late(before, after);
-	voice_frames_late(0, 0);	// the LC before any frame: its burst is silent, the next is A
+			voice_frames_late(before, after, -1, false);
+	// A block before the LC lost, or late, two or more before the last
+	for (int before = 12; before <= 28; before += 4)
+		for (int miss = 1; miss < before / 4 - 2; miss++) {
+			voice_frames_late(before, 20, miss, false);
+			voice_frames_late(before, 20, miss, true);
+		}
+	voice_frames_late(0, 0, -1, false);	// the LC before any frame: its burst is silent, the next is A
 }
 
 static void test_dmr_voice_frames_pi(void)

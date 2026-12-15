@@ -39,7 +39,7 @@
 // burst after it carried frames from an earlier position
 #define VF_RX_WAIT_MS		(VF_BLOCK_MS + 40)
 #define VF_SF_FRAMES		18	// a superframe's
-#define VF_RUN_GAP_MS		(2 * VF_BLOCK_MS)	// no block this long: the next starts a new run of frames
+#define VF_RUN_GAP_MS		(3 * VF_BLOCK_MS + 20)	// no block this long: the next starts a new run of frames
 // The host PCM stream (pcm_start, modem-sct.md 7.3). A block is field 0x00: `00 A0` (160 words) and the samples. The
 // chip sends the microphone's in a report (TYPE 0x20), samples LSB first; the MCU sends the speaker's as a control
 // write (TYPE 0), samples MSB first
@@ -161,6 +161,9 @@ static struct {
 	bool vf_feed;
 	uint8_t vf_io, vf_head, vf_n;
 	uint8_t vf_pos;		// received: the next frame's place in its superframe (a run starts at burst A)
+	uint8_t vf_gone;	// received: blocks the run's clock says were lost, at the last block and (high nibble) before
+	uint16_t vf_blocks;	// received: the run's blocks, and when it started
+	uint32_t vf_run_ms;
 	uint32_t vf_next;	// received: when the last block came
 	uint8_t vf_buf[VF_FRAMES * PLAY_FRAME_BYTES];
 
@@ -517,6 +520,8 @@ static void vf_clear(void)
 	s.vf_head = 0;
 	s.vf_n = 0;
 	s.vf_pos = 0;
+	s.vf_gone = 0;
+	s.vf_blocks = 0;
 	s.vf_feed = false;
 	if (s.vf == HAL_VF_CODEC && !s.play && !s.rec)
 		s.play_n = s.rec_n = 0;	// the decoder's part block and the encoder's frames (rec_frame) of a call before
@@ -554,6 +559,19 @@ static void vf_rx(const uint8_t *d, uint8_t n)
 	if (!s.rv[0].on && !s.rv[1].on && (s.now - s.vf_next) >= VF_RUN_GAP_MS)
 		vf_clear();
 	s.vf_next = s.now;
+	// One block each VF_BLOCK_MS from the run's first: fewer than that, and one was lost or is late
+	if (s.vf_blocks == 0)
+		s.vf_run_ms = s.now;
+	uint32_t due = (s.now - s.vf_run_ms + VF_BLOCK_MS / 2) / VF_BLOCK_MS;
+	int16_t gone = (int16_t)(due - s.vf_blocks);
+
+	if (gone <= 0) {	// in step: the clock goes on from this one, so it doesn't drift over a long run
+		gone = 0;
+		s.vf_run_ms = s.now;
+		s.vf_blocks = 0;
+	}
+	s.vf_gone = (uint8_t)((s.vf_gone << 4) | (gone > 15 ? 15 : gone));
+	s.vf_blocks++;
 	for (uint8_t at = 0; (uint8_t)(n - at) >= PLAY_FRAME_BYTES; at = (uint8_t)(at + PLAY_FRAME_BYTES)) {
 		vf_put(d + at);
 		s.vf_pos = (uint8_t)((s.vf_pos + 1u) % VF_SF_FRAMES);
@@ -574,7 +592,10 @@ static uint8_t vf_oldest(void)
 static uint8_t vf_late(void)
 {
 	uint8_t drop[PLAY_FRAME_BYTES];
+	// Blocks lost on the way still had their place. A late one only looks lost until the next comes: the smaller count
+	uint8_t gone = (uint8_t)(s.vf_gone & 0x0Fu) < (s.vf_gone >> 4) ? (uint8_t)(s.vf_gone & 0x0Fu) : (uint8_t)(s.vf_gone >> 4);
 
+	s.vf_pos = (uint8_t)((s.vf_pos + (uint32_t)gone * PLAY_FRAMES) % VF_SF_FRAMES);
 	while (s.vf_n != 0 && (s.vf_n >= 2u * VF_BURST || vf_oldest() % VF_BURST != 0))
 		vf_take(drop);
 	uint8_t i = (uint8_t)(vf_oldest() / VF_BURST);
