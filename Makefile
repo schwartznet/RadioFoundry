@@ -436,7 +436,9 @@ all: $(REGISTRY_JSON) $(TARGET).bin $(if $(BOOT_STAGE),$(TARGET)_install.bin) co
 
 # The codec: merged into $(TARGET)_codec.bin when the radio's stock firmware is in codecs/ (codecs/README.md)
 # A board with a first stage (BOOT_STAGE) merges the codec into the install image, so the merged file starts with the stage
-codec: $(TARGET).bin $(if $(BOOT_STAGE),$(TARGET)_install.bin)
+# After the registry (order only): codec_auto.py reads it, and under make -j it could run while the registry was being
+# regenerated, warning that a fresh checkout's registry.json was older than a board.mk
+codec: $(TARGET).bin $(if $(BOOT_STAGE),$(TARGET)_install.bin) | $(REGISTRY_JSON)
 	@python3 tools/codec_auto.py --board $(BOARD) --image $(if $(BOOT_STAGE),$(TARGET)_install.bin,$(TARGET).bin) \
 		$(if $(BOOT_STAGE),-o $(TARGET)_codec.bin)
 
