@@ -1409,8 +1409,23 @@ static void testIpTx(void)
 	CHECK(dmrDataServiceSendIP(false, RADIO_A, DMR_DATA_IP_OURS, DMR_DATA_IP_OURS, DMR_IP_TTL_DEFAULT, DMR_IP_PROTO_UDP, ipL4, sizeof(ipL4)));
 	runMainTask(SEND_MS);
 	CHECK(lastTx[lastTxCount - 1].dataType == DMR_TYPE_RATE_3_4 && (txHeader()->payload[1] >> 4) == DMR_SAP_IP);
-	runMainTask(3 * DMR_IPC_RESPONSE_RMO_MS);
+	runMainTask(3 * (DMR_IPC_RESPONSE_RMO_MS + DMR_IPC_RESPONSE_SPLIT_MS));
 	CHECK(dmrDataServiceIpResult() == DMR_REQ_FAILED && txLists - lists == 2);
+	// The two radios of an exchange never send again in step: the lower ID waits DMR_IPC_RESPONSE_SPLIT_MS longer
+	for (int lower = 0; lower < 2; lower++)
+	{
+		ch.ownId = lower ? RADIO_A - 1 : RADIO_A + 1;
+		lists = txLists;
+		CHECK(dmrDataServiceSendIP(false, RADIO_A, DMR_DATA_IP_OURS, DMR_DATA_IP_OURS, DMR_IP_TTL_DEFAULT, DMR_IP_PROTO_UDP, ipL4, sizeof(ipL4)));
+		runMainTask(SEND_MS);
+		runMainTask(DMR_IPC_RESPONSE_RMO_MS);
+		CHECK(txLists - lists == (lower ? 1 : 2));
+		runMainTask(DMR_IPC_RESPONSE_SPLIT_MS);
+		CHECK(txLists - lists == 2);
+		runMainTask(2 * (DMR_IPC_RESPONSE_RMO_MS + DMR_IPC_RESPONSE_SPLIT_MS));
+		CHECK(dmrDataServiceIpResult() == DMR_REQ_FAILED && txLists - lists == 2);
+	}
+	ch.ownId = OUR_ID;
 	// Through a repeater the answer is waited for DMR_IPC_RESPONSE_RMO_MS (found on air: ACKs after 3 s, the packet
 	// already failed): one 3.5 s after the transmission ends ends the packet, before any retry, and is timed
 	lists = txLists;
@@ -1444,11 +1459,11 @@ static void testIpTx(void)
 	ch.canTransmit = true;
 
 	dmrDataServiceGetStats(&st);
-	CHECK(st.ipPackets - st0.ipPackets == 12 && st.ipSent - st0.ipSent == 9 && st.ipFailed - st0.ipFailed == 3);
-	CHECK(st.ipConfirmed - st0.ipConfirmed == 9 && st.ipCnfAcks - st0.ipCnfAcks == 7 && st.ipCnfSacks - st0.ipCnfSacks == 1);
+	CHECK(st.ipPackets - st0.ipPackets == 14 && st.ipSent - st0.ipSent == 9 && st.ipFailed - st0.ipFailed == 5);
+	CHECK(st.ipConfirmed - st0.ipConfirmed == 11 && st.ipCnfAcks - st0.ipCnfAcks == 7 && st.ipCnfSacks - st0.ipCnfSacks == 1);
 	CHECK(st.ipCnfNacks - st0.ipCnfNacks == 1 && st.ipCnfResyncs - st0.ipCnfResyncs == 1 && st.ipCnfTooLong - st0.ipCnfTooLong == 0);
-	CHECK(st.ipCnfTimeouts - st0.ipCnfTimeouts == DMR_IPC_TRIES_DEFAULT + 3 && st.ipCnfFailed - st0.ipCnfFailed == 3);
-	CHECK(st.ipCnfRetries - st0.ipCnfRetries == 2 + (DMR_IPC_TRIES_DEFAULT - 1) + 1);
+	CHECK(st.ipCnfTimeouts - st0.ipCnfTimeouts == DMR_IPC_TRIES_DEFAULT + 7 && st.ipCnfFailed - st0.ipCnfFailed == 5);
+	CHECK(st.ipCnfRetries - st0.ipCnfRetries == 2 + (DMR_IPC_TRIES_DEFAULT - 1) + 3);
 	ipSettings(DMR_UDPC_AUTO, DMR_IPC_RULES, 0, 0, 0);
 	decodeTx = true;
 }

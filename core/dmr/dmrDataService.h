@@ -51,6 +51,10 @@ typedef struct
 #define DMR_IPC_RESPONSE_RMO_MS		4500		// ... through a repeater: the answer waits for the repeater and its
 													// own wake. Found on air 2026-11-29: 12 ACKs came after the last
 													// try's 3 s, the packet already reported failed
+#define DMR_IPC_RESPONSE_SPLIT_MS	2500		// ... and this much more at the radio with the lower ID of the two.
+													// Each can have a packet out to the other (a lost ACK): with the same
+													// wait both send again at the same moments and neither hears the
+													// other (a key fill on air 2026-12-16). Longer than a short packet
 
 // What the service needs to know about the channel, from its host at every tick
 typedef struct

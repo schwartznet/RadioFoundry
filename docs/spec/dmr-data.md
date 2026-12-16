@@ -598,6 +598,10 @@ the reply queue and its 5 s age limit, and the service's TX list and listen befo
   packet's SAP. The standard recommends 180 ms (2 s on simulcast); ours is longer because our own receiver answers
   after its listen before talk (120 ms) and a repeater wake-up, and through a hotspot the answer comes from a network
   service: BrandMeister's link ACK reached the radio after a 1.5 s wait 4 times of 4 (5.1.1).
+- Through a repeater the wait is `DMR_IPC_RESPONSE_RMO_MS` (4.5 s), and `DMR_IPC_RESPONSE_SPLIT_MS` (2.5 s) more at
+  the radio with the lower ID of the two. Both can have a packet out to each other when an ACK is lost; with equal
+  waits they sent again at the same moments, four times over, and neither heard the other (a key fill on air,
+  2026-12-16).
 - An ACK with our N(S) is also taken before the stack has reported our list done (a fast answer, such as
   BrandMeister's through a hotspot, can come first: 5.1.1) and while the next try is queued (its retry dropped). A selective ACK or NACK then is not: the try under way answers for it.
 - ACK (class 0, type 1) with our N(S): done; the next packet to that radio takes N(S) + 1 (mod 8).
