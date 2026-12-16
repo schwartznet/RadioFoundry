@@ -104,13 +104,17 @@ typedef struct {
 	uint8_t period, g2_keep;	// bit k (MSB first of `period`): G2 of input k in the period is sent
 	uint8_t cols;
 	uint16_t sym0;			// its first symbol in the frame
-	uint8_t coded;			// bits on air
+	uint16_t coded;			// bits on air
 } chan_t;
 
 // SACCH (4.5.2, figure 4.5-4): 26 + 6 + 4 = 36 -> 72 -> punctured 111111 / 110110 -> 60, 5 x 12
 static const chan_t sacch = { 26, 6, CRC6_POLY, 6, 0x36, 12, NXDN_SACCH_SYM, 60 };
 // FACCH1 (figure 4.5-5): 80 + 12 + 4 = 96 -> 192 -> punctured 11 / 01 -> 144, 9 x 16
 static const chan_t facch1 = { 80, 12, CRC12_POLY, 2, 0x01, 16, NXDN_VCH_SYM(0), 144 };
+#if CONFIG_NXDN_TRUNK_C
+// TS 1-A figure 4.5-1: SR + message + 3 null bits, 16-bit CRC, 4 tail bits.
+static const chan_t cac = { 155, 16, 0x1021, 7, 0x5D, 12, NXDN_SACCH_SYM, 300 };
+#endif
 
 static bool g2_kept(const chan_t *c, uint16_t i)
 {
@@ -147,7 +151,7 @@ static void chan_put(const chan_t *c, uint8_t *frame, uint16_t sym0, const uint8
 static int chan_get(const chan_t *c, const uint8_t *hard, const int8_t *soft, uint16_t sym0, nxdn_fec_work_t *w,
 		    uint8_t *data)
 {
-	uint8_t dec[12];
+	uint8_t dec[(NXDN_FEC_MAX_BITS + 7) / 8];
 	uint16_t n = (uint16_t)(c->data_bits + c->crc_width + 4), y = 0, crc;
 	int errs;
 
@@ -164,6 +168,51 @@ static int chan_get(const chan_t *c, const uint8_t *hard, const int8_t *soft, ui
 		bit_put(data, i, bit_get(dec, i));
 	return nxdn_crc(dec, c->data_bits, c->crc_width, c->crc_poly) == crc ? errs : -1;
 }
+
+#if CONFIG_NXDN_TRUNK_C
+int nxdn_cac_get(const uint8_t *hard, const int8_t *soft, nxdn_fec_work_t *w, uint8_t out[NXDN_CAC_BYTES])
+{
+	int errs = chan_get(&cac, hard, soft, cac.sym0, w, out);
+
+	return out[19] == 0 ? errs : -1;
+}
+
+static void rcch_message(nxdn_rcch_view_t *view, const uint8_t *msg, bool dual)
+{
+	uint8_t type = nxdn_msg_type(msg);
+
+	if (type == 0x18 && !dual) {
+		// SITE_INFO, TS 1-A figure 6.4-53.
+		view->sites++;
+		view->site_ran = view->ran;
+		view->location = (uint32_t)msg[1] << 16 | (uint32_t)msg[2] << 8 | msg[3];
+		view->control = (uint16_t)((msg[15] & 15) << 6 | msg[16] >> 2);
+		view->alternate = (uint16_t)((msg[16] & 3) << 8 | msg[17]);
+	} else if (type == 0x04 || type == 0x05) {
+		// VCALL_ASSGN and VCALL_ASSGN_DUP, figures 6.4-31 and 6.4-32.
+		nxdn_rcch_grant_t *grant = &view->grant[view->grants % NXDN_RCCH_GRANT_LOG];
+
+		grant->src = (uint16_t)(msg[3] << 8 | msg[4]);
+		grant->dst = (uint16_t)(msg[5] << 8 | msg[6]);
+		grant->channel = (uint16_t)((msg[7] & 3) << 8 | msg[8]);
+		grant->type = type;
+		grant->call_type = msg[2] >> 5;
+		grant->voice_mode = msg[2] & 7;
+		grant->ran = view->ran;
+		view->grants++;
+	}
+}
+
+void nxdn_rcch_record(nxdn_rcch_view_t *view, const uint8_t data[NXDN_CAC_BYTES])
+{
+	bool dual = (data[0] & 0x40) != 0;	// TS 1-A table 6.3-1.
+
+	view->ran = NXDN_SR_RAN(data[0]);
+	rcch_message(view, data + 1, dual);
+	if (dual)
+		rcch_message(view, data + 10, true);
+}
+#endif
 
 void nxdn_sacch_put(uint8_t *frame, const uint8_t in[NXDN_SACCH_BYTES])
 {

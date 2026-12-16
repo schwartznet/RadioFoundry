@@ -18,13 +18,11 @@ static bool superframe(int16_t lich)
 	return lich >= 0 && (NXDN_LICH_USC(lich) == NXDN_USC_SACCH_SF || NXDN_LICH_USC(lich) == NXDN_USC_SACCH_SF_IDLE);
 }
 
-// A conventional voice channel's frame: RDCH, SACCH (not UDCH)
-static bool lich_ok(const air_frame_t *f, int lich)
+// LICH symbols are outer levels.
+static bool lich_ok(const air_frame_t *f)
 {
 	uint8_t inner = 0;
 
-	if (lich < 0 || NXDN_LICH_RF(lich) != NXDN_RF_RDCH || NXDN_LICH_USC(lich) == NXDN_USC_UDCH)
-		return false;
 	for (uint8_t i = 0; i < 8; i++) {
 		if (f->soft) {
 			int8_t v = f->soft[NXDN_LICH_SYM + i];
@@ -41,7 +39,31 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 {
 	nxdn_rx_t *rx = ctx;
 	int lich = nxdn_lich_get(f->hard, f->soft);
-	bool ok = lich_ok(f, lich);
+	bool ok;
+
+#if CONFIG_NXDN_TRUNK_C
+	if (rx->monitor) {
+		// TS 1-A table 5.2-2: outbound CAC, all three options.
+		if ((lich != 1 && lich != 3 && lich != 5) || !lich_ok(f))
+			return 0;
+		rx->cur_lich = (int16_t)lich;
+		return NXDN_FRAME_SYMS;
+	}
+	if (rx->traffic) {
+		if (lich < 0 || (NXDN_LICH_RF(lich) != NXDN_RF_RTCH && NXDN_LICH_RF(lich) != NXDN_RF_RTCH_C) ||
+		    NXDN_LICH_DIR(lich) != NXDN_DIR_OUTBOUND || NXDN_LICH_USC(lich) == NXDN_USC_UDCH || !lich_ok(f))
+			return 0;
+		rx->cur_errs = (int8_t)nxdn_sacch_get(f->hard, f->soft, &rx->work, rx->cur_sacch);
+		if (rx->cur_errs >= 0 && NXDN_SR_RAN(rx->cur_sacch[0]) != rx->ran) {
+			rx->ran_rejects++;
+			return 0;
+		}
+		rx->cur_lich = (int16_t)lich;
+		return NXDN_FRAME_SYMS;
+	}
+#endif
+	ok = lich >= 0 && NXDN_LICH_RF(lich) == NXDN_RF_RDCH && NXDN_LICH_USC(lich) != NXDN_USC_UDCH &&
+	     lich_ok(f);
 
 	// A frame whose LICH is lost in a fade, in a call's superframes: its voice is still worth trying
 	if (!ok && !(superframe(rx->last_lich) && rx->coasted < COAST_FRAMES))
@@ -153,6 +175,10 @@ void nxdn_rx_init(nxdn_rx_t *rx, uint8_t ran, void (*frame)(const nxdn_rx_frame_
 		  void *ctx)
 {
 	rx->ran = ran;
+#if CONFIG_NXDN_TRUNK_C
+	rx->monitor = false;
+	rx->traffic = false;
+#endif
 	rx->frame = frame;
 	rx->lost = lost;
 	rx->ctx = ctx;

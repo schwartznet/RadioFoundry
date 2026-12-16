@@ -200,6 +200,7 @@ run-zss-net: zoneShareSvcNetTest
 # The radio-wide basic privacy key (CONFIG_RADIO_BP, config/fork.mk) is off on the fork's builds, as per-channel privacy
 # is on; these still test it with it on, as upstream builds without per-channel privacy carry it
 radioCoreTest radioCoreTestNoVfoDmr radioCoreTestNoAm radioCoreTestP25 radioCoreTestP25T radioCoreTestNxdn \
+radioCoreTestNxdnTrunk \
 radioCoreTestP25Nxdn radioCoreTestAprs radioCoreTestAprsDmr radioCoreTestModemVoice radioCoreTestNxdnModemVoice \
 radioCoreTestP25NoCodec: CFLAGS += -DCONFIG_RADIO_BP=1
 uiFlowTest uiFlowTestSatellite: UIFLAGS += -DCONFIG_RADIO_BP=1

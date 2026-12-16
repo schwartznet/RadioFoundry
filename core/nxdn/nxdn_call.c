@@ -80,6 +80,14 @@ static void on_msg(nxdn_call_rx_t *c, const nxdn_rx_frame_t *f, const uint8_t *m
 			if (!same && !confirmed)
 				return;
 		}
+#if CONFIG_NXDN_TRUNK_C
+		if (c->rx.traffic && (v.dst != c->traffic_dst ||
+		    (c->traffic_individual ? v.call_type != NXDN_CALL_INDIVIDUAL :
+		     v.call_type != NXDN_CALL_GROUP && v.call_type != NXDN_CALL_BROADCAST))) {
+			call_end(c);
+			return;
+		}
+#endif
 		// A header after voice: a new call whose start the old one's release was lost before
 		if (c->active && head && c->call.have_vcall && memcmp(&v, &c->call.vcall, sizeof v))
 			call_end(c);
@@ -103,6 +111,15 @@ static void on_msg(nxdn_call_rx_t *c, const nxdn_rx_frame_t *f, const uint8_t *m
 	case NXDN_MSG_TX_REL:
 		call_end(c);
 		break;
+#if CONFIG_NXDN_TRUNK_C
+	case 0x11:	// DISC (TS 1-A 6.4.1.35)
+		if (c->rx.traffic && (uint16_t)(msg[5] << 8 | msg[6]) == c->traffic_dst &&
+		    ((msg[2] >> 5) == NXDN_CALL_INDIVIDUAL) == c->traffic_individual) {
+			c->traffic_disc = true;
+			call_end(c);
+		}
+		break;
+#endif
 	default:
 		break;
 	}
