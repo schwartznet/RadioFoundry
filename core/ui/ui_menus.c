@@ -1465,6 +1465,21 @@ static inline bool ced_is_priv(const channel_t *ch)	// inline: unused where the 
 }
 #endif
 
+// The channel's kind label for lists and the editor. A DMR AES/ARC4 channel names the mode and the cipher
+// ("DMR AES256", "DMR AES128", "DMR ARC4") so it is clear it is DMR and which cipher, not a bare "AES" that could be
+// any mode; other kinds keep their short name. The home screen already shows "DMR" with the cipher on its own badge.
+static void sb_chan_kind(sbuf_t *b, const channel_t *ch)
+{
+#if CONFIG_DMR_AES
+	if (ch->kind == CODEPLUG_KIND_DMR_AES) {
+		sb_str(b, "DMR ");
+		sb_str(b, codeplug_channel_cipher_name(ch));
+		return;
+	}
+#endif
+	sb_str(b, codeplug_channel_kind_name(ch));
+}
+
 // A trunked channel whose system isn't set up (dmr-trunking-codeplug.md 4) is locked out: selecting it says why
 static bool ch_locked(uint16_t num)
 {
@@ -1495,7 +1510,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	bool p25 = ced_is_p25(ch);
 	// Another kind (docs/spec/channel-modes.md): its short name. A trunked channel this build runs says its talkgroup
 	if (ch->kind != CODEPLUG_KIND_NONE && !p25 && !(CONFIG_DMR_TRUNK && ch->kind == CODEPLUG_KIND_DMR_TRUNK)) {
-		sb_str(&wb, codeplug_channel_kind_name(ch));
+		sb_chan_kind(&wb, ch);
 	} else
 #if CONFIG_DMR
 	if (p25 || ch->mode == RADIO_MODE_DMR) {
@@ -1513,7 +1528,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	if (p25) {
 		sb_str(&wb, "P25");
 	} else if (ch->kind != CODEPLUG_KIND_NONE) {
-		sb_str(&wb, codeplug_channel_kind_name(ch));	// another kind (docs/spec/channel-modes.md): its short name
+		sb_chan_kind(&wb, ch);	// another kind (docs/spec/channel-modes.md): its short name
 	} else {
 		sb_str(&wb, ch->mode == RADIO_MODE_FM && radio_am_channel(ch) ? "AM" : ui_mode_name(ch->mode));
 	}
@@ -3329,7 +3344,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		else if (ced_is_nxdn(ch))
 			sb_str(&b, "NXDN");
 		else if (ch->kind != CODEPLUG_KIND_NONE)
-			sb_str(&b, codeplug_channel_kind_name(ch));
+			sb_chan_kind(&b, ch);
 		else if (radio_am_tx_refused(ch->rx_hz))
 			sb_str(&b, "AM");
 		else
@@ -4069,7 +4084,7 @@ static const char *discard_body(void)
 		static char ask[40];	// a kind's short name and the longest translation (27 bytes); cut to fit
 		sbuf_t b;
 		sb_init(&b, ask, sizeof ask);
-		sb_str(&b, codeplug_channel_kind_name(&ced_orig));
+		sb_chan_kind(&b, &ced_orig);
 		sb_str(&b, TR(DISCARD_ASK_KIND, " settings will be removed"));
 		return ask;
 	}
