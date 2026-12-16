@@ -3186,9 +3186,9 @@ PIN.
 
 ### 58.1 Where things are
 
-**Tools.** Net is its own tool, the last row, digit 0. Keys sits above it without a digit (with no Net in the build,
-Keys keeps 0) and keeps the key handling done by hand: 1 Receive a key, 2 Send a key, 3 Receive group key, 4 Generate a
-key. Rekey, Net, Net log (50), Positions (53) and New key pair (56) left it (the owner's decision 2026-12-05 for the
+**Tools.** Net is its own tool, digit 0, the row after 9 (the rows without a digit come after it). Keys takes its place
+and its 0 in a build without Net, and keeps the key handling done by hand: 1 Receive a key, 2 Send a key, 3 Receive
+group key, 4 Generate a key. Rekey, Net, Net log (50), Positions (53) and New key pair (56) left it (the owner's decision 2026-12-05 for the
 last three, which came while this was built).
 
 **Tools > Net, not in a net:** 1 Start a net, 2 Join a net, 3 This radio, 4 Net log. Start a net makes the key pair

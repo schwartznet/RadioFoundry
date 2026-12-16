@@ -418,7 +418,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_net_rollcall_next", SIM_NC " 2 rc:next" },
 	// Every key, net and PIN screen, its rows scrolled to the end and each question open: a label or a body cut short
 	// shows here (otar.md 12, 58; key-pin.md 7)
-	{ "key_fill_menu_end", "ok 6 up up ok" DOWN12 },
+	{ "key_fill_menu_end", "ok 6 0 5" DOWN12 },
 	{ "net_none", "ok 6 0" },
 	{ "net_log", "ok 6 0 4" },	// Net log (otar.md 50): the sim's twelve entries, every kind
 	{ "net_positions", SIM_NC " up ok" },	// Positions (otar.md 53)
