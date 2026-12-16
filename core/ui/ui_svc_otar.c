@@ -163,6 +163,7 @@ static struct {
 	uint16_t page_first, page_n, page_total;
 	otar_member_t page[6];
 	bool chan_due;		// started or joined a net: the channel on view becomes the net's (otar.md 7.8)
+	bool start_keygen;	// a net just started (start_now): the engine makes its first keyset (otar.md 6.1, engine_tick)
 #if CONFIG_DMR
 	// The net's names into the contact list (otar.md 62, net_job 5): a name stored (gal_new, set by the job), then
 	// after GAL_SETTLE_MS with no other, on a quiet radio not on a check-in
@@ -494,6 +495,7 @@ static void start_now(uint32_t now)
 	net.starting = false;
 	net.page_ok = false;
 	net.chan_due = true;	// the net's channel: the one it was started on (7.8)
+	net.start_keygen = true;	// otar.md 6.1: the engine makes the net's first keyset once set here (engine_tick)
 }
 
 static bool engine_tick(const radio_view_t *v, uint32_t now);
@@ -4537,8 +4539,12 @@ static void manage_joined(const radio_view_t *v)
 	// Only a radio not managing keys yet: starting again would reset its keysets to keyset 1 and with them its place
 	// against older keysets (7.1). (Leave the net turns key updates off and erases the net's keys since 2026-11-29,
 	// 39: a radio that leaves and joins again starts here and catches up as any member that joins)
-	if (!v->otar.on && v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0)
+	if (!v->otar.on && v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0) {
 		radio_req_otar(RADIO_OTAR_START, (uint8_t)(v->ch.aes_ref - 1u));
+		if (eng.rk_after_start)
+			eng.rk_after_at = hal_millis();	// a net control's first-key rekey (Start, 6.1) waits from here, not
+							// from Start: making the net's AES channel first can take longer than the give-up
+	}
 }
 
 // The wait before a member's next HELLO, after its n-th went unanswered: 1 min, 5 min, then every 15 min. A net
@@ -5369,6 +5375,17 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	bool changed = false;
 	otar_net_t n;
 	gs_track(v, now);
+	if (net.start_keygen) {
+		// otar.md 6.1: a net control that just started a net makes its first keyset. Get onto an AES channel on the
+		// net's key (manage_joined) and, once key updates are on there, generate the first key (rk_after_start ->
+		// ui_svc_net_rekey). Without this, Start left the net control on keyset 0 and every member's HELLO got
+		// answered "not managed" (6.2), so no net ever carried a key.
+		net.start_keygen = false;
+		eng.manage_due = true;
+		eng.rk_after_start = true;
+		eng.rk_after_mins = otar_policy_co_min(pol.p.co);	// the first changeover, as a rekey by hand uses (58.2)
+		eng.rk_after_at = now != 0 ? now : 1u;
+	}
 #if CONFIG_ZEROIZE
 	if (!eng.zz_boot || eng.zz_run)
 		zz_follow();
@@ -5665,8 +5682,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			changed = sh_step(v, &n, now) || changed;	// no clock: ask a member for the HELLO that proves it (38)
 		}
 	}
-	if (eng.manage_due && n.rank == 0)
-		manage_joined(v);
+	if (eng.manage_due && (n.rank == 0 || n.rank == 1))
+		manage_joined(v);	// rank 1 too: the net control's own first-key start (otar.md 6.1, armed in start_now)
 	// A member without key updates on the net's channel, an AES channel on the net's key: they start there, as at a join.
 	// The net channel saved at a join may be reached only later (in no zone then, or the radio in a menu), and until
 	// 2026-11-29 key updates then never started (the review's 5). At most every 10 s: the radio takes the request at
@@ -5682,8 +5699,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			eng.rk_after_start = false;
 			(void)ui_svc_net_rekey(v, eng.rk_after_mins);
 			changed = true;
-		} else if ((uint32_t)(now - eng.rk_after_at) >= 10000u) {
-			eng.rk_after_start = false;	// the radio didn't start them (another channel meanwhile): not asked again
+		} else if (eng.jc.state == JC_NONE && !eng.manage_due && (uint32_t)(now - eng.rk_after_at) >= 10000u) {
+			eng.rk_after_start = false;	// the radio didn't start them (another channel meanwhile): not asked again.
+							// Held off while the net's AES channel is still being made (eng.jc / manage_due)
 		}
 	}
 	// A member back on asks its net control for keys with HELLO (9), again until it is answered; not once it is

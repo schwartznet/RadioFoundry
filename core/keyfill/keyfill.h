@@ -69,7 +69,8 @@ typedef enum {
 
 // Times (5), ms
 #define KF_LISTEN_MS		(5u * 60u * 1000u)
-#define KF_STEP_MS		30000u
+#define KF_STEP_MS		90000u	// longer so a key fill through a repeater survives its slower, lossier path and the
+					// data layer's own resends (found on air: 30 s timed out before the retries got through)
 #define KF_COMPARE_MS		(2u * 60u * 1000u)
 #define KF_READY_REPEAT_MS	15000u	// R sends READY again this often until KEY: a lost READY would stall both sides
 // S waits this long for RPUB, sending COMMIT again every KF_COMMIT_REPEAT_MS: its user may start before the

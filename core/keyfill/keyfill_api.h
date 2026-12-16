@@ -17,7 +17,8 @@
 #include <stdint.h>
 #include "keyfill/keyfill.h"
 
-#define KF_SEND_WAIT_MS		10000	// a message the data service doesn't take by then fails (3)
+#define KF_SEND_WAIT_MS		30000	// a message the data service doesn't take by then fails (3): longer so the
+					// confirmed-data layer keeps retrying delivery over a weak repeater path
 
 typedef enum { KF_SEND_IDLE, KF_SEND_SENDING, KF_SEND_SENT, KF_SEND_FAILED } kf_send_state_t;
 

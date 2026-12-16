@@ -69,6 +69,8 @@ typedef struct {
 	bool net_job;			// the job is the roster's, not the key store's
 	bool added;			// sender: the new member went to the roster
 	otar_member_t member;
+	uint8_t join_priv[X25519_LEN];	// a join makes a new key pair (otar.md 7.6); held here and written to settings
+	bool join_priv_set;		// only once the join succeeds (storing), so a failed retry keeps the working pair
 #endif
 #if KEY_STORE
 	// The sender's key while KEY is built, here and not on the UI task's stack: the store's read is the deepest
@@ -325,6 +327,8 @@ static void storing(uint32_t now)
 			st->otar_net.net_id = kf->net_id;
 			st->otar_net.rank = 0;
 			st->otar_net.flags = OTAR_NET_IN;
+			if (kf->join_priv_set)
+				memcpy(st->otar_net.priv, kf->join_priv, X25519_LEN);	// the join succeeded: adopt its key pair now
 			// A new net: its net controls' message numbers start from what they are, not the last net's
 			settings_end(now);
 			ui_svc_net_seen_clear(now);
@@ -439,13 +443,21 @@ static void begin(uint32_t now)
 	if (net_session(kf->key)) {
 		// Both radios use their own X25519 key pair (otar.md 6): the code the users compare authenticates them. A
 		// radio without one makes it now, from the pool
-		// A radio joining makes a new key pair (otar.md 7.6): nothing recorded under an earlier one checks again
-		settings_t *st = settings_begin();
-		static const uint8_t zero[X25519_LEN];
-		if (kf->key == UI_KF_JOIN || crypto_equal(st->otar_net.priv, zero, X25519_LEN))
-			memcpy(st->otar_net.priv, rnd, X25519_LEN);
-		memcpy(rnd, st->otar_net.priv, X25519_LEN);
-		settings_end(now);
+		if (kf->key == UI_KF_JOIN) {
+			// A join makes a new key pair (otar.md 7.6), but it replaces the working one only once the join
+			// succeeds (storing). Committing it up front would, on a failed or retried join, strand this radio
+			// under a key pair the net control never learned and break any net it is already in. Use it for the
+			// session now; keep it here and write it on success.
+			memcpy(kf->join_priv, rnd, X25519_LEN);
+			kf->join_priv_set = true;
+		} else {
+			settings_t *st = settings_begin();
+			static const uint8_t zero[X25519_LEN];
+			if (crypto_equal(st->otar_net.priv, zero, X25519_LEN))
+				memcpy(st->otar_net.priv, rnd, X25519_LEN);
+			memcpy(rnd, st->otar_net.priv, X25519_LEN);
+			settings_end(now);
+		}
 	}
 #endif
 	kf->started = true;
