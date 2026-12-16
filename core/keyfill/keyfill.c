@@ -286,11 +286,14 @@ void kf_rx(kf_session_t *s, uint32_t src, const uint8_t *m, int len, uint32_t no
 	if (type == KF_COMMIT && s->state != KF_ST_LISTEN) {
 		if (!ours && len == PUB_MSG)
 			busy(s, src, sid);
-		// Our sender's COMMIT again: our RPUB didn't get there. The same RPUB again, for the same commitment only
+		// Our sender's COMMIT again: our RPUB didn't get there. The same RPUB again, for the same commitment only.
+		// Not while it is still being sent or just delivered, the COMMIT crossed it: a second one collides with SPUB
 		else if (ours && len == PUB_MSG && s->state == KF_ST_SENT_RPUB && s->tx_len == 0 &&
+			 (s->rpub == 2 || (s->rpub == 1 && now - s->again_at >= KF_RPUB_CROSS_MS)) &&
 			 crypto_equal(&m[KF_HEADER], s->commit, SHA256_LEN)) {
 			memcpy(&s->tx[header(s->sid, KF_RPUB, s->tx)], s->own_pub, X25519_LEN);
 			queue(s, PUB_MSG, src);
+			s->rpub = 0;
 			return;
 		}
 		s->stats.dropped++;
@@ -309,6 +312,7 @@ void kf_rx(kf_session_t *s, uint32_t src, const uint8_t *m, int len, uint32_t no
 		memcpy(s->commit, &m[KF_HEADER], SHA256_LEN);
 		memcpy(&s->tx[header(s->sid, KF_RPUB, s->tx)], s->own_pub, X25519_LEN);
 		queue(s, PUB_MSG, src);
+		s->rpub = 0;
 		enter(s, KF_ST_SENT_RPUB, now);
 		return;
 	case KF_ST_SENT_COMMIT:	// S
@@ -452,8 +456,22 @@ void kf_tick(kf_session_t *s, uint32_t now)
 		fail(s, KF_WHY_TIMEOUT, s->state != KF_ST_LISTEN, now);
 }
 
+void kf_sent(kf_session_t *s, uint32_t now)
+{
+	if (s->state == KF_ST_SENT_RPUB)
+		s->rpub = 1;
+	else if (s->state != KF_ST_SENT_COMMIT)
+		return;
+	s->again_at = now;	// S: the receiver has COMMIT, its RPUB is on the way: the next repeat counts from here
+}
+
 void kf_send_failed(kf_session_t *s)
 {
+	// An RPUB no answer came for may have got there: wait for SPUB, or for the COMMIT that asks for it again
+	if (s->state == KF_ST_SENT_RPUB) {
+		s->rpub = 2;
+		return;
+	}
 	// A COMMIT the air didn't take (no radio there yet answered it): the next one goes at the repeat
 	if (s->state == KF_ST_SENT_COMMIT)
 		return;

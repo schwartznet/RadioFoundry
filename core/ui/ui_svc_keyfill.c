@@ -294,7 +294,7 @@ void ui_svc_kf_end(void)
 }
 
 // Our messages to the transport, one at a time
-static void transport(void)
+static void transport(uint32_t now)
 {
 	if (kf->sending) {
 		kf_send_state_t st = key_fill_send_state();
@@ -302,6 +302,8 @@ static void transport(void)
 			kf->sending = false;
 			if (st == KF_SEND_FAILED && !kf->ending)
 				kf_send_failed(&kf->s);
+			else if (st == KF_SEND_SENT && !kf->ending)
+				kf_sent(&kf->s, now);
 		}
 	}
 	if (kf->out_len == 0 && kf->started)
@@ -514,7 +516,7 @@ __attribute__((noinline)) bool ui_svc_kf_tick(const radio_view_t *v, uint32_t no
 	if (kf == NULL)
 		return false;
 	if (kf->ending) {
-		transport();
+		transport(now);
 		if (!kf->sending && kf->out_len == 0 && kf->job != JOB_RUNNING)
 			finish();
 		return false;
@@ -542,7 +544,7 @@ __attribute__((noinline)) bool ui_svc_kf_tick(const radio_view_t *v, uint32_t no
 		added(now);
 #endif
 	}
-	transport();
+	transport(now);
 	// Done or failed, and the last message gone: the user's power level is back (2.1)
 	if ((kf->s.state == KF_ST_DONE || kf->s.state == KF_ST_FAILED) && !kf->sending && kf->out_len == 0)
 		tx_low(false);

@@ -200,7 +200,10 @@ DONE carries the check value the receiver computed from the stored key, or zeros
   air: a net join failed whenever the net control was started first). A COMMIT the data layer couldn't deliver doesn't
   end the session; the next repeat tries again. R answers a repeat of its sender's COMMIT (same session ID and
   commitment) with the same RPUB, so a lost RPUB is recovered the same way; a different commitment under that
-  session ID gets nothing.
+  session ID gets nothing. Not while that RPUB is still being sent, nor within 5 s of its delivery: such a COMMIT
+  crossed it on the air, and a second RPUB collided with S's SPUB until both gave up (found on air 2026-12-16). S
+  counts the 10 s from the COMMIT's delivery when it was delivered. An RPUB the data layer couldn't deliver doesn't
+  end R's session: it waits for SPUB or for the next COMMIT, until its time-out.
 - Only one session at a time. A COMMIT from a third radio during a session gets ABORT "busy".
 - The session ID, the private key and every derived secret are in the session, which lives on the RTOS heap while the
   Key fill screen is open and is wiped (`crypto_wipe`) before it is freed, on every way out. The engine wipes each

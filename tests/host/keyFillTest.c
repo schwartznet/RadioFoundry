@@ -278,12 +278,46 @@ static void test_rpub_lost(void)
 	kf_rx(&R, S_ID, c, cn, now);
 	int rn = kf_tx(&R, rp, &dst);		// lost
 	CHECK(R.state == KF_ST_SENT_RPUB && rn > 0);
+	kf_send_failed(&R);			// not the end: the sender asks again
+	CHECK(R.state == KF_ST_SENT_RPUB);
 	c[KF_HEADER] ^= 0x01;			// a forged commitment: no answer
 	kf_rx(&R, S_ID, c, cn, now);
 	CHECK(kf_tx(&R, m, &dst) == 0 && R.state == KF_ST_SENT_RPUB);
 	kf_tick(&S, now + KF_COMMIT_REPEAT_MS);
 	pump(&S, &R);
 	CHECK(S.state == KF_ST_COMPARE && R.state == KF_ST_COMPARE && S.code == R.code);
+	kf_wipe(&S);
+	kf_wipe(&R);
+	now += 1000;
+}
+
+// A COMMIT that crosses RPUB (found on air, through a repeater): no second RPUB, which would collide with SPUB over and
+// over. One that comes later does get it
+static void test_commit_crosses_rpub(void)
+{
+	uint8_t r[KF_RANDOM_LEN], m[KF_MSG_MAX], c[KF_MSG_MAX];
+	uint32_t dst;
+	tamper = NULL;
+	rnd(r);
+	kf_listen(&R, R_ID, r, now);
+	rnd(r);
+	kf_send(&S, S_ID, R_ID, payload_class2, NULL, r, now);
+	int cn = kf_tx(&S, c, &dst);
+	// COMMIT delivered: its repeat counts from then
+	kf_sent(&S, now + 4000u);
+	kf_tick(&S, now + KF_COMMIT_REPEAT_MS);
+	CHECK(kf_tx(&S, m, &dst) == 0);
+	kf_tick(&S, now + 4000u + KF_COMMIT_REPEAT_MS);
+	CHECK(kf_tx(&S, m, &dst) == cn && memcmp(m, c, (size_t)cn) == 0);
+	kf_rx(&R, S_ID, c, cn, now);
+	CHECK(kf_tx(&R, m, &dst) > 0 && m[1] == KF_RPUB);
+	kf_rx(&R, S_ID, c, cn, now + 3900u);	// while RPUB is being sent
+	CHECK(kf_tx(&R, m, &dst) == 0);
+	kf_sent(&R, now + 5500u);
+	kf_rx(&R, S_ID, c, cn, now + 5500u + KF_RPUB_CROSS_MS - 1);
+	CHECK(kf_tx(&R, m, &dst) == 0 && R.state == KF_ST_SENT_RPUB);
+	kf_rx(&R, S_ID, c, cn, now + 5500u + KF_RPUB_CROSS_MS);
+	CHECK(kf_tx(&R, m, &dst) > 0 && m[1] == KF_RPUB);
 	kf_wipe(&S);
 	kf_wipe(&R);
 	now += 1000;
@@ -883,6 +917,7 @@ int main(void)
 	test_fill_receiver_first_slow_sender();
 	test_fill_sender_before_receiver();
 	test_rpub_lost();
+	test_commit_crosses_rpub();
 	test_middle();
 	test_static_keys();
 	test_tamper();
