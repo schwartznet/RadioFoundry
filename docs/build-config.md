@@ -62,7 +62,7 @@ records and pull requests, never in `config.mk`.
 A variant is a named preset of switches for the prebuilt release images and the web flasher's build picker
 ([website.md](dev/website.md)): `config/variants/<name>.mk`, read after the board's `board.mk` and before its
 `config.mk`, so it wins over the board's defaults and the command line wins over it. A variant only turns switches
-off (`CONFIG_X ?= n`), except a test preset (a `## test: yes` line), which may turn one on for testers; the board's own
+off (`CONFIG_X ?= n`), except a test preset (a `## test: yes` line), which may turn one on for testers (`?= y`, or `?= $(CONFIG_Y)` to follow another switch); the board's own
 limits still apply. Without `VARIANT` the build is the full default.
 
 ```

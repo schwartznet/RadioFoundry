@@ -215,7 +215,7 @@ def variants():
 				fm = re.match(r"^CONFIG_(\w+)\s*\?=\s*n\s*$", line)
 				if fm:
 					v["off"].append({"name": fm.group(1), "why": " ".join(reason)})
-				elif v["test"] and re.match(r"^CONFIG_\w+\s*\?=\s*y\s*$", line):
+				elif v["test"] and re.match(r"^CONFIG_\w+\s*\?=\s*(y|\$\(CONFIG_\w+\))\s*$", line):
 					pass	# a test preset ("## test: yes") may turn a feature on: its summary names it
 				elif line.strip():
 					raise SourceError("%s: a variant only turns switches off (CONFIG_X ?= n): %r" % (p, line))
