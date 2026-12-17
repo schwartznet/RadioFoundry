@@ -51,9 +51,22 @@ void debuglink_view_nxdn(const radio_view_t *v, dl_text_t *t)
 	// A radio whose modem plays the voice (dmr.modem_voice=1): its frames bypass the voice path's voice.rx_* counters
 	dl_text(t, "nxdn.modem_frames=%u\nnxdn.modem_refused=%u\nnxdn.modem_tx_frames=%u\n", (unsigned)c.modem_frames,
 		(unsigned)c.modem_refused, (unsigned)c.modem_tx_frames);
-#if CONFIG_NXDN_TRUNK_C
+#else
+	(void)v;
+	dl_text(t, "nxdn.built=0\n");
+#endif
+}
+
+// The nxdntc section: the NXDN Type-C (NEXEDGE) trunk follower -- RCCH lock, site identity, grant log and call follow.
+// Split from the nxdn section (view version 8) so this trunk data always fits one reply: the nxdn section already
+// fills one, and its tail (nxdn.follow.*, the grant log) was being truncated away.
+void debuglink_view_nxdn_tc(const radio_view_t *v, dl_text_t *t)
+{
+#if CONFIG_NXDN && CONFIG_NXDN_TRUNK_C
+	const radio_nxdn_view_t *n = &v->nxdn;
 	const nxdn_rcch_view_t *rcch = &n->rcch;
 
+	dl_text(t, "nxdntc.built=1\n");
 	dl_text(t, "nxdn.rcch=%u\nnxdn.rcch.frames=%u\nnxdn.rcch.crc_fail=%u\nnxdn.rcch.sites=%u\n",
 		(unsigned)(n->follow_control_hz != 0 && (n->flags & RADIO_NXDN_ON) != 0),
 		(unsigned)rcch->frames, (unsigned)rcch->crc_fail, (unsigned)rcch->sites);
@@ -71,10 +84,9 @@ void debuglink_view_nxdn(const radio_view_t *v, dl_text_t *t)
 		dl_text(t, "nxdn.rcch.grant.%u=%u,%u,%u,%u,%u\n", seq, grant->type, grant->call_type,
 			grant->src, grant->dst, grant->channel);
 	}
-#endif
 #else
 	(void)v;
-	dl_text(t, "nxdn.built=0\n");
+	dl_text(t, "nxdntc.built=0\n");
 #endif
 }
 
