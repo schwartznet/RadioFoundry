@@ -355,7 +355,7 @@ On a radio that runs P25 ([feature matrix](../feature-matrix.md)), P25 is one of
 
 A P25 channel comes from a codeplug written on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)), a zone shared by another radio, the VFO (in P25, open
 **Channels**, **New channel from current settings** and save it), or any channel: press **OK** on its Mode until it
-says P25, set the NAC and save. A channel made P25 starts with NAC 293. The channel keeps the network access codes, the
+says P25, set the NAC and save. A channel made P25 hears any NAC and sends 293. The channel keeps the network access codes, the
 talkgroup (when a contact has that talkgroup; else talkgroup 1) and talkaround. A shared one comes in receive only, as
 every shared channel does: turn RX only off in its settings. On a radio without P25 the channel shows as P25 and stays
 silent.

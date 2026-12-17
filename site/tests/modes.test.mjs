@@ -562,7 +562,7 @@ test("NXDN: offered with the radio's feature; group, unit and channel ID ranges"
 test("NXDN Type C: system identity, site and numbered channels round-trip with a parked channel", () => {
 	const m = empty();
 	const channel = newChannel({ name: "FleetTalk" });
-	const s = newSystem(m, 6, "Georgia FleetTalk");
+	const s = newSystem(m, 7, "Georgia FleetTalk");
 	s.fields = { category: 1, systemCode: 15 };
 	s.entries = [
 		{ cls: 1, group: 0, flags: 0, control: false, siteCode: 8, rate9600: false, direct: false },
@@ -572,7 +572,7 @@ test("NXDN Type C: system identity, site and numbered channels round-trip with a
 	m.systems.push(s);
 	m.channels.push(channel);
 	numberAll(m);
-	setKind(m, channel, 6);
+	setKind(m, channel, 8);
 	channel.params.followAll = true;
 	s.tx = true;
 	const img = encode(m), d = decode(img);
@@ -593,7 +593,7 @@ test("NXDN Type C: system identity, site and numbered channels round-trip with a
 });
 
 test("NXDN Type C: site links, category limits, duplicate channels and Direct Frequency Assignment", () => {
-	const m = empty(), s = newSystem(m, 6, "Test");
+	const m = empty(), s = newSystem(m, 7, "Test");
 	m.systems.push(s);
 	s.fields = { category: 1, systemCode: 15 };
 	const site = { cls: 1, group: 0, siteCode: 8, direct: true, rate9600: false };
@@ -619,7 +619,7 @@ test("NXDN Type C: site links, category limits, duplicate channels and Direct Fr
 test("NXDN conventional and Type-C channels can select only their own system types", () => {
 	const m = empty();
 	const conventional = newSystem(m, 4, "Conventional");
-	const trunked = newSystem(m, 6, "Trunked");
+	const trunked = newSystem(m, 7, "Trunked");
 	m.systems.push(conventional, trunked);
 	const c = newChannel({ name: "NXDN" });
 	m.channels.push(c);
