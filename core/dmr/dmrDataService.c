@@ -1054,7 +1054,12 @@ static void ipTxDone(bool ok)
 		return;
 	}
 	ipx.state = IPX_WAITING;// a list that didn't go out counts as a try: waited out like one without a response
-	ipx.due = now + (ok ? (channel.rmo ? DMR_IPC_RESPONSE_RMO_MS : DMR_IPC_RESPONSE_MS) : 500);
+	uint32_t wait = channel.rmo ? DMR_IPC_RESPONSE_RMO_MS : DMR_IPC_RESPONSE_MS;
+	if (channel.rmo && (channel.ownId < ipx.dst))
+	{
+		wait += DMR_IPC_RESPONSE_SPLIT_MS;// never in step with the other radio's own retries
+	}
+	ipx.due = now + (ok ? wait : 500);
 	ipx.txEnd = now;
 	ipx.lastDst = ipx.dst;
 	ipx.lastNs = ipx.ns;

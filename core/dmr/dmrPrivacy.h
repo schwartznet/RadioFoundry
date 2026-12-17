@@ -58,6 +58,13 @@ void dmrPrivacyApplyBurst(dmrPrivacyType_t type, uint16_t key, uint8_t *ambe, ui
 // The AMBE+2 3600x2450 FEC of one vocoder frame: 49 parameter bits (one per byte) <-> 9 interleaved bytes on air
 void dmrPrivacyAmbeEncode(const uint8_t *bits, uint8_t *frame);
 void dmrPrivacyAmbeExtract(const uint8_t *frame, uint8_t *bits); // no error correction
+// Receive, one frame: the FEC-corrected parameter bits to decrypt, and in err what the channel did to the frame. False
+// when the C0 word failed: decrypt nothing and leave the frame as received, so the voice layer counts it bad and
+// conceals it as in a clear call
+bool dmrPrivacyRxOpen(const uint8_t *frame, uint8_t *bits, uint8_t err[DMR_PRIVACY_AMBE_FRAME_BYTES]);
+// Then the decrypted bits back into the frame with the same bit errors: the codes are linear, so the voice layer
+// corrects and counts what the channel did, not a clean re-encode
+void dmrPrivacyRxClose(const uint8_t *bits, const uint8_t err[DMR_PRIVACY_AMBE_FRAME_BYTES], uint8_t *frame);
 
 #define DMR_PRIVACY_WIDE_MAX            32   // the longest key a scheme takes: Hytera's 256 bits
 
@@ -79,6 +86,9 @@ bool dmrPrivacyWideLenOk(dmrPrivacyType_t type, unsigned len);
 bool dmrPrivacyKeyOk(const dmrPrivacyKey_t *key);
 // dmrPrivacyApplyBurst with the whole key (a wide one too)
 void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors);
+// Received frames left clear because they were the AMBE+2 silence frame, the stand-in a modem gives for a frame that
+// never came: a scrambled call that runs it up played gaps, its voice never reached the MCU
+uint32_t dmrPrivacyRxSilenceKept(void);
 
 // The call stack's voice privacy hook (dmr_privacy_fn, core/dmr/call/dmr_call.h): ctx is a dmrPrivacyKey_t. RX bursts
 // are FEC corrected (core/dmr/ambe/ambeFec) before the keystream is removed, TX bursts are taken as encoded

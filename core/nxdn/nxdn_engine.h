@@ -40,6 +40,9 @@ typedef struct {
 	uint16_t tx_dst;	// the group or unit we call
 	bool emergency;
 	bool tx_inhibit;
+#if CONFIG_NXDN_TRUNK_C
+	bool trunk;
+#endif
 	uint8_t tx_cipher;
 	uint8_t tx_key_id;
 #if CONFIG_NXDN_SCRAMBLER
@@ -55,6 +58,9 @@ typedef struct {
 	uint8_t tx;		// air_tx_state_t
 	uint32_t rx_calls, tx_calls;
 	uint32_t tx_filler;	// silence frames sent because the encoder had none ready
+#if CONFIG_NXDN_TRUNK_C
+	nxdn_rcch_view_t rcch;
+#endif
 } nxdn_engine_view_t;
 
 typedef struct {
@@ -83,6 +89,11 @@ uint32_t nxdn_engine_fit(const hal_air_t *air, bool rate9600);
 bool nxdn_engine_begin(nxdn_engine_t *e, const hal_air_t *air, const nxdn_engine_cfg_t *cfg,
 		       const nxdn_engine_hooks_t *hooks, void *ctx);
 void nxdn_engine_end(nxdn_engine_t *e);
+#if CONFIG_NXDN_TRUNK_C
+// With the old session closed, open the receiver on the newly tuned channel.
+bool nxdn_engine_rcch_open(nxdn_engine_t *e, const hal_air_t *air, bool rate9600, uint8_t ran, uint16_t dst,
+			   bool individual);
+#endif
 // The receiver is on a new frequency: what it held is dropped
 void nxdn_engine_retuned(nxdn_engine_t *e);
 // Change what is received and sent while running (a RAN or group change that needs no retune; not the rate). Not

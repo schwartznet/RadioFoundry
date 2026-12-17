@@ -132,8 +132,8 @@
 		sb_init(&tb, text, sizeof text);
 		sb_str(&tb, ev->index == UI_TPA_SANITIZE_NET ? TR(NET_WIPE_NET, "Sanitize the net") :
 			    ev->index == UI_TPA_ZEROIZE_NET ? TR(NET_TP_ZEROIZE_NET, "Zeroize the net") :
-			    TR(NL_SANITIZE, "Sanitize "));
-		if (ev->index == UI_TPA_SANITIZE)
+			    ev->index == UI_TPA_KILL ? TR(NL_KILL, "Kill ") : TR(NL_SANITIZE, "Sanitize "));
+		if (ev->index == UI_TPA_SANITIZE || ev->index == UI_TPA_KILL)
 			sb_str(&tb, ev->name);
 		sb_str(&tb, TR(NET_TP_WHERE, ": Net screen"));
 		banner(UI_BANNER_INFO, true, 0, title, text);

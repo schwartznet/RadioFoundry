@@ -93,6 +93,11 @@ static __attribute__((noinline)) void fill(const radio_view_t *v, uint32_t now, 
 		i->rx_band = d->rx;	// UI_DUAL_NONE (0xFF) when nothing plays
 	}
 #endif
+	if (ui_st.scanning)
+		i->dual |= BT01_RF_SCAN;
+	uint8_t md = v->ch.mode == RADIO_MODE_DMR ? BT01_RF_M_DMR : v->ch.mode == RADIO_MODE_P25 ? BT01_RF_M_P25 :
+		     v->ch.mode == RADIO_MODE_NXDN ? BT01_RF_M_NXDN : BT01_RF_M_FM;
+	i->dual |= (uint8_t)(md << BT01_RF_MODE_SHIFT);
 	bool rx = v->state == RS_RX, tx = v->state == RS_TX;
 	if (rx)
 		i->flags |= BT01_RF_RX;
@@ -105,21 +110,34 @@ static __attribute__((noinline)) void fill(const radio_view_t *v, uint32_t now, 
 		uint16_t u = ui_svc_msg_unread();
 		i->unread = (uint8_t)(u < 255u ? u : 255u);
 	}
-	// The channel's encryption, as Home shows it: an AES-256 channel, else a loaded privacy key (Home's "Priv" chip)
-	const char *b = NULL;
-#if CONFIG_DMR_AES
-	if (v->ch.kind == CODEPLUG_KIND_DMR_AES)
-		b = "AES256";
-#endif
-#if CONFIG_DMR
-	if (b == NULL && v->ch.mode == RADIO_MODE_DMR && v->dmr.privacy)
-		b = "Priv";
-#endif
+	// The channel's encryption badge, the very text Home shows (AES256, AES128, ARC4, BP8, KW-SCR, ADP, NO KEY)
+	const char *b = ui_home_enc_badge(v);
 	if (b != NULL) {
 		i->flags |= BT01_RF_ENC;
+		if (ui_home_no_key(v))
+			i->flags |= BT01_RF_NO_KEY;	// the mic draws it in the warning color, as Home does
 		put(i->badge, sizeof i->badge, b);
 	}
 	detail(v, i->detail, sizeof i->detail);
+#if CONFIG_DMR
+	// Idle on a digital channel: the last call heard, as Home's activity line (who, where it went, how long ago)
+	if (!rx && !tx && v->ch.mode == RADIO_MODE_DMR) {
+		const radio_dmr_view_t *dm = &v->dmr;
+		i->flags |= BT01_RF_LASTS;
+		if (dm->last_ms != 0u) {
+			const radio_dmr_call_t *c = &dm->last;
+			sbuf_t sb;
+			i->flags |= BT01_RF_LAST;
+			i->caller_id = c->group ? c->dst : BT01_RF_LAST_PRIV | (c->to_us ? 1u : 0u);
+			i->rssi_dbm = (int8_t)bt01_rf_age_code((now - dm->last_ms) / 1000u);
+			sb_init(&sb, i->caller, sizeof i->caller);
+			if (c->src_name[0] != '\0')
+				sb_str(&sb, c->src_name);
+			else if (!ui_sb_gw_caller(&sb, c->src))
+				sb_u32(&sb, c->src, 1);
+		}
+	}
+#endif
 	(void)now;
 	if (!rx)
 		return;
@@ -662,6 +680,10 @@ __attribute__((noinline)) void ui_bt01_rf_tick(const radio_view_t *v, uint32_t n
 	// The radio's toast, as it shows: the mic shows it too (the state frame waits its turn, the slot is one)
 	static const char *toast;
 	static char said[BT01_RF_NOTE_LEN + 1u];
+	// The driver holds one frame until the module has taken it (about 50 ms a frame): a new one would replace it, so
+	// nothing goes until it has (a menu's rows were lost every other one, the mic asking again and again)
+	if (!bt_mic_rf_free())
+		return;
 	if ((ui_st.toast != toast || (toast != NULL && strncmp(toast, said, BT01_RF_NOTE_LEN) != 0)) &&
 	    now - sent >= PACE_MS) {
 		toast = ui_st.toast;
@@ -674,9 +696,13 @@ __attribute__((noinline)) void ui_bt01_rf_tick(const radio_view_t *v, uint32_t n
 			return;
 		}
 	}
+	// The channel changed (a scan's every stop): its line and badge go with its name, not up to a second after it
+	static uint32_t hz;
+	static uint16_t number;
+	bool moved = (v->ch.rx_hz != hz || v->channel_number != number) && now - sent >= PACE_MS;
 	// The state frame on time, between the other frames (the mic counts the radio gone after 6 s without one)
-	if (now - last < (v->state == RS_RX ? RF_RX_MS : RF_IDLE_MS) ||
-	    ((sy.on || pg.on) && now - sent < PACE_MS)) {
+	if (!moved && (now - last < (v->state == RS_RX ? RF_RX_MS : RF_IDLE_MS) ||
+		       ((sy.on || pg.on) && now - sent < PACE_MS))) {
 		// a page's rows first, then the settings' (one frame a pace)
 		if (now - sent >= PACE_MS && (pg_tick(f) || sy_tick(f))) {
 			bt_mic_rf_frame(f, BT01_RF_INFO_LEN);
@@ -686,6 +712,8 @@ __attribute__((noinline)) void ui_bt01_rf_tick(const radio_view_t *v, uint32_t n
 	}
 	last = now;
 	sent = now;
+	hz = v->ch.rx_hz;
+	number = v->channel_number;
 	fill(v, now, &info);
 	bt_mic_rf_frame(f, bt01_rf_info_frame(&info, f));
 }

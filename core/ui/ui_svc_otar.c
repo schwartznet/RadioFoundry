@@ -56,6 +56,7 @@ static void nl_add(uint8_t kind, uint32_t id, uint16_t arg);	// net log (otar.md
 static void nl_tick(const radio_view_t *v, uint32_t now);
 static uint8_t tp_gate(const radio_view_t *v, uint8_t action, uint32_t target);	// two-person rule (otar.md 51)
 static void stun_set(bool on);	// stun (otar.md 52)
+static bool stun_bit(void);
 static void stun_tick(void);
 static bool trk_step(const radio_view_t *v, const otar_net_t *n, uint32_t now, bool air);	// tracking (otar.md 53)
 static void on_track(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src, const otar_net_t *n,
@@ -162,6 +163,7 @@ static struct {
 	uint16_t page_first, page_n, page_total;
 	otar_member_t page[6];
 	bool chan_due;		// started or joined a net: the channel on view becomes the net's (otar.md 7.8)
+	bool start_keygen;	// a net just started (start_now): the engine makes its first keyset (otar.md 6.1, engine_tick)
 #if CONFIG_DMR
 	// The net's names into the contact list (otar.md 62, net_job 5): a name stored (gal_new, set by the job), then
 	// after GAL_SETTLE_MS with no other, on a quiet radio not on a check-in
@@ -244,6 +246,12 @@ static bool may_silence(void)
 {
 	return in_net_decides() ? !(pol_cur()->flags & OTAR_POL_NO_SILENCE) :
 	       (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_OFF) == 0u;
+}
+
+// Stun (otar.md 52): the net's Remote stun (65.5); a radio not in a net keeps its Remote silence's answer, as before
+static bool may_stun(void)
+{
+	return in_net_decides() ? !(pol_cur()->flags & OTAR_POL_NO_STUN) : may_silence();
 }
 
 // ---- The net's channel (otar.md 7.8) ----
@@ -341,6 +349,7 @@ void ui_svc_net_view(ui_net_view_t *v)
 	v->remote_wipe = may_zeroize();		// in a net, its policy's (otar.md 58.2)
 	v->share_location = may_locate();
 	v->remote_silence = may_silence();
+	v->remote_stun = may_stun();
 	v->silenced_by_nc = radio_silent() && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_BY_NC) != 0u;
 	v->removed = (n.flags & OTAR_NET_REMOVED) != 0;
 	if (v->in_net)
@@ -486,6 +495,7 @@ static void start_now(uint32_t now)
 	net.starting = false;
 	net.page_ok = false;
 	net.chan_due = true;	// the net's channel: the one it was started on (7.8)
+	net.start_keygen = true;	// otar.md 6.1: the engine makes the net's first keyset once set here (engine_tick)
 }
 
 static bool engine_tick(const radio_view_t *v, uint32_t now);
@@ -922,6 +932,7 @@ static struct {
 		uint8_t state;		// UI_ZZ_*
 		bool send, waiting;	// a try to send; one sent, its ACK awaited
 		bool whole;		// WIPE, the whole radio (7.10), not ZEROIZE
+		bool kill;		// ... KILL: the whole radio, then dead (65.3)
 		uint8_t tries;
 		uint32_t sent_num, ack_by;
 		uint32_t nums[ZZ_TRIES];	// every try's message number: a WIPED to an earlier one counts too
@@ -2310,6 +2321,9 @@ static void pol_take(const otar_msg_t *m, uint8_t own)
 		st->otar_sil &= (uint8_t)~SETTINGS_OSIL_BY_NC;
 		settings_end(hal_millis());
 	}
+	// Remote stun off: no net control could revive a radio stunned now, so it is revived (otar.md 65.5)
+	if ((m->flags & OTAR_POL_NO_STUN) && stun_bit())
+		stun_set(false);
 }
 
 // A POLICY (58.4) from a net control: taken from the authority alone, as the net's channel is (7.8), and ACKed
@@ -2379,9 +2393,11 @@ static __attribute__((noinline)) void ros_stored(const radio_view_t *v, uint32_t
 // ZEROIZE (7.5) from a net control on the roster: this radio's keys wiped (Clear all keys, then a restart), only when
 // its Remote wipe is on and the sender ranks above it. Answered either way: WIPED, built and sent first, then the wipe
 // (engine_tick, once the transport has let it go); REFUSED when the wipe is off or the sender doesn't rank above it
+// type: ZEROIZE, WIPE (the whole radio, 7.10) or KILL (the whole radio, then dead until a PC writes a codeplug, 65.3)
 static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const uint8_t *msg, int len, uint32_t src,
-						 const otar_net_t *n, uint32_t now, bool whole)
+						 const otar_net_t *n, uint32_t now, uint8_t type)
 {
+	const bool whole = type != OTAR_ZEROIZE, kill = type == OTAR_KILL;
 	otar_member_t nc;
 	if (eng.zz_wipe || !nc_ok(src, &nc))
 		return;
@@ -2394,12 +2410,12 @@ static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const ui
 		return;
 	// A net control is wiped only by one above it (7.5)
 	bool wipe = CONFIG_ZEROIZE && may_zeroize() && !(n->rank != 0 && nc.rank >= n->rank);
-	nl_add(UI_NL_WIPED, src, (uint16_t)((whole ? 1u : 0u) | (wipe ? 0u : 0x100u)));	// 0x100: refused
+	nl_add(UI_NL_WIPED, src, (uint16_t)((whole ? 1u : 0u) | (kill ? 2u : 0u) | (wipe ? 0u : 0x100u)));	// 0x100: refused
 	uint32_t echo = m->msgnum;
 	memset(m, 0, sizeof *m);
 	m->net_id = n->net_id;
 	m->rank = n->rank;
-	m->result = wipe ? OTAR_ACK_WIPED : OTAR_ACK_REFUSED;
+	m->result = !wipe ? OTAR_ACK_REFUSED : kill ? OTAR_ACK_KILLED : OTAR_ACK_WIPED;
 	m->echo = echo;
 	m->msgnum = next_msgnum(now);
 	otar_addr_t back = { v->dmr.own_id, src };
@@ -2416,6 +2432,8 @@ static __attribute__((noinline)) void on_zeroize(const radio_view_t *v, const ui
 	settings_t *st = settings_begin();
 	st->otar_wipe_pend = whole ? 2u : 1u;
 	st->zz_why = SETTINGS_WHY_NET;	// said at the next start (zeroize.md 4.7)
+	if (kill)
+		st->otar_sil |= SETTINGS_OSIL_KILLED;	// dark from now; kept through the wipe (zeroize.c) and a power cut
 	settings_end_soon(now);
 	eng.zz_hold = true;
 	eng.zz_hold_by = now + ZZ_SAVE_MS;
@@ -2454,10 +2472,11 @@ static __attribute__((noinline)) void on_silence(const radio_view_t *v, const ui
 	otar_msg_t *m = &eng.ros_m;
 	if (!otar_open(msg, len, &a, NULL, eng.kmac, m) || m->net_id != n->net_id || !fresh_or_tell(v, n, src, m->msgnum, now))
 		return;
-	bool may = CONFIG_RADIO_SILENCE && may_silence() &&
-		   !(n->rank != 0 && nc.rank >= n->rank);
 	bool on = m->on != 0;
-	bool stun = m->on == OTAR_SIL_STUN;	// stun (otar.md 52): silent, muted, dark
+	bool stun = m->on == OTAR_SIL_STUN;	// stun (otar.md 52): muted, dark, no PTT; still answers its net control (65.4)
+	// Off revives a stunned radio under Remote stun, and ends a net control's silence under Remote silence
+	bool may = CONFIG_RADIO_SILENCE && (stun ? may_stun() : may_silence() || (!on && stun_bit() && may_stun())) &&
+		   !(n->rank != 0 && nc.rank >= n->rank);
 	nl_add(UI_NL_SILENCED, src, (uint16_t)((on ? 1u : 0u) | (may ? 0u : 0x100u) | (stun ? 2u : 0u)));
 	uint8_t result = OTAR_ACK_REFUSED;
 	if (may && on) {
@@ -2516,7 +2535,8 @@ static __attribute__((noinline)) void zz_send(const radio_view_t *v, const otar_
 	m->msgnum = next_msgnum(now);
 	m->target = to;
 	otar_addr_t a = { v->dmr.own_id, to };
-	out_set(to, false, eng.zz.whole ? otar_wipe_build(eng.out, &a, eng.kmac, m) :
+	out_set(to, false, eng.zz.kill ? otar_kill_build(eng.out, &a, eng.kmac, m) :
+			   eng.zz.whole ? otar_wipe_build(eng.out, &a, eng.kmac, m) :
 			   otar_zeroize_build(eng.out, &a, eng.kmac, m));
 	eng.zz.sent_num = m->msgnum;
 	if (eng.zz.tries < ZZ_TRIES)
@@ -3509,13 +3529,15 @@ __attribute__((noinline)) static void on_member(const radio_view_t *v, const uin
 		inv_forget(src);
 		return;
 	}
+	// A KILL's KILLED (65.3) is its WIPED: the kill is the whole wipe, then the radio stays dead
+	bool wiped = m.result == OTAR_ACK_WIPED || (eng.zz.kill && m.result == OTAR_ACK_KILLED);
 	if (m.type == OTAR_ACK && src == eng.zz.id && eng.zz.id != 0 &&
-	    (eng.zz.waiting || (zz_late(now) && m.result == OTAR_ACK_WIPED)) && zz_num(m.echo)) {
+	    (eng.zz.waiting || (zz_late(now) && wiped)) && zz_num(m.echo)) {
 		eng.zz.waiting = false;
-		eng.zz.state = m.result == OTAR_ACK_WIPED ? UI_ZZ_WIPED : UI_ZZ_REFUSED;
+		eng.zz.state = wiped ? UI_ZZ_WIPED : UI_ZZ_REFUSED;
 		// Wiped: it holds no key pair, so it is out of an open rekey run (it was tried every minute until the
 		// changeover). It stays on the roster: a join brings it back
-		if (m.result == OTAR_ACK_WIPED) {
+		if (wiped) {
 			rk_drop_id(src);
 			inv_forget(src);
 		}
@@ -4517,8 +4539,12 @@ static void manage_joined(const radio_view_t *v)
 	// Only a radio not managing keys yet: starting again would reset its keysets to keyset 1 and with them its place
 	// against older keysets (7.1). (Leave the net turns key updates off and erases the net's keys since 2026-11-29,
 	// 39: a radio that leaves and joins again starts here and catches up as any member that joins)
-	if (!v->otar.on && v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0)
+	if (!v->otar.on && v->ch.mode == RADIO_MODE_DMR && v->ch.kind == CODEPLUG_KIND_DMR_AES && v->ch.aes_ref != 0) {
 		radio_req_otar(RADIO_OTAR_START, (uint8_t)(v->ch.aes_ref - 1u));
+		if (eng.rk_after_start)
+			eng.rk_after_at = hal_millis();	// a net control's first-key rekey (Start, 6.1) waits from here, not
+							// from Start: making the net's AES channel first can take longer than the give-up
+	}
 }
 
 // The wait before a member's next HELLO, after its n-th went unanswered: 1 min, 5 min, then every 15 min. A net
@@ -5349,6 +5375,17 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 	bool changed = false;
 	otar_net_t n;
 	gs_track(v, now);
+	if (net.start_keygen) {
+		// otar.md 6.1: a net control that just started a net makes its first keyset. Get onto an AES channel on the
+		// net's key (manage_joined) and, once key updates are on there, generate the first key (rk_after_start ->
+		// ui_svc_net_rekey). Without this, Start left the net control on keyset 0 and every member's HELLO got
+		// answered "not managed" (6.2), so no net ever carried a key.
+		net.start_keygen = false;
+		eng.manage_due = true;
+		eng.rk_after_start = true;
+		eng.rk_after_mins = otar_policy_co_min(pol.p.co);	// the first changeover, as a rekey by hand uses (58.2)
+		eng.rk_after_at = now != 0 ? now : 1u;
+	}
 #if CONFIG_ZEROIZE
 	if (!eng.zz_boot || eng.zz_run)
 		zz_follow();
@@ -5548,8 +5585,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 				on_rekey(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_CHANGEOVER && group && src != v->dmr.own_id)
 				on_changeover(v, msg, len, src, dst, &n, now);
-			else if ((h.type == OTAR_ZEROIZE || h.type == OTAR_WIPE) && !group)
-				on_zeroize(v, msg, len, src, &n, now, h.type == OTAR_WIPE);
+			else if ((h.type == OTAR_ZEROIZE || h.type == OTAR_WIPE || h.type == OTAR_KILL) && !group)
+				on_zeroize(v, msg, len, src, &n, now, h.type);
 			else if (h.type == OTAR_SILENCE && !group && src != v->dmr.own_id)
 				on_silence(v, msg, len, src, &n, now);
 			else if (h.type == OTAR_CONSENT && !group && src != v->dmr.own_id && n.rank != 0)
@@ -5645,8 +5682,8 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			changed = sh_step(v, &n, now) || changed;	// no clock: ask a member for the HELLO that proves it (38)
 		}
 	}
-	if (eng.manage_due && n.rank == 0)
-		manage_joined(v);
+	if (eng.manage_due && (n.rank == 0 || n.rank == 1))
+		manage_joined(v);	// rank 1 too: the net control's own first-key start (otar.md 6.1, armed in start_now)
 	// A member without key updates on the net's channel, an AES channel on the net's key: they start there, as at a join.
 	// The net channel saved at a join may be reached only later (in no zone then, or the radio in a menu), and until
 	// 2026-11-29 key updates then never started (the review's 5). At most every 10 s: the radio takes the request at
@@ -5662,8 +5699,9 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 			eng.rk_after_start = false;
 			(void)ui_svc_net_rekey(v, eng.rk_after_mins);
 			changed = true;
-		} else if ((uint32_t)(now - eng.rk_after_at) >= 10000u) {
-			eng.rk_after_start = false;	// the radio didn't start them (another channel meanwhile): not asked again
+		} else if (eng.jc.state == JC_NONE && !eng.manage_due && (uint32_t)(now - eng.rk_after_at) >= 10000u) {
+			eng.rk_after_start = false;	// the radio didn't start them (another channel meanwhile): not asked again.
+							// Held off while the net's AES channel is still being made (eng.jc / manage_due)
 		}
 	}
 	// A member back on asks its net control for keys with HELLO (9), again until it is answered; not once it is
@@ -5732,9 +5770,10 @@ static bool engine_tick(const radio_view_t *v, uint32_t now)
 		eng.sil_due = false;
 		eng.sil_again = 0;
 		crypto_wipe(eng.sil_ack, sizeof eng.sil_ack);
-		sil_set(true);
 		if (stn.due)
-			stun_set(true);	// otar.md 52
+			stun_set(true);	// otar.md 52: dark and dumb, but not silent, so it can still be found (65.4)
+		else
+			sil_set(true);
 		stn.due = false;
 		changed = true;
 	} else if (!eng.sil_due && !radio_silent() && (SETTINGS_FIELD(otar_sil) & SETTINGS_OSIL_BY_NC) != 0u) {
@@ -6625,7 +6664,7 @@ uint8_t ui_svc_net_take_over(const radio_view_t *v, uint8_t *lost)
 	return UI_NET_OK;
 }
 
-uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
+static uint8_t net_wipe(const radio_view_t *v, uint32_t id, bool whole, bool kill)
 {
 	if (own_rank() == 0)
 		return UI_NET_NOT_NC;
@@ -6639,7 +6678,7 @@ uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
 	if (eng.zz.state == UI_ZZ_SENDING || eng.wn.on)
 		return UI_NET_BUSY;
 	if (whole) {	// the whole radio can't be undone: a second net control's yes first (51)
-		uint8_t g = tp_gate(v, OTAR_TP_SANITIZE, id);
+		uint8_t g = tp_gate(v, kill ? OTAR_TP_KILL : OTAR_TP_SANITIZE, id);
 		if (g != UI_NET_OK)
 			return g;
 	}
@@ -6647,9 +6686,26 @@ uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
 	eng.zz.id = id;
 	eng.zz.state = UI_ZZ_SENDING;
 	eng.zz.whole = whole;
+	eng.zz.kill = kill;
 	eng.zz.send = true;
-	nl_add(UI_NL_WIPE, id, whole);
+	nl_add(UI_NL_WIPE, id, (uint16_t)((whole ? 1u : 0u) | (kill ? 2u : 0u)));
 	return UI_NET_OK;
+}
+
+uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
+{
+	return net_wipe(v, id, whole, false);
+}
+
+// Kill (otar.md 65.3): Sanitize's message under a type of its own, its own two-person action
+uint8_t ui_svc_net_kill(const radio_view_t *v, uint32_t id)
+{
+	return net_wipe(v, id, true, true);
+}
+
+bool ui_svc_net_wipe_kill(uint32_t id)
+{
+	return id != 0 && id == eng.zz.id && eng.zz.kill;
 }
 
 bool ui_svc_net_wipe_whole(uint32_t id)

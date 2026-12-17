@@ -139,7 +139,9 @@ bursts on color code 0, and the chip heard nothing else, the net's data and a re
 header or LC of it from the chip for `SCT_DMR_CR_CALL_REARM_MS` (30 s) gets lost, then ready too: a real one is
 reported again as a late entry (its LC within a superframe or two); one not reported within
 `SCT_DMR_CR_CALL_CHECK_MS` (1.5 s) ends with sync lost (`rx_calls_noise`). A real call longer than 30 s loses a
-superframe or so of voice at each such re-arm. A board that never calls it gets no CARRIER_READY and sets bit 6. The chip's squelch then
+superframe or so of voice at each such re-arm. In direct mode a call's end brings the same re-arm 120 ms later (`cr_end`): with the
+carrier standing on noise the chip heard nothing after a call until the 2 s one, and a reply lost up to its first 2 s
+(D578, 2026-12-15). Not on a repeater, whose signal and slot timing go on. A board that never calls it gets no CARRIER_READY and sets bit 6. The chip's squelch then
 works with SQ_LEVEL's thresholds, its defaults unless the board sends its own.
 
 After a transmission the chip looks for sync only once CARRIER_READY says ready, and a direct-mode reply (a link ACK,
@@ -290,13 +292,28 @@ the answer is never taken as a frame's answer or a NAK, OK or not.
   between a direct mode call's bursts comes up as such frames, and passed up they stepped the call's burst count.
 - The chip reports a voice call by its header (each repeat, when the board has DMR_CALL_OPTION report them), or by
   the first superframe's LC on a late entry. From there the engine reports a voice burst without payload every
-  60 ms, from burst A (a late entry's LC is burst A itself), at most 4 catching up at once, until the terminator,
+  60 ms, from burst A (a late entry's LC is burst A itself; with voice frames through the MCU, the burst the frames
+  held belong to, below), at most 4 catching up at once, until the terminator,
   sync lost or carrier lost, or until a board that reports its carrier (`sct_dmr_carrier`) sends `CARRIER_READY`
   lost, which then also reports sync lost: on a weak signal the chip missed every terminator and said sync lost only
   about 2 s later (measured), and the stack held the call that long. After a header, the bursts are counted half a slot after their time on air (burst A at 90 ms): the terminator comes 61 slots after the last header, and a count on the slot boundary reported a 61st burst when the terminator's report came a little late. None is reported for 210 ms after a header (`SCT_DMR_HDR_HOLD_MS`), and the ones due by then (A, B, C) go together: the chip misses a header of the lead-in now and then, and bursts counted in the gap before the next header were too many. A repeated header starts the count again, and so does a PI header before the first voice burst: an encrypted call's burst A comes a burst after its PI header, not after the last voice header (issue 1731); a superframe's LC
   during the call doesn't. The call's own LC from a superframe isn't reported at all: it brings nothing new. A
   different LC (a new talker without a header) takes the place of the next voice burst, and the count goes on from
   it. The stack holds the call as on other modems.
+- With voice frames through the MCU, the chip's frames (`CHAN_D` blocks of four) start at burst A of the superframe it
+  found sync in, and a late entry's LC comes after that: 12 frames later, or 28 when the first superframe's LC was lost
+  (measured on a D578, 2026-12-15). The engine counts frames from the run's start, so each keeps its place in the
+  superframe, and a late entry starts with the oldest frame held (30 at most) and its burst index: they are the call's
+  first words. The call then runs that much behind the air (about 0.25 s, 0.55 s when an LC was lost), so a terminator,
+  sync lost or carrier lost goes to the stack once the frames held have played. Those
+  bursts carry `over`: the channel is free, so a polite key-up doesn't wait for them, and it drops them. Frames of a
+  next call that come meanwhile are a new run, kept apart. A call heard from its header starts burst A when its first
+  block comes (400 ms at most after the last header heard): counted from the header it ran early when later headers
+  were missed. No block for 260 ms ends a call: the chip misses a terminator now and then, and said sync lost only
+  most of a second later. A hotspot, and a call after a PI header
+  (the stack places its first burst by the time since it), start at the newest whole burst. A scrambler whose
+  keystream goes by place (Kenwood's) played the whole call garbled when the count started at A. A block
+  lost before the LC is told by the run's clock (one block each 80 ms). A new run starts after 260 ms without a block, sync or carrier lost, or a receiver re-arm.
 - The chip counts no slots, so the engine gives each burst event a slot count of its own (the `DMR_EV_BURST_RX`
   arg, [dmr-modem.md](dmr-modem.md)): one per 30 ms on a running clock, odd on TS2, rising on each slot. A frame the
   chip reports counts from its time on air. The voice bursts of a call, and any frame on that slot while the call
@@ -416,6 +433,7 @@ DMR start ends the stream first. A board gives the data memory word of the chip'
 | Release | `pcm_tx(false)`: the board's `codec_rec_end` writes |
 | End | control: `MEMORY_RW` of `pcm_ctl` to 0; DMR: `WORK_MODE` 00 00 00; during a transmission, then `codec_rec_end` |
 | Chip restart | the switch clears: the driver sends Begin again, after `codec_rec` during a transmission |
+| Stall | no microphone block or speaker request for 200 ms (`PCM_STALL_MS`): the driver sends Begin again and counts `pcm_stalls` and a miss (section 11). The third stall in a row is a stream fault: the driver then sends nothing more and leaves the stream to the restart |
 
 In this work mode the codec's outputs carry more than the MCU's speaker blocks. Where those outputs also feed the RF
 chip's modulation, the room's sound went out with a transmission at about three times the normal deviation while the
@@ -437,6 +455,11 @@ leave the modulator without symbols. A microphone block that arrives while the c
 
 ### 7.5 Voice frames through the MCU (`voice_frames`)
 
+Why clear channels too: the speaker opens only once an LC says whose call it is, and by then the chip's own decoder has
+played the start of a late entry to a closed speaker, 0.2 to 1.3 s of it (D578, 2026-12-15). Held frames play from the
+call's first one instead. A call that isn't played gives the decoder nothing, and a voice burst that can't be decrypted
+gives it silence. Frames held from another frequency (`rx_restart`), or 260 ms and more before the LC, are dropped.
+
 `hal_dmr_modem_t.voice_frames` takes a mode. The driver sets the route from the mode and the transmit state, and
 resends it only when it changes; `01 FF 00` goes ahead of each nonzero value.
 
@@ -444,7 +467,8 @@ resends it only when it changes; `01 FF 00` goes ahead of each nonzero value.
 | --- | --- | --- | --- |
 | `HAL_VF_RELAY` | the hotspot, for its session | 0x04: the frames go into the received voice bursts, and the chip still plays them | 0x40: the queued bursts' frames go to the modulator |
 | `HAL_VF_CODEC` | a channel with privacy or an AES key (`radio_sm`) | 0x0C: the frames go into the voice bursts, and the decoder plays only what `play_frame` gives it | 0x50: the encoder's frames come to the MCU (`rec_frame`), and the queued bursts' frames go to the modulator |
-| `HAL_VF_OFF` | everything else | 0 | 0 |
+| `HAL_VF_PLAY` | any other DMR channel (`radio_sm`) | 0x0C, as `HAL_VF_CODEC` | 0: the chip's own encoder |
+| `HAL_VF_OFF` | at start, and after a hotspot session | 0 | 0 |
 
 | Step | What the driver does |
 | --- | --- |
@@ -544,6 +568,8 @@ the board restarts the chip when they stop.
 | Any packet from the chip (an ack, a field answer) | Ends a silent fault; resets the miss count |
 | The DMR start answered | Ends any fault, a mode fault included |
 | A request unanswered in its time (a mode change, a drain, a field read) | One miss |
+| The PCM stream stalled (section 7.3) | One miss; the third stall in a row is a stream fault |
+| A microphone block or speaker request | Ends a stream fault; other answers don't, so only the stream or a restart ends it |
 | A request the board waited on outside DMR (analog mode, a codec write: `sct_dmr_board_answer`), answered or not | An answer or a miss as above: in analog mode the engine sends nothing |
 | 3 misses in a row (`SCT_HEALTH_MISSES`) | Silent fault |
 | The DMR start unsent, or unanswered for 1 s (`SCT_DMR_START_WAIT_MS`, from the first poll after the start) | Mode fault at once |
@@ -557,7 +583,10 @@ While a fault stands:
 - A DMR key-up is refused: `dmr.tx_error=modem_fault`, `tx_deny=modem_fault`, and the screen says "DMR modem is
   restarting". A data send (`dmr_call_data_tx`) is refused too.
 - The board's modem task restarts the chip (its reset line and the boot, section 2) when `sct_dmr_restart_due`
-  says so: never while transmitting. Restarts back off: at once, then after 1 s, 5 s, and every 30 s after that.
+  says so: never while transmitting, on the PCM stream (`pcm_tx`) included. Restarts back off: at once, then after
+  1 s, 5 s, and every 30 s after that. While the PCM stream is open (P25 or NXDN voice), the first 6 restarts
+  (`SCT_HEALTH_SOON_TRIES`) wait no more than 2 s after the last one (`SCT_HEALTH_SOON_MS`), so the voice comes back
+  sooner. A failed boot keeps the back-off's waits.
 - After the restart the board calls `sct_dmr_restarted`. A transmission begun during the boot is rejected. If the boot
   went through and the engine was started, the engine starts DMR again with its last configuration and slot lock, and
   the fault ends when the chip answers. If the engine was stopped (FM), the boot ends the fault: nothing else would be

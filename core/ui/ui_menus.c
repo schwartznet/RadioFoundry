@@ -1301,9 +1301,9 @@ static const ui_scr_def_t recent_screen = {
 
 // ======================= Channels: VFO, the zones; a zone's channels =======================
 
-#define CH_VFO	((CONFIG_VFO_FM || CONFIG_VFO_DMR) ? 1u : 0u)	// raw row 0 is the VFO when it is built
+#define CH_VFO	(CONFIG_VFO ? 1u : 0u)	// raw row 0 is the VFO when it is built
 
-static bool chans_is_vfo(uint16_t raw) { return (CONFIG_VFO_FM || CONFIG_VFO_DMR) && raw == 0; }
+static bool chans_is_vfo(uint16_t raw) { return CONFIG_VFO && raw == 0; }
 // With the zone editor the last row makes a new zone (named first, then empty: its list adds channels)
 static bool chans_is_new(uint16_t raw) { return CONFIG_ZONE_EDIT && raw == CH_VFO + codeplug_zone_count(); }
 static uint16_t chans_raw_count(void) { return (uint16_t)(CH_VFO + codeplug_zone_count() + (CONFIG_ZONE_EDIT ? 1u : 0u)); }
@@ -1465,6 +1465,21 @@ static inline bool ced_is_priv(const channel_t *ch)	// inline: unused where the 
 }
 #endif
 
+// The channel's kind label for lists and the editor. A DMR AES/ARC4 channel names the mode and the cipher
+// ("DMR AES256", "DMR AES128", "DMR ARC4") so it is clear it is DMR and which cipher, not a bare "AES" that could be
+// any mode; other kinds keep their short name. The home screen already shows "DMR" with the cipher on its own badge.
+static void sb_chan_kind(sbuf_t *b, const channel_t *ch)
+{
+#if CONFIG_DMR_AES
+	if (ch->kind == CODEPLUG_KIND_DMR_AES) {
+		sb_str(b, "DMR ");
+		sb_str(b, codeplug_channel_cipher_name(ch));
+		return;
+	}
+#endif
+	sb_str(b, codeplug_channel_kind_name(ch));
+}
+
 // A trunked channel whose system isn't set up (dmr-trunking-codeplug.md 4) is locked out: selecting it says why
 static bool ch_locked(uint16_t num)
 {
@@ -1495,7 +1510,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	bool p25 = ced_is_p25(ch);
 	// Another kind (docs/spec/channel-modes.md): its short name. A trunked channel this build runs says its talkgroup
 	if (ch->kind != CODEPLUG_KIND_NONE && !p25 && !(CONFIG_DMR_TRUNK && ch->kind == CODEPLUG_KIND_DMR_TRUNK)) {
-		sb_str(&wb, codeplug_channel_kind_name(ch));
+		sb_chan_kind(&wb, ch);
 	} else
 #if CONFIG_DMR
 	if (p25 || ch->mode == RADIO_MODE_DMR) {
@@ -1513,7 +1528,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	if (p25) {
 		sb_str(&wb, "P25");
 	} else if (ch->kind != CODEPLUG_KIND_NONE) {
-		sb_str(&wb, codeplug_channel_kind_name(ch));	// another kind (docs/spec/channel-modes.md): its short name
+		sb_chan_kind(&wb, ch);	// another kind (docs/spec/channel-modes.md): its short name
 	} else {
 		sb_str(&wb, ch->mode == RADIO_MODE_FM && radio_am_channel(ch) ? "AM" : ui_mode_name(ch->mode));
 	}
@@ -2740,13 +2755,15 @@ static ui_air_conv_t ced_air;		// a P25 or NXDN channel's own settings, read onc
 static ui_air_conv_t ced_air_orig;	// as stored
 #endif
 
-// A P25 or NXDN channel's settings where none are stored: the default NAC both ways; NXDN at 9600 bit/s on RAN 1
+// A P25 or NXDN channel's settings where none are stored: P25 receives any NAC (the default NAC sent), NXDN at
+// 9600 bit/s on RAN 1
 static void ced_air_default(uint8_t mode)
 {
 	memset(&ced_air, 0, sizeof ced_air);
 #if CONFIG_P25
 	if (mode == RADIO_MODE_P25) {
-		ced_air.p25.rx_nac = ced_air.p25.tx_nac = P25_NAC_DEFAULT;
+		ced_air.p25.rx_nac = P25_NAC_ANY;
+		ced_air.p25.tx_nac = P25_NAC_DEFAULT;
 		ced_air.p25.squelch = P25_SQUELCH_NORMAL;
 	}
 #endif
@@ -3329,7 +3346,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		else if (ced_is_nxdn(ch))
 			sb_str(&b, "NXDN");
 		else if (ch->kind != CODEPLUG_KIND_NONE)
-			sb_str(&b, codeplug_channel_kind_name(ch));
+			sb_chan_kind(&b, ch);
 		else if (radio_am_tx_refused(ch->rx_hz))
 			sb_str(&b, "AM");
 		else
@@ -4069,7 +4086,7 @@ static const char *discard_body(void)
 		static char ask[40];	// a kind's short name and the longest translation (27 bytes); cut to fit
 		sbuf_t b;
 		sb_init(&b, ask, sizeof ask);
-		sb_str(&b, codeplug_channel_kind_name(&ced_orig));
+		sb_chan_kind(&b, &ced_orig);
 		sb_str(&b, TR(DISCARD_ASK_KIND, " settings will be removed"));
 		return ask;
 	}
@@ -4846,7 +4863,7 @@ static const tr_id_t info_titles[] = { TRN(TITLE_POSITION, "Position"), TRN(TITL
 // The USB personality can be switched here (the host link's network adapter, CONFIG_USB_NETWORK)
 #define USB_NET_UI	(CONFIG_USB_NETWORK && CONFIG_HOSTLINK)
 
-#if CONFIG_SFR && CONFIG_VFO_DMR
+#if CONFIG_SFR && CONFIG_VFO
 // Opened in the VFO, the SFR page sets the VFO's own role (sfr.md 4): a Role row and an Inbound slot row, SELECT steps
 // each. The VFO's stored bytes are in the view's channel; the role in force (dmr.sfr_role) is off on a split or in FM
 #define SFR_VFO_UI	(ui_frame()->arg == INFO_SFR && ui_view()->vfo)
@@ -4945,7 +4962,7 @@ static const char *info_body(void)
 		const radio_dmr_view_t *d = &ui_view()->dmr;
 		char in = d->sfr_inbound ? '2' : '1', out = d->sfr_inbound ? '1' : '2';
 
-#if CONFIG_VFO_DMR
+#if CONFIG_VFO && CONFIG_DMR
 		if (ui_view()->vfo && d->sfr_role == SFR_ROLE_OFF) {
 			sb_str(&b, (sfr_vfo_a() & 0x07u) == 0 ?
 				TR(SFR_BODY_VFO_NO_ROLE, "The VFO has no SFR role. Pick one below.") :
@@ -5012,7 +5029,7 @@ static uint16_t info_count(void)
 
 static void info_item(uint16_t i, ui_item_t *it)
 {
-#if CONFIG_SFR && CONFIG_VFO_DMR
+#if CONFIG_SFR && CONFIG_VFO
 	if (SFR_VFO_UI) {
 		uint8_t a = sfr_vfo_a(), role = a & 0x07u;
 		str_copy(it->label, sizeof it->label, i == 0 ? TR(SFR_LABEL_ROLE, "Role") :
@@ -5038,7 +5055,7 @@ static void info_item(uint16_t i, ui_item_t *it)
 static void info_select(uint16_t i, bool hold)
 {
 	(void)hold;
-#if CONFIG_SFR && CONFIG_VFO_DMR
+#if CONFIG_SFR && CONFIG_VFO
 	if (SFR_VFO_UI) {
 		uint8_t a = sfr_vfo_a(), role = a & 0x07u;
 		if (i == 0) {
@@ -6598,11 +6615,11 @@ __attribute__((noinline)) void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-// Net (otar.md 58.1) is 0, the key after 9, and the last row: Up from the first tool reaches it (a list wraps). Keys
-// (the keys handled by hand) is above it with no digit (Up twice), or 0 in a build without the net. The zone offer and
-// Auto DMR ID come before them, with no digit (its banner's # opens the zone offer too)
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_AUTO_ID,
-       T_KEYS, T_NET, T_COUNT };
+// Net (otar.md 58.1) is 0, the key after 9, and the row after the numbered tools. Keys (the keys handled by hand) takes
+// its place in a build without the net. The zone offer and Auto DMR ID come last, with no digit: Up from the first tool
+// reaches them (a list wraps; the offer's banner's # opens it too)
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_NET, T_KEYS,
+       T_ZONE_OFFER, T_AUTO_ID, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6660,20 +6677,20 @@ static void tools_item(uint16_t row, ui_item_t *it)
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
 					 TRN(SATELLITE_2, "Satellite"),
-					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID"),
-					 TRN(KEYS_TITLE, "Keys"),
 #if CONFIG_OTAR	// (its text stays out of a build without it: tools/i18n.py --used)
 					 TRN(NET_ROW, "Net"),
 #else
 					 TR_NONE,
 #endif
+					 TRN(KEYS_TITLE, "Keys"),
+					 TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"), TRN(AUTOID_TITLE, "Auto DMR ID"),
 	};
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
 	str_copy(it->label, sizeof it->label, tr(names[i]));
 	// The tool's own number, not its row (see the enum): 1-9, then 0 for Net (Keys without it); the others none
-	item_num(it, i < T_ZONE_OFFER ? (uint16_t)(i + 1u) : i == T_NET || (i == T_KEYS && !tool_shown(T_NET)) ? 10u : 0u);
+	item_num(it, i <= T_SATELLITE ? (uint16_t)(i + 1u) : i == T_NET || (i == T_KEYS && !tool_shown(T_NET)) ? 10u : 0u);
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	switch (i) {
@@ -6866,7 +6883,7 @@ static const int16_t v_keyfn_press[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_MONITO
 #if CONFIG_FM_TX_TONES
 					 KEYFN_TONE_BURST,
 #endif
-#if CONFIG_VFO_FM || CONFIG_VFO_DMR
+#if CONFIG_VFO
 					 KEYFN_COPY_VFO, KEYFN_VFO_TOGGLE,
 #endif
 #if CONFIG_DMR
@@ -6890,7 +6907,7 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 #if CONFIG_FM_TX_TONES
 					     TRN(WORD_TONE_BURST, "Tone burst"),
 #endif
-#if CONFIG_VFO_FM || CONFIG_VFO_DMR
+#if CONFIG_VFO
 					     TRN(KEYFN_VALUE_COPY_TO_VFO, "Copy to VFO"),
 					TRN(KEYFN_VALUE_VFO_CHANNEL, "VFO/Channel"),
 #endif
@@ -6912,7 +6929,7 @@ static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TA
 					KEYFN_EMERGENCY,
 #endif
 					KEYFN_KEY_LOCK, KEYFN_HOME_ZONE,
-#if CONFIG_VFO_FM || CONFIG_VFO_DMR
+#if CONFIG_VFO
 					KEYFN_COPY_VFO, KEYFN_VFO_TOGGLE,
 #endif
 #if CONFIG_DMR
@@ -6935,7 +6952,7 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 					    TRN(TITLE_EMERGENCY, "Emergency"),
 #endif
 					    TRN(WORD_KEY_LOCK, "Key lock"), TRN(KEYFN_VALUE_HOME_ZONE, "Home zone"),
-#if CONFIG_VFO_FM || CONFIG_VFO_DMR
+#if CONFIG_VFO
 					    TRN(KEYFN_VALUE_COPY_TO_VFO, "Copy to VFO"),
 					TRN(KEYFN_VALUE_VFO_CHANNEL, "VFO/Channel"),
 #endif
@@ -7004,14 +7021,14 @@ static const tr_id_t n_netlink[] = { TRN(SET_VALUE_USB_ADDR_BY_DMR_ID, "By DMR I
 #endif
 #if CONFIG_SFR
 static const int16_t v_sfrrx[] = { 0, 1,	// dmr_sfr_rx_t
-#if CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 				   2,
 #endif
 };
 static const tr_id_t n_sfrrx[] = { TRN(SFR_VALUE_REPEATER, "Repeater"), TRN(SET_VALUE_SFR_RX_FIRST_COPY, "First copy"),
 	TRN(SET_VALUE_SFR_RX_DUAL_PATH, "Dual-path RX") };
 #endif
-#if CONFIG_SFR_CWID
+#if CONFIG_SFR
 static const int16_t v_sfrcwid[] = { 0, 1, 2, 3, 4 };	// radio_cwid_interval_ms codes
 static const tr_id_t n_sfrcwid[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min"),
 	TRN(VALUE_15_MIN, "15 min"), TRN(VALUE_30_MIN, "30 min") };
@@ -7135,7 +7152,7 @@ static const set_item_t s_talk[] = {
 	LIST(TRN(SET_LABEL_SFR_RECEIVE, "SFR receive"), "single frequency repeater both copies dual-path rx",
 		UI_SET_SFR_RX, v_sfrrx, n_sfrrx),
 #endif
-#if CONFIG_SFR_CWID
+#if CONFIG_SFR
 	LIST(TRN(SET_LABEL_SFR_CW_ID, "SFR CW ID"), "single frequency repeater morse callsign identify",
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
 #endif

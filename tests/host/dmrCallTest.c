@@ -3053,6 +3053,34 @@ static void test_rx_own_id_parrot(void)
 	CHECK(V()->phase == DMR_CALL_PHASE_TX_DENIED && V()->tx_error == DMR_TX_ERR_BUSY && sim.tx_begins == 0);
 	dmr_call_ptt(false);
 	run_ms(600);
+
+	// A call that has ended on air while its modem still plays what it held (dmr_burst_t.over): the channel is free,
+	// and a polite key-up goes at once, its end of the call the last of it
+	for (int over = 0; over < 2; over++) {
+		c = base_cfg();
+		c.access = over ? DMR_ACCESS_POLITE_ALL : DMR_ACCESS_POLITE_CC;
+		c.access_wait_ms = 0;
+		setup(&c);
+		mk_lc(lc, 0, 9, 9997030);
+		rx_header(lc, 1, 0, DMR_SYNC_MS, false);
+		run_ms(DMR_CALL_LBT_DMO_MS + 60);
+		CHECK(V()->state == DMR_CALL_STATE_RX);
+		dmr_burst_t b;
+		memset(&b, 0, sizeof(b));
+		b.kind = DMR_BURST_VOICE;
+		b.sync = DMR_SYNC_MS;
+		b.cc = 1;
+		b.crc_ok = b.in_step = b.over = true;
+		b.len = DMR_VOICE_BYTES;
+		sim.cb(&(dmr_event_t){ .kind = DMR_EV_BURST_RX, .burst = &b }, sim.ctx);
+		run_ms(10);
+		unsigned begins = sim.tx_begins;
+		dmr_call_ptt(true);
+		run_ms(20);
+		CHECK(V()->phase != DMR_CALL_PHASE_TX_DENIED && sim.tx_begins == begins + 1);
+		dmr_call_ptt(false);
+		run_ms(1000);
+	}
 }
 
 static bool tg777(uint32_t tg, void *ctx) { (void)ctx; return tg == 777; }
@@ -4793,7 +4821,7 @@ static void test_accept_bad_lc(void)
 	}
 }
 
-#if CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 // Dual-path RX needs real voice frames: frame n of the call is the FEC encoding of parameters made from n, and a bad copy of
 // it has four bits of its C0 word flipped (detected, not corrected: the vocoder would conceal it)
 static void dual_frame(unsigned n, bool bad, uint8_t out[9])
@@ -5025,7 +5053,7 @@ int main(void)
 	test_gps_call();
 	test_sfr_user();
 	test_sfr_missed_sync_expires_slot_timing();
-#if CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 	test_sfr_dualpath_rx();
 #endif
 	printf("# dmrCallTest: %d checks, %d failures\n", checks, failures);

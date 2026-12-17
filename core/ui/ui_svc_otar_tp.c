@@ -15,7 +15,7 @@
 #ifdef UI_SVC_OTAR_PART
 
 _Static_assert((int)UI_TPA_SANITIZE == (int)OTAR_TP_SANITIZE && (int)UI_TPA_SANITIZE_NET == (int)OTAR_TP_SANITIZE_NET &&
-	       (int)UI_TPA_ZEROIZE_NET == (int)OTAR_TP_ZEROIZE_NET, "the UI's action numbers are the message's");
+	       (int)UI_TPA_ZEROIZE_NET == (int)OTAR_TP_ZEROIZE_NET && (int)UI_TPA_KILL == (int)OTAR_TP_KILL, "the UI's action numbers are the message's");
 
 #define TP_TRIES	3u
 #define TP_ACK_MS	30000u		// the backup's answer, a person's: the request is said, then read

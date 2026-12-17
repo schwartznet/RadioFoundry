@@ -31,6 +31,7 @@ static hal_bt_mic_fix_t fix = { .alt_m = INT32_MIN, .utc_hms = 0xFFFFFFFFu, .spe
 static bt01_rf_link_t rf;
 static uint8_t rf_out[BT01_RF_INFO_LEN];
 static bool rf_due;		// rf_out waits to go
+static uint8_t rf_talk;		// BT01_RF_T_*: goes first
 _Static_assert(BT01_RF_INFO_LEN <= BT_AT_MIC_OUT, "a frame for RadioFoundry's mic firmware fits the caller's buffer");
 #endif
 
@@ -80,6 +81,14 @@ uint16_t bt_at_mic_next(bool send_wait, const char *module_ver, uint32_t now, ui
 	if (send_wait && (uint16_t)((uint16_t)now - mic.sent_ms) < BT_AT_MIC_WAIT_MS) {
 		return 0;	// the module answers each send (OK, ERR when busy); one at a time
 	}
+#if CONFIG_BT01_RF
+	if (rf_talk != BT01_RF_T_NONE && rf.rf) {
+		uint8_t k = rf_talk;
+		rf_talk = BT01_RF_T_NONE;
+		mic.sent_ms = (uint16_t)now;
+		return bt01_rf_talk_frame(k, out);
+	}
+#endif
 	(void)module_ver;	// the Bluetooth module's own version is not the radio's
 	uint16_t n = bt01_next(&mic, &view, radio_ver, &zone, &fix, now, out);
 #if CONFIG_BT01_RF
@@ -87,7 +96,8 @@ uint16_t bt_at_mic_next(bool send_wait, const char *module_ver, uint32_t now, ui
 		// the core's frame for our mic firmware, its sum its last byte, between the BT01's own payloads
 		rf_due = false;
 		memcpy(out, rf_out, BT01_RF_INFO_LEN);
-		mic.sent_ms = (uint16_t)now;
+		// The BT01's pushes don't wait their whole gap again behind it: with one at each stop of a scan they never went
+		mic.sent_ms = (uint16_t)(now - (BT01_PUSH_GAP_MS - BT01_HOP_GAP_MS));
 		n = BT01_RF_INFO_LEN;
 	}
 #endif
@@ -165,6 +175,18 @@ void bt_at_mic_rf_frame(const uint8_t *f, uint16_t n)
 	rf_due = true;
 }
 
+void bt_at_mic_talk(uint8_t kind)
+{
+	if (rf.rf) {
+		rf_talk = kind;
+	}
+}
+
+bool bt_at_mic_rf_free(void)
+{
+	return !*(volatile const bool *)&rf_due;
+}
+
 uint16_t bt_at_mic_rf_take(uint32_t *arg)
 {
 	uint16_t w = rf.want;
@@ -176,6 +198,12 @@ uint16_t bt_at_mic_rf_take(uint32_t *arg)
 int8_t bt_at_mic_volume(void)
 {
 	return *(volatile const int8_t *)&rf.vol;
+}
+
+int8_t bt_at_mic_volume_b(void)
+{
+	int8_t b = *(volatile const int8_t *)&rf.vol_b;
+	return b >= 0 ? b : bt_at_mic_volume();
 }
 #endif
 #endif

@@ -17,6 +17,8 @@ import { nameCheck } from "../static/js/codeplug/modebytes.js";
 import { decodeConv, encodeConv, decodeUnit, decodeTsys, p25System, p25ConvSystem, p25Kind, NAC_ANY, ADP_ALG } from "../static/js/codeplug/mode_p25.js";
 import { t3System, OPTS as T3_OPTS } from "../static/js/codeplug/mode_t3.js";
 import { aesKind, aesSystem, randomAesKey } from "../static/js/codeplug/mode_aes.js";
+import { exportQdmr, importQdmr } from "../static/js/codeplug/qdmr.js";
+import { systemOptions } from "../static/js/editor/views.js";
 
 const VECTORS = new URL("../../tests/vectors/channel-modes.txt", import.meta.url);
 const bytes = (s) => (s === "-" ? null : Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16)));
@@ -555,6 +557,83 @@ test("NXDN: offered with the radio's feature; group, unit and channel ID ranges"
 	a.contact.id = 7;
 	a.dmrId = 3101276;
 	assert.ok(has(validate(m, { features: "FM,DMR,NXDN" }), "nxdn_unit_range", a));
+});
+
+test("NXDN Type C: system identity, site and numbered channels round-trip with a parked channel", () => {
+	const m = empty();
+	const channel = newChannel({ name: "FleetTalk" });
+	const s = newSystem(m, 6, "Georgia FleetTalk");
+	s.fields = { category: 1, systemCode: 15 };
+	s.entries = [
+		{ cls: 1, group: 0, flags: 0, control: false, siteCode: 8, rate9600: false, direct: false },
+		{ cls: 0, group: 0, flags: 0, control: true, chan: 691, rxHz: 463206250, txHz: 0 },
+		{ cls: 0, group: 0, flags: 0, control: false, chan: 511, rxHz: 462081250, txHz: 0 },
+	];
+	m.systems.push(s);
+	m.channels.push(channel);
+	numberAll(m);
+	setKind(m, channel, 6);
+	channel.params.followAll = true;
+	s.tx = true;
+	const img = encode(m), d = decode(img);
+	assert.deepEqual(d.systems[0].fields, s.fields);
+	assert.deepEqual(d.systems[0].entries.map(({ raw, ...fields }) => fields), s.entries);
+	assert.equal(d.systems[0].tx, false);
+	assert.equal(d.channels[0].system, d.systems[0]);
+	assert.equal(d.channels[0].rxOnly, true);
+	assert.equal(d.channels[0].params.followAll, true);
+	assert.equal(hexOf(getValue(area(img), MODE_KEY.system).subarray(28)), "010F0000");
+	assert.deepEqual(encode(d).bytes, img.bytes);
+	assert.ok(has(validate(d, { features: "NXDN" }), "mode_not_in_radio", d.channels[0]));
+	const yaml = empty();
+	importQdmr(yaml, exportQdmr(d).text);
+	assert.deepEqual(yaml.systems[0].fields, s.fields);
+	assert.deepEqual(yaml.systems[0].entries.map(({ raw, ...fields }) => fields), s.entries);
+	assert.equal(yaml.channels[0].system, yaml.systems[0]);
+});
+
+test("NXDN Type C: site links, category limits, duplicate channels and Direct Frequency Assignment", () => {
+	const m = empty(), s = newSystem(m, 6, "Test");
+	m.systems.push(s);
+	s.fields = { category: 1, systemCode: 15 };
+	const site = { cls: 1, group: 0, siteCode: 8, direct: true, rate9600: false };
+	const control = { cls: 0, group: 0, chan: 0, rxHz: 463206250, control: true };
+	s.entries.push(site, control);
+	assert.ok(!validate(m).some((p) => p.code.startsWith("nxdnc_")), "DFA only needs a control candidate");
+	site.siteCode = 31;
+	s.fields.systemCode = 131071;
+	assert.ok(has(validate(m), "nxdnc_site_code"));
+	assert.ok(has(validate(m), "nxdnc_system_code"));
+	site.siteCode = 8;
+	s.fields.systemCode = 15;
+	control.control = false;
+	site.direct = false;
+	assert.ok(has(validate(m), "nxdnc_site_control"));
+	assert.ok(has(validate(m), "nxdnc_channel_number"));
+	control.chan = 691;
+	s.entries.push({ ...control, group: 1 }, { ...control });
+	assert.ok(has(validate(m), "nxdnc_channel_site"));
+	assert.ok(has(validate(m), "nxdnc_channel_duplicate"));
+});
+
+test("NXDN conventional and Type-C channels can select only their own system types", () => {
+	const m = empty();
+	const conventional = newSystem(m, 4, "Conventional");
+	const trunked = newSystem(m, 6, "Trunked");
+	m.systems.push(conventional, trunked);
+	const c = newChannel({ name: "NXDN" });
+	m.channels.push(c);
+	numberAll(m);
+	for (const [kind, correct, wrong] of [[4, conventional, trunked], [6, trunked, conventional]]) {
+		const mod = KINDS.find((k) => k.id === kind).module;
+		setKind(m, c, kind);
+		const choices = systemOptions(m, (key) => key, mod.systemType, wrong, mod.optionalSystem);
+		assert.deepEqual(choices.filter(([s]) => s != null).map(([s]) => s), [correct]);
+		c.system = wrong;
+		assert.ok(has(validate(m), "mode_system_type", c));
+		c.system = correct;
+		assert.ok(!has(validate(m), "mode_system_type", c));
+	}
 });
 
 test("AES keys are traffic keys: round-trip by system and ID, stripped exports retain the protected channel", () => {

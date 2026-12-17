@@ -104,6 +104,11 @@ bool radio_aes_configure(const channel_t *ch, dmr_call_config_t *cfg)
 		// A managed system (otar.md 8): the channel's reference is a CKR; TX with the active keyset's key, RX with
 		// the active, the next and, through the overlap, the previous one, chosen by each call's key ID
 		uint8_t ckr = otar_ckr(ch->aes_ref), kid;
+		// The net runs a single keyset on CKR 1 (otar_start/rk_step). A channel whose reference was filled as a
+		// low CKR (aes_ref = key id + 1, e.g. the net control's own start key) resolves to CKR 2-4, which the net
+		// never keys; fall back to the net's CKR 1 so the channel still binds the net key instead of showing NO KEY.
+		if (ckr != 1u && !otar_kid(&otar, OTAR_ACTIVE, ckr, &kid) && otar_kid(&otar, OTAR_ACTIVE, 1u, &kid))
+			ckr = 1u;
 		if (otar_kid(&otar, OTAR_ACTIVE, ckr, &kid) && load_slot(0, ch->system, kid)) {
 			dmrAesSetTx(&channel_keys, 0);
 			channel_key_ref = ch->aes_ref;

@@ -598,6 +598,10 @@ the reply queue and its 5 s age limit, and the service's TX list and listen befo
   packet's SAP. The standard recommends 180 ms (2 s on simulcast); ours is longer because our own receiver answers
   after its listen before talk (120 ms) and a repeater wake-up, and through a hotspot the answer comes from a network
   service: BrandMeister's link ACK reached the radio after a 1.5 s wait 4 times of 4 (5.1.1).
+- Through a repeater the wait is `DMR_IPC_RESPONSE_RMO_MS` (4.5 s), and `DMR_IPC_RESPONSE_SPLIT_MS` (2.5 s) more at
+  the radio with the lower ID of the two. Both can have a packet out to each other when an ACK is lost; with equal
+  waits they sent again at the same moments, four times over, and neither heard the other (a key fill on air,
+  2026-12-16).
 - An ACK with our N(S) is also taken before the stack has reported our list done (a fast answer, such as
   BrandMeister's through a hotspot, can come first: 5.1.1) and while the next try is queued (its retry dropped). A selective ACK or NACK then is not: the try under way answers for it.
 - ACK (class 0, type 1) with our N(S): done; the next packet to that radio takes N(S) + 1 (mod 8).
@@ -673,7 +677,7 @@ gateway's one-packet mailbox (#154): a host that sent a second datagram while th
 | Property | Value |
 |---|---|
 | Producers | the IP gateway (the host link task), zone sharing (any task, UDP port 4100), key fill (the UI task, UDP port 4101, [key-fill.md](key-fill.md) 3); `airqPut`, `airqPutBatch` (all or none) |
-| Buffer | a static byte ring of `CONFIG_DMR_AIR_QUEUE_BYTES` octets (default 2048); no allocation |
+| Buffer | a static byte ring of `DMR_AIR_QUEUE_BYTES` octets (default 2048); no allocation |
 | Record | a 36-octet header, then the packet, rounded up to 4 octets. Each packet takes its own length, not a fixed slot |
 | Count | no limit but the bytes: a put is refused only when the packet doesn't fit |
 | Layout | a record never wraps. When the end of the buffer has no room, the end is left unused and the record goes at the start, so the data service reads the oldest in place while others are added |
@@ -686,7 +690,7 @@ gateway's one-packet mailbox (#154): a host that sent a second datagram while th
 datagrams. The RAM is the buffer only: raw (SAP 10) packets are built in the data service's burst list (12.8). Measured on one
 board's build: RAM use rose from 101,664 to 108,056 bytes of 131,068 with the queue, zone sharing and its screens,
 which leaves about 22 KB. A packet may come in two pieces (`airqItem_t.tail`), copied into the queue one after the
-other, so a zone share fragment needs no buffer of its own before the queue; boards with less headroom set a smaller `CONFIG_DMR_AIR_QUEUE_BYTES` (at least 2 x (36 + 612)).
+other, so a zone share fragment needs no buffer of its own before the queue; boards with less headroom set a smaller `DMR_AIR_QUEUE_BYTES` (at least 2 x (36 + 612)).
 
 #### 12.6.2 Chaining
 
@@ -717,7 +721,7 @@ ETSI DMR doesn't need a gap between data packets: each has its own data header, 
 
 #### 12.6.3 The guard
 
-Between separate transmissions the service waits `CONFIG_DMR_DATA_TX_GUARD_MS` (default 250 ms) after our own
+Between separate transmissions the service waits `DMR_DATA_TX_GUARD_MS` (default 250 ms) after our own
 transmission ended before it starts another that isn't a reply. Replies (ETSI responses, CSBK answers) are not held:
 the sender waits for them. The end is stamped at the first tick after the stack reports it, never before the real end.
 Lists held back are counted (`data.tx_guarded`).

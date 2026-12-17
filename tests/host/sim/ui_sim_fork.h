@@ -38,6 +38,7 @@ static struct {
 	uint32_t inv_id;
 	uint32_t wipe_id;
 	bool wipe_whole;	// the last wipe was of the whole radio (WIPE)
+	bool wipe_kill;		// ... and a kill (KILL, otar.md 65.3)
 	bool sil_off;		// Remote silence off
 	uint32_t sil_id;	// a member's radio silence asked: answered at once, as asked
 	bool sil_on;
@@ -109,6 +110,7 @@ void ui_svc_net_view(ui_net_view_t *v)
 	// In a net its policy decides (otar.md 58.2)
 	v->remote_wipe = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_ZEROIZE) : net_sim.wipe;
 	v->remote_silence = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_SILENCE) : !net_sim.sil_off;
+	v->remote_stun = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_STUN) : !net_sim.sil_off;
 	v->share_location = net_sim.in ? !(pol_sim.flags & OTAR_POL_NO_LOCATE) : net_sim.share;
 	v->sched_days = net_sim.sched;
 	v->sched_at = net_sim.sched_at;
@@ -404,9 +406,18 @@ uint8_t ui_svc_net_wipe(const radio_view_t *v, uint32_t id, bool whole)
 		return UI_NET_NO_MEMBER;
 	net_sim.wipe_id = id;
 	net_sim.wipe_whole = whole;
+	net_sim.wipe_kill = false;
 	return UI_NET_OK;
 }
 bool ui_svc_net_wipe_whole(uint32_t id) { return id != 0 && id == net_sim.wipe_id && net_sim.wipe_whole; }
+// Kill (otar.md 65.3): as a sanitize, marked
+uint8_t ui_svc_net_kill(const radio_view_t *v, uint32_t id)
+{
+	uint8_t r = ui_svc_net_wipe(v, id, true);
+	net_sim.wipe_kill = r == UI_NET_OK;
+	return r;
+}
+bool ui_svc_net_wipe_kill(uint32_t id) { return id != 0 && id == net_sim.wipe_id && net_sim.wipe_kill; }
 // Radio silence: answered at once, as asked
 uint8_t ui_svc_net_silence(const radio_view_t *v, uint32_t id, bool on)
 {

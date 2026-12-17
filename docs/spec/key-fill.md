@@ -75,7 +75,7 @@ press OK before the key goes: nothing leaves the sender without both users' word
 - Individual packets to the other radio's DMR ID, confirmed ([dmr-data.md](dmr-data.md) 12): the link layer repeats a
   lost packet. Each message is one IP packet of at most 72 octets.
 - Through the TX queue ([dmr-data.md](dmr-data.md) 12.6), one message at a time. A message the data service doesn't
-  take within 10 s fails the session.
+  take within 30 s fails the session.
 - A datagram to port 4101 is taken only while a session waits for one: from anyone in step 1, then only from the other
   radio of the session. One message is held for the UI task; another arriving before it is read is dropped (the
   sender's confirmed data repeats it).
@@ -181,11 +181,11 @@ DONE carries the check value the receiver computed from the stored key, or zeros
 |---|---|---|---|
 | Listening | R | COMMIT from anyone | 5 min |
 | Sent COMMIT | S | RPUB | 2 min; COMMIT again every 10 s |
-| Sent RPUB | R | SPUB | 30 s |
+| Sent RPUB | R | SPUB | 90 s |
 | Compare | both | the user's OK or Back | 2 min |
 | Confirmed, waiting | S | READY | 2 min from Compare |
 | Sent READY | R | KEY | 2 min 30 s from Compare; READY again every 15 s |
-| Sent KEY | S | DONE | 30 s |
+| Sent KEY | S | DONE | 90 s |
 | Storing | R | the storage job | none: a job always ends |
 | Done, Failed | both | Back | |
 
@@ -200,7 +200,10 @@ DONE carries the check value the receiver computed from the stored key, or zeros
   air: a net join failed whenever the net control was started first). A COMMIT the data layer couldn't deliver doesn't
   end the session; the next repeat tries again. R answers a repeat of its sender's COMMIT (same session ID and
   commitment) with the same RPUB, so a lost RPUB is recovered the same way; a different commitment under that
-  session ID gets nothing.
+  session ID gets nothing. Not while that RPUB is still being sent, nor within 5 s of its delivery: such a COMMIT
+  crossed it on the air, and a second RPUB collided with S's SPUB until both gave up (found on air 2026-12-16). S
+  counts the 10 s from the COMMIT's delivery when it was delivered. An RPUB the data layer couldn't deliver doesn't
+  end R's session: it waits for SPUB or for the next COMMIT, until its time-out.
 - Only one session at a time. A COMMIT from a third radio during a session gets ABORT "busy".
 - The session ID, the private key and every derived secret are in the session, which lives on the RTOS heap while the
   Key fill screen is open and is wiped (`crypto_wipe`) before it is freed, on every way out. The engine wipes each

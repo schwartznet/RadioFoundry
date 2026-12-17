@@ -27,37 +27,19 @@
 static bool rx_ext_on;
 #endif
 
-#if CONFIG_TX_EXT
-#define BANDS_CONST		// the TX past bands rows change with its setting (board_tx_ext_set)
-#define BAND_TX_EXT		2
-#else
-#define BANDS_CONST const
-#endif
-static BANDS_CONST band_t bands[] = {
-	{ 136000000, 174000000, true },
-	{ 400000000, 480000000, true },
-#if CONFIG_TX_EXT
-	// TX past bands (docs/spec/tx-ext.md): board_fork.h's ranges while Settings > Advanced says, empty until then
-	{ 1, 0, false },
-	{ 1, 0, false },
-	{ 1, 0, false },
-#endif
-#if CONFIG_AM_RX
-	{ 108000000, 136000000, false },	// the air band, AM receive only (docs/spec/airband-and-broadcast.md 3)
-#endif
-#if CONFIG_BCAST_FM
-	{ 65000000, 108000000, false },		// the broadcast band, on the RDA5807M (airband-and-broadcast.md 4)
-#endif
-#if CONFIG_RX_EXT
-	// Receive only past the rated bands, while the user turns it on: the FD6818 band table (hardware-dm32.md 8.3). Keep these last
-	{ 16000000, 65000000, false },
-	{ 174000000, 400000000, false },
-	{ 480000000, 740000000, false },
-#if CONFIG_TX_EXT
-	{ 740000000, 999999999, false },	// Fork: up to 1 GHz (800 MHz listening): past the FD6818's last band row, unmeasured
-#endif
-#endif
-};
+#include "bands.h"
+
+static bool bands_b_on;
+
+void bands_rf_section(bool setup_b)
+{
+	bands_b_on = setup_b;
+}
+
+const band_t *board_bands(void)
+{
+	return bands_b_on ? bands_b : bands;
+}
 
 // The power levels, per band (power_levels.h, hardware-dm32.md 11.4: set with a wattmeter). The lower four are the same
 // on both bands, the top is the high calibration row
@@ -112,16 +94,19 @@ void board_tx_ext_set(bool on)
 	static const uint32_t r[TX_EXT_ROWS][2] = {
 		{ TX_EXT_LO0, TX_EXT_HI0 }, { TX_EXT_LO1, TX_EXT_HI1 }, { TX_EXT_LO2, TX_EXT_HI2 },
 	};
-	for (unsigned i = 0; i < TX_EXT_ROWS; i++) {
-		band_t *b = &bands[BAND_TX_EXT + i];
-		if (on) {
-			b->lo_hz = r[i][0];
-			b->hi_hz = r[i][1];
-			b->tx = true;
-		} else {
-			b->tx = false;
-			b->lo_hz = 1;
-			b->hi_hz = 0;
+	band_t *const tables[] = { bands, bands_b };	// both RF sections (board_bands): the TX rows are the same in each
+	for (unsigned t = 0; t < sizeof tables / sizeof tables[0]; t++) {
+		for (unsigned i = 0; i < TX_EXT_ROWS; i++) {
+			band_t *b = &tables[t][BAND_TX_EXT + i];
+			if (on) {
+				b->lo_hz = r[i][0];
+				b->hi_hz = r[i][1];
+				b->tx = true;
+			} else {
+				b->tx = false;
+				b->lo_hz = 1;
+				b->hi_hz = 0;
+			}
 		}
 	}
 }

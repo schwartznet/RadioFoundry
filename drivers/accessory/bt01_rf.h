@@ -6,7 +6,8 @@
 //
 //   mic   7F 'R' 'F' ver 00 ...            hello, 23 bytes. Our radio: 03 7F 'R' ver sum (a stock one: 03 7F 00 00)
 //   radio 70 ver flags ...                 the radio's state for the mic's screen, BT01_RF_INFO_LEN bytes, sum last;
-//                                          once a second, four times a second while receiving. Not acknowledged
+//                                          once a second, four times a second while receiving, and as the
+//                                          channel changes. Not acknowledged
 //   mic   71 fn gesture 00 ...             a radio key function (core/input/keyassign.h KEYFN_*), 23 bytes;
 //                                          gesture 0 a press, 1 a long press. 03 71 busy 00 sum. A function the radio
 //                                          doesn't have is ignored. BT01_RF_FN_ZEROIZE is kept for a radio's own
@@ -36,9 +37,11 @@
 //                                          (Net: a line of its text, in label), _TEXT part `part` of message index's
 //                                          text (label then value, BT01_RF_PAGE_TEXT bytes a part, count the parts),
 //                                          _EMPTY nothing there (count 0). flags BT01_RF_PF_*
-//   mic   7B level 00 ...                  the mic's own volume, 0 (off) or 1-10, 23 bytes: its module's speaker gain
+//   mic   7B level b ...                   the mic's own volume, 0 (off) or 1-10, 23 bytes: its module's speaker gain
 //                                          (AT+SPKGAIN) did nothing, so while it is linked the radio plays to it at
-//                                          this level, not its knob's. Sent at the hello and on each change. 03 7B 00 00
+//                                          this level, not its knob's. In a dual watch level is band A's and b band B's
+//                                          + 1 (each band its own, as the stock mic); b 0 (an older mic): band A's for
+//                                          both. Sent at the hello and on each change. 03 7B 00 00
 //   mic   79 04 op ...                     page _MENU, the radio's own menus as its screen has them: op _NODE (03) scr
 //                                          arg(2): that screen (the main menu: BT01_RF_SCR_MENU, arg 0) from its
 //                                          first row; _LIST index(2): its rows from index; _PICK (04) index(2): OK on
@@ -49,6 +52,10 @@
 //                                          BT01_RF_GO_* (_OPEN: index / count the screen opened, its _HEAD and rows
 //                                          follow; _STAY: the rows again; _BACK, _HOME; _RADIO: it is open on the radio, label
 //                                          its name)
+//   radio 7C ver kind 00 sum               while the mic holds PTT, at once and once: BT01_RF_T_PERMIT the radio is on
+//                                          air and the mic's voice path is open, talk now (the radio's talk permit
+//                                          setting and the channel's beeps allow it); BT01_RF_T_DENY PTT was refused.
+//                                          The mic beeps on its own. Not acknowledged; an older mic ignores it
 #ifndef BT01_RF_H
 #define BT01_RF_H
 
@@ -94,6 +101,9 @@ enum { BT01_RF_GO_STAY, BT01_RF_GO_OPEN, BT01_RF_GO_BACK, BT01_RF_GO_HOME, BT01_
 #define BT01_RF_PF_INFO		0x08u	// a menu row that is a line of text, not picked
 #define BT01_RF_PF_WARN		0x10u	// a menu row that warns
 #define BT01_RF_PF_SETS		0x20u	// a menu head: Settings (the mic shows its copy, frames 77 / 78)
+#define BT01_RF_TALK		0x7Cu
+#define BT01_RF_TALK_LEN	5u
+enum { BT01_RF_T_NONE, BT01_RF_T_PERMIT, BT01_RF_T_DENY };
 #define BT01_RF_VERSION		1u
 #define BT01_RF_FN_ZEROIZE	0xF0u
 #define BT01_RF_INFO_LEN	64u
@@ -105,6 +115,18 @@ enum { BT01_RF_GO_STAY, BT01_RF_GO_OPEN, BT01_RF_GO_BACK, BT01_RF_GO_HOME, BT01_
 #define BT01_RF_NO_KEY		0x08u	// encrypted, but the key isn't there (badge "NO KEY"; for a radio that knows)
 #define BT01_RF_EMERGENCY	0x20u	// the call heard is an emergency
 #define BT01_RF_DIGITAL		0x40u	// the call heard is digital: caller_id is its source
+#define BT01_RF_LAST		0x10u	// idle: the last call heard, as Home shows it: caller its caller (name or ID),
+					// caller_id where it went (a talk group, else BT01_RF_LAST_PRIV | 1 to this radio),
+					// rssi_dbm its age (bt01_rf_age_code)
+#define BT01_RF_LASTS		0x80u	// idle on a digital channel: the radio says its last call (none without _LAST: "No
+					// calls heard yet"). An older radio never sets it
+#define BT01_RF_LAST_PRIV	0x80000000u
+#define BT01_RF_SCAN		0x80u	// bt01_rf_info_t.dual: a scan runs (the radio's SCAN). An older radio never sets it
+// bt01_rf_info_t.dual bits 2-4: the selected channel's mode, BT01_RF_M_*. An older radio sends 0 and the mic goes by its
+// stock channel record, which knows digital and analog only (a P25 channel read DMR); an older mic ignores them
+#define BT01_RF_MODE_SHIFT	2u
+#define BT01_RF_MODE_MASK	0x1Cu
+enum { BT01_RF_M_UNKNOWN, BT01_RF_M_FM, BT01_RF_M_DMR, BT01_RF_M_P25, BT01_RF_M_NXDN };
 
 typedef struct {
 	uint8_t flags;
@@ -114,10 +136,58 @@ typedef struct {
 	char badge[8];		// "AES256", "BP8", "NO KEY", "" for a clear channel
 	char caller[24];	// the call heard: talker alias, contact, or "" (caller_id then)
 	uint8_t rx_band;	// dual watch: the band receiving, 0 A, 1 B; 0xFF none or no dual watch
-	uint8_t dual;		// dual watch on (1), the selected band in bit 1
+	uint8_t dual;		// dual watch on (1), the selected band in bit 1; the mode in bits 2-4; BT01_RF_SCAN
 	uint8_t unread;		// messages not read yet (255 at most)
 	char detail[18];	// the channel's line, as the radio writes it: "TG 9 CC1 TS2", the FM tone; "" none
 } bt01_rf_info_t;
+
+// The mode's word, NULL for none said (or one this build doesn't know)
+static inline const char *bt01_rf_mode_name(uint8_t dual)
+{
+	switch ((dual & BT01_RF_MODE_MASK) >> BT01_RF_MODE_SHIFT) {
+	case BT01_RF_M_FM:	return "FM";
+	case BT01_RF_M_DMR:	return "DMR";
+	case BT01_RF_M_P25:	return "P25";
+	case BT01_RF_M_NXDN:	return "NXDN";
+	default:		return (const char *)0;
+	}
+}
+
+// The last call's age in one byte (bt01_rf_info_t.rssi_dbm with BT01_RF_LAST), as Home writes it: 0-59 seconds, then
+// minutes, hours, and days (114 at most)
+static inline uint8_t bt01_rf_age_code(uint32_t s)
+{
+	if (s < 60u) {
+		return (uint8_t)s;
+	}
+	if (s < 3600u) {
+		return (uint8_t)(59u + s / 60u);		// 60-118
+	}
+	if (s < 86400u) {
+		return (uint8_t)(118u + s / 3600u);		// 119-141
+	}
+	uint32_t d = s / 86400u;
+	return (uint8_t)(141u + (d < 114u ? d : 114u));	// 142-255
+}
+
+// Back to its number and unit letter: 45 's', 14 'm', 3 'h', 2 'd'
+static inline uint8_t bt01_rf_age(uint8_t code, char *unit)
+{
+	if (code < 60u) {
+		*unit = 's';
+		return code;
+	}
+	if (code < 119u) {
+		*unit = 'm';
+		return (uint8_t)(code - 59u);
+	}
+	if (code < 142u) {
+		*unit = 'h';
+		return (uint8_t)(code - 118u);
+	}
+	*unit = 'd';
+	return (uint8_t)(code - 141u);
+}
 
 // Its frame: 70 ver flags rssi mv(2) caller_id(4) badge(8) caller(24) rx_band dual unread detail(18) sum
 static inline uint16_t bt01_rf_info_frame(const bt01_rf_info_t *i, uint8_t out[BT01_RF_INFO_LEN])
@@ -231,6 +301,26 @@ static inline bool bt01_rf_note_parse(const uint8_t *f, uint16_t n, char *text)
 	memcpy(text, f + 2, BT01_RF_NOTE_LEN);
 	text[BT01_RF_NOTE_LEN] = '\0';
 	return true;
+}
+
+// Frame 7C, and its kind back (BT01_RF_T_NONE: not one, or garbled)
+static inline uint16_t bt01_rf_talk_frame(uint8_t kind, uint8_t *out)
+{
+	out[0] = BT01_RF_TALK;
+	out[1] = BT01_RF_VERSION;
+	out[2] = kind;
+	out[3] = 0;
+	out[4] = (uint8_t)(out[0] + out[1] + out[2]);
+	return BT01_RF_TALK_LEN;
+}
+
+static inline uint8_t bt01_rf_talk_parse(const uint8_t *f, uint16_t n)
+{
+	if (n != BT01_RF_TALK_LEN || f[0] != BT01_RF_TALK || f[1] != BT01_RF_VERSION || f[2] > BT01_RF_T_DENY ||
+	    f[4] != (uint8_t)(f[0] + f[1] + f[2] + f[3])) {
+		return BT01_RF_T_NONE;
+	}
+	return f[2];
 }
 
 // One of the radio's settings (frame 78)
@@ -371,7 +461,8 @@ static inline bool bt01_rf_prow_parse(const uint8_t *f, uint16_t n, bt01_rf_prow
 
 typedef struct {
 	bool rf;		// the mic said RadioFoundry's hello: it takes the frames
-	int8_t vol;		// its own volume (7B), -1 not said: the radio's knobs
+	int8_t vol;		// its own volume (7B), -1 not said: the radio's knobs; band A's in a dual watch
+	int8_t vol_b;		// band B's in a dual watch (7B), -1: as band A's
 	uint16_t want;		// what it asked, BT01_RF_W_*, 0 none: the core takes it
 	uint32_t arg;
 } bt01_rf_link_t;
@@ -380,6 +471,7 @@ static inline void bt01_rf_reset(bt01_rf_link_t *l)
 {
 	l->rf = false;
 	l->vol = -1;
+	l->vol_b = -1;
 	l->want = 0;
 }
 
@@ -417,6 +509,7 @@ static inline bool bt01_rf_request(bt01_rf_link_t *l, const uint8_t *rq, uint16_
 	}
 	if (id == BT01_RF_VOL) {
 		l->vol = (int8_t)(rq[1] > BT01_RF_VOL_MAX ? BT01_RF_VOL_MAX : rq[1]);
+		l->vol_b = rq[2] == 0u ? -1 : (int8_t)(rq[2] - 1u > BT01_RF_VOL_MAX ? BT01_RF_VOL_MAX : rq[2] - 1u);
 		return true;
 	}
 	if (l->want != 0u) {

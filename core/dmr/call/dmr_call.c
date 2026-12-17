@@ -12,7 +12,7 @@
 #if CONFIG_SFR
 #include "dmr/sfr.h"
 #endif
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 #include "dmr/ambe/ambeFec.h"
 #define SFR_DUALPATH_DEPTH	3	// bursts held: the repeat of the first comes 90 ms later, after the talker's next
 #endif
@@ -107,7 +107,7 @@ static struct {
 #if CONFIG_SFR
 	sfrDedup_t sfr_dd;	// SFR user, both copies heard: the voice burst last taken, of either copy
 #endif
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 	uint8_t vq_n;		// bursts in vq
 #endif
 	uint32_t last_call_end_ms;
@@ -182,6 +182,7 @@ static struct {
 	uint32_t tx_heard_ms;	// listening: the repeater's last burst heard during the over, or the over's first burst
 	bool drop_wait;		// the repeater dropped under our over: ended, the repeater woken once the modem is done
 	bool rpt_bursts;	// this channel's modem reports the repeater's bursts (BS sync), not only its slot numbers
+	bool rx_over;		// the call heard has ended on air, the modem still plays what it held (dmr_burst_t.over)
 	bool rx_echo;		// the call heard (RXC_OTHER) is our own over echoed by the repeater (own_echo)
 #if CONFIG_DMR_AES
 	bool rx_clear;		// the call heard (RXC_OTHER) is in the clear on an encrypted-only channel (rx_ignored)
@@ -227,7 +228,7 @@ static struct {
 	bool other_seen;
 	uint32_t other_ms;
 } s;
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 // SFR user, dual-path RX: voice bursts taken but not played yet, oldest first (play order; s.vq_n of them). A burst waits
 // while one of its frames failed the FEC and the other copy may still fix it. CPU only, so in the board's CPU RAM
 static struct {
@@ -427,7 +428,7 @@ static bool sfr_both(void)
 	return sfr_user() && s.cfg.sfr_rx != DMR_SFR_RX_REPEATER;
 }
 
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 static bool sfr_dualpath_rx(void)
 {
 	return sfr_user() && s.cfg.sfr_rx == DMR_SFR_RX_DUALPATH;
@@ -586,6 +587,8 @@ static bool group_listened(uint32_t tg, uint32_t now)
 	if (f->hear_all || tg == DMR_ID_ALL_CALL)
 		return true;
 	if (!s.cfg.talk_target.private_call && tg == s.cfg.talk_target.id)
+		return true;
+	if (f->base_group != 0 && tg == f->base_group)
 		return true;
 	if (reply_running(now) && !s.reply.private_call && tg == s.reply.id)
 		return true;
@@ -947,7 +950,7 @@ static void rx_play(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 			s.sink->frame(&v[f * DMR_AMBE_FRAME_BYTES], s.sink->ctx);
 }
 
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 // Bit f set: frame f of a voice burst failed the FEC (its C0 word, the one the vocoder can't do without)
 static uint8_t frames_bad(const uint8_t v[DMR_VOICE_BYTES])
 {
@@ -1040,7 +1043,7 @@ static void dual_flush(void)
 // A voice burst of a call being played: straight to the sink, or through the dual-path RX queue
 static void rx_voice(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 {
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 	if (sfr_dualpath_rx()) {
 		dual_take(b, now, slot);
 		return;
@@ -1244,8 +1247,11 @@ static void rx_burst(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 		TR_WHAT('t');
 		return;
 	}
-	s.last_any_ms = now;
-	s.any_seen = true;
+	if (!b->over) {
+		s.last_any_ms = now;
+		s.any_seen = true;
+	}
+	s.rx_over = b->over;
 
 	if (cc_other(b)) {
 		stats.rx_cc_dropped++;
@@ -1365,7 +1371,7 @@ static void rx_burst(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 			if (s.rx != RXC_NONE)
 				s.last_rx_ms = now;
 			stats.rx_sfr_dup++;
-#if CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 			if (s.rx == RXC_PLAY && sfr_dualpath_rx())
 				dual_other(b, now);
 #endif
@@ -1479,7 +1485,7 @@ static bool repeater_up(uint32_t now)
 // Our own over echoed by the repeater (the voice restarted after it dropped under us) doesn't make the channel busy
 static bool voice_channel_busy(uint32_t now)
 {
-	bool call = s.rx != RXC_NONE && !(s.rx == RXC_OTHER && s.rx_echo) && !rx_ignored();
+	bool call = s.rx != RXC_NONE && !s.rx_over && !(s.rx == RXC_OTHER && s.rx_echo) && !rx_ignored();
 
 	switch (s.cfg.access) {
 	case DMR_ACCESS_POLITE_CC:
@@ -2668,7 +2674,7 @@ void dmr_call_poll(uint32_t now_ms)
 		tr_flush();
 #endif
 
-#if CONFIG_SFR && CONFIG_SFR_DUALPATH_RX
+#if CONFIG_SFR
 	if (s.vq_n)
 		dual_drain(now_ms);
 #endif

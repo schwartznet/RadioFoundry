@@ -97,13 +97,26 @@ static __attribute__((noinline)) void power_off(bool knob)
 static void accept_sync(void)
 {
 	codeplug_accept_t a;
+	bool written = codeplug_acceptance() == CODEPLUG_ACCEPT_DROPPED;	// a codeplug written from a PC since
 	if (!codeplug_accept_take(&a)) {
 		return;
 	}
 	settings_t *st = settings_begin();
 	st->cp_flags = a == CODEPLUG_ACCEPT_YES ? (uint8_t)(st->cp_flags | SETTINGS_CP_ACCEPTED)
 						: (uint8_t)(st->cp_flags & ~SETTINGS_CP_ACCEPTED);
+#if CONFIG_OTAR
+	written = written && (st->otar_sil & SETTINGS_OSIL_KILLED) != 0;
+	if (written) {
+		st->otar_sil &= (uint8_t)~SETTINGS_OSIL_KILLED;	// a killed radio reprogrammed from a PC works again (otar.md 65.3)
+	}
+#endif
 	settings_end(hal_millis());
+#if CONFIG_OTAR
+	if (written) {
+		radio_req_reload();
+	}
+#endif
+	(void)written;
 }
 
 #if CONFIG_KEY_PIN && CONFIG_ZEROIZE

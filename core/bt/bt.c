@@ -13,6 +13,9 @@
 #include "storage/storage.h"
 #if CONFIG_BT01
 #include "ui/fmt.h"
+#if CONFIG_BT01_RF
+#include "accessory/bt01_rf.h"
+#endif
 #if CONFIG_POSITION
 #include "position/position.h"
 #endif
@@ -685,6 +688,17 @@ void bt_mic_rf_frame(const uint8_t *f, uint16_t n)
 	if (board.bt != NULL && board.bt->mic_rf_frame != NULL) {
 		board.bt->mic_rf_frame(f, n);
 	}
+}
+
+void bt_mic_talk(bool permit)
+{
+	if (board.bt != NULL && board.bt->mic_rf_talk != NULL)
+		board.bt->mic_rf_talk(permit ? BT01_RF_T_PERMIT : BT01_RF_T_DENY);
+}
+
+bool bt_mic_rf_free(void)
+{
+	return board.bt == NULL || board.bt->mic_rf_free == NULL || board.bt->mic_rf_free();
 }
 
 uint16_t bt_mic_rf_take(uint32_t *arg)

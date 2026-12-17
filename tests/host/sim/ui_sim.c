@@ -52,6 +52,7 @@
 //   hotspot:on|off      the host link enters / leaves hotspot mode
 //   usbnet:off|on|up    USB a serial port, a network adapter, or a network adapter the computer has brought up
 //   timeout             the TX timeout cuts the transmission off while PTT is still held (shows the timeout deny)
+//   unlocked:on|off     the receiver's synthesizer can't lock on the frequency (view.rx_unlocked); PTT is refused
 //   pttlocked:on|off    turns Settings > Key lock > PTT when locked on or off
 //   autolock:<s>        Settings > Keys > Auto lock: s seconds, 0 off
 //   large:on|off        turns Settings > Display > Large text on or off
@@ -1607,7 +1608,7 @@ uint8_t ui_svc_vfo_copy(const radio_view_t *v)
 {
 	if (v->vfo)
 		return VFO_COPY_ALREADY;
-	if (v->ch.mode == RADIO_MODE_DMR ? !CONFIG_VFO_DMR : !CONFIG_VFO_FM)
+	if (v->ch.mode == RADIO_MODE_DMR ? !(CONFIG_VFO && CONFIG_DMR) : !(CONFIG_VFO && CONFIG_FM))
 		return VFO_COPY_NO_MODE;
 	if (v->ch.rx_hz < 136000000 || v->ch.rx_hz > 480000000 || (v->ch.rx_hz > 174000000 && v->ch.rx_hz < 400000000))
 		return VFO_COPY_OUT_OF_BAND;
@@ -1724,9 +1725,9 @@ static void ptt(bool down)
 {
 	if (down) {
 		to_selected();	// the radio core transmits on the selected channel
-		if (view.ch.rx_only) {
+		if (view.ch.rx_only || view.rx_unlocked) {
 			view.state = RS_TX_DENIED;
-			view.tx_deny = TXDENY_RX_ONLY;
+			view.tx_deny = view.ch.rx_only ? TXDENY_RX_ONLY : TXDENY_UNLOCKED;
 			changed();
 			return;
 		}
@@ -2558,6 +2559,7 @@ uint8_t bt_mic_band_take(void) { return 0xFFu; }
 #if CONFIG_BT01 && CONFIG_BT01_RF
 void bt_mic_rf_frame(const uint8_t *f, uint16_t n) { (void)f; (void)n; }
 uint16_t bt_mic_rf_take(uint32_t *arg) { *arg = 0; return 0; }
+bool bt_mic_rf_free(void) { return true; }
 uint8_t keyassign_action(uint8_t fn) { (void)fn; return 0; }
 input_inject_t input_inject_action(uint8_t action, uint8_t gesture, int8_t value)
 {
@@ -3639,6 +3641,12 @@ static bool run_token(char *t, char *err, size_t len)
 		input_event_t ev = { ACT_PTT, GESTURE_UP, 0, 0 };
 		ui_app_key(&ev);
 		ptt(false);
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "unlocked") == 0 && arg != NULL) {	// the synthesizer can't lock on the frequency
+		view.rx_unlocked = strcmp(arg, "on") == 0;
+		changed();
 		advance(200);
 		return true;
 	}

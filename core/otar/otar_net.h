@@ -116,7 +116,8 @@ void otar_names_contacts_drop(void);
 #define OTAR_POL_NO_LOCATE	0x04u	// ... may not ask where one radio is (LOCATE)
 #define OTAR_POL_NO_GPS_TIME	0x08u	// the net control sends no GPS time by itself (Send the time still does)
 #define OTAR_POL_DSLOT		0x10u	// the net's data on a repeater's other slot (otar.md 60)
-#define OTAR_POL_FLAGS		0x1Fu	// the flags a policy has; the others are sent 0 and not read
+#define OTAR_POL_NO_STUN	0x20u	// a net control may not stun one radio (otar.md 65.5; before 65 Remote silence said)
+#define OTAR_POL_FLAGS		0x3Fu	// the flags a policy has; the others are sent 0 and not read
 // Octet 3 of the policy, in the record and in POLICY (otar.md 58.6): bits 0-2 key expiry's default (46), bits 3-5 lone
 // worker (0 each radio's own setting, else the minutes of otar_policy_lw_min by index), bits 6-7 survival mode (0 each
 // radio's own, 1 on, 2 at low battery, as the setting's values). A build before it keeps the octet and sends it on

@@ -14,6 +14,9 @@
 #include <stdint.h>
 #include "config.h"
 #include "codeplug/codeplug.h"
+#if CONFIG_NXDN_TRUNK_C
+#include "nxdn/nxdn.h"
+#endif
 
 // The NXDN settings (RAM only, reset at start-up; nxdn.md 6.2): the VFO's, and the shape of what is in force
 typedef struct {
@@ -52,6 +55,11 @@ typedef struct {
 	uint16_t src;		// the caller's unit ID, 0 not known yet
 	uint16_t dst;		// the group or unit called
 	uint16_t talk;		// what PTT calls (the settings' tx_dst): a group, or a unit with RADIO_NXDN_TALK_UNIT
+#if CONFIG_NXDN_TRUNK_C
+	nxdn_rcch_view_t rcch;
+	uint32_t follow_location, follow_control_hz, follow_hz, follows, returns;
+	uint16_t follow_channel, follow_group;
+#endif
 } radio_nxdn_view_t;
 
 // Counters for the debug link (any task reads them; the radio task writes them while NXDN runs)
@@ -77,6 +85,9 @@ void radio_nxdn_wipe(void);
 // The board's provider gives NXDN something (receive or transmit) at either rate (any task): what the UI and the
 // mode request offer NXDN on
 bool radio_nxdn_fits(void);
+#if CONFIG_NXDN_TRUNK_C
+bool radio_nxdn_trunk_fits(void);
+#endif
 // What the provider gives the rate (AIR_FIT_*; any task)
 uint32_t radio_nxdn_fit(bool rate9600);
 // A channel read from the codeplug, as the radio runs it: a live NXDN channel (kind 4) becomes RADIO_MODE_NXDN where

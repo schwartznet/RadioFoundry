@@ -69,7 +69,8 @@ typedef enum {
 
 // Times (5), ms
 #define KF_LISTEN_MS		(5u * 60u * 1000u)
-#define KF_STEP_MS		30000u
+#define KF_STEP_MS		90000u	// longer so a key fill through a repeater survives its slower, lossier path and the
+					// data layer's own resends (found on air: 30 s timed out before the retries got through)
 #define KF_COMPARE_MS		(2u * 60u * 1000u)
 #define KF_READY_REPEAT_MS	15000u	// R sends READY again this often until KEY: a lost READY would stall both sides
 // S waits this long for RPUB, sending COMMIT again every KF_COMMIT_REPEAT_MS: its user may start before the
@@ -77,6 +78,8 @@ typedef enum {
 // control was started first)
 #define KF_COMMIT_WAIT_MS	(2u * 60u * 1000u)
 #define KF_COMMIT_REPEAT_MS	10000u
+// R: a COMMIT this soon after its RPUB was delivered crossed it on the air, and gets no second one
+#define KF_RPUB_CROSS_MS	5000u
 
 // The sender's payload, asked for only when KEY is built (5: the key leaves the store as late as it can): its length,
 // at most cap octets into out; 0 or less fails the session
@@ -103,11 +106,12 @@ typedef struct {
 
 	// The engine's
 	bool own_ok, peer_ready;
+	uint8_t rpub;		// R, our RPUB: 0 being sent, 1 delivered (at again_at), 2 not delivered
 	uint8_t tx_len;
 	uint8_t payload_len;
 	uint32_t sid;
 	uint32_t state_at, compare_at;
-	uint32_t again_at;	// S: when COMMIT last went
+	uint32_t again_at;	// S: when COMMIT last went; R: when RPUB was delivered
 	uint32_t tx_dst;
 	kf_payload_fn payload_fn;
 	void *payload_ctx;
@@ -137,7 +141,10 @@ void kf_confirm(kf_session_t *s, bool same, uint32_t now);
 // The user left: ABORT (canceled) to the other radio when there is one
 void kf_cancel(kf_session_t *s, uint32_t now);
 void kf_tick(kf_session_t *s, uint32_t now);
-// The transport couldn't send the last message: the session fails (no ABORT: it wouldn't go either)
+// The other radio has the last message (its data layer answered)
+void kf_sent(kf_session_t *s, uint32_t now);
+// The transport couldn't send the last message: the session fails (no ABORT: it wouldn't go either), but for a COMMIT
+// or an RPUB, which go again
 void kf_send_failed(kf_session_t *s);
 // The message to send now, if any: its length (0: none), to *dst. Taken once
 int kf_tx(kf_session_t *s, uint8_t out[KF_MSG_MAX], uint32_t *dst);

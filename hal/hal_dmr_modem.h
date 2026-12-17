@@ -15,7 +15,7 @@
 #define HAL_DMR_PCM_WORDS	(AUDIO_BLOCK_SAMPLES + 8)
 
 // hal_dmr_modem_t.voice_frames
-typedef enum { HAL_VF_OFF, HAL_VF_RELAY, HAL_VF_CODEC } hal_vf_mode_t;
+typedef enum { HAL_VF_OFF, HAL_VF_RELAY, HAL_VF_CODEC, HAL_VF_PLAY } hal_vf_mode_t;
 
 typedef enum { DMR_SYNC_NONE, DMR_SYNC_MS, DMR_SYNC_BS, DMR_SYNC_TS1, DMR_SYNC_TS2 } dmr_sync_family_t;
 
@@ -62,6 +62,7 @@ typedef struct {
 	int8_t ts;		// 1 or 2, 0 = unknown
 	bool crc_ok;
 	bool pi;		// EMB pre-emption and power control indicator (RC in burst F's field), not privacy
+	bool over;		// a voice burst held back by the modem: its call has ended on air, the channel is free
 	bool in_step;		// reported in time to be trusted (HR_C6000: unreliable while we transmit)
 	bool lc_valid;		// lc[] holds a complete embedded LC (voice F) or the header / terminator LC
 	int16_t rssi_dbm;	// 0 = unknown
@@ -228,7 +229,8 @@ typedef struct {
 	// HAL_VF_RELAY, for a role that relays it (the hotspot): the voice bursts it reports carry the frames heard, as a
 	// burst modem's do, and the voice bursts queued go out with their frames, not the encoder's. HAL_VF_CODEC, for
 	// a stack that changes the frames (privacy): the same, and in a call the decoder plays only the frames given to
-	// play_frame, and from tx_begin rec_frame gives the encoder's. HAL_VF_OFF (at start): its own vocoder alone
+	// play_frame, and from tx_begin rec_frame gives the encoder's. HAL_VF_PLAY: receive as
+	// HAL_VF_CODEC, so a late entry plays from its first words; transmit as HAL_VF_OFF (at start): its own vocoder alone
 	void (*voice_frames)(uint8_t mode);
 	void (*set_embedded_lc)(const uint8_t lc[9]);	// spread over B-E from the next superframe
 	// Optional (NULL: the driver can't): voice burst F's 32-bit embedded field from the next tx_begin on, TX(31) first

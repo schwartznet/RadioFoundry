@@ -327,6 +327,9 @@ static bool vol_b_zero;			// knob B is at 0: side B stays silent
 static uint8_t vol_a_pct, vol_b_pct;	// knob A's percent (the core's volume) and knob B's
 static uint8_t beep_pct = 100;		// the beep level setting's percent, the loudest a beep gets
 static bool knobs_swapped;		// dual watch with chip 0 on side B: chip 0 takes knob B, chip 1 knob A
+#if BT_MIC_VOL
+static bool bt_one_on_b;		// dual watch on chip 0 alone (BT_ONE_RX) at band B: it takes the mic's band B volume
+#endif
 #if D578UV_LEVEL_IC
 static int16_t level_last[2] = { -1, -1 };	// level codes written, side A and B; -1 = none
 #endif
@@ -603,6 +606,7 @@ static volatile bool bt_local;
 static uint8_t bt_route_done;	// bt_route | bt_local << 7 as audio_route last applied
 #if BT_MIC_VOL
 static int8_t bt_vol_done = -1;	// the mic's volume audio_route last applied
+static int8_t bt_vol_b_done = -1;	// and its band B's
 #endif
 
 void d578uv_bt_route(uint8_t path, bool local)
@@ -807,11 +811,18 @@ static void audio_route(void)
 	// Received audio to the hand mic alone: the module takes it after the level device, so a BT01 running our mic
 	// firmware sets it with its own volume (knob A at 6 of 16 was barely heard on it, and the module's speaker gain did
 	// nothing, 2026-12-12). The knobs again once the path or the link goes
-	int8_t bv = bt_at_mic_volume();
+	// In a dual watch each band has its own (bt_at_mic_volume_b, as the stock mic): chip 0 takes the band it is on
+	// (knobs_swapped: band B), chip 1 the other; the KTMicro receiver band A's
+	int8_t bv = bt_at_mic_volume(), bvb = bt_at_mic_volume_b();
 	bt_vol_done = bv;
+	bt_vol_b_done = bvb;
 	if (bv >= 0 && bt_route == BT_AT_ROUTE_RX && !bt_local && !transmitting) {
-		code_a = code_b = bv == 0 ? 0 : level_code((uint8_t)((bv * 32 + BT01_RF_VOL_MAX / 2) / BT01_RF_VOL_MAX));
-		zero_a = zero_b = bv == 0;
+		bool on_b = knobs_swapped || bt_one_on_b;
+		int8_t v0 = on_b && !kt_out ? bvb : bv, v1 = on_b || kt_out ? bv : bvb;
+		code_a = v0 == 0 ? 0 : level_code((uint8_t)((v0 * 32 + BT01_RF_VOL_MAX / 2) / BT01_RF_VOL_MAX));
+		code_b = v1 == 0 ? 0 : level_code((uint8_t)((v1 * 32 + BT01_RF_VOL_MAX / 2) / BT01_RF_VOL_MAX));
+		zero_a = v0 == 0;
+		zero_b = v1 == 0;
 	}
 #endif
 	// In DMR side A's RF chip audio is the demodulator's 4FSK, which the gate keeps off the speaker but for a beep or
@@ -876,7 +887,7 @@ static void amp_service(void)
 	// The module's driver changed the hands-free path (d578uv_bt_route, the input task), or the hand mic its volume
 	bool bt_new = bt_route_done != (uint8_t)(bt_route | (bt_local ? 0x80u : 0u));
 #if BT_MIC_VOL
-	bt_new = bt_new || bt_at_mic_volume() != bt_vol_done;
+	bt_new = bt_new || bt_at_mic_volume() != bt_vol_done || bt_at_mic_volume_b() != bt_vol_b_done;
 #endif
 	if (bt_new) {
 		audio_route();
@@ -1975,12 +1986,31 @@ static void b_knob(void)
 	audio_route();
 }
 
+#if CONFIG_BT && CONFIG_BT_AUDIO
+#define BT_ONE_RX	bt_at_dev_audio_out()
+#else
+#define BT_ONE_RX	false
+#endif
+
 // The radio task polls the chip and runs the squelch (the core's levels: open below the level's noise, closed after
 // RADIO_SQL_CLOSE_POLLS polls RADIO_SQL_HYST_DB above it, or without the tone); any other task gets the last copy
 static void b_status(rx2_status_t *st)
 {
 	if (b_task != NULL && xTaskGetCurrentTaskHandle() == b_task) {
-		rx2_status_t n = { .up = true, .tuned = b_on, .rssi_dbm = -160, .noise = 127 };
+		// The Bluetooth module hears chip 0 only (on the bench chip 1 reached it faint): while a linked device plays
+		// the received audio the second receiver is down, so dual watch alternates chip 0 onto the active channel
+		rx2_status_t n = { .up = !BT_ONE_RX, .tuned = b_on, .rssi_dbm = -160, .noise = 127 };
+#if BT_MIC_VOL
+		// Chip 0 alone follows the watch onto band B: the mic's volume for it is band B's (knobs_swapped only
+		// changes while chip 1 runs)
+		radio_dual_ref_t r1[2];
+		uint8_t s1 = 0, a1 = 0;
+		bool one_b = !b_on && radio_get_dual(r1, &s1, &a1) && a1 == 1;
+		if (one_b != bt_one_on_b) {
+			bt_one_on_b = one_b;
+			audio_route();
+		}
+#endif
 		if (b_on && !transmitting && !AM_ON) {
 			// Which side chip 0 is on: the core's dual watch state, read here (not under the bus lock)
 			radio_dual_ref_t ref[2];

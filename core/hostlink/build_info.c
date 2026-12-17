@@ -68,9 +68,6 @@ static const char features[] =
 #if CONFIG_APRS_AFSK
 	"APRS_AFSK,"
 #endif
-#if CONFIG_APRS_DMR
-	"APRS_DMR,"
-#endif
 #if CONFIG_APRS_RX
 	"APRS_RX,"
 #endif
@@ -137,9 +134,6 @@ static const char features[] =
 #if CONFIG_NET_HTTP
 	"NET_HTTP,"
 #endif
-#if CONFIG_NET_HTTP_GZIP
-	"NET_HTTP_GZIP,"
-#endif
 #if CONFIG_NET_WEBCTL
 	"NET_WEBCTL,"
 #endif
@@ -170,17 +164,14 @@ static const char features[] =
 #if CONFIG_VFO
 	"VFO,"
 #endif
-#if CONFIG_VFO_FM
-	"VFO_FM,"
-#endif
-#if CONFIG_VFO_DMR
-	"VFO_DMR,"
-#endif
 #if CONFIG_AM_RX
 	"AM_RX,"
 #endif
 #if CONFIG_AIR_RAW
 	"AIR_RAW,"
+#endif
+#if CONFIG_BENCH_DIAG
+	"BENCH_DIAG,"
 #endif
 #if CONFIG_BCAST_FM
 	"BCAST_FM,"
@@ -235,6 +226,15 @@ static const char features[] =
 // P25 and NXDN run where the board's air interface carries them: the Codeplug Editor offers their channels only there
 const char *build_modes_now(void)
 {
+#if CONFIG_NXDN_TRUNK_C
+	if (radio_nxdn_trunk_fits()) {
+#if CONFIG_P25
+		if (radio_p25_fits())
+			return P25_FEATURES "NXDN,NXDN_TRUNK_C,";
+#endif
+		return "NXDN,NXDN_TRUNK_C,";
+	}
+#endif
 #if CONFIG_P25 && CONFIG_NXDN
 	bool p25 = radio_p25_fits(), nxdn = radio_nxdn_fits();
 

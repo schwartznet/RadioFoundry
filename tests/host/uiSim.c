@@ -265,7 +265,6 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "emergency", "emergency:9991234" },
 	{ "incoming-call", "t3 dlpos:3 t3ring:101125" },
 	{ "volume", "softvol volkey up up" },
-#if CONFIG_VOLUME_BAR
 	// A knob radio: the knob turned, over Home and over a call (#354)
 	{ "volume_bar", "knob:50 knob:62" },
 	{ "volume_bar_quick", "quick knob:50 knob:62" },	// Quick's tiles fill the bottom at 160x128: the strip
@@ -276,7 +275,6 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "volume_bar_ab", "knob:50 knobb:40 knobb:62" },
 #if CONFIG_DUAL_WATCH
 	{ "volume_bar_ab_dual", "quick 7 ctx 3 5 ok wait:3000 knob:50 knobb:40 knob:75" },
-#endif
 #endif
 #if CONFIG_DMR
 	{ "dmr_id", "ok 7 0 ok" },		// Settings > My radio
@@ -420,7 +418,7 @@ static const struct { const char *name, *script; } worst_screens[] = {
 	{ "w_net_rollcall_next", SIM_NC " 2 rc:next" },
 	// Every key, net and PIN screen, its rows scrolled to the end and each question open: a label or a body cut short
 	// shows here (otar.md 12, 58; key-pin.md 7)
-	{ "key_fill_menu_end", "ok 6 up up ok" DOWN12 },
+	{ "key_fill_menu_end", "ok 6 0 5" DOWN12 },
 	{ "net_none", "ok 6 0" },
 	{ "net_log", "ok 6 0 4" },	// Net log (otar.md 50): the sim's twelve entries, every kind
 	{ "net_positions", SIM_NC " up ok" },	// Positions (otar.md 53)

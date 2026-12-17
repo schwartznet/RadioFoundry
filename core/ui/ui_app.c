@@ -115,11 +115,9 @@ static bool mic_home;			// Home was gone to (ui_app_mic.h)
 static bool mic_built;			// the filtered list is the mic's (ui_app_mic.h)
 #endif
 static uint32_t toast_until, entry_last, last_refresh, now;
-#if CONFIG_VOLUME_BAR
 static uint32_t volbar_until;
 static int8_t knob_seen;		// the knob's last level (percent) the UI saw, -1 = none yet: no bar for the first
 static int8_t knob_b_seen;		// the same for a second knob (side B's, radio_view_t.volume_b)
-#endif
 static bool dirty = true;
 static uint32_t draws;
 static bool has_quick_key, has_context_key;
@@ -979,7 +977,7 @@ bool ui_freq_entry_digit(char *digits, uint8_t *len, char d)
 	uint32_t lo, hi;
 	entry_range(digits, *len + 1, &lo, &hi);
 	for (int i = 0; i < board_band_count(); i++) {
-		if (lo <= board.bands[i].hi_hz && hi >= board.bands[i].lo_hz) {
+		if (lo <= board_bands()[i].hi_hz && hi >= board_bands()[i].lo_hz) {
 			digits[++*len] = 0;
 			return true;
 		}
@@ -1188,7 +1186,7 @@ static void copy_to_vfo(void)
 // The VFO/MR key: between the channel and the VFO
 static void vfo_key(void)
 {
-	if (!CONFIG_VFO_FM && !CONFIG_VFO_DMR) {
+	if (!CONFIG_VFO) {
 		ui_toast(TR(WHY_VFO_NOT_IN_BUILD, "VFO: not in this build"));
 		return;
 	}
@@ -2158,10 +2156,8 @@ void ui_app_init(void)
 #endif
 	ui_st.volbar = -1;
 	ui_st.volbar_b = -1;
-#if CONFIG_VOLUME_BAR
 	knob_seen = -1;
 	knob_b_seen = -1;
-#endif
 	wake_req = false;
 #if CONFIG_DUAL_WATCH
 	ui_dual_reset();
@@ -2746,7 +2742,6 @@ static void knob_moved(const radio_view_t *v)
 // A radio with a second knob (side B's, view.volume_b >= 0) shows both bars stacked whichever knob turns; the side
 // whose knob moved is marked. Side A's row shows the level in force (the debug link's too). A radio with one knob
 // never gets there
-#if CONFIG_VOLUME_BAR
 __attribute__((noinline)) static void knob_tick(const radio_view_t *v)
 {
 	int8_t lvl = v->volume_src == RVOL_KNOB ? v->volume : v->volume_src == RVOL_NONE ? v->volume_knob : -1;
@@ -2776,7 +2771,6 @@ __attribute__((noinline)) static void knob_tick(const radio_view_t *v)
 	knob_seen = lvl;
 	knob_b_seen = lb;
 }
-#endif
 
 // In a frame of its own: the APRS view is a large struct, and inlined it would sit under every event handler
 __attribute__((noinline)) static uint8_t aprs_unread(void)
@@ -2805,9 +2799,7 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 	ui_app_set_view(v);
 	now = now_ms;
 	ui_st.now_ms = now_ms;
-#if CONFIG_VOLUME_BAR
 	knob_tick(v);
-#endif
 	ui_svc_poll();
 	ui_svc_keys_poll();
 #if CONFIG_ZONE_EDIT
@@ -2934,13 +2926,11 @@ __attribute__((noinline)) static bool app_tick(const radio_view_t *v, uint32_t n
 		dirty = true;
 	}
 	knob_moved(v);
-#if CONFIG_VOLUME_BAR
 	if (ui_st.volbar >= 0 && (int32_t)(now - volbar_until) >= 0) {
 		ui_st.volbar = -1;
 		ui_st.volbar_b = -1;
 		dirty = true;
 	}
-#endif
 	if (stack[sp].scr == SCR_VOLUME && now - last_key_ms >= VOLUME_MS) {
 		ui_pop();
 	}
@@ -3144,15 +3134,11 @@ void ui_app_draw(void)
 	uint32_t before = ui_strip_draws;
 	dirty = false;
 	draws++;
-#if CONFIG_VOLUME_BAR
 	uint32_t hints = ui_hint_draws;
-#endif
 	draw_screen();
-#if CONFIG_VOLUME_BAR
 	volbar_top = ui_hint_draws == hints;
 	if (ui_st.volbar >= 0 && stack[sp].scr != SCR_VOLUME)
 		ui_draw_volume_bar(&ui_st, volbar_top);
-#endif
 	strip_ok = ui_strip_draws != before;
 }
 

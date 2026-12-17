@@ -408,6 +408,32 @@ bool dmrPrivacyDataCrypt(const dmrPrivacyKey_t *key, uint8_t alg, uint32_t mi, u
 	s->dataCrypt(key->key, mi, data, length);
 	return true;
 }
+bool dmrPrivacyRxOpen(const uint8_t *frame, uint8_t *bits, uint8_t err[DMR_PRIVACY_AMBE_FRAME_BYTES])
+{
+	ambe_fec_result_t r;
+
+	ambeFecDecode(frame, bits, &r);
+	if (r.c0_failed)
+	{
+		return false;
+	}
+	dmrPrivacyAmbeEncode(bits, err);
+	for (int i = 0; i < DMR_PRIVACY_AMBE_FRAME_BYTES; i++)
+	{
+		err[i] ^= frame[i];
+	}
+	return true;
+}
+
+void dmrPrivacyRxClose(const uint8_t *bits, const uint8_t err[DMR_PRIVACY_AMBE_FRAME_BYTES], uint8_t *frame)
+{
+	dmrPrivacyAmbeEncode(bits, frame);
+	for (int i = 0; i < DMR_PRIVACY_AMBE_FRAME_BYTES; i++)
+	{
+		frame[i] ^= err[i];
+	}
+}
+
 void dmrPrivacyApplyBurst(dmrPrivacyType_t type, uint16_t key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors)
 {
 	dmrPrivacyKey_t k = { .type = type, .key = key };
@@ -416,6 +442,15 @@ void dmrPrivacyApplyBurst(dmrPrivacyType_t type, uint16_t key, uint8_t *ambe, ui
 	{
 		dmrPrivacyApplyBurstKey(&k, ambe, voiceSequence, correctErrors);
 	}
+}
+
+// Received frames left clear as the silence stand-in (dmrPrivacyApplyBurstKey): a call that runs them up had no voice
+// from its modem
+static volatile uint32_t rxSilenceKept;
+
+uint32_t dmrPrivacyRxSilenceKept(void)
+{
+	return rxSilenceKept;
 }
 
 void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t voiceSequence, bool correctErrors)
@@ -432,10 +467,23 @@ void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t 
 	{
 		uint8_t *frame = &ambe[f * DMR_PRIVACY_AMBE_FRAME_BYTES];
 		uint8_t bits[DMR_PRIVACY_AMBE_FRAME_BITS];
+		uint8_t err[DMR_PRIVACY_AMBE_FRAME_BYTES];
 
 		if (correctErrors)
 		{
-			ambeFecDecode(frame, bits, NULL);
+			if (!dmrPrivacyRxOpen(frame, bits, err))
+			{
+				continue;
+			}
+			// Received: the exact AMBE+2 silence frame is the modem's own stand-in for a frame that never came (a
+			// modem that plays through the MCU, SCT: vf_take), not one off the air, where a scrambled frame lands
+			// on it about once in 2^49. Left as it is it plays a gap; descrambled it played noise, the whole call
+			// when the chip sent none (Kenwood on the D578)
+			if (frameIsSilence(bits))
+			{
+				rxSilenceKept++;
+				continue;
+			}
 		}
 		else
 		{
@@ -443,7 +491,14 @@ void dmrPrivacyApplyBurstKey(const dmrPrivacyKey_t *key, uint8_t *ambe, uint8_t 
 		}
 
 		scheme(type)->voiceFrame(key, bits, (voiceSequence * DMR_PRIVACY_AMBE_BURST_FRAMES) + f);
-		dmrPrivacyAmbeEncode(bits, frame);
+		if (correctErrors)
+		{
+			dmrPrivacyRxClose(bits, err, frame);
+		}
+		else
+		{
+			dmrPrivacyAmbeEncode(bits, frame);
+		}
 	}
 }
 

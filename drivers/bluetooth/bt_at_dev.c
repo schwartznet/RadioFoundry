@@ -12,6 +12,9 @@
 #include "bt_at_stream.h"
 #endif
 #include "bt_at_mic.h"
+#if CONFIG_BT01_RF
+#include "accessory/bt01_rf.h"
+#endif
 #include "hal_time.h"
 
 // The hand mic and the phone app ask "+BT MIC" in their tunnel and take this answer as a radio being there
@@ -31,6 +34,7 @@ static volatile bool cfg_new = true;	// cfg changed since the poll took it
 #if CONFIG_BT_AUDIO
 static uint32_t audio_ms;		// the last time the radio's audio was live
 static uint8_t routed = BT_AT_ROUTE_NONE;
+static volatile bool audio_out;	// a linked device plays the received audio
 #endif
 #if CONFIG_BT_HOSTLINK
 static bt_at_stream_t stream;
@@ -215,7 +219,7 @@ static void take_config(void)
 
 #if CONFIG_BT_AUDIO
 // The hands-free path from what the radio's audio does and which linked device has a microphone or a speaker
-static void audio_tick(uint32_t now, bool on)
+static void audio_tick(uint32_t now, bool on, bool ptt)
 {
 	bool mic = false, spk = false;
 	for (uint8_t i = 0; on && i < bt.links; i++) {
@@ -226,11 +230,12 @@ static void audio_tick(uint32_t now, bool on)
 		mic = mic || k->audio_in;
 		spk = spk || k->audio_out;
 	}
+	audio_out = spk;
 	uint8_t radio = port->radio_audio != NULL ? port->radio_audio() : BT_AT_RADIO_IDLE;
 	if (radio != BT_AT_RADIO_IDLE) {
 		audio_ms = now;
 	}
-	ctl.audio = bt_at_audio_want(radio, mic, spk, now - audio_ms);
+	ctl.audio = bt_at_audio_want(radio, mic, spk, now - audio_ms, ptt);
 	uint8_t path = (ctl.audio & BT_AT_AUDIO_MIC) != 0u ? BT_AT_ROUTE_TX :
 		       (ctl.audio & BT_AT_AUDIO_SPK) != 0u ? BT_AT_ROUTE_RX : BT_AT_ROUTE_NONE;
 	if (path != routed) {
@@ -244,6 +249,36 @@ static void audio_tick(uint32_t now, bool on)
 #endif
 	}
 	routed = path;
+}
+#endif
+
+#if CONFIG_BT_AUDIO && BT_AT_MIC && CONFIG_BT01_RF
+// What the core said about the microphone's PTT (bt01_rf.h 7C): a refusal goes on at once, talk now once its voice goes
+// out, or not at all: PTT let go, or no path in TALK_WAIT_MS
+#define TALK_WAIT_MS		1500u
+static volatile uint8_t talk_want;
+static void talk_tick(uint32_t now, bool ptt)
+{
+	static uint32_t since;
+	static uint8_t had;
+	uint8_t k = talk_want;
+	if (k != had) {
+		had = k;
+		since = now;
+	}
+	if (k == 0u) {
+		return;
+	}
+	uint8_t radio = port->radio_audio != NULL ? port->radio_audio() : BT_AT_RADIO_IDLE;
+	if (ptt && k == BT01_RF_T_PERMIT && !bt_at_talk_open(&ctl, &bt, radio) && now - since < TALK_WAIT_MS) {
+		return;
+	}
+	if (ptt && (k != BT01_RF_T_PERMIT || bt_at_talk_open(&ctl, &bt, radio))) {
+		lock();
+		bt_at_mic_talk(k);
+		unlock();
+	}
+	talk_want = 0;
 }
 #endif
 
@@ -351,7 +386,10 @@ uint8_t bt_at_dev_poll(uint32_t now)
 	}
 	take_config();
 #if CONFIG_BT_AUDIO
-	audio_tick(now, on);
+	audio_tick(now, on, (keys & BT_AT_KEY_PTT) != 0u);
+#if BT_AT_MIC && CONFIG_BT01_RF
+	talk_tick(now, (keys & BT_AT_KEY_PTT) != 0u);
+#endif
 #endif
 	request(now, q);
 #if CONFIG_BT_HOSTLINK
@@ -408,6 +446,15 @@ static void hal_mic_off(void)
 }
 
 #if CONFIG_BT01_RF
+static void hal_mic_rf_talk(uint8_t kind)
+{
+#if CONFIG_BT_AUDIO
+	talk_want = kind;
+#else
+	(void)kind;
+#endif
+}
+
 static void hal_mic_rf_frame(const uint8_t *f, uint16_t n)
 {
 	lock();
@@ -421,6 +468,11 @@ static uint16_t hal_mic_rf_take(uint32_t *arg)
 	uint16_t w = bt_at_mic_rf_take(arg);
 	unlock();
 	return w;
+}
+
+static bool hal_mic_rf_free(void)
+{
+	return bt_at_mic_rf_free();
 }
 #endif
 
@@ -443,6 +495,15 @@ int8_t bt_at_dev_detents(void)
 bool bt_at_dev_linked(void)
 {
 	return bt_at_session_on(&ses) && bt_at_linked(&bt);
+}
+
+bool bt_at_dev_audio_out(void)
+{
+#if CONFIG_BT_AUDIO
+	return audio_out;
+#else
+	return false;
+#endif
 }
 
 static const char *const state_names[] = { "probe", "cut", "boot", "none", "setup", "on", "off", "wake", "hello" };
@@ -723,6 +784,8 @@ const hal_bt_t bt_at_dev_hal = {
 #if CONFIG_BT01_RF
 	.mic_rf_frame = hal_mic_rf_frame,
 	.mic_rf_take = hal_mic_rf_take,
+	.mic_rf_free = hal_mic_rf_free,
+	.mic_rf_talk = hal_mic_rf_talk,
 #endif
 #endif
 #if CONFIG_BT_HOSTLINK

@@ -46,6 +46,34 @@ static void round_trip(void)
 	CHECK(strcmp(out.detail, "TG 42001 CC1 TS1") == 0);
 }
 
+// The mode beside dual watch and scan: each keeps its bits, and a radio or a mode not known gives no word
+static void modes(void)
+{
+	static const char *const name[] = { NULL, "FM", "DMR", "P25", "NXDN", NULL, NULL, NULL };
+	for (unsigned m = 0; m < 8u; m++) {
+		bt01_rf_info_t in = {0}, out;
+		uint8_t f[BT01_RF_INFO_LEN];
+		in.dual = (uint8_t)(3u | m << BT01_RF_MODE_SHIFT | BT01_RF_SCAN);
+		bt01_rf_info_frame(&in, f);
+		CHECK(bt01_rf_info_parse(f, BT01_RF_INFO_LEN, &out));
+		const char *w = bt01_rf_mode_name(out.dual);
+		CHECK(name[m] == NULL ? w == NULL : w != NULL && strcmp(w, name[m]) == 0);
+		CHECK((out.dual & 1u) != 0u && ((out.dual >> 1) & 1u) == 1u && (out.dual & BT01_RF_SCAN) != 0u);
+	}
+	CHECK(bt01_rf_mode_name(3u | BT01_RF_SCAN) == NULL);	// an older radio
+}
+
+static void talk(void)
+{
+	uint8_t f[BT01_RF_TALK_LEN];
+	CHECK(bt01_rf_talk_frame(BT01_RF_T_PERMIT, f) == 5u && f[0] == 0x7Cu && f[4] == 0x7Eu);
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_PERMIT && bt01_rf_talk_parse(f, 4u) == BT01_RF_T_NONE);
+	f[2] = BT01_RF_T_DENY;		// its sum no longer fits
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_NONE);
+	(void)bt01_rf_talk_frame(BT01_RF_T_DENY, f);
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_DENY);
+}
+
 static void not_a_frame(void)
 {
 	bt01_rf_info_t in = {0}, out;
@@ -297,8 +325,20 @@ static void requests(void)
 	      (l.arg >> 30) == BT01_RF_S_STEP);
 	rq[0] = BT01_RF_VOL;
 	rq[1] = 99;
+	rq[2] = 0;		// an older mic: one volume
 	CHECK(bt01_rf_request(&l, rq, 23, 23, &a1, &a2));	// busy or not, the volume goes at once
-	CHECK(l.vol == BT01_RF_VOL_MAX);
+	CHECK(l.vol == BT01_RF_VOL_MAX && l.vol_b == -1);
+	rq[1] = 7;
+	rq[2] = 3 + 1;		// a dual watch: band A at 7, band B at 3
+	CHECK(bt01_rf_request(&l, rq, 23, 23, &a1, &a2));
+	CHECK(l.vol == 7 && l.vol_b == 3);
+	rq[2] = 0 + 1;		// band B off
+	CHECK(bt01_rf_request(&l, rq, 23, 23, &a1, &a2));
+	CHECK(l.vol_b == 0);
+	rq[2] = 200;		// past the top: the top
+	CHECK(bt01_rf_request(&l, rq, 23, 23, &a1, &a2));
+	CHECK(l.vol_b == BT01_RF_VOL_MAX);
+	rq[1] = BT01_RF_VOL_MAX;
 	l.want = 0;
 	memset(rq, 0, sizeof rq);
 	rq[0] = BT01_RF_ZONES;
@@ -314,10 +354,41 @@ static void requests(void)
 	CHECK(!bt01_rf_request(&l, rq, 23, 23, &a1, &a2));
 }
 
+// The last call's age in a byte (BT01_RF_LAST): each unit's ends, as Home writes them
+static void last_age(void)
+{
+	static const struct {
+		uint32_t s;
+		uint8_t v;
+		char unit;
+	} t[] = {
+		{0, 0, 's'}, {59, 59, 's'}, {60, 1, 'm'}, {3599, 59, 'm'}, {3600, 1, 'h'}, {86399, 23, 'h'},
+		{86400, 1, 'd'}, {114u * 86400u, 114, 'd'}, {400u * 86400u, 114, 'd'},
+	};
+	for (unsigned k = 0; k < sizeof t / sizeof t[0]; k++) {
+		char unit = 0;
+		CHECK(bt01_rf_age(bt01_rf_age_code(t[k].s), &unit) == t[k].v && unit == t[k].unit);
+	}
+	bt01_rf_info_t in, out;
+	uint8_t f[BT01_RF_INFO_LEN];
+	memset(&in, 0, sizeof in);
+	in.flags = BT01_RF_LAST | BT01_RF_LASTS;
+	in.caller_id = BT01_RF_LAST_PRIV | 1u;
+	in.rssi_dbm = (int8_t)bt01_rf_age_code(150);	// 2m, past 127: rides the signed byte whole
+	bt01_rf_info_frame(&in, f);
+	CHECK(bt01_rf_info_parse(f, BT01_RF_INFO_LEN, &out));
+	char unit = 0;
+	CHECK(out.flags == in.flags && out.caller_id == in.caller_id);
+	CHECK(bt01_rf_age((uint8_t)out.rssi_dbm, &unit) == 2u && unit == 'm');
+}
+
 int main(void)
 {
 	requests();
 	round_trip();
+	modes();
+	talk();
+	last_age();
 	not_a_frame();
 	full_names();
 	zone_names();

@@ -24,9 +24,7 @@
 #if CONFIG_KEY_FILL
 #include "support/entropy.h"
 #endif
-#if CONFIG_WATCHDOG
 #include "app/watchdog.h"
-#endif
 #if CONFIG_BT01 && CONFIG_BT01_RF
 #include "ui_bt01_rf.h"
 #endif
@@ -79,13 +77,9 @@ static void ui_rest(void)
 {
 	if (xTaskGetCurrentTaskHandle() != ui_handle || hal_millis() - rested < BUSY_MAX_MS)
 		return;
-#if CONFIG_WATCHDOG
 	uint32_t feeds = watchdog_state()->feeds;
 	for (uint32_t t0 = hal_millis(); watchdog_state()->feeds == feeds && hal_millis() - t0 < REST_MAX_MS;)
 		vTaskDelay(1);
-#else
-	vTaskDelay(1);
-#endif
 	rested = hal_millis();
 }
 

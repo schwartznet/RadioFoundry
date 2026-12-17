@@ -40,7 +40,7 @@ radio.
 
 ## 3. On the radio
 
-Tools > Auto DMR ID is the last tool. It comes after the zone offer's 0, so it has no digit: open Tools and press Up.
+Tools > Auto DMR ID is the last tool. It comes after Net's 0, so it has no digit: open Tools and press Up.
 
 | Row | Shows |
 |---|---|

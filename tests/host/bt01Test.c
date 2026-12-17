@@ -701,6 +701,73 @@ static void test_dual(void)
 	CHECK(next(&m, t) == 2u + 0x75u + 1u && memcmp(out + 2 + 0x23, "SAE Operations", 14) == 0);
 }
 
+// A scan steps faster than the pushes' gap: the channel record of every stop still goes, ahead of the next stop, and
+// the last one goes whole (the record, then its place) once the scan stands still
+static void test_scan(void)
+{
+	bt01_t m;
+	bt01_init(&m);
+	set_view();
+	pl(&m, open_pl, sizeof(open_pl));
+	pl(&m, check_end, sizeof(check_end));
+	uint32_t t = 1000;
+	for (; t < 4000; t += 10)
+		(void)next(&m, t);
+	unsigned stops = 0, shown = 0, places = 0, status = 0;
+	for (unsigned k = 0; k < 40u; k++) {
+		hal_bt_mic_view_t was = view;
+		view.pos = (uint8_t)(1u + k % 4u);
+		view.rx_10hz = 46085000u + view.pos;
+		bt01_changed(&m, bt01_diff(&was, &view));
+		stops++;
+		bool seen = false;
+		for (unsigned i = 0; i < 15u; i++, t += 10) {
+			if (next(&m, t) == 0u)
+				continue;
+			if (out[0] == 0x04 && out[1] == 0x2C && out[2 + 0x44] == view.pos)
+				seen = true;
+			places += out[0] == 0x04 && out[1] == 0x50;
+			status += out[0] == 0x5A;
+		}
+		shown += seen;
+	}
+	CHECK(stops == 40u && shown >= 39u);	// the first may wait behind its status
+	CHECK(places == 0 && status <= 2u);
+	// it stops on a call: the call and the status go, and the place
+	for (uint32_t end = t + 2000; t < end; t += 10)
+		places += next(&m, t) != 0u && out[0] == 0x04 && out[1] == 0x50;
+	CHECK(places == 1 && m.due == 0 && !m.moving);
+	// a scan that starts while a new zone is still on its way: the zone's blocks go once, then the channel follows
+	hal_bt_mic_view_t old = view;
+	view.zone = (uint8_t)(view.zone + 1u);
+	bt01_changed(&m, bt01_diff(&old, &view));
+	unsigned names = 0;
+	shown = 0;
+	for (unsigned k = 0; k < 40u; k++) {
+		old = view;
+		view.pos = (uint8_t)(1u + k % 4u);
+		bt01_changed(&m, bt01_diff(&old, &view));
+		for (unsigned i = 0; i < 15u; i++, t += 10) {
+			if (next(&m, t) != 0u && out[0] == 0x04) {
+				names += out[1] == 0x29;
+				shown += out[1] == 0x2C;
+			}
+		}
+	}
+	CHECK(names == 1u && shown >= 30u);
+	for (uint32_t end = t + 2000; t < end; t += 10)
+		(void)next(&m, t);
+	// a change while the scan moves still gets its status
+	hal_bt_mic_view_t was = view;
+	view.pos = 1;
+	bt01_changed(&m, bt01_diff(&was, &view));
+	was = view;
+	view.pos = 2;
+	view.call = HAL_BT_MIC_RX;
+	bt01_changed(&m, bt01_diff(&was, &view));
+	CHECK((m.due & (BT01_P_CALL | BT01_P_STATUS | BT01_P_CHANNEL)) == (BT01_P_CALL | BT01_P_STATUS | BT01_P_CHANNEL));
+}
+
 int main(void)
 {
 	test_session();
@@ -714,6 +781,7 @@ int main(void)
 	test_power();
 	test_cable();
 	test_dual();
+	test_scan();
 	if (failures) {
 		printf("# bt01Test FAILED (%d)\n", failures);
 		return 1;

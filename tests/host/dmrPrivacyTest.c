@@ -138,6 +138,39 @@ static void testMotorolaBP(void)
 	}
 }
 
+// RX decrypt keeps the channel's errors: a corrected frame is counted downstream, a failed one stays as received
+static void testRxErrors(void)
+{
+	uint8_t plain[3][49], burst[27], rx[27], bits[49];
+	ambe_fec_result_t r;
+
+	for (int f = 0; f < 3; f++)
+	{
+		randomBits(plain[f]);
+		dmrPrivacyAmbeEncode(plain[f], &burst[f * 9]);
+	}
+	dmrPrivacyApplyBurst(DMR_PRIVACY_MOTOROLA_BP, 3, burst, 2, false);
+	memcpy(rx, burst, 27);
+	const uint8_t one[] = { 2, 28 }, four[] = { 0, 4, 8, 12 };
+	for (unsigned i = 0; i < sizeof(one); i++)
+	{
+		uint8_t a = ambeAirBitOfSeq(one[i]);
+		rx[a >> 3] ^= (uint8_t)(0x80u >> (a & 7));
+	}
+	for (unsigned i = 0; i < sizeof(four); i++)
+	{
+		uint8_t a = ambeAirBitOfSeq(four[i]);
+		rx[9 + (a >> 3)] ^= (uint8_t)(0x80u >> (a & 7));
+	}
+	memcpy(burst, rx, 27);
+	dmrPrivacyApplyBurst(DMR_PRIVACY_MOTOROLA_BP, 3, burst, 2, true);
+	ambeFecDecode(&burst[0], bits, &r);
+	CHECK(!r.c0_failed && r.errors == 2 && memcmp(bits, plain[0], 49) == 0, "corrected frame: 2 errors, clear voice (got %u)", r.errors);
+	CHECK(memcmp(&burst[9], &rx[9], 9) == 0, "failed frame left as received");
+	ambeFecDecode(&burst[18], bits, &r);
+	CHECK(!r.c0_failed && r.errors == 0 && memcmp(bits, plain[2], 49) == 0, "clean frame");
+}
+
 static void testAnytoneBP(void)
 {
 	const uint16_t keys[] = { 0x0000, 0x1234, 0x00F8, 0xFFFF, 0xA5C3 };
@@ -534,6 +567,39 @@ static void testData(void)
 	      strcmp(dmrPrivacyTypeName(DMR_PRIVACY_NUM_TYPES), "Off") == 0, "names");
 }
 
+// A modem that plays through the MCU stands in the coded silence frame for a frame that never came (SCT on the D578):
+// received, it stays as it is under every scheme, never descrambled into noise, and is counted. Sent, it is still
+// scrambled as the scheme does (Kenwood: every frame)
+static void testSilenceStandIn(void)
+{
+	static const dmrPrivacyType_t types[] = { DMR_PRIVACY_MOTOROLA_BP, DMR_PRIVACY_ANYTONE_BP, DMR_PRIVACY_KENWOOD_SCR };
+	for (unsigned t = 0; t < sizeof types / sizeof types[0]; t++)
+	{
+		for (uint8_t seq = 0; seq < 6; seq++)
+		{
+			uint8_t burst[27];
+			for (int f = 0; f < 3; f++)
+			{
+				memcpy(&burst[f * 9], SILENCE_FRAME, 9);
+			}
+			uint32_t before = dmrPrivacyRxSilenceKept();
+			dmrPrivacyApplyBurst(types[t], 1028, burst, seq, true);
+			for (int f = 0; f < 3; f++)
+			{
+				CHECK(memcmp(&burst[f * 9], SILENCE_FRAME, 9) == 0, "type %d burst %u frame %d: the stand-in plays as silence", (int)types[t], seq, f);
+			}
+			CHECK(dmrPrivacyRxSilenceKept() - before == 3, "type %d: the three stand-ins counted", (int)types[t]);
+		}
+	}
+	uint8_t burst[27];
+	for (int f = 0; f < 3; f++)
+	{
+		memcpy(&burst[f * 9], SILENCE_FRAME, 9);
+	}
+	dmrPrivacyApplyBurst(DMR_PRIVACY_KENWOOD_SCR, 1028, burst, 0, false);
+	CHECK(memcmp(burst, SILENCE_FRAME, 9) != 0, "KW-SCR still scrambles a silence frame it sends");
+}
+
 int main(void)
 {
 	srand(1);
@@ -542,6 +608,8 @@ int main(void)
 	testAnytoneBP();
 	testKenwoodScrambler();
 	testHyteraBP();
+	testSilenceStandIn();
+	testRxErrors();
 	testSignaling();
 	testData();
 

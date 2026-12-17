@@ -207,6 +207,7 @@ static void test_two_person(void)
 	CHECK(ui_svc_net_wipe(v_now(), mem, true) == UI_NET_ASKING);	// still asking: one question
 	run(3000);
 	CHECK(tp_out(&r) && r.on == OTAR_TP_SANITIZE && r.target == mem);
+	CHECK(ui_svc_net_kill(v_now(), mem) == UI_NET_ASKING);	// a kill asks too (65.3); one question at a time
 	uint32_t num = r.msgnum;
 	tp_answer(num, OTAR_ACK_STORED);
 	CHECK(ev_last.kind == UI_EV_NET_TP && ev_last.ok && ev_last.index == UI_TP_AGREED && ev_last.id == PEER_ID);
@@ -383,7 +384,19 @@ static void test_stun(void)
 	run(500);
 	CHECK(last_out(&r) && r.type == OTAR_ACK && r.result == OTAR_ACK_STUNNED);
 	run(8000);
-	CHECK(ui_svc_net_stunned() && radio_silent() && reloads > rl);
+	// Stunned, not silent (65.4): dark and dumb, but it can still be found
+	CHECK(ui_svc_net_stunned() && !radio_silent() && reloads > rl);
+	CHECK((live.otar_sil & SETTINGS_OSIL_STUN) && !(live.otar_sil & SETTINGS_OSIL_BY_NC));
+	live.otar_loc_off = 0;
+	fake_fix = true;
+	fake_lat = 418000000;
+	fake_lon = -876000000;
+	fake_ms = now_ms;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, locate_msg(&m, buf));
+	run(1000);
+	CHECK(positions() == 1 && last_out(&r) && r.type == OTAR_POSITION && r.lat == 418000000);
+	fake_fix = false;
 	// Revived
 	memset(&m, 0, sizeof m);
 	m.rank = 1;
@@ -405,6 +418,28 @@ static void test_stun(void)
 	CHECK(!ui_svc_net_stunned());
 	if (radio_silent())
 		radio_silence_set(false);
+	// Remote stun off (65.5): a stun refused; silence still taken
+	setup(0);
+	roster_add(PEER_ID, 1, peer_pub);
+	roster_add(ENGINE_ID, 0, eng_pub);
+	pol_flags(OTAR_POL_NO_STUN);
+	run(1000);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = OTAR_SIL_STUN;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SILENCE, &m, buf));
+	run(9000);
+	CHECK(!ui_svc_net_stunned() && out_open(0, &r) && r.type == OTAR_ACK && r.result == OTAR_ACK_REFUSED);
+	memset(&m, 0, sizeof m);
+	m.rank = 1;
+	m.on = 1;
+	out_n = 0;
+	deliver(PEER_ID, ENGINE_ID, false, buf, build(OTAR_SILENCE, &m, buf));
+	run(9000);
+	CHECK(radio_silent() && out_open(0, &r) && r.result == OTAR_ACK_SILENT);
+	radio_silence_set(false);
+	pol_flags(0);
 
 	// The net control: Stun sends on 2; STUNNED is on; revive sends 0
 	setup(1);

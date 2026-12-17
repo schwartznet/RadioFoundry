@@ -321,5 +321,9 @@ its CRC and frame whitening against the clauses. The NXDN Scrambler uses the pub
 
 ## 10. Not written
 
-Changing an NXDN channel's squelch on the radio, 9600 bit/s full rate, data (UDCH, short data), trunking (RCCH), status and other supplementary messages,
+Changing an NXDN channel's squelch on the radio, 9600 bit/s full rate, data (UDCH, short data), trunked subscriber
+transmit procedures, Type-D trunking, status and other supplementary messages,
 DES and AES encryption, a transmit filter in a provider.
+
+The experimental [Type-C receiver](nxdn-type-c-codeplug.md#experimental-receiver) follows numbered grants on stored
+Type-C systems and reports control and traffic channels through the NXDN debug section.

@@ -377,17 +377,14 @@ static const flow_t flows[] = {
 	{ "zone offer banner hidden with Back", "zoneoffer:9991234", "back", "banner=none screen=home", 1, false },
 	{ "zone offer banner goes with the offer", "zoneoffer:9991234 wait:5000", "zoneexpire", "banner=none", 0, false },
 	{ "zone offer banner hidden with Back on a menu", "zoneoffer:9991234 ok", "back", "banner=none screen=hub", 1, false },
-	// Zones/Chs Received comes before Auto DMR ID and Net (Tools' last row, otar.md 58.1; Keys no longer in Tools): Up from
-	// the first row. The sticky offer banner is hidden first (BACK, the offer stays pending), then Tools reaches it
-#if CONFIG_AUTO_DMR_ID && CONFIG_OTAR
-	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up up ok",
-	  "banner=none shows=Import", 7, false },
-#elif CONFIG_AUTO_DMR_ID || CONFIG_OTAR	// one of them: the offer sits above Net (OTAR) or Keys, under Satellite if shown
+	// Zones/Chs Received comes after Net (or Keys) and before Auto DMR ID, Tools' last row (otar.md 58.1): Up from the
+	// first row. The sticky offer banner is hidden first (BACK, the offer stays pending), then Tools reaches it
+#if CONFIG_AUTO_DMR_ID
 	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up ok",
 	  "banner=none shows=Import", 6, false },
-#else	// Keys alone after it
-	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up up ok", "banner=none shows=Import",
-	  6, false },
+#else
+	{ "zone offer opens from Tools after its banner is cleared", "zoneoffer:9991234", "back ok 6 up ok",
+	  "banner=none shows=Import", 5, false },
 #endif
 	// Trunked channels whose system isn't set up here: dimmed in the preview, said after the import (and in the offer's
 	// text, where the screen has room for it)
@@ -841,7 +838,7 @@ static const flow_t flows[] = {
 	{ "13 unlock", "long:quick", "long:quick", "locked=0", 1, false },
 	{ "14 GPS details", "", "ok 6 2", "screen=gps", 3, false },
 	{ "15 hotspot page", "", "ok 6 3", "screen=info", 4, false },
-#if CONFIG_SFR && CONFIG_VFO_DMR
+#if CONFIG_SFR && CONFIG_VFO
 	// Tools > Single-freq repeater in the VFO sets its role (docs/spec/sfr.md 4): SELECT steps Role and Inbound slot
 	{ "15 VFO SFR page", "ok 4 up ok", "ok 6 5", "screen=info focus=Role shows=Off", 3, false },
 	{ "15 VFO SFR role: User, then TS2", "ok 4 up ok ok 6 5", "ok down ok", "screen=info shows=User shows=TS2", 3,
@@ -984,15 +981,11 @@ static const flow_t flows[] = {
 	{ "S DMR ID opens", "", "ok 7 0 ok", "screen=dmr-id shows=DMR_ID", 4, false },
 	{ "S About from My radio", "", "ok 7 0 down ok", "screen=about shows=Build:", 5, false },
 #if CONFIG_AUTO_DMR_ID
-	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool before Net (otar.md 58.1; Keys no longer in Tools),
+	// Tools > Auto DMR ID (docs/spec/auto-dmr-id.md): the last tool, after Net (otar.md 58.1),
 	// so Up from the first; the ID of the simulator's chip UID, a real radio's (4678512, as tools/dmrid_from_uid.py
 	// gives); # the next candidate; OK saves it as the DMR ID
-#if CONFIG_OTAR
-#define AUTOID_AT	"ok 6 up up"
-#else
 #define AUTOID_AT	"ok 6 up"
-#endif
-	{ "A auto DMR ID is the last tool before Net", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
+	{ "A auto DMR ID is the last tool, after Net", "", AUTOID_AT, "screen=tools shows=Auto_DMR_ID", 5, false },
 	{ "A auto DMR ID needs a chip ID", "", AUTOID_AT " ok", "screen=tools toast=This_radio_has_no_chip_ID", 7, false },
 	{ "A auto DMR ID shows the ID", "chipuid", AUTOID_AT " ok", "screen=auto-dmr-id shows=4678512 shows=Candidate_0", 7,
 	  false },
@@ -1223,6 +1216,12 @@ static const flow_t flows[] = {
 	{ "T a known incoming caller is identified by name", "t3 dlpos:3", "t3ring:9991234",
 	  "screen=incoming-call shows=9991234 shows=Joe", 0, false },
 	{ "T Home while hunting", "t3 dlpos:3 t3state:hunt", "", "screen=home shows=Searching", 0, false },
+	{ "Home says when the radio can't tune a channel", "unlocked:on", "",
+	  "screen=home shows=Can't_tune_this_frequency", 0, false },
+	{ "PTT refused on a frequency the radio can't tune", "unlocked:on ptt", "",
+	  "shows=Can't_tune_this_frequency", 0, false },
+	{ "The warning goes once the radio tunes", "unlocked:on unlocked:off", "",
+	  "screen=home hides=Can't_tune_this_frequency", 0, false },
 	{ "T Home hearing another system says so", "t3 dlpos:3 t3state:other", "",
 	  "screen=home shows=Other_system hides=Searching", 0, false },
 	{ "T PTT refused for another system says so", "t3 dlpos:3 t3state:denyother", "",
@@ -1475,7 +1474,7 @@ static const flow_t flows[] = {
 	{ "26 delete dual watch's B zone: B's channel is in no other zone, the watch ends", "quick 7 ctx 1 zone+",
 	  "ok 4 ctx up up ok " ZO_DELETE_KEY " down ok back wait:500", "dual=0 zone=1 writes=1 toast=Dual_watch_off", 11, true },
 #endif
-#if CONFIG_VFO_FM || CONFIG_VFO_DMR
+#if CONFIG_VFO
 	// Find's Tune VFO row (#275): the digits as VFO entry reads them, inside a band only, first after a channel number
 	{ "12 a frequency typed on Home tunes the VFO", "", "4 6 3 2 5 0 ok", "vfo=1 freq=463250000 screen=home", 7, false },
 	{ "F the Tune VFO row", "", "1 4 6 5 2", "screen=find focus=Tune_VFO_to_146.520", 5, false },
@@ -1559,7 +1558,7 @@ static const flow_t flows_mono[] = {
 	{ "O a body cut at a line break ends the line", NET_JOINED " nethello netaway", "",
 	  "screen=net shows=Requesting_rekey hides=This", 0, false },
 	{ "O remove silently asks in two lines", NET_MEM, NM_SREV_D, "shows=Silent_revoke_for shows=It_isn't_told",
-	  6, false },
+	  7, false },
 #endif
 	{ "2 Right steps to the next zone on Home", "", "right", "zone=1 screen=home", 1, false },
 	{ "2 Left steps back a zone", "right", "left", "zone=0 screen=home", 1, false },
@@ -2430,7 +2429,6 @@ static void dark_key_checks(void)
 // power-up, for an unchanged level, a radio without a knob or the debug link taking over. A radio that only reads the
 // knob's position ("knobpos") shows it too. EP and BVA cases, then a seeded property run: the bar shows exactly when the
 // knob's level changed in the last 3 s, at that level
-#if CONFIG_VOLUME_BAR
 static bool vol_run(const sim_geom_t *g, const char *script, const char *expect, char *err, size_t len)
 {
 	char buf[600];
@@ -2541,7 +2539,6 @@ static void volume_bar_checks(void)
 		}
 	}
 }
-#endif
 
 // A page's title is centered on every display class. Where it shares the status strip (displays under UI_TALL_PX)
 // the battery gives way to it; on tall displays the strip above the title row keeps the battery
@@ -2801,9 +2798,7 @@ int main(void)
 	fm_duplex_home_checks();
 	no_battery_checks();
 	dark_key_checks();
-#if CONFIG_VOLUME_BAR
 	volume_bar_checks();
-#endif
 	title_row_checks();
 #if CONFIG_UI_COLOR
 	night_checks();
