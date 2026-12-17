@@ -503,12 +503,28 @@ static void test_ctl(void)
 	CHECK(line_is(&c, &b, "AT+AUDIO=0"));
 	CHECK(bt_at_ctl_line(&c, &b, out, false) == 0u);
 	// What the path should be
-	CHECK(bt_at_audio_want(BT_AT_RADIO_TX, true, true, 0) == (BT_AT_AUDIO_LINK | BT_AT_AUDIO_MIC));
-	CHECK(bt_at_audio_want(BT_AT_RADIO_TX, false, true, 0) == BT_AT_AUDIO_LINK);
-	CHECK(bt_at_audio_want(BT_AT_RADIO_RX, true, true, 0) == (BT_AT_AUDIO_LINK | BT_AT_AUDIO_SPK));
-	CHECK(bt_at_audio_want(BT_AT_RADIO_IDLE, true, true, BT_AT_AUDIO_HOLD_MS - 1u) == BT_AT_AUDIO_LINK);
-	CHECK(bt_at_audio_want(BT_AT_RADIO_IDLE, true, true, BT_AT_AUDIO_HOLD_MS) == 0u);
-	CHECK(bt_at_audio_want(BT_AT_RADIO_RX, false, false, 0) == 0u);
+	CHECK(bt_at_audio_want(BT_AT_RADIO_TX, true, true, 0, false) == (BT_AT_AUDIO_LINK | BT_AT_AUDIO_MIC));
+	CHECK(bt_at_audio_want(BT_AT_RADIO_TX, false, true, 0, false) == BT_AT_AUDIO_LINK);
+	CHECK(bt_at_audio_want(BT_AT_RADIO_RX, true, true, 0, false) == (BT_AT_AUDIO_LINK | BT_AT_AUDIO_SPK));
+	CHECK(bt_at_audio_want(BT_AT_RADIO_IDLE, true, true, BT_AT_AUDIO_HOLD_MS - 1u, false) == BT_AT_AUDIO_LINK);
+	CHECK(bt_at_audio_want(BT_AT_RADIO_IDLE, true, true, BT_AT_AUDIO_HOLD_MS, false) == 0u);
+	CHECK(bt_at_audio_want(BT_AT_RADIO_RX, false, false, 0, false) == 0u);
+	// A device's PTT: the link at once, before the radio is on air; not for one without a microphone, and a call
+	// still heard (PTT refused) plays on
+	CHECK(bt_at_audio_want(BT_AT_RADIO_IDLE, true, true, BT_AT_AUDIO_HOLD_MS, true) == BT_AT_AUDIO_LINK);
+	CHECK(bt_at_audio_want(BT_AT_RADIO_IDLE, false, true, BT_AT_AUDIO_HOLD_MS, true) == 0u);
+	CHECK(bt_at_audio_want(BT_AT_RADIO_RX, true, true, 0, true) == (BT_AT_AUDIO_LINK | BT_AT_AUDIO_SPK));
+	// Talk now: on air, the link up and the microphone path asked for, each needed
+	c.audio_sent = BT_AT_AUDIO_LINK | BT_AT_AUDIO_MIC;
+	b.audio = true;
+	CHECK(bt_at_talk_open(&c, &b, BT_AT_RADIO_TX) && !bt_at_talk_open(&c, &b, BT_AT_RADIO_IDLE));
+	c.audio_sent = BT_AT_AUDIO_LINK;
+	CHECK(!bt_at_talk_open(&c, &b, BT_AT_RADIO_TX));
+	c.audio_sent = 0xFFu;
+	CHECK(!bt_at_talk_open(&c, &b, BT_AT_RADIO_TX));
+	c.audio_sent = BT_AT_AUDIO_LINK | BT_AT_AUDIO_MIC;
+	b.audio = false;
+	CHECK(!bt_at_talk_open(&c, &b, BT_AT_RADIO_TX));
 }
 
 // The data link's buffers: payload bytes into the in ring; the radio's bytes into one chunk, sent from there after the

@@ -52,6 +52,10 @@
 //                                          BT01_RF_GO_* (_OPEN: index / count the screen opened, its _HEAD and rows
 //                                          follow; _STAY: the rows again; _BACK, _HOME; _RADIO: it is open on the radio, label
 //                                          its name)
+//   radio 7C ver kind 00 sum               while the mic holds PTT, at once and once: BT01_RF_T_PERMIT the radio is on
+//                                          air and the mic's voice path is open, talk now (the radio's talk permit
+//                                          setting and the channel's beeps allow it); BT01_RF_T_DENY PTT was refused.
+//                                          The mic beeps on its own. Not acknowledged; an older mic ignores it
 #ifndef BT01_RF_H
 #define BT01_RF_H
 
@@ -97,6 +101,9 @@ enum { BT01_RF_GO_STAY, BT01_RF_GO_OPEN, BT01_RF_GO_BACK, BT01_RF_GO_HOME, BT01_
 #define BT01_RF_PF_INFO		0x08u	// a menu row that is a line of text, not picked
 #define BT01_RF_PF_WARN		0x10u	// a menu row that warns
 #define BT01_RF_PF_SETS		0x20u	// a menu head: Settings (the mic shows its copy, frames 77 / 78)
+#define BT01_RF_TALK		0x7Cu
+#define BT01_RF_TALK_LEN	5u
+enum { BT01_RF_T_NONE, BT01_RF_T_PERMIT, BT01_RF_T_DENY };
 #define BT01_RF_VERSION		1u
 #define BT01_RF_FN_ZEROIZE	0xF0u
 #define BT01_RF_INFO_LEN	64u
@@ -294,6 +301,26 @@ static inline bool bt01_rf_note_parse(const uint8_t *f, uint16_t n, char *text)
 	memcpy(text, f + 2, BT01_RF_NOTE_LEN);
 	text[BT01_RF_NOTE_LEN] = '\0';
 	return true;
+}
+
+// Frame 7C, and its kind back (BT01_RF_T_NONE: not one, or garbled)
+static inline uint16_t bt01_rf_talk_frame(uint8_t kind, uint8_t *out)
+{
+	out[0] = BT01_RF_TALK;
+	out[1] = BT01_RF_VERSION;
+	out[2] = kind;
+	out[3] = 0;
+	out[4] = (uint8_t)(out[0] + out[1] + out[2]);
+	return BT01_RF_TALK_LEN;
+}
+
+static inline uint8_t bt01_rf_talk_parse(const uint8_t *f, uint16_t n)
+{
+	if (n != BT01_RF_TALK_LEN || f[0] != BT01_RF_TALK || f[1] != BT01_RF_VERSION || f[2] > BT01_RF_T_DENY ||
+	    f[4] != (uint8_t)(f[0] + f[1] + f[2] + f[3])) {
+		return BT01_RF_T_NONE;
+	}
+	return f[2];
 }
 
 // One of the radio's settings (frame 78)

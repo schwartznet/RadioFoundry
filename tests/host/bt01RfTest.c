@@ -63,6 +63,17 @@ static void modes(void)
 	CHECK(bt01_rf_mode_name(3u | BT01_RF_SCAN) == NULL);	// an older radio
 }
 
+static void talk(void)
+{
+	uint8_t f[BT01_RF_TALK_LEN];
+	CHECK(bt01_rf_talk_frame(BT01_RF_T_PERMIT, f) == 5u && f[0] == 0x7Cu && f[4] == 0x7Eu);
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_PERMIT && bt01_rf_talk_parse(f, 4u) == BT01_RF_T_NONE);
+	f[2] = BT01_RF_T_DENY;		// its sum no longer fits
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_NONE);
+	(void)bt01_rf_talk_frame(BT01_RF_T_DENY, f);
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_DENY);
+}
+
 static void not_a_frame(void)
 {
 	bt01_rf_info_t in = {0}, out;
@@ -376,6 +387,7 @@ int main(void)
 	requests();
 	round_trip();
 	modes();
+	talk();
 	last_age();
 	not_a_frame();
 	full_names();

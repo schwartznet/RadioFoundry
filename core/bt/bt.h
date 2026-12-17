@@ -109,6 +109,14 @@ bool bt_mic_rf_free(void);	// the last frame has gone to the mic (a list's next 
 #endif
 #endif
 
+// The radio on a PTT, from the radio task: on air where the talk permit tone is allowed, or refused. A microphone
+// running RadioFoundry's mic firmware that holds it beeps on its own (bt01_rf.h 7C)
+#if CONFIG_BT && CONFIG_BT01 && CONFIG_BT01_RF
+void bt_mic_talk(bool permit);
+#else
+static inline void bt_mic_talk(bool permit) { (void)permit; }
+#endif
+
 // hal_bt_peer_t flags of a paired device
 #define BT_PEER_AUTO		0x80u	// linked by the radio when the module comes on
 

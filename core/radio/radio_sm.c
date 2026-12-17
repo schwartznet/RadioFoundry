@@ -9,6 +9,7 @@
 #include "radio/voice_gain.h"
 #include "radio/radio_sm.h"
 #include "radio/silence.h"
+#include "bt/bt.h"
 #include "radio/tones.h"
 #include "settings/settings.h"
 #include "config.h"
@@ -1826,6 +1827,7 @@ static void deny(radio_sm_t *sm, uint8_t reason)
 	deny_led_start(sm);
 	outputs(sm);
 	changed(sm);
+	bt_mic_talk(false);
 	if (reason != TXDENY_BUSY || !audible) {
 		beep(sm, BEEP_TX_DENY);
 	}
@@ -2734,6 +2736,7 @@ static void dmr_follow(radio_sm_t *sm, uint32_t now_ms)
 			// A short press goes on waking the repeater after the release: its failure still gets the deny tone and
 			// the deny flash
 			beep(sm, BEEP_TX_DENY);
+			bt_mic_talk(false);
 			deny_led_start(sm);
 #if CONFIG_DMR_ROAMING
 			roam_trigger(&sm->roam, ROAM_WHY_TX_FAIL);
@@ -2780,6 +2783,8 @@ static void dmr_follow(radio_sm_t *sm, uint32_t now_ms)
 	uint8_t st = sm->view.dmr.state;
 	if (st != sm->dmr_prev_state) {
 		if (!sm->view.ch.no_beep) {
+			if (st == RDMR_TX && permit_local(sm))
+				bt_mic_talk(true);
 			if (st == RDMR_TX && !early) {
 				permit_play(sm, BEEP_TX_PERMIT);
 			} else if (sm->dmr_prev_state == RDMR_RX && (st == RDMR_IDLE || st == RDMR_RX_OTHER) &&
