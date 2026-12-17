@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "../air/air_framer.h"
 #include "../fec/conv.h"
 
@@ -114,11 +115,35 @@ bool nxdn_vcall_parse(const uint8_t *msg, nxdn_vcall_t *v);
 static inline uint8_t nxdn_msg_type(const uint8_t *msg) { return msg[0] & 0x3F; }
 
 // ── Frame fields. hard: the frame (NXDN_FRAME_BYTES), soft: one value per symbol (AIR_SOFT_OUTER at +3) or NULL ──
-// The decoders' memory, the caller's: the Viterbi decisions and the depunctured soft bits of a FACCH1, the longest
+// The decoders' memory, the caller's: Viterbi decisions and depunctured soft bits.
+#if CONFIG_NXDN_TRUNK_C
+#define NXDN_FEC_MAX_BITS 175
+#define NXDN_CAC_BYTES 20
+#define NXDN_RCCH_GRANT_LOG 4
 typedef struct {
-	uint16_t dec[96];
-	int8_t soft[192];
+	uint16_t src, dst, channel;
+	uint8_t type, call_type, voice_mode, ran;
+} nxdn_rcch_grant_t;
+
+typedef struct {
+	uint32_t frames, crc_fail, sites, grants;
+	uint32_t location;
+	uint16_t control, alternate;
+	uint8_t ran, site_ran;
+	nxdn_rcch_grant_t grant[NXDN_RCCH_GRANT_LOG];
+} nxdn_rcch_view_t;
+#else
+#define NXDN_FEC_MAX_BITS 96
+#endif
+typedef struct {
+	uint16_t dec[NXDN_FEC_MAX_BITS];
+	int8_t soft[2 * NXDN_FEC_MAX_BITS];
 } nxdn_fec_work_t;
+
+#if CONFIG_NXDN_TRUNK_C
+int nxdn_cac_get(const uint8_t *hard, const int8_t *soft, nxdn_fec_work_t *w, uint8_t out[NXDN_CAC_BYTES]);
+void nxdn_rcch_record(nxdn_rcch_view_t *view, const uint8_t data[NXDN_CAC_BYTES]);
+#endif
 
 // FSW and LICH; the rest of the frame is left as it was
 void nxdn_frame_begin(uint8_t *frame, uint8_t lich);
@@ -156,6 +181,10 @@ typedef struct {
 
 typedef struct {
 	uint8_t ran;		// NXDN_RAN_ANY: every system's frames
+#if CONFIG_NXDN_TRUNK_C
+	bool monitor;
+	bool traffic;
+#endif
 	void (*frame)(const nxdn_rx_frame_t *f, void *ctx);
 	void (*lost)(void *ctx);
 	void *ctx;
@@ -217,6 +246,11 @@ typedef struct {
 	uint8_t ran_next;		// a SACCH's RAN other than the call's, + 1, until the next SACCH confirms it (0: none)
 	uint16_t scramble_key;		// zero disables NXDN scramble decryption
 	nxdn_call_stats_t stats;
+#if CONFIG_NXDN_TRUNK_C
+	uint16_t traffic_dst;
+	bool traffic_disc;
+	bool traffic_individual;
+#endif
 } nxdn_call_rx_t;
 
 void nxdn_call_rx_init(nxdn_call_rx_t *c, uint8_t ran, const nxdn_call_sink_t *sink, void *ctx);

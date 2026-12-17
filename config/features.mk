@@ -332,6 +332,10 @@ CONFIG_P25_AES256 ?= $(CONFIG_P25_ADP)
 # DMR, through the DMR voice path; nothing of the vocoder is in it. Needs DMR
 CONFIG_NXDN ?= $(CONFIG_DMR)
 CONFIG_NXDN_SCRAMBLER ?= $(CONFIG_NXDN)
+# NXDN Type-C (Kenwood NEXEDGE) trunk call-following, receive only (core/radio/radio_nxdn.c,
+# core/nxdn/nxdn_trunk_codeplug.c, docs/spec/nxdn-type-c-codeplug.md): parks on a control channel, reads the RCCH grants
+# and follows group voice to the traffic channels, returning to control after each call. Never transmits. Needs NXDN
+CONFIG_NXDN_TRUNK_C ?= n
 # Derived, never set by hand (a command line or a board's config.mk that sets one stops the build): AIR the air
 # interface, on with any air-framed mode (P25, NXDN); IMBE the full-rate voice decoder, with P25; MBE2400 the 2400
 # bit/s MBE voice codec (core/mbe/mbe2400*, docs/spec/mbe-2400.md), compatible with D-STAR's voice frames, with the
@@ -374,7 +378,7 @@ CONFIG_SATELLITE_TLE ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP DEBUG_MEM CPS_OPENFW CPS_FAST VFO DIAG BENCH_DIAG FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES FM_TX_TONES DTMF \
-	RX_EXT VOX REF_TRIM SPEAKER_SELECT VIBRATE BT BT_AUDIO BT_HOSTLINK BT01 BT01_RF GPS STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT P25 P25_ADP P25_AES256 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER AIR_RX_ADAPT
+	RX_EXT VOX REF_TRIM SPEAKER_SELECT VIBRATE BT BT_AUDIO BT_HOSTLINK BT01 BT01_RF GPS STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT P25 P25_ADP P25_AES256 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER NXDN_TRUNK_C AIR_RX_ADAPT
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -465,6 +469,7 @@ endif
 $(if $(and $(call feature_on,NXDN_SCRAMBLER),$(if $(call feature_on,NXDN),,x)),$(error CONFIG_NXDN_SCRAMBLER=y needs CONFIG_NXDN=y))
 $(if $(and $(call feature_on,P25_ADP),$(if $(and $(call feature_on,P25),$(call feature_on,DMR_AES)),,x)),$(error CONFIG_P25_ADP=y needs CONFIG_P25=y and CONFIG_DMR_AES=y))
 $(if $(and $(call feature_on,P25_AES256),$(if $(call feature_on,P25_ADP),,x)),$(error CONFIG_P25_AES256=y needs CONFIG_P25_ADP=y))
+$(if $(and $(call feature_on,NXDN_TRUNK_C),$(if $(call feature_on,NXDN),,x)),$(error CONFIG_NXDN_TRUNK_C=y needs CONFIG_NXDN=y))
 $(if $(and $(call feature_on,P25_TRUNK),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_TRUNK=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25_PHASE2),$(if $(and $(call feature_on,P25_TRUNK),$(call feature_on,DMR)),,x)),$(error CONFIG_P25_PHASE2=y needs CONFIG_P25_TRUNK=y and CONFIG_DMR=y))
 $(if $(and $(call feature_on,P25),$(if $(call feature_on,DMR),,x)),$(error CONFIG_P25=y needs CONFIG_DMR=y (its talk groups are the codeplug's contacts)))

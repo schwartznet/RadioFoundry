@@ -36,6 +36,25 @@ void nxdn_conv_encode(const nxdn_conv_t *c, uint8_t out[NXDN_CP_CONV_LEN]);
 // fits, else 1
 uint16_t nxdn_unit_id_decode(const uint8_t *b, int len, uint32_t dmr_id);
 
+#if CONFIG_NXDN_TRUNK_C
+typedef struct {
+	uint32_t system_prefix;
+	uint16_t site_max;
+	uint16_t unit_id;
+} nxdn_trunk_system_t;
+
+typedef struct {
+	uint32_t hz, location;
+	uint8_t group, ran;
+	bool rate9600, direct;
+} nxdn_trunk_control_t;
+
+bool nxdn_trunk_system(const channel_t *ch, nxdn_trunk_system_t *out);
+bool nxdn_trunk_control(uint8_t system, const nxdn_trunk_system_t *cfg, int *at, nxdn_trunk_control_t *out);
+uint32_t nxdn_trunk_downlink(uint8_t system, uint8_t group, uint16_t channel);
+unsigned nxdn_trunk_groups(const channel_t *ch, uint16_t groups[CODEPLUG_LIST_LEN + 1]);
+#endif
+
 // What a conventional call is set up from: the channel's block, our unit ID and the talk target
 typedef struct {
 	nxdn_conv_t conv;

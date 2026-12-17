@@ -170,6 +170,46 @@ static void tx_fill(void *ctx)
 
 static const air_session_ops_t ops = { tx_fill, NULL };
 
+#if CONFIG_NXDN_TRUNK_C
+static void on_rcch(const nxdn_rx_frame_t *frame, void *ctx)
+{
+	nxdn_engine_t *e = ctx;
+	uint8_t data[NXDN_CAC_BYTES];
+	bool valid = nxdn_cac_get(frame->hard, frame->soft, &e->rx.rx.work, data) >= 0;
+
+	view_begin(e);
+	e->view.rcch.frames++;
+	if (!valid)
+		e->view.rcch.crc_fail++;
+	else if (NXDN_LICH_OPT(frame->lich) != 1)
+		nxdn_rcch_record(&e->view.rcch, data);
+	view_end(e);
+}
+
+bool nxdn_engine_rcch_open(nxdn_engine_t *e, const hal_air_t *air, bool rate9600, uint8_t ran, uint16_t dst,
+			   bool individual)
+{
+	e->cfg.rate9600 = rate9600;
+	e->mode = nxdn_engine_mode(rate9600);
+	if (!(air_session_fit(air, e->mode) & AIR_FIT_RX))
+		return false;
+	if (e->played)
+		on_end(e);
+	e->view.rx_active = false;
+	memset(&e->view.rx, 0, sizeof e->view.rx);
+	nxdn_call_rx_init(&e->rx, ran, &sink, e);
+	if (dst) {
+		e->rx.rx.traffic = true;
+		e->rx.traffic_dst = dst;
+		e->rx.traffic_individual = individual;
+	} else {
+		nxdn_rx_init(&e->rx.rx, NXDN_RAN_ANY, on_rcch, NULL, e);
+		e->rx.rx.monitor = true;
+	}
+	return air_session_open(&e->session, air, e->mode, &e->rx.rx, e->frame, e->soft, NXDN_FRAME_SYMS, &ops, e);
+}
+#endif
+
 bool nxdn_engine_begin(nxdn_engine_t *e, const hal_air_t *air, const nxdn_engine_cfg_t *cfg,
 		       const nxdn_engine_hooks_t *hooks, void *ctx)
 {
@@ -178,6 +218,12 @@ bool nxdn_engine_begin(nxdn_engine_t *e, const hal_air_t *air, const nxdn_engine
 	e->hooks = *hooks;
 	e->ctx = ctx;
 	e->mode = nxdn_engine_mode(cfg->rate9600);
+#if CONFIG_NXDN_TRUNK_C
+	if (cfg->trunk) {
+		e->cfg.tx_inhibit = true;
+		return nxdn_engine_rcch_open(e, air, cfg->rate9600, NXDN_RAN_ANY, 0, false);
+	}
+#endif
 	nxdn_call_rx_init(&e->rx, cfg->rx_ran, &sink, e);
 	return air_session_open(&e->session, air, e->mode, &e->rx.rx, e->frame, e->soft, NXDN_FRAME_SYMS, &ops, e);
 }
@@ -198,7 +244,10 @@ void nxdn_engine_set(nxdn_engine_t *e, const nxdn_engine_cfg_t *cfg)
 
 	e->cfg = *cfg;
 	e->cfg.rate9600 = rate;		// the mode is the session's: a new rate is a new session
-	e->rx.rx.ran = cfg->rx_ran;
+#if CONFIG_NXDN_TRUNK_C
+	if (!e->rx.rx.traffic)
+#endif
+		e->rx.rx.ran = cfg->rx_ran;
 	e->rx.scramble_key = key_for(e, e->rx.call.vcall.cipher, e->rx.call.vcall.key_id);
 	e->recheck = true;
 }

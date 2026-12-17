@@ -11178,6 +11178,115 @@ static void test_nxdn_system(void)
 }
 #endif
 
+#if CONFIG_NXDN_TRUNK_C
+#include "nxdnRcchVectors.h"
+
+static void send_nxdn_frame(const uint8_t *frame)
+{
+	air_deliver(&fair[0], frame, 96);
+	air_deliver(&fair[0], frame + 24, 96);
+	radio_nxdn_poll(&sm.view.nxdn);
+}
+
+static void trunk_nxdn_entry(unsigned key, uint16_t chan, uint32_t hz, bool control)
+{
+	uint8_t v[14] = { 2, CODEPLUG_ENTRY_CHANNEL, 0, control ? CODEPLUG_ENTRY_CONTROL : 0 };
+
+	v[4] = (uint8_t)chan;
+	v[5] = (uint8_t)(chan >> 8);
+	for (unsigned i = 0; i < 4; i++)
+		v[6 + i] = (uint8_t)(hz >> (8 * i));
+	kv_t3_set((uint16_t)(CODEPLUG_KEY_SYS_CHAN + key), v, sizeof v);
+}
+
+static void test_nxdn_trunk(void)
+{
+	const uint32_t first = 446012500, control = 446100000, private_hz = 446150000, group_hz = 446200000;
+	uint8_t sys[CODEPLUG_SYS_HDR + 4] = { CODEPLUG_SYSTYPE_NXDN_TRUNK_C, CODEPLUG_SYS_TX, 0, 4, 0xD2, 0x04 };
+	const uint8_t site[] = { 2, CODEPLUG_ENTRY_SITE, 0, 0, 8, 0, 0 };
+	uint8_t frame[NXDN_FRAME_BYTES] = { 0 }, msg[NXDN_FACCH1_BYTES] = { 0 };
+	uint8_t sacch[NXDN_SACCH_BYTES] = { NXDN_SR(3, 8) };
+	nxdn_vcall_t call = { .msg = NXDN_MSG_VCALL, .call_type = NXDN_CALL_INDIVIDUAL, .src = 42, .dst = 1234 };
+	radio_nxdn_settings_t active;
+
+	setup_codeplug_nxdn();
+	kv_t3_clear();
+	chans[3].kind = CODEPLUG_KIND_NXDN_TRUNK_C;
+	chans[3].system = 2;
+	chans[3].contact = 1;
+	chans[3].listen_list = 1;	// includes group 9, which is not the channel's direct contact
+	chans[3].dmr_id = 0;
+	uint16_t check = codeplug_name_check(chans[3].name);
+	const uint8_t tag[] = { CODEPLUG_KIND_NXDN_TRUNK_C, 2, (uint8_t)check, (uint8_t)(check >> 8), CODEPLUG_TAG_TX, 0 };
+
+	sys[CODEPLUG_SYS_HDR] = 1;
+	sys[CODEPLUG_SYS_HDR + 1] = 15;
+	kv_t3_set(CODEPLUG_KEY_SYSTEM + 2, sys, sizeof sys);
+	kv_t3_set(CODEPLUG_KEY_CH_TAG + 2, tag, sizeof tag);
+	kv_t3_set(CODEPLUG_KEY_SYS_CHAN + 0, site, sizeof site);
+	trunk_nxdn_entry(1, 690, first, true);
+	trunk_nxdn_entry(2, 691, control, true);
+	trunk_nxdn_entry(3, 511, private_hz, false);
+	trunk_nxdn_entry(4, 733, group_hz, false);
+	start();
+	req(RREQ_ZONE_POS, 2);
+	CHECK(radio_nxdn_running() && hw.rx_hz == first);
+	CHECK(radio_nxdn_in_force(&active) && active.unit_id == 1234);
+	now += 2100;	// silence on the first stored control channel
+	radio_nxdn_poll(&sm.view.nxdn);
+	CHECK(hw.rx_hz == control);
+	send_nxdn_frame(bad_crc_frame);
+	send_nxdn_frame(private_frame);
+	CHECK(hw.rx_hz == control && sm.view.nxdn.rcch.crc_fail == 1);
+	send_nxdn_frame(site_frame);
+	send_nxdn_frame(dual_frame);	// mapped channel numbers, unselected groups
+	CHECK(hw.rx_hz == control && sm.view.nxdn.follows == 0);
+	send_nxdn_frame(listed_group_frame);
+	CHECK(hw.rx_hz == group_hz && sm.view.nxdn.follow_group == 9);
+	now += 2100;
+	radio_nxdn_poll(&sm.view.nxdn);
+	CHECK(hw.rx_hz == control && sm.view.nxdn.returns == 1);
+	send_nxdn_frame(site_frame);
+	send_nxdn_frame(private_frame);
+	CHECK(hw.rx_hz == private_hz && sm.view.nxdn.follow_group == 1234 && sm.view.nxdn.follows == 2);
+
+	nxdn_frame_begin(frame, NXDN_LICH(NXDN_RF_RTCH, NXDN_USC_SACCH_NS, NXDN_STEAL_BOTH, NXDN_DIR_OUTBOUND));
+	nxdn_sacch_put(frame, sacch);
+	nxdn_vcall_build(&call, msg, sizeof msg);
+	nxdn_facch1_put(frame, 0, msg);
+	nxdn_facch1_put(frame, 1, msg);
+	send_nxdn_frame(frame);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && sm.view.nxdn.dst == call.dst);
+	req(RREQ_PTT, 1);
+	CHECK(!hw.keyed && fair[0].sent == 0);
+	req(RREQ_PTT, 0);
+	msg[0] = 0x11;	// DISC
+	nxdn_facch1_put(frame, 0, msg);
+	nxdn_facch1_put(frame, 1, msg);
+	send_nxdn_frame(frame);
+	CHECK(hw.rx_hz == control && sm.view.nxdn.returns == 2);
+
+	chans[3].dmr_id = 4321;
+	req(RREQ_RELOAD, 0);
+	req(RREQ_ZONE_POS, 2);
+	CHECK(radio_nxdn_in_force(&active) && active.unit_id == 4321);
+	nxdn_trunk_system_t decoded;
+	channel_t no_override = chans[3];
+	no_override.dmr_id = 0;
+	sys[4] = sys[5] = 0;
+	kv_t3_set(CODEPLUG_KEY_SYSTEM + 2, sys, sizeof sys);
+	uint32_t old_id = own_dmr_id;
+	own_dmr_id = 2468;
+	CHECK(nxdn_trunk_system(&no_override, &decoded) && decoded.unit_id == 2468);
+	const uint8_t mode_id[] = { 0x57, 0x13 };
+	kv_t3_set(CODEPLUG_KEY_MODE_SET + CODEPLUG_KIND_NXDN, mode_id, sizeof mode_id);
+	CHECK(nxdn_trunk_system(&no_override, &decoded) && decoded.unit_id == 0x1357);
+	own_dmr_id = old_id;
+	radio_nxdn_end();
+	kv_t3_clear();
+}
+#endif
+
 static void test_nxdn(void)
 {
 	test_nxdn_rx();
@@ -11187,6 +11296,9 @@ static void test_nxdn(void)
 #endif
 	test_nxdn_mode();
 	test_nxdn_stored();
+#if CONFIG_NXDN_TRUNK_C
+	test_nxdn_trunk();
+#endif
 #if CONFIG_SCAN
 	test_nxdn_scan();
 #if CONFIG_P25

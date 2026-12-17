@@ -133,6 +133,16 @@ Keep a codeplug file for them.
 
 ### P25 and NXDN
 
+In **Systems**, choose **NXDN Trunking (Type C)** to prepare a Type-C
+codeplug. Enter the location category and System Code, then add the sites
+and their channel rows. Use the same site index in both tables. Mark the
+control-channel candidates and enter the numbered traffic downlinks for
+sites that announce channel numbers. Add a Type-C channel, choose the system,
+and set its group contact and receive-group list. The optional system Unit ID
+selects individual calls to this radio. Select the stored channel on a
+firmware build with experimental Type-C support to begin receiving.
+The channel and system operate receive-only.
+
 Pick **P25**, **P25 Trunking** or **NXDN** in the channel form's **Mode**. Using them on the radio:
 [Channels, zones and the VFO](07-channels-zones-vfo.md#p25-channels). The talk group is the channel's **TX contact**
 (a group contact) and the RX group list works as on DMR. **Own ID** on a channel overrides the radio's ID for that

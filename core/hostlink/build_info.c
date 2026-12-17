@@ -226,6 +226,15 @@ static const char features[] =
 // P25 and NXDN run where the board's air interface carries them: the Codeplug Editor offers their channels only there
 const char *build_modes_now(void)
 {
+#if CONFIG_NXDN_TRUNK_C
+	if (radio_nxdn_trunk_fits()) {
+#if CONFIG_P25
+		if (radio_p25_fits())
+			return P25_FEATURES "NXDN,NXDN_TRUNK_C,";
+#endif
+		return "NXDN,NXDN_TRUNK_C,";
+	}
+#endif
 #if CONFIG_P25 && CONFIG_NXDN
 	bool p25 = radio_p25_fits(), nxdn = radio_nxdn_fits();
 

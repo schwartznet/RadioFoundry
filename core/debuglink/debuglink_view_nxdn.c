@@ -57,6 +57,39 @@ void debuglink_view_nxdn(const radio_view_t *v, dl_text_t *t)
 #endif
 }
 
+// The nxdntc section: the NXDN Type-C (NEXEDGE) trunk follower -- RCCH lock, site identity, grant log and call follow.
+// Split from the nxdn section (view version 8) so this trunk data always fits one reply: the nxdn section already
+// fills one, and its tail (nxdn.follow.*, the grant log) was being truncated away.
+void debuglink_view_nxdn_tc(const radio_view_t *v, dl_text_t *t)
+{
+#if CONFIG_NXDN && CONFIG_NXDN_TRUNK_C
+	const radio_nxdn_view_t *n = &v->nxdn;
+	const nxdn_rcch_view_t *rcch = &n->rcch;
+
+	dl_text(t, "nxdntc.built=1\n");
+	dl_text(t, "nxdn.rcch=%u\nnxdn.rcch.frames=%u\nnxdn.rcch.crc_fail=%u\nnxdn.rcch.sites=%u\n",
+		(unsigned)(n->follow_control_hz != 0 && (n->flags & RADIO_NXDN_ON) != 0),
+		(unsigned)rcch->frames, (unsigned)rcch->crc_fail, (unsigned)rcch->sites);
+	dl_text(t, "nxdn.rcch.location=%06x\nnxdn.rcch.ran=%u\nnxdn.rcch.control=%u\nnxdn.rcch.alternate=%u\n",
+		(unsigned)rcch->location, rcch->ran, rcch->control, rcch->alternate);
+	dl_text(t, "nxdn.rcch.grants=%u\n", (unsigned)rcch->grants);
+	dl_text(t, "nxdn.follow.location=%06x\nnxdn.follow.hz=%u\nnxdn.follow.channel=%u\nnxdn.follow.group=%u\n",
+		(unsigned)n->follow_location, (unsigned)n->follow_hz, n->follow_channel, n->follow_group);
+	dl_text(t, "nxdn.follow.control_hz=%u\n", (unsigned)n->follow_control_hz);
+	dl_text(t, "nxdn.follow.calls=%u\nnxdn.follow.returns=%u\n", (unsigned)n->follows, (unsigned)n->returns);
+	for (unsigned i = 0; i < NXDN_RCCH_GRANT_LOG && i < rcch->grants; i++) {
+		unsigned seq = (unsigned)rcch->grants - i;
+		const nxdn_rcch_grant_t *grant = &rcch->grant[(seq - 1) % NXDN_RCCH_GRANT_LOG];
+
+		dl_text(t, "nxdn.rcch.grant.%u=%u,%u,%u,%u,%u\n", seq, grant->type, grant->call_type,
+			grant->src, grant->dst, grant->channel);
+	}
+#else
+	(void)v;
+	dl_text(t, "nxdntc.built=0\n");
+#endif
+}
+
 void debuglink_nxdn_reset(void)
 {
 #if CONFIG_NXDN

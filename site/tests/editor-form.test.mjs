@@ -192,6 +192,30 @@ function trunked() {
 	return { m, s };
 }
 
+test("Type-C system form edits the system identifier and channel map", () => {
+	const m = empty(), s = newSystem(m, 6, "FleetTalk");
+	s.entries.push({ cls: 1, group: 0, siteCode: 8, rate9600: false, direct: false });
+	s.entries.push({ cls: 0, group: 0, control: true, chan: 691, rxHz: 463206250, txHz: 0 });
+	m.systems.push(s);
+	numberAll(m);
+	const form = openSystem(m, s);
+	assert.equal(form.input("transmit").disabled, true);
+	assert.equal(form.input("ownId").disabled, false);
+	form.type("ownId", "1234");
+	assert.ok(form.heads().includes("editor.nxdnc.assignment"));
+	assert.ok(form.heads().includes("editor.nxdnc.control"));
+	form.type("sys.systemCode", "F");
+	form.typeCell("editor.nxdnc.channel_number", "733");
+	form.typeCell("editor.col.rx", "463.46875");
+	form.save();
+	assert.equal(form.dlg.open, false);
+	assert.equal(s.fields.systemCode, 15);
+	assert.equal(s.ownId, 1234);
+	assert.deepEqual(s.entries.find(({ cls }) => cls === 0), {
+		cls: 0, group: 0, control: true, chan: 733, rxHz: 463468750, txHz: 0,
+	});
+});
+
 test("system form: a blocked network ID, as it is typed, locks Transmit and hides what only a transmitter reads (#1062)", () => {
 	const { m, s } = trunked();
 	const form = openSystem(m, s);

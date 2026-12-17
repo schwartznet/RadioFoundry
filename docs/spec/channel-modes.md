@@ -153,6 +153,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 5 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
 | 6 | Conventional DMR, Kenwood scrambler | KW-SCR | `CONFIG_DMR_CHAN_PRIVACY` | See below |
 | 7 | Conventional DMR, Basic Privacy | DMR BP | `CONFIG_DMR_CHAN_PRIVACY` | See below |
+| 8 | NXDN Trunking (Type C) | NXDNC | `CONFIG_NXDN_TRUNK_C` and a board with NXDN receive | [nxdn-type-c-codeplug.md](nxdn-type-c-codeplug.md) |
 
 | System type | Name | Short | Built when | Spec |
 |---|---|---|---|---|
@@ -162,6 +163,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 4 | NXDN conventional system | NXDN | `CONFIG_NXDN` | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
 | 6 | DMR per-channel privacy keys (Kenwood, Basic Privacy) | KW-SCR | `CONFIG_DMR_CHAN_PRIVACY` | See below |
+| 7 | NXDN Trunking (Type C) | NXDNC | `CONFIG_NXDN_TRUNK_C` and a board with NXDN receive | [nxdn-type-c-codeplug.md](nxdn-type-c-codeplug.md) |
 
 A conventional AES channel uses the normal DMR frequencies, contact, color code and timeslot. Its base record is receive-only.
 The type 5 system block starts with one identity byte. Provision each traffic key in the traffic-key family with its

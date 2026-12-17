@@ -31,6 +31,12 @@ bool radio_nxdn_fits(void);
 #else
 #define CODEPLUG_RUNS_NXDN	0
 #endif
+#if CONFIG_NXDN_TRUNK_C
+bool radio_nxdn_trunk_fits(void);
+#define CODEPLUG_RUNS_NXDN_TRUNK_C radio_nxdn_trunk_fits()
+#else
+#define CODEPLUG_RUNS_NXDN_TRUNK_C 0
+#endif
 
 // Channel kinds: the first byte of a channel tag
 #define CODEPLUG_KINDS(X) \
@@ -40,7 +46,8 @@ bool radio_nxdn_fits(void);
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN)	/* NXDN conventional: the radio core runs it (core/radio/radio_nxdn.c) */ \
 	X(5, DMR_AES, "AES", CONFIG_DMR_AES)	\
 	X(6, DMR_KW_SCR, "KW-SCR", CONFIG_DMR_CHAN_PRIVACY)	/* per-channel Kenwood 15-bit scrambler (core/radio/radio_priv.c) */ \
-	X(7, DMR_BASIC_PRIVACY, "DMR BP", CONFIG_DMR_CHAN_PRIVACY)	/* per-channel Motorola / Anytone Basic Privacy */
+	X(7, DMR_BASIC_PRIVACY, "DMR BP", CONFIG_DMR_CHAN_PRIVACY)	/* per-channel Motorola / Anytone Basic Privacy */ \
+	X(8, NXDN_TRUNK_C, "NXDNC", CODEPLUG_RUNS_NXDN_TRUNK_C)	/* NXDN Type-C trunked, receive only (core/radio/radio_nxdn.c) */
 
 // System types: the first byte of a system record
 #define CODEPLUG_SYSTEM_TYPES(X) \
@@ -49,7 +56,8 @@ bool radio_nxdn_fits(void);
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK)	/* a P25 trunked system */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN) /* NXDN conventional identity and traffic keys */ \
 	X(5, DMR_AES, "AES", CONFIG_DMR_AES)	\
-	X(6, DMR_KW_SCR, "KW-SCR", CONFIG_DMR_CHAN_PRIVACY)	/* per-channel DMR privacy traffic keys (Kenwood, Basic Privacy) */
+	X(6, DMR_KW_SCR, "KW-SCR", CONFIG_DMR_CHAN_PRIVACY)	/* per-channel DMR privacy traffic keys (Kenwood, Basic Privacy) */ \
+	X(7, NXDN_TRUNK_C, "NXDNC", CODEPLUG_RUNS_NXDN_TRUNK_C)	/* a NXDN Type-C trunked system */
 
 // A test (or a build that adds a mode out of tree) may append rows of its own, defined before this header
 #ifndef CODEPLUG_KINDS_EXTRA
@@ -88,7 +96,7 @@ static inline bool codeplug_kind_built(uint8_t kind)
 // A kind whose channel follows its system (a control channel, the grants): never a scan stop or a dual watch channel
 static inline bool codeplug_kind_trunked(uint8_t kind)
 {
-	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK;
+	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK || kind == CODEPLUG_KIND_NXDN_TRUNK_C;
 }
 
 static inline bool codeplug_systype_built(uint8_t type)

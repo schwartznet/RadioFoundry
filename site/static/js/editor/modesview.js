@@ -122,7 +122,9 @@ export function systemOwnIdField(mod, t, restricted = () => false) {
 			if (res.error) return res.error;
 			r.ownId = res.value;
 		},
-		help: t("editor.modes.own_id_help"), disabled: (r) => !r.tx, show: (r, value) => !restricted(r, value),
+		help: t(mod.ownIdHelp ?? "editor.modes.own_id_help"),
+		disabled: (r) => !mod.usesOwnIdForRx && !r.tx,
+		show: (r, value) => mod.usesOwnIdForRx || !restricted(r, value),
 	};
 }
 
