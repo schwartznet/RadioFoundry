@@ -95,6 +95,9 @@ static __attribute__((noinline)) void fill(const radio_view_t *v, uint32_t now, 
 #endif
 	if (ui_st.scanning)
 		i->dual |= BT01_RF_SCAN;
+	uint8_t md = v->ch.mode == RADIO_MODE_DMR ? BT01_RF_M_DMR : v->ch.mode == RADIO_MODE_P25 ? BT01_RF_M_P25 :
+		     v->ch.mode == RADIO_MODE_NXDN ? BT01_RF_M_NXDN : BT01_RF_M_FM;
+	i->dual |= (uint8_t)(md << BT01_RF_MODE_SHIFT);
 	bool rx = v->state == RS_RX, tx = v->state == RS_TX;
 	if (rx)
 		i->flags |= BT01_RF_RX;

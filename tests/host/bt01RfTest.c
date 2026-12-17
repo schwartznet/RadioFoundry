@@ -46,6 +46,34 @@ static void round_trip(void)
 	CHECK(strcmp(out.detail, "TG 42001 CC1 TS1") == 0);
 }
 
+// The mode beside dual watch and scan: each keeps its bits, and a radio or a mode not known gives no word
+static void modes(void)
+{
+	static const char *const name[] = { NULL, "FM", "DMR", "P25", "NXDN", NULL, NULL, NULL };
+	for (unsigned m = 0; m < 8u; m++) {
+		bt01_rf_info_t in = {0}, out;
+		uint8_t f[BT01_RF_INFO_LEN];
+		in.dual = (uint8_t)(3u | m << BT01_RF_MODE_SHIFT | BT01_RF_SCAN);
+		bt01_rf_info_frame(&in, f);
+		CHECK(bt01_rf_info_parse(f, BT01_RF_INFO_LEN, &out));
+		const char *w = bt01_rf_mode_name(out.dual);
+		CHECK(name[m] == NULL ? w == NULL : w != NULL && strcmp(w, name[m]) == 0);
+		CHECK((out.dual & 1u) != 0u && ((out.dual >> 1) & 1u) == 1u && (out.dual & BT01_RF_SCAN) != 0u);
+	}
+	CHECK(bt01_rf_mode_name(3u | BT01_RF_SCAN) == NULL);	// an older radio
+}
+
+static void talk(void)
+{
+	uint8_t f[BT01_RF_TALK_LEN];
+	CHECK(bt01_rf_talk_frame(BT01_RF_T_PERMIT, f) == 5u && f[0] == 0x7Cu && f[4] == 0x7Eu);
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_PERMIT && bt01_rf_talk_parse(f, 4u) == BT01_RF_T_NONE);
+	f[2] = BT01_RF_T_DENY;		// its sum no longer fits
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_NONE);
+	(void)bt01_rf_talk_frame(BT01_RF_T_DENY, f);
+	CHECK(bt01_rf_talk_parse(f, 5u) == BT01_RF_T_DENY);
+}
+
 static void not_a_frame(void)
 {
 	bt01_rf_info_t in = {0}, out;
@@ -358,6 +386,8 @@ int main(void)
 {
 	requests();
 	round_trip();
+	modes();
+	talk();
 	last_age();
 	not_a_frame();
 	full_names();

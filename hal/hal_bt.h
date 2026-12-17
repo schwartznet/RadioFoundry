@@ -189,6 +189,9 @@ typedef struct {
 	void (*mic_rf_frame)(const uint8_t *f, uint16_t n);
 	uint16_t (*mic_rf_take)(uint32_t *arg);
 	bool (*mic_rf_free)(void);
+	// About its PTT (bt01_rf.h BT01_RF_T_*), from the core's task: on air (the board passes it on once the microphone's
+	// voice path is open) or refused
+	void (*mic_rf_talk)(uint8_t kind);
 } hal_bt_t;
 
 #endif

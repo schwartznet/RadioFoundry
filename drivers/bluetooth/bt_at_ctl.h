@@ -103,10 +103,11 @@ static inline uint8_t bt_at_ctl_audio(bt_at_ctl_t *c, char *out)
 }
 
 // What the audio path should be (BT_AT_AUDIO_*): the radio transmitting from a device's microphone, or playing to its
-// speaker; between the two the link stays open BT_AT_AUDIO_HOLD_MS, so a reply right after an over doesn't wait for it
+// speaker; a device's PTT opens the link at once, beside the radio's own keying (it takes the module about 140 ms, and
+// asked for only once on air, the first words went before it was open); between the two the link stays open BT_AT_AUDIO_HOLD_MS, so a reply right after an over doesn't wait for it
 #define BT_AT_AUDIO_HOLD_MS	5000u
 enum { BT_AT_RADIO_IDLE, BT_AT_RADIO_RX, BT_AT_RADIO_TX };
-static inline uint8_t bt_at_audio_want(uint8_t radio, bool mic, bool spk, uint32_t idle_ms)
+static inline uint8_t bt_at_audio_want(uint8_t radio, bool mic, bool spk, uint32_t idle_ms, bool ptt)
 {
 	if (radio == BT_AT_RADIO_TX && mic) {
 		return BT_AT_AUDIO_LINK | BT_AT_AUDIO_MIC;
@@ -114,7 +115,17 @@ static inline uint8_t bt_at_audio_want(uint8_t radio, bool mic, bool spk, uint32
 	if (radio == BT_AT_RADIO_RX && spk) {
 		return BT_AT_AUDIO_LINK | BT_AT_AUDIO_SPK;
 	}
+	if (ptt && mic) {
+		return BT_AT_AUDIO_LINK;
+	}
 	return (mic || spk) && idle_ms < BT_AT_AUDIO_HOLD_MS ? BT_AT_AUDIO_LINK : 0u;
+}
+
+// "Talk now" for a speaker microphone: only once its voice goes out, the radio on air, the voice link up (+AUDIO:1) and
+// its microphone path asked for
+static inline bool bt_at_talk_open(const bt_at_ctl_t *c, const bt_at_t *b, uint8_t radio)
+{
+	return radio == BT_AT_RADIO_TX && b->audio && c->audio_sent != 0xFFu && (c->audio_sent & BT_AT_AUDIO_MIC) != 0u;
 }
 
 // The next line to send into out (BT_AT_CTL_LINE), CR LF included; 0 for none. b: the scan's list is emptied when a
