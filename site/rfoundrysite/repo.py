@@ -188,7 +188,7 @@ def variants():
 	out = [{"id": "full", "title": "Full", "summary": "Every feature the radio supports.",
 		"off": []}]
 	for p in sorted(glob.glob(path("config", "variants", "*.mk"))):
-		v = {"id": os.path.basename(p)[:-3], "title": "", "summary": "", "off": []}
+		v = {"id": os.path.basename(p)[:-3], "title": "", "summary": "", "off": [], "test": False}
 		reason = []
 		with open(p, encoding="utf-8") as f:
 			for line in f:
@@ -197,6 +197,9 @@ def variants():
 				if m:
 					key = m.group(1)
 					v[key] = (v[key] + " " + m.group(2)).strip()
+					continue
+				if line.strip() == "## test: yes":
+					v["test"] = True
 					continue
 				if line.startswith("##") or line.startswith("# SPDX") or line.startswith("# Copyright"):
 					reason = []
@@ -207,11 +210,14 @@ def variants():
 				fm = re.match(r"^CONFIG_(\w+)\s*\?=\s*n\s*$", line)
 				if fm:
 					v["off"].append({"name": fm.group(1), "why": " ".join(reason)})
+				elif v["test"] and re.match(r"^CONFIG_\w+\s*\?=\s*y\s*$", line):
+					pass	# a test preset ("## test: yes") may turn a feature on: its summary names it
 				elif line.strip():
 					raise SourceError("%s: a variant only turns switches off (CONFIG_X ?= n): %r" % (p, line))
 				reason = []
 		if not v["title"]:
 			raise SourceError("%s: no '## title:' line" % p)
+		del v["test"]
 		out.append(v)
 	return out
 
