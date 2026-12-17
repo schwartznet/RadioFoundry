@@ -7,6 +7,7 @@
 //   nxdntool gen    OUT.dibits EXPECT.json [options]	a conventional voice transmission as the transmit path builds it
 //   nxdntool decode IN.dibits [options]			symbols through the framer and the call layer
 //   nxdntool disc   IN.raw [options]			discriminator samples through the soft modem, then as decode
+//   nxdntool rcch   IN.raw [options]			discriminator samples, control channel: SITE_INFO and VCALL_ASSGN grants (Type-C)
 //   nxdntool mod    IN.dibits OUT.raw [options]		a 4-level FSK model: symbols to discriminator samples (for tests)
 //
 // --9600: the 9600 bit/s mode (4800 symbols/s), else 4800 bit/s (2400 symbols/s). disc --slope-hz HZ: the samples are
@@ -507,7 +508,9 @@ static void sm_out(const air_chunk_t *c, void *ctx)
 	air_framer_rx(&g_fr, c);
 }
 
-static int cmd_disc(const char *in, const opts_t *o)
+// Discriminator samples (int16 LE) through the soft modem into the framer the caller set up in g_fr. Prints the
+// input and soft-modem lines; the caller prints the decode's own stats.
+static void disc_feed(const char *in, const opts_t *o)
 {
 	size_t nbytes, n;
 	uint8_t *raw = slurp(in, &nbytes);
@@ -516,7 +519,6 @@ static int cmd_disc(const char *in, const opts_t *o)
 	int inv = flag(o, "--invert");
 	int16_t *x;
 
-	g_disc = 1;
 	n = nbytes / 2;
 	x = malloc((n + 1) * sizeof *x);
 	if (!x)
@@ -533,7 +535,6 @@ static int cmd_disc(const char *in, const opts_t *o)
 		cpk = 32768.0 / (full / 1000.0);
 	if (cpk > 65535)
 		die("the scale is past what the soft modem takes (counts per kHz under 65536)", NULL);
-	rx_setup(o);
 	if (!air_softmodem_rx_open(&g_m, &g_mode->profile, (uint32_t)rate, (uint16_t)lround(cpk),
 				   (uint16_t)opt_double(o, "--slope-hz", 0), sm_out, NULL))
 		die("the soft modem does not take this rate for this mode (8 kHz up to 10 samples a symbol)", NULL);
@@ -546,10 +547,92 @@ static int cmd_disc(const char *in, const opts_t *o)
 	printf("{\"ev\":\"input\",\"samples\":%zu,\"rate\":%ld,\"seconds\":%.3f,\"counts_per_khz\":%.0f}\n", n, rate,
 	       (double)n / rate, cpk);
 	printf("{\"ev\":\"softmodem\",\"syncs\":%u,\"chunks\":%u}\n", g_sm_syncs, g_sm_chunks);
-	rx_stats();
 	free(x);
+}
+
+static int cmd_disc(const char *in, const opts_t *o)
+{
+	g_disc = 1;
+	rx_setup(o);
+	disc_feed(in, o);
+	rx_stats();
 	return 0;
 }
+
+#if CONFIG_NXDN_TRUNK_C
+// ── rcch: the control channel, through the firmware's RCCH decoder (nxdn_cac_get + nxdn_rcch_record) ──
+static nxdn_rx_t g_rcch;
+static nxdn_rcch_view_t g_view;
+static uint32_t g_cac_seen, g_cac_good;
+
+#define RCCH_UNIQ 64
+static struct { uint16_t src, dst, channel; uint8_t call_type, type; } g_uniq[RCCH_UNIQ];
+static int g_nuniq;
+
+static void rcch_note_grant(const nxdn_rcch_grant_t *g)
+{
+	for (int i = 0; i < g_nuniq; i++)
+		if (g_uniq[i].src == g->src && g_uniq[i].dst == g->dst && g_uniq[i].channel == g->channel &&
+		    g_uniq[i].call_type == g->call_type)
+			return;		// already in the unique set
+	printf("{\"ev\":\"grant\",\"type\":%u,\"call_type\":%u,\"src\":%u,\"dst\":%u,\"channel\":%u,\"voice_mode\":%u}\n",
+	       g->type, g->call_type, g->src, g->dst, g->channel, g->voice_mode);
+	if (g_nuniq < RCCH_UNIQ) {
+		g_uniq[g_nuniq].src = g->src;
+		g_uniq[g_nuniq].dst = g->dst;
+		g_uniq[g_nuniq].channel = g->channel;
+		g_uniq[g_nuniq].call_type = g->call_type;
+		g_uniq[g_nuniq].type = g->type;
+		g_nuniq++;
+	}
+}
+
+static void rcch_frame(const nxdn_rx_frame_t *f, void *ctx)
+{
+	static nxdn_fec_work_t w;
+	uint8_t cac[NXDN_CAC_BYTES];
+	uint32_t before;
+
+	(void)ctx;
+	g_cac_seen++;
+	if (nxdn_cac_get(f->hard, f->soft, &w, cac) < 0)
+		return;			// CAC CRC failed
+	g_cac_good++;
+	before = g_view.grants;
+	nxdn_rcch_record(&g_view, cac);
+	for (; before < g_view.grants; before++)	// one, or two for a dual-message CAC
+		rcch_note_grant(&g_view.grant[before % NXDN_RCCH_GRANT_LOG]);
+}
+
+static int cmd_rcch(const char *in, const opts_t *o)
+{
+	static uint8_t hard[NXDN_FRAME_BYTES];
+	static int8_t soft[NXDN_FRAME_SYMS];
+
+	g_disc = 1;
+	g_mode = mode_of(o);
+	memset(&g_view, 0, sizeof g_view);
+	nxdn_rx_init(&g_rcch, (uint8_t)opt_long(o, "--ran", NXDN_RAN_ANY), rcch_frame, NULL, NULL);
+	g_rcch.monitor = true;		// take outbound CAC (RCCH) frames
+	air_framer_init(&g_fr, g_mode, &g_rcch, hard, soft, NXDN_FRAME_SYMS);
+	disc_feed(in, o);
+	{
+		// Location ID (nxdn_trunk_codeplug.c): category in bits 23-22, then the system code, then the site in
+		// the low `shift` bits (width by category).
+		static const uint8_t site_bits[] = { 12, 5, 8 };
+		uint32_t loc = g_view.location;
+		uint8_t cat = (uint8_t)((loc >> 22) & 3), shift = site_bits[cat];
+
+		printf("{\"ev\":\"site\",\"location\":%u,\"location_hex\":\"%06x\",\"category\":%u,\"system\":%u,\"site\":%u,"
+		       "\"control\":%u,\"neighbour\":%u,\"site_infos\":%u}\n", loc, loc, cat,
+		       (loc >> shift) & ((1u << (22 - shift)) - 1u), loc & ((1u << shift) - 1u),
+		       g_view.control, g_view.alternate, g_view.sites);
+	}
+	printf("{\"ev\":\"rcch\",\"frames\":%u,\"good_crc\":%u,\"grants\":%u,\"unique_grants\":%d}\n", g_cac_seen,
+	       g_cac_good, g_view.grants, g_nuniq);
+	return 0;
+}
+#endif
 
 // ── mod: a 4-level FSK transmitter and an FM discriminator, modeled at 240 kHz ──
 #define FS	240000
@@ -666,6 +749,10 @@ int main(int argc, char **argv)
 		return cmd_decode(argv[2], &o);
 	if (!strcmp(argv[1], "disc"))
 		return cmd_disc(argv[2], &o);
+#if CONFIG_NXDN_TRUNK_C
+	if (!strcmp(argv[1], "rcch"))
+		return cmd_rcch(argv[2], &o);
+#endif
 	die("unknown command", argv[1]);
 	return 2;
 }
