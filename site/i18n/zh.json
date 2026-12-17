@@ -2073,7 +2073,7 @@
  "editor.p25.squelch1": "选择性：本通话组和呼叫本机的呼叫",
  "editor.p25.rx_nac": "接收 NAC（十六进制）",
  "editor.p25.tx_nac": "发射 NAC（十六进制；留空：同接收）",
- "editor.p25.nac_any": "留空则为常用 NAC 293。F7E 接收所有 NAC。",
+ "editor.p25.nac_any": "留空（F7E）则接收所有 NAC。常用 NAC 为 293。",
  "editor.p25.unit_id": "单元 ID",
  "editor.p25.unit_id_help": "留空则使用 DMR ID。信道或系统上设置的 ID 优先。",
  "editor.p25.key": "加密密钥",

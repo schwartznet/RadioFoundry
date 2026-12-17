@@ -2073,7 +2073,7 @@
  "editor.p25.squelch1": "Selettivo: il gruppo e le chiamate a questa radio",
  "editor.p25.rx_nac": "NAC RX (esadecimale)",
  "editor.p25.tx_nac": "NAC TX (esadecimale; vuoto: quello RX)",
- "editor.p25.nac_any": "Lascia vuoto per 293, il NAC usuale. F7E riceve ogni NAC.",
+ "editor.p25.nac_any": "Lascia vuoto (F7E) per ricevere ogni NAC. 293 è il NAC usuale.",
  "editor.p25.unit_id": "ID unità",
  "editor.p25.unit_id_help": "Lascia vuoto per usare l'ID DMR. Un ID impostato sul canale o sul sistema ha la precedenza.",
  "editor.p25.key": "Chiave di cifratura",

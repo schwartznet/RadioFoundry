@@ -46,7 +46,7 @@ function tgRange(c, problem) {
 
 export function decodeConv(b) {
 	const sq = u8(b, 0) & 3;
-	let rx = nacField(u16(b, 1), NAC_DEFAULT);
+	let rx = nacField(u16(b, 1), NAC_ANY);
 	if (rx === NAC_REPEAT_ANY) rx = NAC_DEFAULT;
 	const txDflt = rx === NAC_ANY ? NAC_DEFAULT : rx;
 	let tx = nacField(u16(b, 3), txDflt);
@@ -66,7 +66,7 @@ export function encodeConv(p, prev = null) {
 	const enc = p.keyId != null;
 	const v = grow(prev, enc ? 8 : 5);
 	v[0] = (v[0] & ~3) | (p.squelch === 1 ? 1 : 0);
-	put16(v, 1, nacOut(p.rxNac, NAC_DEFAULT));
+	put16(v, 1, nacOut(p.rxNac, NAC_ANY));
 	put16(v, 3, nacOut(p.txNac, p.rxNac === NAC_ANY ? NAC_DEFAULT : p.rxNac));
 	if (enc) {
 		v[5] = p.keyAlg ?? ADP_ALG;
@@ -112,7 +112,7 @@ export const p25Kind = {
 	defaultTx: true,
 	recordFields: ["contact", "rxList", "dmrId", "dmo"],
 	flags: {},
-	newParams: () => ({ squelch: 0, rxNac: NAC_DEFAULT, txNac: NAC_DEFAULT }),
+	newParams: () => ({ squelch: 0, rxNac: NAC_ANY, txNac: NAC_DEFAULT }),
 	decode: decodeConv,
 	encode: encodeConv,
 	// the channel transmits the algorithm of the traffic key it picked (ADP 0xAA or AES-256 0x84)
@@ -122,8 +122,8 @@ export const p25Kind = {
 	},
 	fields: () => [
 		{ key: "squelch", label: "editor.p25.squelch", type: "select", options: () => [[0, "editor.p25.squelch0"], [1, "editor.p25.squelch1"]] },
-		// blank: the default NAC; the TX NAC's, the RX NAC
-		{ ...nacFieldDef("rxNac", "editor.p25.rx_nac"), blank: NAC_DEFAULT, help: "editor.p25.nac_any" },
+		// blank: any NAC; the TX NAC's, the RX NAC (the default NAC when that is any)
+		{ ...nacFieldDef("rxNac", "editor.p25.rx_nac"), blank: NAC_ANY, help: "editor.p25.nac_any" },
 		{ ...nacFieldDef("txNac", "editor.p25.tx_nac"), blank: (p) => (p.rxNac === NAC_ANY ? NAC_DEFAULT : p.rxNac) },
 		// the keys are the system's, picked in the same form: the list follows it (dynamic)
 		{ key: "keyId", label: "editor.p25.key", type: "select", dynamic: true, options: keyOptions, help: "editor.p25.key_help" },

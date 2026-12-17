@@ -33,12 +33,12 @@ parameter block:
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 1 | Bits 0-1 squelch: 0 normal (every call of the RX NAC), 1 selective (2.1); 2 and 3 read as normal. Bits 2-7: 0 |
-| 1 | 2 | RX NAC: bit 15 set = bits 11-0 hold the NAC, 0xF7E = any NAC; clear = 0x293. Bits 12-14: 0 |
+| 1 | 2 | RX NAC: bit 15 set = bits 11-0 hold the NAC, 0xF7E = any NAC; clear = any NAC. Bits 12-14: 0 |
 | 3 | 2 | TX NAC: the same encoding; clear = the RX NAC, 0x293 when the RX NAC is any |
 | 5 | 1 | Encryption algorithm sent (2.4): 0 or 0x80 clear, 0xAA ADP |
 | 6 | 2 | Key ID (KID) of that algorithm in the tag's key system |
 
-A zeroed block, or none, is normal squelch on NAC 0x293 both ways, clear; with the tag's flag bit 0 clear, receive
+A zeroed block, or none, is normal squelch, any NAC received and 0x293 sent, clear; with the tag's flag bit 0 clear, receive
 only. 0xF7F is refused as an RX NAC (read as 0x293), and 0xF7E and 0xF7F as a TX NAC (read as the default). The
 radio writes the first 5 octets and keeps the rest of a stored block (2.3), so the encryption fields survive an edit
 on the radio.
@@ -90,7 +90,7 @@ the tag follows it, then the edited NACs and the squelch as read are written ove
 ([channel-modes.md](channel-modes.md) 2.4): the system, the fallback, the other flags and any later bytes of the block
 stay, and under a tag with the base-record flag the record keeps its own mode. A copy takes its source's tag first. A plain channel in P25 takes the
 edited NACs in place of the settings'. A channel the editor's Mode row made P25 is written the same way with a new
-tag and block: NAC 0x293 both ways (unless edited), squelch normal, its talk target and talkaround as the editor shows
+tag and block: any NAC received, 0x293 sent (unless edited), squelch normal, its talk target and talkaround as the editor shows
 them.
 
 ### 2.4 Encryption (ADP)

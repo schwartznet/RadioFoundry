@@ -153,7 +153,7 @@ channel.
 | Field | Meaning |
 |---|---|
 | Squelch | Normal: every call on the NAC. Selective: the talk group, calls to everyone and calls to this radio |
-| RX NAC | Network access code heard, 3 hex digits. Blank: 293. F7E receives every NAC |
+| RX NAC | Network access code heard, 3 hex digits. Blank (F7E): every NAC. 293 is the usual one |
 | TX NAC | Code sent. Blank: the RX NAC (293 when the RX NAC is F7E) |
 | System | Optional: a **P25 Conventional keys (ADP)** system, for [ADP encryption](#p25-adp-encryption) |
 | Encryption key (ADP) | **Clear**, or the ADP key the channel transmits with |

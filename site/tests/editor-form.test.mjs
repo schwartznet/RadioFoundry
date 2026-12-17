@@ -193,7 +193,7 @@ function trunked() {
 }
 
 test("Type-C system form edits the system identifier and channel map", () => {
-	const m = empty(), s = newSystem(m, 6, "FleetTalk");
+	const m = empty(), s = newSystem(m, 7, "FleetTalk");
 	s.entries.push({ cls: 1, group: 0, siteCode: 8, rate9600: false, direct: false });
 	s.entries.push({ cls: 0, group: 0, control: true, chan: 691, rxHz: 463206250, txHz: 0 });
 	m.systems.push(s);
