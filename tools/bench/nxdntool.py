@@ -14,6 +14,8 @@ than its sources).
     nxdntool.py disc IN.raw --rate HZ [--9600] [--full HZ | --counts-per-khz N] [--invert] [--expect EXP.json] [--ran N]
                [--slope-hz HZ]
     nxdntool.py rcch IN.raw --rate HZ [--9600] [--full HZ | --counts-per-khz N] [--invert] [--ran N] [--slope-hz HZ]
+    nxdntool.py traffic IN.raw --rate HZ --tg N [--individual] [--9600] [--full HZ | --counts-per-khz N] [--invert]
+               [--ran N] [--slope-hz HZ]
     nxdntool.py mod IN.dibits OUT.raw [--9600] [--rate HZ] [--full HZ] [--dev-scale PCT] [--offset HZ] [--noise HZ]
                [--invert] [--carrier-gap S] [--seed S]
     nxdntool.py selftest
@@ -36,6 +38,11 @@ fields match), else 1.
 
 disc reads discriminator samples (int16 LE) through the soft modem first: 8 kHz up to ten samples a symbol (24 kHz at
 4800 bit/s, 48 kHz at 9600). --full is the deviation at full scale in Hz, --counts-per-khz the tap's scale.
+
+rcch reads a Type-C control channel: SITE_INFO (system, site, control/neighbour channels) and the VCALL_ASSGN grants
+(dst/TG, source, traffic channel), with the soft-modem syncs and the CAC CRC pass rate. traffic reads a granted traffic
+channel the same way but through the call layer in trunk traffic mode: --tg is the group (or --individual unit) the
+grant named, --ran the site's RAN; it reports the voice call's source, destination and the voice frames carried.
 
 mod models the transmitter (TS 1-A 3.4's pulse) and a discriminator (for tests).
 
@@ -293,6 +300,27 @@ def cmd_rcch(a):
     return 0
 
 
+def cmd_traffic(a):
+    opts = pass_opts(a, ["--9600", "--ran", "--rate", "--full", "--counts-per-khz", "--slope-hz", "--invert", "--tg"])
+    if a.individual:
+        opts.append("--individual")
+    lines = run(["traffic", a.input] + opts)
+    if a.json:
+        for x in lines:
+            print(json.dumps(x))
+        return 0 if any(x["ev"] == "call_start" for x in lines) else 1
+    for x in lines:
+        if x["ev"] == "input":
+            print("input: %.1f s at %d Hz, %d counts/kHz" % (x["seconds"], x["rate"], x["counts_per_khz"]))
+        elif x["ev"] == "softmodem":
+            print("soft modem: %d frame syncs" % x["syncs"])
+    # The call's start/updates/end, then the summary (source, destination, voice frames carried)
+    show([x for x in lines if x["ev"] in ("call_start", "call_update", "call_end")], False)
+    m = summary(lines)
+    print(summary_text(m))
+    return 0 if m["calls"] else 1
+
+
 def cmd_mod(a):
     show(run(["mod", a.input, a.out] + pass_opts(a, MOD_OPTS)), a.json)
 
@@ -419,6 +447,19 @@ def main(argv=None):
     s.add_argument("--invert", action="store_true")
     common(s)
     s.set_defaults(fn=cmd_rcch)
+
+    s = sub.add_parser("traffic")
+    s.add_argument("input")
+    s.add_argument("--tg", type=int, required=True, help="the group (or --individual unit) the grant named")
+    s.add_argument("--individual", action="store_true", help="--tg is a unit ID, not a group")
+    s.add_argument("--ran", type=int)
+    s.add_argument("--rate", type=int, required=True)
+    s.add_argument("--full", type=float)
+    s.add_argument("--counts-per-khz", type=float)
+    s.add_argument("--slope-hz", type=int)
+    s.add_argument("--invert", action="store_true")
+    common(s)
+    s.set_defaults(fn=cmd_traffic)
 
     s = sub.add_parser("mod")
     s.add_argument("input")

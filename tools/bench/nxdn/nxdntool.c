@@ -8,6 +8,7 @@
 //   nxdntool decode IN.dibits [options]			symbols through the framer and the call layer
 //   nxdntool disc   IN.raw [options]			discriminator samples through the soft modem, then as decode
 //   nxdntool rcch   IN.raw [options]			discriminator samples, control channel: SITE_INFO and VCALL_ASSGN grants (Type-C)
+//   nxdntool traffic IN.raw --tg N [options]		discriminator samples, a granted traffic channel: the voice call on it (Type-C)
 //   nxdntool mod    IN.dibits OUT.raw [options]		a 4-level FSK model: symbols to discriminator samples (for tests)
 //
 // --9600: the 9600 bit/s mode (4800 symbols/s), else 4800 bit/s (2400 symbols/s). disc --slope-hz HZ: the samples are
@@ -632,6 +633,19 @@ static int cmd_rcch(const char *in, const opts_t *o)
 	       g_cac_good, g_view.grants, g_nuniq);
 	return 0;
 }
+
+// ── traffic: a granted RTCH, through the call layer in traffic mode (rx.traffic): the voice call on the channel ──
+static int cmd_traffic(const char *in, const opts_t *o)
+{
+	g_disc = 1;
+	rx_setup(o);			// the full call layer + sink + frame_hook, as disc uses
+	g_call.rx.traffic = true;	// take outbound RTCH/RTCH_C voice, not conventional RDCH
+	g_call.traffic_dst = (uint16_t)opt_long(o, "--tg", 0);
+	g_call.traffic_individual = flag(o, "--individual");
+	disc_feed(in, o);
+	rx_stats();
+	return 0;
+}
 #endif
 
 // ── mod: a 4-level FSK transmitter and an FM discriminator, modeled at 240 kHz ──
@@ -752,6 +766,8 @@ int main(int argc, char **argv)
 #if CONFIG_NXDN_TRUNK_C
 	if (!strcmp(argv[1], "rcch"))
 		return cmd_rcch(argv[2], &o);
+	if (!strcmp(argv[1], "traffic"))
+		return cmd_traffic(argv[2], &o);
 #endif
 	die("unknown command", argv[1]);
 	return 2;
