@@ -11277,6 +11277,13 @@ static void test_nxdn_trunk(void)
 	voice[NXDN_LICH_SYM / 4] ^= 0x08;
 	send_nxdn_frame(voice);
 	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
+	// ... nor one that reads as another channel's (two signs flipped: an inbound control channel's)
+	voice[NXDN_LICH_SYM / 4] ^= 0x88;
+	send_nxdn_frame(voice);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
+	voice[NXDN_LICH_SYM / 4] ^= 0x88;
+	send_nxdn_frame(voice);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
 	req(RREQ_PTT, 1);
 	CHECK(!hw.keyed && fair[0].sent == 0);
 	req(RREQ_PTT, 0);
