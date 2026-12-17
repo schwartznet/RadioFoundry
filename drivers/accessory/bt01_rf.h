@@ -115,6 +115,11 @@ enum { BT01_RF_GO_STAY, BT01_RF_GO_OPEN, BT01_RF_GO_BACK, BT01_RF_GO_HOME, BT01_
 					// calls heard yet"). An older radio never sets it
 #define BT01_RF_LAST_PRIV	0x80000000u
 #define BT01_RF_SCAN		0x80u	// bt01_rf_info_t.dual: a scan runs (the radio's SCAN). An older radio never sets it
+// bt01_rf_info_t.dual bits 2-4: the selected channel's mode, BT01_RF_M_*. An older radio sends 0 and the mic goes by its
+// stock channel record, which knows digital and analog only (a P25 channel read DMR); an older mic ignores them
+#define BT01_RF_MODE_SHIFT	2u
+#define BT01_RF_MODE_MASK	0x1Cu
+enum { BT01_RF_M_UNKNOWN, BT01_RF_M_FM, BT01_RF_M_DMR, BT01_RF_M_P25, BT01_RF_M_NXDN };
 
 typedef struct {
 	uint8_t flags;
@@ -124,10 +129,22 @@ typedef struct {
 	char badge[8];		// "AES256", "BP8", "NO KEY", "" for a clear channel
 	char caller[24];	// the call heard: talker alias, contact, or "" (caller_id then)
 	uint8_t rx_band;	// dual watch: the band receiving, 0 A, 1 B; 0xFF none or no dual watch
-	uint8_t dual;		// dual watch on (1), the selected band in bit 1; BT01_RF_SCAN
+	uint8_t dual;		// dual watch on (1), the selected band in bit 1; the mode in bits 2-4; BT01_RF_SCAN
 	uint8_t unread;		// messages not read yet (255 at most)
 	char detail[18];	// the channel's line, as the radio writes it: "TG 9 CC1 TS2", the FM tone; "" none
 } bt01_rf_info_t;
+
+// The mode's word, NULL for none said (or one this build doesn't know)
+static inline const char *bt01_rf_mode_name(uint8_t dual)
+{
+	switch ((dual & BT01_RF_MODE_MASK) >> BT01_RF_MODE_SHIFT) {
+	case BT01_RF_M_FM:	return "FM";
+	case BT01_RF_M_DMR:	return "DMR";
+	case BT01_RF_M_P25:	return "P25";
+	case BT01_RF_M_NXDN:	return "NXDN";
+	default:		return (const char *)0;
+	}
+}
 
 // The last call's age in one byte (bt01_rf_info_t.rssi_dbm with BT01_RF_LAST), as Home writes it: 0-59 seconds, then
 // minutes, hours, and days (114 at most)
