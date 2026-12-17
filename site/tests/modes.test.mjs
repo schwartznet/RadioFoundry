@@ -65,8 +65,8 @@ test("vectors: P25 conventional block's encryption (ADP key ID)", () => {
 	}
 	// written: the algorithm and the key ID after the NACs; a key taken away clears them, other bytes stay
 	const on = encodeConv({ squelch: 0, rxNac: 0x293, txNac: 0x293, keyId: 0x4D2 });
-	assert.equal(hexOf(on), "0000000000AAD204");
-	assert.equal(hexOf(encodeConv({ squelch: 0, rxNac: 0x293, txNac: 0x293 }, Uint8Array.of(0, 0, 0, 0, 0, 0xAA, 0xD2, 0x04, 0x77))), "000000000000000077");
+	assert.equal(hexOf(on), "0093820000AAD204");
+	assert.equal(hexOf(encodeConv({ squelch: 0, rxNac: 0xF7E, txNac: 0x293 }, Uint8Array.of(0, 0, 0, 0, 0, 0xAA, 0xD2, 0x04, 0x77))), "000000000000000077");
 });
 
 test("vectors: P25 trunked system block and identifier plan rows", () => {
@@ -624,7 +624,7 @@ test("NXDN conventional and Type-C channels can select only their own system typ
 	const c = newChannel({ name: "NXDN" });
 	m.channels.push(c);
 	numberAll(m);
-	for (const [kind, correct, wrong] of [[4, conventional, trunked], [6, trunked, conventional]]) {
+	for (const [kind, correct, wrong] of [[4, conventional, trunked], [8, trunked, conventional]]) {
 		const mod = KINDS.find((k) => k.id === kind).module;
 		setKind(m, c, kind);
 		const choices = systemOptions(m, (key) => key, mod.systemType, wrong, mod.optionalSystem);
@@ -761,9 +761,9 @@ test("P25 ADP: keys of a P25 key system (type 2), the channel names one by key I
 	assert.equal(tag.system, sys.number - 1);
 	assert.equal(hexOf(tag.params), "0000000000AAD204");
 	const back = again.channels.find((x) => x.name === "ADP");
-	assert.deepEqual(back.params, { squelch: 0, rxNac: 0x293, txNac: 0x293, keyId: 0x4D2 });
+	assert.deepEqual(back.params, { squelch: 0, rxNac: 0xF7E, txNac: 0x293, keyId: 0x4D2 });
 	assert.equal(back.system.name, "Keys");
-	assert.deepEqual(again.channels.find((x) => x.name === "P25 clear").params, { squelch: 0, rxNac: 0x293, txNac: 0x293 });
+	assert.deepEqual(again.channels.find((x) => x.name === "P25 clear").params, { squelch: 0, rxNac: 0xF7E, txNac: 0x293 });
 	assert.deepEqual(again.systems[0].trafficKeys.map(({ id, alg, key }) => ({ id, alg, key })), [{ id: 0x4D2, alg: ADP_ALG, key: "3C7A51E29D" }]);
 	assert.deepEqual(encode(again).bytes, img.bytes, "unedited: byte for byte");
 	// The key taken off the channel: clear again
