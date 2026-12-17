@@ -2755,13 +2755,15 @@ static ui_air_conv_t ced_air;		// a P25 or NXDN channel's own settings, read onc
 static ui_air_conv_t ced_air_orig;	// as stored
 #endif
 
-// A P25 or NXDN channel's settings where none are stored: the default NAC both ways; NXDN at 9600 bit/s on RAN 1
+// A P25 or NXDN channel's settings where none are stored: P25 receives any NAC (the default NAC sent), NXDN at
+// 9600 bit/s on RAN 1
 static void ced_air_default(uint8_t mode)
 {
 	memset(&ced_air, 0, sizeof ced_air);
 #if CONFIG_P25
 	if (mode == RADIO_MODE_P25) {
-		ced_air.p25.rx_nac = ced_air.p25.tx_nac = P25_NAC_DEFAULT;
+		ced_air.p25.rx_nac = P25_NAC_ANY;
+		ced_air.p25.tx_nac = P25_NAC_DEFAULT;
 		ced_air.p25.squelch = P25_SQUELCH_NORMAL;
 	}
 #endif

@@ -192,7 +192,7 @@ static void test_conv_load(void)
 	t.flags = 0;
 	CHECK(codeplug_tag_write(11, "Zeroed", &t, NULL, 0));
 	CHECK(codeplug_channel(11, &c) && c.kind == CODEPLUG_KIND_P25 && c.rx_only);
-	CHECK(p25_conv_load(11, &c, &cfg) && cfg.conv.rx_nac == P25_NAC_DEFAULT && cfg.conv.tx_nac == P25_NAC_DEFAULT &&
+	CHECK(p25_conv_load(11, &c, &cfg) && cfg.conv.rx_nac == P25_NAC_ANY && cfg.conv.tx_nac == P25_NAC_DEFAULT &&
 	      cfg.conv.squelch == P25_SQUELCH_NORMAL && cfg.talkaround);
 	// Another kind's channel, or a plain one: no set-up
 	channel_t plain = make("Plain", 453300000, 453300000);
