@@ -9,6 +9,13 @@ MCU        := at32f435
 # The image starts where the vendor bootloader starts the application, as on the GD32 builds
 APP_BASE   := 0x08006000
 # Bench knobs, e.g. D578UV_DEFS="-DD578UV_LEVEL_IC=0" to keep SWD on
+# The 384 KB SRAM layout (memory384.ld): only for a radio whose option byte EOPB0 gives 384 KB (010). The image
+# checks it at reset and starts nothing on another setting (platform/at32f43x/startup.c)
+D578UVA_SRAM_384 ?= n
+ifeq ($(D578UVA_SRAM_384),y)
+LDSCRIPT   := boards/d578uva/memory384.ld
+MCU_DEFS   += -DAT32_SRAM_384=1
+endif
 # board_t .name (boards/d578uv/board.c): not the GD32 build's, so the tools tell the two apart
 BOARD_T_NAME := AT-D578UV-AT32
 D578UV_DEFS ?=
