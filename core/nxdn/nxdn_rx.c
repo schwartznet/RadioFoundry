@@ -50,15 +50,19 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		return NXDN_FRAME_SYMS;
 	}
 	if (rx->traffic) {
-		if (lich < 0 || (NXDN_LICH_RF(lich) != NXDN_RF_RTCH && NXDN_LICH_RF(lich) != NXDN_RF_RTCH_C) ||
-		    NXDN_LICH_DIR(lich) != NXDN_DIR_OUTBOUND || NXDN_LICH_USC(lich) == NXDN_USC_UDCH || !lich_ok(f))
+		// A LICH that isn't a traffic channel's is ridden out in a call's superframes, as on a conventional channel
+		bool lost = lich < 0 || (NXDN_LICH_RF(lich) != NXDN_RF_RTCH && NXDN_LICH_RF(lich) != NXDN_RF_RTCH_C) ||
+			    NXDN_LICH_DIR(lich) != NXDN_DIR_OUTBOUND || NXDN_LICH_USC(lich) == NXDN_USC_UDCH || !lich_ok(f);
+
+		if (lost && !(superframe(rx->last_lich) && rx->coasted < COAST_FRAMES))
 			return 0;
 		rx->cur_errs = (int8_t)nxdn_sacch_get(f->hard, f->soft, &rx->work, rx->cur_sacch);
 		if (rx->cur_errs >= 0 && NXDN_SR_RAN(rx->cur_sacch[0]) != rx->ran) {
 			rx->ran_rejects++;
 			return 0;
 		}
-		rx->cur_lich = (int16_t)lich;
+		rx->cur_lich = lost ? -1 : (int16_t)lich;
+		rx->coasted = lost ? (uint8_t)(rx->coasted + 1) : 0;
 		return NXDN_FRAME_SYMS;
 	}
 #endif
