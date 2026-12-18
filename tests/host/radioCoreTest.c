@@ -11227,6 +11227,14 @@ static void trunk_nxdn_entry(unsigned key, uint16_t chan, uint32_t hz, bool cont
 	kv_t3_set((uint16_t)(CODEPLUG_KEY_SYS_CHAN + key), v, sizeof v);
 }
 
+static uint32_t rx_calls_now(void)
+{
+	radio_nxdn_stats_t st;
+
+	radio_nxdn_stats(&st);
+	return st.rx_calls;
+}
+
 static void test_nxdn_trunk(void)
 {
 	const uint32_t first = 446012500, control = 446100000, private_hz = 446150000, group_hz = 446200000;
@@ -11285,6 +11293,25 @@ static void test_nxdn_trunk(void)
 	nxdn_facch1_put(frame, 1, msg);
 	send_nxdn_frame(frame);
 	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && sm.view.nxdn.dst == call.dst);
+	// In the call's superframes one unreadable LICH doesn't end it
+	uint8_t voice[NXDN_FRAME_BYTES] = { 0 };
+	uint32_t calls = rx_calls_now();
+	nxdn_frame_begin(voice, NXDN_LICH(NXDN_RF_RTCH, NXDN_USC_SACCH_SF, NXDN_STEAL_NONE, NXDN_DIR_OUTBOUND));
+	nxdn_sacch_put(voice, sacch);
+	send_nxdn_frame(voice);
+	voice[NXDN_LICH_SYM / 4] ^= 0x08;	// its first symbol's sign
+	send_nxdn_frame(voice);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
+	voice[NXDN_LICH_SYM / 4] ^= 0x08;
+	send_nxdn_frame(voice);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
+	// ... nor one that reads as another channel's (two signs flipped: an inbound control channel's)
+	voice[NXDN_LICH_SYM / 4] ^= 0x88;
+	send_nxdn_frame(voice);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
+	voice[NXDN_LICH_SYM / 4] ^= 0x88;
+	send_nxdn_frame(voice);
+	CHECK((sm.view.nxdn.flags & RADIO_NXDN_PLAYED) != 0 && rx_calls_now() == calls);
 	req(RREQ_PTT, 1);
 	CHECK(!hw.keyed && fair[0].sent == 0);
 	req(RREQ_PTT, 0);
