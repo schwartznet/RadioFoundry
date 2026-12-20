@@ -59,6 +59,12 @@ points = [
 ]
 ack = "I understand that this is beta firmware for AT32 radios, and that my radio may not receive or transmit with RadioFoundry."
 
+# The 384 KB SRAM layout (board.mk D578UVA_SRAM_384, docs/spec/hardware-anytone.md section 1): built so it keeps linking
+[ci]
+extra = [
+	{ name = "sram384", make = ["D578UVA_SRAM_384=y"] },
+]
+
 [status]
 level = "bring-up"
 summary = """\

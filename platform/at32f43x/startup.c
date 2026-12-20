@@ -12,7 +12,7 @@ extern void __libc_init_array(void);
 int main(void);
 void Reset_Handler(void);
 #ifndef AT32_SRAM_384
-#define AT32_SRAM_384 0	// boards/d578uva/board.mk D578UVA_SRAM_384
+#define AT32_SRAM_384 0	// a board's board.mk sets it (MCU_DEFS) with a 384 KB linker script
 #endif
 #if !AT32_SRAM_384
 #define reset_c Reset_Handler	// the 128 KB layout: the bootloader's stack pointer is already the top
@@ -20,7 +20,7 @@ void Reset_Handler(void);
 __attribute__((noreturn, used)) void reset_c(void);
 
 #if AT32_SRAM_384
-// The 384 KB layout (boards/d578uva/memory384.ld). The vendor bootloader starts no application whose initial stack
+// The 384 KB layout (the board's 384 KB linker script). The vendor bootloader starts no application whose initial stack
 // pointer lies above 128 KB, so the image's table holds one inside it; the reset handler moves the stack to _estack
 // once EOPB0 says the SRAM is there. FreeRTOS loads the main stack from word 0 of the table VTOR points at when it
 // starts the scheduler, so that table is a copy in RAM with _estack in word 0 (as found on a radio: with the flash

@@ -49,6 +49,17 @@ A value marked `(datasheet)` is from the Sicomm CT3258 / SCT3258 datasheet and "
 The 868UV ships two firmware lines, 1.xx and 2.xx (package "D868UVE-FW-1.40&2.40"). Which hardware each line is
 for isn't stated in the package. The line probably follows the board version (unverified).
 
+**AT32 SRAM.** The AT32F435/437 splits its SRAM and zero-wait flash by the option byte EOPB0 (bits 2:0). The image
+assumes 128 KB (`boards/d578uva/memory.ld`). Two AT-D578UVIII Plus units read `010`, 384 KB of SRAM (EOPB0 `0x02`
+and `0xFA`, each with its complement; `stubtool.py --rfoundry-enter --peek 0x1FFFC000:64`). `make BOARD=d578uva
+D578UVA_SRAM_384=y` links for 384 KB (`memory384.ld`). The vendor bootloader starts no application whose initial stack
+pointer lies above 128 KB, so the flash vector table keeps one inside it. The reset handler checks EOPB0 against its
+complement and bits 2:0 = `010`, then moves the stack to the top of SRAM and points VTOR at a RAM copy of the vector
+table whose word 0 is that top, which the scheduler loads at its first task start (`platform/at32f43x/startup.c`). On
+any other setting the image starts nothing, and the radio goes back through the factory update mode (section 3).
+Both units booted it, scrolled channels and transmitted; the refusal path is not tested on a radio. Found and
+measured on #291.
+
 ## 2. SCT3258 baseband
 
 ### 2.1 Chip
