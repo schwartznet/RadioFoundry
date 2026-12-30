@@ -14,6 +14,7 @@ and one settings menu. Which radios have a module, and which parts each builds:
 | `CONFIG_BT_AUDIO` | Hands-free audio (section 5) |
 | `CONFIG_BT_HOSTLINK` | The host link over the module's serial link (section 6) and the raw AT bring-up tools ([debuglink.md](debuglink.md) 3.32). Off by default |
 | `CONFIG_BT01` | The BT01 speaker microphone's protocol (section 8) |
+| `CONFIG_BT01_CABLE` | The BT01 on the radio's microphone cable too (section 8.2) |
 
 ## 1. Layers
 
@@ -340,8 +341,7 @@ page (04 52) is zero-padded text: latitude ("30.716093N") at data byte 0, longit
 a position.
 
 Over Bluetooth the BT01 also sends text payloads, `+PTT=P`, `+PTT=R` and `+KEY=`, which the parser reads as for any
-speaker microphone. The cable transport (`bt01_cable_byte`) is written and tested on the host but not yet connected
-to a board's microphone UART.
+speaker microphone. On the cable the same session runs without Bluetooth (section 8.2).
 
 ### 8.1 RadioFoundry's own frames (`CONFIG_BT01_RF`)
 
@@ -373,6 +373,25 @@ mic's requests are answered by the driver (`bt01_rf_request`, `bt_spkmic_bt01.c`
 time (`hal_bt_t.mic_rf_take`); one not taken yet makes the next answer busy. A new link (`01`), or the module off,
 stops the frames until the next hello.
 
+### 8.2 On the cable (`CONFIG_BT01_CABLE`)
+
+A BT01 plugged into the radio's microphone socket opens its link on the cable too. The board reads the cable on its
+keypad microphone's UART (115200 8N1): each byte goes to the keypad microphone's parser and to the BT01's frame
+assembler (`bt01_cable_byte`). A whole payload waits in a two-slot queue for the key scan, which hands it to the
+device layer (`bt_dev_cable_payload`); the session's payloads go back on the same UART (`bt_dev_cable_poll`), framed
+`+ADATA:00,NNN` CR LF, payload, CR LF.
+
+There is one session, on the cable or on the data link, never both:
+
+- A payload on the cable moves it to the cable, whatever Bluetooth's state and with nothing paired: a microphone on the
+  radio's own socket is its microphone. The session on the data link ends there and then, a held PTT with it.
+- It goes back to the data link 4.5 s after the cable's last payload (`BT_CABLE_GONE_MS`), or after 1 s when the
+  microphone opens a link over Bluetooth (`BT_CABLE_QUIET_MS`): it was unplugged.
+- The audio is on the cable's own lines. The microphone's speaker (`5B`) follows the radio's reception (the green LED),
+  and a Bluetooth link the same microphone still has gets no audio. RadioFoundry's mic firmware turns its module off
+  while the cable has the radio, as the module's radio bursts are heard on the microphone line.
+- PTT and the keys come from the session. The two lines aren't read as a plain microphone's keys meanwhile.
+
 ## 9. RAM
 
 Fixed sizes, no per-feature rings:
@@ -386,6 +405,7 @@ Fixed sizes, no per-feature rings:
 | Host link | 256 + 224 | Section 6 (`CONFIG_BT_HOSTLINK` only) |
 | Raw log | 8 × 48 | Bring-up only (`CONFIG_BT_HOSTLINK`) |
 | BT01 session | 16 | Section 8 |
+| BT01 on the cable | 260 | The frame assembler, two payloads waiting, one going out (`CONFIG_BT01_CABLE` only) |
 | Session | 20 | The state, step and timers every command set shares |
 | AT+ command set | 20 + 12 | Its tunnel, APRS and module state; the request queue |
 

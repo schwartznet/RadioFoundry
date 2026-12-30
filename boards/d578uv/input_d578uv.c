@@ -18,6 +18,11 @@
 // While bytes arrive (MIC_ACTIVITY_MS after the last) the two lines aren't read as keys, so a frame's start bits never
 // look like PTT. A plain microphone's PTT shows the USART a break (a framing error), which doesn't count as a byte.
 // Debouncing is the core's, as for the other keys.
+//
+// A BT01 on the cable (CONFIG_BT01_CABLE) sends its +ADATA frames on the same line, at the same rate: every byte the
+// keypad microphone's parser sees also goes through the BT01's frame assembler, in the same drain. Its whole payloads
+// wait in a small queue for the key scan, which gives them to the speaker microphone's session (bt_dev_cable_payload)
+// and sends that session's answers back on PA9, framed as the stock radio does on its cable.
 #include "d578uv.h"
 #include "front_io.h"
 #include "pins.h"
@@ -26,6 +31,11 @@
 #include "input/quadrature/quadrature.h"
 #include "input/anytone_mic/anytone_mic.h"
 #include "radio/radio.h"
+#if CONFIG_BT01_CABLE
+#include "bluetooth/bt_dev.h"
+#include "bluetooth/bt_spkmic.h"
+#include "accessory/bt01.h"
+#endif
 
 #define MIC_BAUD		115200u
 #define MIC_ACTIVITY_MS		50u
@@ -49,6 +59,36 @@ static volatile bool led_rx, led_tx;	// the core's green and red LEDs (d578uv_mi
 static volatile uint32_t mic_byte_ms;	// when the USART last received a byte
 static volatile bool mic_byte_seen;
 static bool mic_tx;			// PA9 is the USART's TX (the key scan's)
+
+#if CONFIG_BT01_CABLE
+// The BT01's frames on the line: the assembler runs in the drain (an interrupt or the key scan with it off), the whole
+// payloads wait for the key scan. One producer, one consumer: the drain writes cq_w, the key scan cq_r
+#define CABLE_Q		2u
+static bt01_cable_t cab;
+static struct {
+	uint16_t len;
+	uint8_t keep[BT01_KEEP];
+} cq[CABLE_Q];
+static volatile uint8_t cq_w, cq_r;
+static bool cable_on;			// the cable has the BT01's session (bt_dev_cable_poll)
+
+static void cable_bytes(uint16_t from, uint16_t to)
+{
+	for (uint16_t i = from; i != to; i = (uint16_t)((i + 1u) % MIC_RING_LEN)) {
+		if (!bt01_cable_byte(&cab, mic_ring[i])) {
+			continue;
+		}
+		uint8_t w = cq_w;
+		if ((uint8_t)(w - cq_r) < CABLE_Q) {
+			uint16_t len = cab.len;
+			cq[w % CABLE_Q].len = len;
+			memcpy(cq[w % CABLE_Q].keep, cab.keep, len < BT01_KEEP ? len : BT01_KEEP);
+			cq_w = (uint8_t)(w + 1u);
+		}	// no room: dropped, and the microphone asks again
+		cab.len = 0;	// the assembler back to a header (bt01_cable_take)
+	}
+}
+#endif
 
 // The radio's key bit for a microphone key code, -1 for none
 int8_t d578uv_mic_key_bit(uint8_t code)
@@ -88,6 +128,9 @@ int8_t d578uv_mic_key_bit(uint8_t code)
 static void mic_drain(uint32_t now)
 {
 	uint16_t wr = mcu_uart_dma_pos(MIC_RING_LEN);
+#if CONFIG_BT01_CABLE
+	cable_bytes(mic_rd, wr);
+#endif
 	if (anytone_mic_ring(&mic, mic_ring, mic_err, MIC_RING_LEN, &mic_rd, wr, now) > 0) {
 		mic_byte_ms = now;
 		mic_byte_seen = true;
@@ -182,8 +225,43 @@ void d578uv_mic_led(uint8_t which, bool on)
 	}
 }
 
+#if CONFIG_BT01_CABLE
+// The BT01's payloads that came on the cable to its session, and the session's next one out on PA9 (once PA9 is the
+// USART's TX). The payload waits in RAM, not on the key scan's stack. True while the microphone holds PTT
+static bool __attribute__((noinline)) cable_step(uint32_t now, bool rx)
+{
+	static uint8_t out[BT_SPKMIC_OUT];
+	while (cq_r != cq_w) {
+		uint8_t r = cq_r;
+		uint16_t len = cq[r % CABLE_Q].len;
+		bt_dev_cable_payload(cq[r % CABLE_Q].keep, len < BT01_KEEP ? len : BT01_KEEP, len, now);
+		cq_r = (uint8_t)(r + 1u);
+	}
+	bool ptt;
+	uint16_t n = bt_dev_cable_poll(now, rx, out, &ptt, &cable_on);
+	if (n != 0u && !mic_tx) {
+		mcu_pin_af(PIN_MIC_LINE9, MIC_TX_AF, false);	// the first answer, to its hello: PA9 is the TX from now
+		mic_tx = true;
+	}
+	if (n != 0u) {
+		// +ADATA:00,NNN CR LF, the payload, CR LF, as the stock radio on its cable: up to 190 bytes, 16.5 ms at 115200
+		char head[BT01_HEAD];
+		uint8_t h = bt01_cable_head(head, n);
+		for (uint8_t i = 0; i < h; i++) {
+			mcu_uart_put(MIC_USART, (uint8_t)head[i]);
+		}
+		for (uint16_t i = 0; i < n; i++) {
+			mcu_uart_put(MIC_USART, out[i]);
+		}
+		mcu_uart_put(MIC_USART, '\r');
+		mcu_uart_put(MIC_USART, '\n');
+	}
+	return ptt;
+}
+#endif
+
 // The microphone's keys: from the frames while the serial microphone is present, else from the two lines unless bytes
-// are arriving
+// are arriving. A BT01 on the cable: its PTT here, its keys with Bluetooth's (bt_dev_mic_key)
 static uint32_t mic_scan(void)
 {
 	uint32_t now = hal_millis();
@@ -203,10 +281,16 @@ static uint32_t mic_scan(void)
 	uint8_t out[ANYTONE_MIC_STATUS_LEN + 4u];
 	uint8_t n = anytone_mic_out(&mic, now, lights, out, sizeof(out));
 	NVIC_EnableIRQ(MCU_UART_RX_DMA_IRQn);
-	if (present && !mic_tx) {
+#if CONFIG_BT01_CABLE
+	bool cable_ptt = cable_step(now, led_rx);
+	bool talk = present || cable_on;	// PA9 answers either microphone
+#else
+	bool talk = present;
+#endif
+	if (talk && !mic_tx) {
 		mcu_pin_af(PIN_MIC_LINE9, MIC_TX_AF, false);
 		mic_tx = true;
-	} else if (!present && mic_tx) {
+	} else if (!talk && mic_tx) {
 		mcu_pin_in(PIN_MIC_LINE9, MCU_PULL_UP);
 		mic_tx = false;
 	}
@@ -222,6 +306,11 @@ static uint32_t mic_scan(void)
 		}
 		return ptt ? m | 1u << KEY_PTT : m;
 	}
+#if CONFIG_BT01_CABLE
+	if (cable_on) {
+		return cable_ptt ? 1u << KEY_PTT : 0u;	// the lines carry its frames, not keys
+	}
+#endif
 	if (busy) {
 		return 0;
 	}

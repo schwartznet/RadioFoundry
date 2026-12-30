@@ -2,10 +2,11 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // The Bluetooth device layer (drivers/bluetooth/bt_dev.c) over a command set and a fake transport, run as the board's
 // key scan runs it, with the AT+ command set: the speaker mic's hello answered in its tunnel, the host stream's chunk and
-// its trailer
+// its trailer, and the BT01 on the hand microphone's cable
 #include <stdio.h>
 #include <string.h>
 #include "bluetooth/bt_dev.h"
+#include "bluetooth/bt_spkmic.h"
 #include "bluetooth/cmd_at/bt_cmd_at.h"
 #include "hal_time.h"
 
@@ -288,8 +289,169 @@ static void test_at_raw_then_data(void)
 	CHECK(d.refused == 0u);
 }
 
+// --- The BT01 on the hand microphone's cable (bt_dev_cable_payload, bt_dev_cable_poll) ---
+
+#define MIC_ADDR	((const uint8_t *)"\x01\x23\x45\x67\x89\xAB")
+static const uint8_t mic_open[16] = "\x01" "ANY-UV COM MOD";
+static const uint8_t mic_alive[1] = { 0x61 };
+static uint8_t cab_out[BT_SPKMIC_OUT];
+
+static void cable_in(const uint8_t *p, uint16_t n)
+{
+	bt_dev_cable_payload(p, n < 24u ? n : 24u, n, now);
+}
+
+static void mic_keys(uint8_t v[23], bool ptt, uint8_t key)
+{
+	memset(v, 0, 23);
+	v[0] = 0x56;
+	v[1] = ptt;
+	v[2] = key;
+	v[3] = key != 0u;
+}
+
+// One key scan with the cable quiet or not: the payload for the cable's length, and what the scan reads
+static uint16_t cable_scan(bool *ptt, bool *on, uint8_t *keys)
+{
+	uint8_t k = bt_dev_poll(now);
+	uint16_t n = bt_dev_cable_poll(now, false, cab_out, ptt, on);
+	if (keys != NULL) {
+		*keys = k;
+	}
+	now += 10u;
+	return n;
+}
+
+// Scans until an answer to id goes out on the cable
+static bool cable_answers(uint8_t id)
+{
+	bool ptt, on;
+	for (unsigned i = 0; i < 100u; i++) {
+		uint16_t n = cable_scan(&ptt, &on, NULL);
+		if (n >= 4u && cab_out[0] == 0x03 && cab_out[1] == id) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Nothing paired and nothing linked: the cable alone links, keys and types, and none of it goes to the module
+static void test_cable_alone(void)
+{
+	bool ptt, on;
+	uint8_t v[23];
+	at_on();
+	settle();
+	clear();
+	(void)cable_scan(&ptt, &on, NULL);
+	CHECK(!on && !ptt);
+	cable_in(mic_open, sizeof(mic_open));
+	CHECK(cable_answers(0x01));
+	mic_keys(v, true, 5);
+	cable_in(v, sizeof(v));
+	(void)cable_scan(&ptt, &on, NULL);
+	CHECK(on && ptt && bt_dev_mic_key() == 5u);
+	mic_keys(v, false, 0);
+	cable_in(v, sizeof(v));
+	(void)cable_scan(&ptt, &on, NULL);
+	CHECK(on && !ptt && bt_dev_mic_key() == 0u);
+	CHECK(sent_text("AT+ADATA=") < 0);
+}
+
+// Pulled out with PTT down: the transmitter is let go, and the cable's session ends
+static void test_cable_unplugged(void)
+{
+	bool ptt = true, on = true;
+	uint8_t v[23];
+	at_on();
+	cable_in(mic_open, sizeof(mic_open));
+	mic_keys(v, true, 0);
+	cable_in(v, sizeof(v));
+	uint32_t t0 = now;
+	while (on && now - t0 < 10000u) {
+		(void)cable_scan(&ptt, &on, NULL);
+	}
+	CHECK(!on && !ptt && now - t0 <= BT_CABLE_GONE_MS + 100u);
+	cable_in(mic_alive, sizeof(mic_alive));		// plugged in again
+	CHECK(cable_answers(0x61));
+}
+
+static void bt_payload(const uint8_t *p, unsigned n)
+{
+	char head[24];
+	snprintf(head, sizeof(head), "+ADATA:00,%03u\r\n", n);
+	feed(head);
+	feed_n(p, n);
+	feed("\r\n");
+}
+
+// Linked over Bluetooth, then plugged in: the cable takes the session with nothing held over, the data link neither
+// keys nor gets the microphone's payloads, and unplugged the microphone's opening gives it back
+static void test_cable_and_bluetooth(void)
+{
+	bool ptt, on;
+	uint8_t v[23], keys;
+	at_on();
+	feed("+CONN=0123456789AB,SPP\r\n");
+	CHECK(bt_dev_hal.allow(MIC_ADDR, HAL_BT_USE_PTT));
+	bt_payload(mic_open, sizeof(mic_open));
+	settle();
+	mic_keys(v, true, 0);
+	bt_payload(v, sizeof(v));
+	(void)cable_scan(&ptt, &on, &keys);
+	CHECK(!on && !ptt && (keys & BT_KEY_PTT) != 0u);
+
+	cable_in(mic_alive, sizeof(mic_alive));		// no opening, which would let PTT go by itself
+	(void)cable_scan(&ptt, &on, &keys);
+	CHECK(on && !ptt && (keys & BT_KEY_PTT) == 0u);
+	cable_in(mic_open, sizeof(mic_open));
+	settle();
+	clear();
+	bt_payload(v, sizeof(v));			// its Bluetooth side, late
+	bt_payload(mic_open, sizeof(mic_open));		// and an opening while the cable talks
+	(void)cable_scan(&ptt, &on, &keys);
+	CHECK(on && !ptt && (keys & BT_KEY_PTT) == 0u);
+	run(500);
+	CHECK(sent_text("AT+ADATA=") < 0);
+
+	now += BT_CABLE_QUIET_MS;
+	bt_payload(mic_open, sizeof(mic_open));
+	(void)cable_scan(&ptt, &on, &keys);
+	CHECK(!on);
+	run(500);
+	CHECK(sent_text("AT+ADATA=01,") >= 0);
+	bt_payload(v, sizeof(v));
+	(void)cable_scan(&ptt, &on, &keys);
+	CHECK(!on && (keys & BT_KEY_PTT) != 0u);
+}
+
+// The microphone's speaker (5B) follows the radio's reception while the cable has it
+static void test_cable_speaker(void)
+{
+	bool ptt, on, spk_on = false, spk_off = false;
+	at_on();
+	cable_in(mic_open, sizeof(mic_open));
+	CHECK(cable_answers(0x01));
+	for (unsigned i = 0; i < 200u; i++) {
+		if (i % 50u == 0u) {
+			cable_in(mic_alive, sizeof(mic_alive));
+		}
+		uint16_t n = bt_dev_cable_poll(now, i < 100u, cab_out, &ptt, &on);
+		if (n >= 2u && cab_out[0] == 0x5B) {
+			spk_on = spk_on || (i < 100u && cab_out[1] == 1u);
+			spk_off = spk_off || (i >= 100u && cab_out[1] == 0u);
+		}
+		now += 10u;
+	}
+	CHECK(spk_on && spk_off);
+}
+
 int main(void)
 {
+	test_cable_alone();
+	test_cable_unplugged();
+	test_cable_and_bluetooth();
+	test_cable_speaker();
 	test_at_hello();
 	test_at_mic_answer();
 	test_at_stream();

@@ -322,6 +322,10 @@
 #ifndef CONFIG_BT01_RF
 #define CONFIG_BT01_RF			CONFIG_BT01
 #endif
+// The BT01 on the hand microphone's cable as well (docs/spec/bluetooth.md 8.2)
+#ifndef CONFIG_BT01_CABLE
+#define CONFIG_BT01_CABLE		0
+#endif
 #ifndef CONFIG_GPS
 #define CONFIG_GPS			1
 #endif

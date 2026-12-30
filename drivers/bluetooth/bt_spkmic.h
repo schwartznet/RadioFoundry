@@ -16,6 +16,7 @@
 #define BT_SPKMIC	(CONFIG_BT01)
 
 #define BT_SPKMIC_OUT		172u	// the longest payload an implementation sends: the caller's buffer
+#define BT_SPKMIC_ID_OPEN	0x01u	// the first byte of the payload that opens a link
 #define BT_SPKMIC_WAIT_MS	1000u	// a send the module never answered stops holding the next
 
 // At start, before the module runs

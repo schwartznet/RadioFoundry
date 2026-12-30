@@ -180,6 +180,28 @@ static inline __attribute__((always_inline)) bool data_send(const char *head, ui
 	return ok;
 }
 
+#if CONFIG_BT01_CABLE
+// The speaker microphone's session is on the cable (bt_dev.h): the data link neither feeds nor steps it
+static bool on_cable;
+static uint32_t cable_ms;		// the cable's last payload
+
+// Under lock: the session to the cable or back to the data link. It ends where it was (PTT let go, nothing owed); the
+// microphone opens it again where it goes
+static void session_move(bool to_cable, uint32_t now)
+{
+	if (on_cable == to_cable) {
+		return;
+	}
+	on_cable = to_cable;
+	(void)bt_spkmic_tick(false, now);
+#if CONFIG_BT_AUDIO
+	bt_spkmic_audio(to_cable ? BT_ROUTE_NONE : routed);
+#endif
+}
+#else
+#define on_cable	false
+#endif
+
 #if BT_SPKMIC
 // The microphone's next payload, if one is due. noinline: the payload sits on the stack only while it goes out, never
 // in the key scan's deepest frame (RAM is short on some radios)
@@ -189,7 +211,7 @@ static void __attribute__((noinline)) mic_send(uint32_t now)
 	char head[BT_DATA_HEAD];
 	uint8_t h = 0;
 	lock();
-	uint16_t n = data_ready() == BT_DATA_OK ? bt_spkmic_next(bt.send_wait, bt.module_ver, now, out) : 0u;
+	uint16_t n = !on_cable && data_ready() == BT_DATA_OK ? bt_spkmic_next(bt.send_wait, bt.module_ver, now, out) : 0u;
 	if (n != 0u) {
 		h = data_head(BT_TO_MIC, n, head);
 #if CONFIG_BT_HOSTLINK
@@ -226,6 +248,15 @@ static void mic_payload(const uint8_t *p, uint16_t kept, uint16_t len)
 {
 #if CONFIG_BT_HOSTLINK
 	if (host_ok()) {
+		return;
+	}
+#endif
+#if CONFIG_BT01_CABLE
+	uint32_t now = hal_millis();
+	if (on_cable && kept != 0u && p[0] == BT_SPKMIC_ID_OPEN && now - cable_ms > BT_CABLE_QUIET_MS) {
+		session_move(false, now);
+	}
+	if (on_cable) {
 		return;
 	}
 #endif
@@ -335,6 +366,9 @@ static void audio_tick(uint32_t now, bool on)
 		if ((bt.linked[i].uses & HAL_BT_USE_AUDIO) == 0u) {
 			continue;	// not paired by the user, or audio turned off for it
 		}
+		if (on_cable && bt.linked[i].kind == HAL_BT_KIND_MIC) {
+			continue;	// the microphone on the cable, its Bluetooth link not gone yet: the cable has its audio
+		}
 		const bt_kind_t *k = &bt_kinds[bt.linked[i].kind < HAL_BT_KIND_COUNT ? bt.linked[i].kind : 0];
 		mic = mic || k->audio_in;
 		spk = spk || k->audio_out;
@@ -356,7 +390,9 @@ static void audio_tick(uint32_t now, bool on)
 		}
 #if BT_SPKMIC
 		lock();
-		bt_spkmic_audio(path);	// a speaker microphone's own speaker follows
+		if (!on_cable) {
+			bt_spkmic_audio(path);	// a speaker microphone's own speaker follows
+		}
 		unlock();
 #endif
 	}
@@ -488,7 +524,7 @@ uint8_t bt_dev_poll(uint32_t now)
 	uint8_t keys = ((CS->ptt != NULL ? CS->ptt(&bt) : bt_ptt(&bt)) ? BT_KEY_PTT : 0u) |
 		       (bt_monitor(&bt) ? BT_KEY_MONITOR : 0u);
 #if BT_SPKMIC
-	if (bt_spkmic_tick(on && bt_linked(&bt), now) && (bt_data_uses(&bt) & HAL_BT_USE_PTT) != 0u) {
+	if (!on_cable && bt_spkmic_tick(on && bt_linked(&bt), now) && (bt_data_uses(&bt) & HAL_BT_USE_PTT) != 0u) {
 		keys |= BT_KEY_PTT;
 	}
 #endif
@@ -608,8 +644,40 @@ static bool hal_mic_rf_free(void)
 
 uint8_t bt_dev_mic_key(void)
 {
-	return (bt_data_uses(&bt) & HAL_BT_USE_PTT) != 0u ? bt_spkmic_key() : 0u;
+	return on_cable || (bt_data_uses(&bt) & HAL_BT_USE_PTT) != 0u ? bt_spkmic_key() : 0u;
 }
+
+#if CONFIG_BT01_CABLE
+void bt_dev_cable_payload(const uint8_t *p, uint16_t kept, uint16_t len, uint32_t now)
+{
+	if (!started) {
+		return;
+	}
+	lock();
+	session_move(true, now);	// on the radio's own socket: its microphone, with nothing to pair or allow
+	cable_ms = now;
+	bt_spkmic_payload(p, kept, len);
+	unlock();
+}
+
+uint16_t bt_dev_cable_poll(uint32_t now, bool rx, uint8_t *out, bool *ptt, bool *on)
+{
+	uint16_t n = 0;
+	*ptt = false;
+	lock();
+	if (on_cable && now - cable_ms > BT_CABLE_GONE_MS) {
+		session_move(false, now);
+	}
+	if (on_cable) {
+		bt_spkmic_audio(rx ? BT_ROUTE_RX : BT_ROUTE_NONE);
+		*ptt = bt_spkmic_tick(true, now);
+		n = bt_spkmic_next(false, NULL, now, out);	// nothing answers a send on the cable: no wait
+	}
+	*on = on_cable;
+	unlock();
+	return n;
+}
+#endif
 #endif
 
 int8_t bt_dev_detents(void)

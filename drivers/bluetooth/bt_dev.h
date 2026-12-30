@@ -13,6 +13,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "config.h"
 #include "hal_bt.h"
 #include "bt_cmdset.h"
 
@@ -74,6 +75,20 @@ uint8_t bt_dev_poll(uint32_t now);
 uint8_t bt_dev_mic_key(void);
 // A speaker mic's channel knob steps since the last call (0 while Bluetooth is off)
 int8_t bt_dev_detents(void);
+#if CONFIG_BT01_CABLE
+// The speaker microphone on the hand microphone's cable (the board's microphone line; docs/spec/bluetooth.md 8.2). One
+// session, on the cable or on the data link: a payload on the cable takes it there, and the data link gets it back once
+// the cable has said nothing for BT_CABLE_GONE_MS, or for BT_CABLE_QUIET_MS when the microphone opens a link over
+// Bluetooth (it was unplugged). Both from the key scan's task
+#define BT_CABLE_GONE_MS	4500u
+#define BT_CABLE_QUIET_MS	1000u
+// A whole payload from the cable: the first kept bytes of len
+void bt_dev_cable_payload(const uint8_t *p, uint16_t kept, uint16_t len, uint32_t now);
+// Each key scan: the session's step while it is on the cable. rx: the radio plays a reception (the microphone's speaker
+// follows). Returns the length of the next payload for the cable, put into out (BT_SPKMIC_OUT bytes), 0 none. *ptt: the
+// microphone holds PTT. *on: the cable has the session
+uint16_t bt_dev_cable_poll(uint32_t now, bool rx, uint8_t *out, bool *ptt, bool *on);
+#endif
 // A link is up and the module is in use: its supply stays on
 bool bt_dev_linked(void);
 // For the board's diagnostics: the session's state name, versions, the command set's counts, supply restarts
